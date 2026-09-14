@@ -90,7 +90,11 @@ named no-result line.
 commit `3b161e60964a`; gold = files named in their gold answer that exist in the
 tree. Metrics: any-gold-in-output, gold-ranked-first, mean file coverage, files
 served, bytes, empty/non-zero count. **Baseline (v0.15.1-3-g15b0d7d):
-39/48 · 14/48 · 0.452 · median 7 files · 6.7 KB · 0 empty.** Gold-from-answer is
+39/48 · 14/48 · 0.452 · median 7 files · 6.7 KB · 0 empty.**
+**Re-baselined on main `c0e68c5`** (fixes `readLineAround` returning a whole
+small index body as one line): per-question rows **identical** — the django
+store has no lookup index, so that fix does not touch this path. Any movement
+after fix 1 is fix 1's (`evidence/qdiag-c0e68c5.json`). Gold-from-answer is
 a proxy (answers cite files loosely); it steers ranking work, it is never
 published. The published number stays the Codex protocol run (ADR 36).
 
