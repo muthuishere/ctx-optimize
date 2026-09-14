@@ -1,7 +1,7 @@
-# ADR 36 — enter repowise-bench as a CLI arm
+# ADR 36 — run repowise-bench's benchmark on ours; change nothing on theirs
 
-Status: DRAFT — owner review pending 2026-09-14. Gate run done; no scored run,
-no upstream PR, no product code.
+Status: DRAFT — owner direction 2026-09-14: **no changes to repowise-bench, no
+MCP, ever.** Fix ctx-optimize until it wins their protocol as shipped.
 Follows: `compact-run-evidence-projection/research-2026-09-14.md` §5a
 ("ctx-optimize is absent from the only independent benchmark of the category").
 
@@ -15,7 +15,27 @@ quotes: repowise −31.6% output tokens vs a bare agent, CodeGraph −24.4%, Ser
 Publishing our own comparison instead (ADR 33 action 5) would be the
 self-graded benchmark this field distrusts. Entering theirs is the honest move.
 
-## What was done (2026-09-14)
+## Owner direction (2026-09-14) — supersedes the harness-patch plan below
+
+1. **repowise-bench is not modified.** The ~65-line `cli:` harness patch was
+   reverted in the local clone (`b7b8e69`); the clone now differs from upstream
+   only by `configs/arms.d/ctx-optimize.yaml`, the arm page, the smoke config
+   and its results.
+2. **No MCP.** `2026-08-16-never-mcp-local-is-the-path` stands.
+3. **Their benchmark is added to OUR arena**, not the other way round: their
+   48 django questions, pinned commit `3b161e60964a`, Codex + `gpt-5.6-sol`,
+   `NEUTRAL_COACHING` wording, output tokens as the metric, sign test vs a bare
+   agent. It becomes a tier of `benchmarks/` beside `session/`.
+4. **The work is product-side**: ADR 35 lists what the gate exposed as wrong in
+   ctx-optimize. The target is to be first on that protocol — beat repowise's
+   −31.6% — before anything is said publicly.
+
+Consequence recorded honestly: their harness as shipped builds an index and
+coaches only MCP arms, so it cannot measure a CLI tool without a patch. Our
+number therefore comes from our reproduction of their protocol, and is labelled
+that way, never as a repowise-bench row.
+
+## What was done (2026-09-14, before the direction above)
 
 Local clone at `~/ctx-bench-arena/repowise-bench`, branch `arm/ctx-optimize`,
 commit `5b12031`. Not pushed.
@@ -69,6 +89,9 @@ build-cost curve (different machine).
   harness patch, and a parity argument (it is Bash, narrowly) to make upstream.
 
 ## Decisions proposed
+
+*D1–D5 below predate the owner direction; D4 (upstream) is dropped, D1–D3 apply
+to the in-arena reproduction.*
 
 - **D1 — Codex first, then Claude Code.** Codex is their headline instrument and
   the shell is native there, so the arm adds no surface the control lacks.
