@@ -3,7 +3,7 @@
 - [x] 1.1 Preserve the raw Codex stream of the failing cell (`evidence/django_017__ctx-optimize.jsonl`)
 - [x] 1.2 Rule out zero-hit rendering, the query string, sandbox, in-place rewrite (137/126), Codex exit reporting
 - [x] 1.3 Codex repro N=10 via PATH (1 empty) and via pinned absolute path with idle gaps (0 empty, 8/8)
-- [ ] 1.4 Confirm with the concurrent session which build was in `bin/` at 10:27 and 10:45; if a commit, run that build on the query
+- [x] 1.4 Build in `bin/` at 10:27 / 10:45 — unconfirmable (question expired; reflog shows only WIP between commits); closed as not reproduced on a stable binary
 - [x] 1.5 `qdiag` sweep over 48 questions; baseline 39/48 · 14/48 · 0.452 (`evidence/qdiag-base.json`)
 - [x] 1.6 Characterize misses into P1–P5 + conjunction
 

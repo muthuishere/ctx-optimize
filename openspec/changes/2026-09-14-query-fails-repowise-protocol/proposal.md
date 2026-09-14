@@ -34,8 +34,12 @@ went through `~/.local/bin/ctx-optimize` → the main checkout's `bin/`, which a
 concurrent session rebuilt during the window (commits `213cc78` 10:22,
 `c0e68c5` 10:52; `bin/ctx-optimize` mtime 10:51:08). A swapped-in build of a
 different commit would run, print nothing on some path, and exit 0 — which no
-check above can produce with a stable binary. Asked that session which builds
-were in `bin/` at 10:27 / 10:45; answer pending.
+check above can produce with a stable binary. The cross-session question about
+which build was in `bin/` at 10:27 / 10:45 expired unapproved. The main
+checkout's reflog shows no checkout in the window, only the two commits, so any
+build then was of uncommitted work in progress (the `affected` index change) and
+cannot be reconstructed. **Unconfirmable; closed as "not reproduced on a stable
+binary".** The invariant and the pinned-binary rule below carry the fix.
 
 Regardless of cause, two rules:
 - **Invariant:** no read verb (`query`, `card`, `explain`, `affected`,
