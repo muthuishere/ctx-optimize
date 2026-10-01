@@ -1,6 +1,13 @@
 # ADR 36 — the architecture explainer is a SECOND skill, not more ctx-optimize
 
-Status: SPIKE — 2026-10-01, branch `spike/architecture-explainer`.
+Status: **PARKED 2026-10-01 by the owner** — "it's LLM cost and I feel
+unnecessary, no one wants it." Not rejected on quality; rejected on demand
+and on running cost. Do NOT resurrect without evidence that users are asking
+for generated architecture, and without a cost story: every answer here is
+model tokens, repeated per question, where `query`/`card` are ~50ms of
+deterministic CPU and free.
+
+Branch `spike/architecture-explainer`, kept unmerged for the record.
 Owner asked: "explain architectural flow of X" should analyse the graph,
 name exact nodes, render a diagram in `serve`, and read well to a
 semi-technical person. Then: "can we create a new skill, as the existing one
