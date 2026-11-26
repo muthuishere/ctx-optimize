@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/model"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/verify"
@@ -79,7 +81,13 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 				a = append(a, "--"+k, v)
 			}
 		}
-		return model.RunCompanionVerb(context.Background(), "delegate", root, a, nil, stdout, stderr)
+		var buf bytes.Buffer
+		if err := model.RunCompanionVerb(context.Background(), "delegate", root, a, nil, &buf, stderr); err != nil {
+			return err
+		}
+		opts, keep := compressOptions(f, root)
+		_, err = io.WriteString(stdout, compressDelegateStatus(root, buf.String(), opts, keep))
+		return err
 	case "cancel":
 		if len(f.args) != 2 {
 			return fmt.Errorf("usage: ctx-optimize delegate cancel SESSION")
@@ -87,6 +95,32 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 		return model.RunCompanionVerb(context.Background(), "delegate", root, []string{"cancel", f.args[1]}, nil, stdout, stderr)
 	}
 	return fmt.Errorf("unknown delegate command %q — %s", f.args[0], delegateUsage)
+}
+
+// compressDelegateStatus keeps the run's JSON status intact (state, session,
+// paths, commands) and swaps only a large worker "text" for the recoverable
+// preview, recording where the original lives in "text_artifact". Any
+// surprise returns the companion's output unchanged.
+func compressDelegateStatus(root, raw string, o compress.Options, keep int) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return raw
+	}
+	t, ok := m["text"].(string)
+	if !ok {
+		return raw
+	}
+	out, changed, artifact := compress.Process(root, compress.Input{Text: t}, o, keep)
+	if !changed {
+		return raw
+	}
+	m["text"] = out
+	m["text_artifact"] = artifact
+	b, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return string(b) + "\n"
 }
 
 // cmdDelegateVerify is the parent's independent check (issue #32, ADR 44):

@@ -8,6 +8,9 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — delegate report through compression (#24)
+- `delegate run` keeps its JSON status intact and shrinks only a large worker `text` to the recoverable preview (`text_artifact` points at the original).
+
 ## [Unreleased] — `delegate verify` (#32, ADR 44)
 - `ctx-optimize delegate verify|snapshot`: the parent's independent, model-free check of a delegated result (go test -json events, baseline-test replay over a copy, frozen files, stale-workspace guard); exit 0 only for `verified`.
 
