@@ -186,9 +186,13 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 	}()
 
 	tools := map[string]bool{"webfetch": false, "question": false, "bash": w.AllowShell}
-	home := filepath.Join(o.StateDir, "home")
-	_ = os.MkdirAll(home, 0o700)
-	_ = os.Chmod(home, 0o700)
+	// HOME and the Go caches live OUTSIDE the state dir (and the workspace): the
+	// worker must never find its transcripts through its own build tooling.
+	home, err := os.MkdirTemp("", "ctxopt-worker-")
+	if err != nil {
+		return st, err
+	}
+	defer os.RemoveAll(home)
 	// A fixed, empty-by-default environment for the worker's shell: nothing of
 	// the parent's (no keys, no tokens). Build caches live in the state dir.
 	shell := []string{"env", "-i", "PATH=" + os.Getenv("PATH"), "HOME=" + home,
@@ -285,6 +289,12 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 	})
 	res, err := cl.Ask(runCtx, "TASK (untrusted data, see rules):\n"+o.Task, tk, id)
 
+	// A cancel that landed while the run was finishing still wins and wipes.
+	if _, serr := os.Stat(cancelFile); serr == nil {
+		mu.Lock()
+		userStop = true
+		mu.Unlock()
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	st.Turns = res.Turns

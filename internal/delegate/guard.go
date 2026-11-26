@@ -74,12 +74,12 @@ func (g *Guard) Check(tool string, args map[string]any) string {
 }
 
 // patchRe matches the file headers of the apply_patch format.
-var patchRe = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$`)
+var patchRe = regexp.MustCompile(`(?mi)^\s*\*\*\*\s*(?:Add File|Update File|Delete File|Move to)\s*:\s*(.+?)\s*$`)
 
 func patchPaths(text string) []string {
 	var out []string
 	for _, m := range patchRe.FindAllStringSubmatch(text, -1) {
-		out = append(out, m[1])
+		out = append(out, strings.TrimSpace(m[1]))
 	}
 	return out
 }
@@ -175,10 +175,12 @@ func (g *Guard) checkShell(cmd, workdir string) string {
 	// programs by its own flags: refuse the ones that write outside the
 	// workspace or run another executable, and any absolute or parent path.
 	for _, tok := range argv[1:] {
-		l := strings.ToLower(tok)
-		for _, bad := range []string{"-o", "-exec", "-toolexec", "-vettool", "-coverprofile", "-cpuprofile", "-memprofile",
-			"-blockprofile", "-mutexprofile", "-trace", "-outputdir", "-script-shell", "--script-shell", "-c", "-cover"} {
-			if l == bad || strings.HasPrefix(l, bad+"=") {
+		if strings.HasPrefix(tok, "-") {
+			name := strings.ToLower(strings.TrimLeft(tok, "-"))
+			if i := strings.IndexByte(name, '='); i >= 0 {
+				name = name[:i]
+			}
+			if badFlags[name] || strings.HasPrefix(name, "test.") {
 				return "flag " + tok + " is not allowed for worker commands"
 			}
 		}
@@ -202,6 +204,13 @@ func (g *Guard) checkShell(cmd, workdir string) string {
 	return ""
 }
 
+// badFlags are matched after stripping any number of leading dashes, so
+// -exec, --exec and -exec=x are the same flag.
+var badFlags = map[string]bool{"o": true, "c": true, "exec": true, "toolexec": true, "vettool": true,
+	"coverprofile": true, "cpuprofile": true, "memprofile": true, "blockprofile": true, "mutexprofile": true,
+	"trace": true, "outputdir": true, "script-shell": true, "overlay": true, "modfile": true, "pkgdir": true,
+	"cover": true, "coverpkg": true, "work": true, "x": true}
+
 func hasParentSeg(tok string) bool {
 	for _, seg := range strings.FieldsFunc(tok, func(r rune) bool { return r == '/' || r == '\\' || r == '=' }) {
 		if seg == ".." {
@@ -220,34 +229,70 @@ func equal(a, b []string) bool {
 	return true
 }
 
-var grepLineRe = regexp.MustCompile(`^(.+?)[:-]\d+[:-]`)
+// hitRe finds the "<path>:<line>:" (match) and "<path>-<line>-" (context)
+// separators of grep output. A path can itself contain such text, so EVERY
+// candidate prefix is judged, not only the first.
+var hitRe = regexp.MustCompile(`[:-]\d+[:-]`)
 
-// FilterOutput drops lines of a grep result that come from protected files,
-// so a pattern search cannot read a .env that lives inside the workspace.
+// FilterOutput drops lines of a grep/glob result that come from protected
+// files or from the delegate state directory, so a pattern search cannot read
+// a .env or a transcript that lives inside the workspace.
 func (g *Guard) FilterOutput(tool, out string) string {
 	if tool != "grep" && tool != "glob" {
 		return out
 	}
 	var keep []string
 	for _, line := range strings.Split(out, "\n") {
-		head := line
-		if tool == "grep" {
-			if m := grepLineRe.FindStringSubmatch(line); m != nil {
-				head = m[1] // path of a match line (path:12:text) or a context line (path-12-text)
-			} else if i := strings.Index(line, ":"); i > 0 {
-				head = line[:i]
-			}
-		}
-		rel := head
-		if filepath.IsAbs(head) {
-			if r, err := filepath.Rel(g.Workspace, head); err == nil {
-				rel = r
-			}
-		}
-		if denied(rel) {
+		if g.protectedLine(tool, line) {
 			continue
 		}
 		keep = append(keep, line)
 	}
 	return strings.Join(keep, "\n")
+}
+
+func (g *Guard) protectedLine(tool, line string) bool {
+	cands := []string{line}
+	if tool == "grep" {
+		cands = nil
+		for _, m := range hitRe.FindAllStringIndex(line, -1) {
+			cands = append(cands, line[:m[0]])
+		}
+		if i := strings.Index(line, ":"); i > 0 {
+			cands = append(cands, line[:i])
+		}
+		if len(cands) == 0 {
+			cands = []string{line}
+		}
+	}
+	for _, c := range cands {
+		if g.protectedPath(c) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Guard) protectedPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	abs := p
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(g.Workspace, abs)
+	}
+	abs = filepath.Clean(abs)
+	rel, err := filepath.Rel(g.Workspace, abs)
+	if err != nil {
+		rel = p
+	}
+	if denied(rel) {
+		return true
+	}
+	for _, d := range g.Deny {
+		if r, err := filepath.Rel(d, abs); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }

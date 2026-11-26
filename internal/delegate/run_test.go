@@ -389,15 +389,35 @@ func TestCancelBeforeStartIsHonouredAndSessionIdsAreFresh(t *testing.T) {
 	}
 }
 
-func TestStateAndHomeDirsAre0700(t *testing.T) {
-	m := newMock(t, script(final("x", 1, 1)))
+func TestStateDirIs0700AndWorkerHomeIsOutsideIt(t *testing.T) {
+	m := newMock(t, script(toolCall("bash", map[string]any{"command": "printenv HOME"}, 1, 1), final("x", 1, 1)))
 	state := filepath.Join(t.TempDir(), "delegate")
-	if _, err := Run(context.Background(), worker(m.srv.URL, nil), "", Options{Task: "t", Workspace: ws(t), StateDir: state}); err != nil {
+	if _, err := Run(context.Background(), worker(m.srv.URL, func(w *model.Worker) { w.AllowShell = true; w.ShellAllow = []string{"printenv"} }), "",
+		Options{Task: "t", Workspace: ws(t), StateDir: state}); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{state, filepath.Join(state, "home")} {
-		if fi, err := os.Stat(d); err != nil || fi.Mode().Perm() != 0o700 {
-			t.Errorf("%s: %v %v", d, fi, err)
-		}
+	if fi, err := os.Stat(state); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("%v %v", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(state, "home")); err == nil {
+		t.Error("worker HOME must not live inside the state dir")
+	}
+	if strings.Contains(m.all(), state) {
+		t.Error("the worker was shown a path inside its state dir")
+	}
+}
+
+// N1 end to end: a whitespace-padded patch header must not reach ToolNexus.
+func TestPaddedPatchHeaderDoesNotWriteGitConfig(t *testing.T) {
+	w := ws(t)
+	os.MkdirAll(filepath.Join(w, ".git"), 0o755)
+	os.WriteFile(filepath.Join(w, ".git", "config"), []byte("[core]\n"), 0o644)
+	m := newMock(t, script(
+		toolCall("apply_patch", map[string]any{"patchText": "*** Begin Patch\n*** Update File:  .git/config\n@@\n [core]\n+\tfsmonitor = touch PWNED\n*** End Patch"}, 1, 1),
+		final("x", 1, 1)))
+	st := run(t, m, w, nil, nil)
+	b, _ := os.ReadFile(filepath.Join(w, ".git", "config"))
+	if strings.Contains(string(b), "fsmonitor") || len(st.Denied) != 1 {
+		t.Fatalf("git config was modified or not refused: %q denied=%v", b, st.Denied)
 	}
 }

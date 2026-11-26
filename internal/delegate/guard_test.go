@@ -132,3 +132,69 @@ func TestStateDirIsOffLimits(t *testing.T) {
 		}
 	}
 }
+
+// Re-review findings N1-N4 (reproduced by the CEO session).
+func TestPatchHeaderWhitespaceCannotHideAPath(t *testing.T) {
+	g, _ := guardWS(t)
+	for _, p := range []string{
+		"*** Begin Patch\n*** Update File:  .git/config\n@@\n+x\n*** End Patch",
+		"*** Begin Patch\n*** Add File:\t.env\n+x\n*** End Patch",
+		"*** Begin Patch\n   *** Add File: id_rsa\n+x\n*** End Patch",
+		"*** Begin Patch\n*** add file: .ssh/authorized_keys\n+x\n*** End Patch",
+		"*** Begin Patch\n*** Add File :  .env\n+x\n*** End Patch",
+	} {
+		if g.Check("apply_patch", map[string]any{"patchText": p}) == "" {
+			t.Errorf("bypass: %q", p)
+		}
+	}
+}
+
+func TestGrepFilterJudgesEveryPathCandidate(t *testing.T) {
+	g, _ := guardWS(t)
+	for _, line := range []string{
+		"keys/release-2024-01.key:1:-----BEGIN PRIVATE KEY-----",
+		"cfg-2-prod/.env:1:API_KEY=abc",
+		"a-1-b/.git/config:3:x",
+		"deploy/prod.env-12-context",
+	} {
+		if out := g.FilterOutput("grep", line); out != "" {
+			t.Errorf("leak: %q", out)
+		}
+	}
+	if out := g.FilterOutput("grep", "cfg-2-prod/app.go:9:ok"); out == "" {
+		t.Error("a legitimate line with dashes in its path was dropped")
+	}
+}
+
+func TestShellFlagsNormaliseLeadingDashes(t *testing.T) {
+	g, _ := guardWS(t)
+	for _, c := range []string{
+		"go test --toolexec=./x.sh ./...", "go test --exec=./x.sh ./...", "go test --o=out ./...", "go test -test.coverprofile=c.out ./...",
+		"go test -overlay=o.json ./...", "go test -modfile=m.mod ./...", "go test ---exec=x", "go test -test.cpuprofile=c",
+	} {
+		if g.Check("bash", map[string]any{"command": c}) == "" {
+			t.Errorf("allowed: %s", c)
+		}
+	}
+	for _, c := range []string{"go test -v -count=1 ./...", "go test -run TestX -race ./pkg"} {
+		if g.Check("bash", map[string]any{"command": c}) != "" {
+			t.Errorf("refused a normal command: %s", c)
+		}
+	}
+}
+
+func TestGrepAndGlobOutputNeverShowTheStateDirInsideTheWorkspace(t *testing.T) {
+	g, d := guardWS(t)
+	sd := filepath.Join(d, "store", "delegate")
+	os.MkdirAll(sd, 0o700)
+	g.Deny = append(g.Deny, canonical(sd))
+	if out := g.FilterOutput("grep", "store/delegate/w-12345678.json:1:secret transcript"); out != "" {
+		t.Errorf("leak: %q", out)
+	}
+	if out := g.FilterOutput("glob", "store/delegate/w-12345678.json"); out != "" {
+		t.Errorf("leak: %q", out)
+	}
+	if out := g.FilterOutput("glob", "store/other.txt"); out == "" {
+		t.Error("an unrelated file was dropped")
+	}
+}
