@@ -135,3 +135,70 @@ func TestLifecycleInstallCreatesSettingsWhenAbsent(t *testing.T) {
 		t.Fatal("hook missing")
 	}
 }
+
+// A user's hook that shares a matcher group with ours must survive uninstall.
+func TestUninstallKeepsUserHooksInTheSameGroup(t *testing.T) {
+	p := settingsPath(t)
+	shared := `{"hooks": {
+	  "PostToolUse": [{"matcher": "Bash", "hooks": [
+	     {"type": "command", "command": "my-lint.sh"},
+	     {"type": "command", "command": "ctx-optimize hook post-tool", "timeout": 30}]}],
+	  "SessionStart": [{"hooks": [
+	     {"type": "command", "command": "echo hi"},
+	     {"type": "command", "command": "ctx-optimize hook session-start"}]}],
+	  "UserPromptSubmit": [{"hooks": [
+	     {"type": "command", "command": "my-prompt.sh"},
+	     {"type": "command", "command": "ctx-optimize hook-context"}]}]
+	}}`
+	os.WriteFile(p, []byte(shared), 0o644)
+	if _, err := RemoveHooks(); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, p, "PostToolUse", "my-lint.sh") != 1 || count(t, p, "SessionStart", "echo hi") != 1 || count(t, p, "UserPromptSubmit", "my-prompt.sh") != 1 {
+		b, _ := os.ReadFile(p)
+		t.Fatalf("a user hook sharing a group with ours was deleted:\n%s", b)
+	}
+	b, _ := os.ReadFile(p)
+	if strings.Contains(string(b), "ctx-optimize") {
+		t.Fatalf("our hooks must be gone:\n%s", b)
+	}
+	if strings.Contains(string(b), `"matcher": "Bash"`) == false {
+		t.Fatal("the shared group (and its matcher) must be kept")
+	}
+}
+
+func TestSettingsModeIsPreserved(t *testing.T) {
+	p := settingsPath(t)
+	os.WriteFile(p, []byte(`{"a":1}`), 0o600)
+	os.Chmod(p, 0o600)
+	if _, _, err := InstallClaudePostTool(); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(p); info.Mode().Perm() != 0o600 {
+		t.Fatalf("install changed settings.json mode to %v", info.Mode().Perm())
+	}
+	if _, err := RemoveHooks(); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(p); info.Mode().Perm() != 0o600 {
+		t.Fatalf("uninstall changed settings.json mode to %v", info.Mode().Perm())
+	}
+}
+
+func TestSettingsStringsAreNotHTMLEscaped(t *testing.T) {
+	p := settingsPath(t)
+	os.WriteFile(p, []byte(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"a && b < in > out"}]}]}}`), 0o644)
+	InstallClaudePostTool()
+	b, _ := os.ReadFile(p)
+	if !strings.Contains(string(b), "a && b < in > out") || strings.Contains(string(b), esc("0026")) || strings.Contains(string(b), esc("003c")) {
+		t.Fatalf("user strings were HTML-escaped:\n%s", b)
+	}
+	RemoveHooks()
+	b, _ = os.ReadFile(p)
+	if !strings.Contains(string(b), "a && b < in > out") {
+		t.Fatalf("uninstall HTML-escaped user strings:\n%s", b)
+	}
+}
+
+// esc builds a JSON \\uXXXX escape without writing the sequence in source.
+func esc(hex string) string { return "\\" + "u" + hex }

@@ -13,12 +13,12 @@ Status: ACCEPTED — owner direction 2026-11-26. Builds on ADR 39 (`compress`, i
 
 ## Decision
 - `ctx-optimize hook <event>` is the one thin adapter entry; behaviour lives in `internal/compress` (ADR 39) and the existing code.
-  A hook never fails the host: bad payload, unknown event, storage error, interrupted/image results all end as silent success
+  A hook never fails the host (a panic is recovered and unknown flags are accepted): bad payload, unknown event, storage error, interrupted/image results all end as silent success
   with the original result. Events: `post-tool`, `session-start`, `user-prompt` (= the existing `hook-context`), `pre-tool`
   (reserved no-op; no interception is promised).
 - Opt-in only: `install --claude --compress` adds a `PostToolUse` entry (matcher `Bash`, timeout 30) and `--session-check` a
   `SessionStart` entry. The default `install` is byte-for-byte what it was. Merge into settings.json (every other setting and
-  hook untouched, parse failure leaves the file alone), idempotent, removed by `uninstall`.
+  hook untouched, including a user's hook that shares a matcher group with ours; the file's mode is kept and user strings are not HTML-escaped, parse failure leaves the file alone), idempotent, removed by `uninstall`.
 - Devin: nothing is installed for compression because it would save no tokens; `install` says so. Devin gets the global
   instructions, the skill and, via the Claude file, the SessionStart check. We do not claim savings the host does not give.
 - Bypasses: every `ctx-optimize` command, a command that names an artifact path (an intentional recovery read), a result

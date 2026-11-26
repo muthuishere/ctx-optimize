@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 //	hook user-prompt   the existing per-prompt store pointer (hook-context)
 //	hook pre-tool      extension point, deliberately does nothing
 func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
+	defer func() { _ = recover() }() // fail open: a panic is a pass-through, never a host error
 	if len(args) == 0 {
 		return nil
 	}
@@ -93,12 +95,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		resp[k] = v
 	}
 	resp["stdout"], resp["stderr"] = out, ""
-	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
-	if err != nil {
-		return
-	}
-	fmt.Fprintln(stdout, string(b))
 }
 
 // hookSessionStart checks one thing without any model call: a repo that
@@ -119,14 +117,11 @@ func hookSessionStart(args []string, stdout io.Writer) {
 			return
 		}
 	}
-	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "SessionStart",
 		"additionalContext": "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
 			"Run `ctx-optimize up` once (seconds), then use `ctx-optimize query|card|change-plan` instead of grep-and-read.",
 	}})
-	if err == nil {
-		fmt.Fprintln(stdout, string(b))
-	}
 }
 
 // installLifecycle wires the opt-in lifecycle hooks for one platform and says
@@ -165,5 +160,16 @@ func lifecycleNote(what, path string, changed bool, err error) string {
 		return fmt.Sprintf("%s: ✓ installed (%s)", what, path)
 	default:
 		return fmt.Sprintf("%s: ✓ already installed (%s)", what, path)
+	}
+}
+
+// writeHookJSON prints one JSON object without HTML escaping, so previews
+// containing < > & reach the host as written.
+func writeHookJSON(w io.Writer, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err == nil {
+		_, _ = w.Write(buf.Bytes())
 	}
 }

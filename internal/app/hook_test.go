@@ -165,3 +165,34 @@ func TestHookDoesNotChangeCtxOptimizeCommandsRegardlessOfSize(t *testing.T) {
 		t.Fatalf("code mode unaffected: rc=%d %s", rc, out.String())
 	}
 }
+
+type panicReader struct{}
+
+func (panicReader) Read([]byte) (int, error) { panic("boom") }
+
+func TestHookFailsOpenOnPanic(t *testing.T) {
+	var out bytes.Buffer
+	if err := cmdHook([]string{"post-tool"}, &out, panicReader{}); err != nil || out.Len() != 0 {
+		t.Fatalf("a panic must be a silent pass-through, got err=%v out=%q", err, out.String())
+	}
+}
+
+func TestHookUnknownFlagsExitZero(t *testing.T) {
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	rc, out, errb := runWithStdin(t, claudeBashPayload("ls", "a\n", "", nil), "hook", "post-tool", "--bogus", "--nope=1")
+	if rc != 0 || out != "" || errb != "" {
+		t.Fatalf("hook must fail open on unknown flags: rc=%d out=%q err=%q", rc, out, errb)
+	}
+}
+
+func TestHookOutputIsNotHTMLEscaped(t *testing.T) {
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	body := strings.Repeat("<tag> a && b -> c\n", 200)
+	out := runHook(t, claudeBashPayload("make", body, "", nil), "post-tool")
+	if !strings.Contains(out, "<tag> a && b") || strings.Contains(out, esc("003c")) || strings.Contains(out, esc("0026")) {
+		t.Fatalf("hook output was HTML-escaped:\n%s", out)
+	}
+}
+
+// esc builds a JSON \\uXXXX escape without writing the sequence in source.
+func esc(hex string) string { return "\\" + "u" + hex }
