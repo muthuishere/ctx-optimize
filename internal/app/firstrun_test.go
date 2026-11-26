@@ -142,6 +142,75 @@ func TestUninstallIsNotUndoneByTheNextRun(t *testing.T) {
 	}
 }
 
+// ADR 46: a client installed after first run gets its skill on the next verb;
+// a dir the user uninstalled on purpose is never re-added; hooks are untouched.
+func TestTopUpAddsLaterClientButRespectsUninstall(t *testing.T) {
+	home, _ := firstRunHome(t) // claude only
+	t.Setenv(assumeTTYEnv, "1")
+	runRaw(t, "status") // first run: claude skill + stamp
+	codex := filepath.Join(home, ".agents", "skills", "ctx-optimize", "SKILL.md")
+	if _, err := os.Stat(codex); err == nil {
+		t.Fatal("fixture broken: codex skill present before codex exists")
+	}
+	onlyClients(t, "claude", "codex")
+	before := snapshot(t, home)
+	_, stderr, code := runRaw(t, "status")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(codex); err != nil {
+		t.Fatalf("later client got no skill: %v\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "new agent client detected") || !strings.Contains(stderr, "ctx-optimize install") {
+		t.Fatalf("top-up not announced:\n%s", stderr)
+	}
+	after := snapshot(t, home)
+	line := func(snap string) string {
+		for _, l := range strings.Split(snap, "\n") {
+			if strings.Contains(l, "settings.json") {
+				return l
+			}
+		}
+		return ""
+	}
+	if line(before) == "" || line(before) != line(after) {
+		t.Fatalf("top-up touched hook config:\n%s\n%s", line(before), line(after))
+	}
+	// quiet and byte-stable afterwards
+	if _, stderr2, _ := runRaw(t, "status"); strings.Contains(stderr2, "new agent client") {
+		t.Fatalf("re-announced: %s", stderr2)
+	}
+	if again := snapshot(t, home); again != after {
+		t.Fatalf("third run wrote to $HOME again")
+	}
+	// uninstall on purpose, then nothing comes back
+	runCLI(t, 0, "uninstall")
+	gone := snapshot(t, home)
+	runRaw(t, "status")
+	if again := snapshot(t, home); again != gone {
+		t.Fatalf("top-up re-added after uninstall\n%s\n%s", gone, again)
+	}
+}
+
+func TestTopUpSuppressedWithoutTerminalOrWithOptOut(t *testing.T) {
+	home, _ := firstRunHome(t)
+	t.Setenv(assumeTTYEnv, "1")
+	runRaw(t, "status")
+	onlyClients(t, "claude", "codex")
+	before := snapshot(t, home)
+	t.Setenv(noAutoInstallEnv, "1")
+	runRaw(t, "status")
+	if snapshot(t, home) != before {
+		t.Fatal("opt-out ignored")
+	}
+	t.Setenv(noAutoInstallEnv, "")
+	t.Setenv(assumeTTYEnv, "")
+	runRaw(t, "status") // stdout is a buffer, not a terminal
+	if snapshot(t, home) != before {
+		t.Fatal("wrote without a terminal")
+	}
+}
+
 // Suppression is the half that earns the trust. A container running one query
 // in a pipeline must accrete NOTHING in its home directory, and each of these
 // is a case where a human is demonstrably not watching (or has said no).
