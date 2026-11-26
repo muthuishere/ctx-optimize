@@ -140,6 +140,14 @@ func TestDelegateRunEndToEnd(t *testing.T) {
 	if lastAuth.Load().(string) != "Bearer "+secret {
 		t.Fatalf("exec-resolved key did not reach the wire: %q", lastAuth.Load())
 	}
+	// F3: the companion itself refuses when invoked inside a worker (directly,
+	// not through the main binary), even though it clears its environment.
+	hitsBefore := hits.Load()
+	cmd := exec.Command(filepath.Join(bindir, "ctx-optimize-adapters"), "delegate", "run", "--task-file", task, "--workspace", work, "--store", storeRoot)
+	cmd.Env = append(os.Environ(), "CTX_OPTIMIZE_DELEGATE_DEPTH=1", "CTX_OPTIMIZE_GLOBAL_ENV="+filepath.Join(storeRoot, "none"))
+	if b, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(b), "recurse") || hits.Load() != hitsBefore {
+		t.Fatalf("companion must refuse inside a worker without dialing: err=%v hits %d->%d\n%s", err, hitsBefore, hits.Load(), b)
+	}
 	// cancel a finished session wipes its transcript
 	if out, code := run("delegate", "cancel", st.Session); code != 0 {
 		t.Fatalf("cancel: %d %s", code, out)

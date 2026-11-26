@@ -18,6 +18,7 @@ type Guard struct {
 	Workspace  string // canonical absolute path
 	AllowShell bool
 	ShellAllow [][]string // argv prefixes
+	Deny       []string   // canonical directories the worker may never touch (its own state dir)
 }
 
 // NewGuard canonicalises the workspace and parses the shell allowlist.
@@ -89,6 +90,13 @@ func (g *Guard) checkPath(p string) string {
 	if p == "" {
 		return "empty path"
 	}
+	// `..` AFTER a symlink resolves differently in the OS than after Clean:
+	// refuse any parent segment outright rather than reasoning about it.
+	for _, seg := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == filepath.Separator }) {
+		if seg == ".." {
+			return "path contains a parent-directory segment"
+		}
+	}
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(g.Workspace, p)
 	}
@@ -100,6 +108,11 @@ func (g *Guard) checkPath(p string) string {
 	}
 	if denied(rel) {
 		return "path is a protected location (secrets/credentials)"
+	}
+	for _, d := range g.Deny {
+		if r, err := filepath.Rel(d, real); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return "path is inside the delegate state directory"
+		}
 	}
 	return ""
 }
@@ -122,22 +135,30 @@ func canonical(p string) string {
 	}
 }
 
-var deniedDirs = map[string]bool{".git": true, ".ssh": true, ".aws": true, ".gnupg": true, ".kube": true}
+var deniedDirs = map[string]bool{".git": true, ".ssh": true, ".aws": true, ".gnupg": true, ".kube": true, ".docker": true}
+
+var deniedNames = map[string]bool{".npmrc": true, ".netrc": true, ".pypirc": true, ".git-credentials": true,
+	"credentials.json": true, "credentials": true, "kubeconfig": true, "secrets.yaml": true, "secrets.yml": true}
 
 func denied(rel string) bool {
 	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
 		l := strings.ToLower(part)
-		if deniedDirs[l] || l == ".npmrc" || l == ".netrc" || l == ".pypirc" ||
-			strings.HasPrefix(l, ".env") || strings.HasPrefix(l, "id_rsa") || strings.HasPrefix(l, "id_ed25519") ||
-			strings.HasSuffix(l, ".pem") || strings.HasSuffix(l, ".key") {
+		if deniedDirs[l] || deniedNames[l] ||
+			strings.HasPrefix(l, ".env") || strings.HasSuffix(l, ".env") ||
+			strings.HasPrefix(l, "id_rsa") || strings.HasPrefix(l, "id_ed25519") || strings.HasPrefix(l, "id_ecdsa") {
 			return true
+		}
+		for _, suf := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfvars", ".kdbx"} {
+			if strings.HasSuffix(l, suf) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
 // shellMeta is any character that could chain, redirect, substitute or quote.
-const shellMeta = ";&|<>$`\n\r\\(){}*?~\"'!#"
+const shellMeta = ";&|<>$`\n\r\\(){}[]*?~\"'!#"
 
 func (g *Guard) checkShell(cmd, workdir string) string {
 	if !g.AllowShell {
@@ -149,6 +170,21 @@ func (g *Guard) checkShell(cmd, workdir string) string {
 	argv := strings.Fields(cmd)
 	if len(argv) == 0 {
 		return "empty command"
+	}
+	// An allowed command can still be pointed at the outside world or at other
+	// programs by its own flags: refuse the ones that write outside the
+	// workspace or run another executable, and any absolute or parent path.
+	for _, tok := range argv[1:] {
+		l := strings.ToLower(tok)
+		for _, bad := range []string{"-o", "-exec", "-toolexec", "-vettool", "-coverprofile", "-cpuprofile", "-memprofile",
+			"-blockprofile", "-mutexprofile", "-trace", "-outputdir", "-script-shell", "--script-shell", "-c", "-cover"} {
+			if l == bad || strings.HasPrefix(l, bad+"=") {
+				return "flag " + tok + " is not allowed for worker commands"
+			}
+		}
+		if strings.HasPrefix(tok, "/") || strings.Contains(tok, "=/") || hasParentSeg(tok) {
+			return "absolute or parent paths are not allowed in worker commands"
+		}
 	}
 	ok := false
 	for _, pre := range g.ShellAllow {
@@ -166,6 +202,15 @@ func (g *Guard) checkShell(cmd, workdir string) string {
 	return ""
 }
 
+func hasParentSeg(tok string) bool {
+	for _, seg := range strings.FieldsFunc(tok, func(r rune) bool { return r == '/' || r == '\\' || r == '=' }) {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 func equal(a, b []string) bool {
 	for i := range a {
 		if a[i] != b[i] {
@@ -174,6 +219,8 @@ func equal(a, b []string) bool {
 	}
 	return true
 }
+
+var grepLineRe = regexp.MustCompile(`^(.+?)[:-]\d+[:-]`)
 
 // FilterOutput drops lines of a grep result that come from protected files,
 // so a pattern search cannot read a .env that lives inside the workspace.
@@ -184,8 +231,12 @@ func (g *Guard) FilterOutput(tool, out string) string {
 	var keep []string
 	for _, line := range strings.Split(out, "\n") {
 		head := line
-		if i := strings.Index(line, ":"); tool == "grep" && i > 0 {
-			head = line[:i]
+		if tool == "grep" {
+			if m := grepLineRe.FindStringSubmatch(line); m != nil {
+				head = m[1] // path of a match line (path:12:text) or a context line (path-12-text)
+			} else if i := strings.Index(line, ":"); i > 0 {
+				head = line[:i]
+			}
 		}
 		rel := head
 		if filepath.IsAbs(head) {

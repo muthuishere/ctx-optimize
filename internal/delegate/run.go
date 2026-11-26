@@ -67,10 +67,15 @@ var sessionRe = regexp.MustCompile(`^w-[0-9a-f]{8}$`)
 // ValidSession reports whether id is a session id we could have issued.
 func ValidSession(id string) bool { return sessionRe.MatchString(id) }
 
-func newSession() string {
-	b := make([]byte, 4)
-	_, _ = rand.Read(b)
-	return "w-" + hex.EncodeToString(b)
+func newSession(stateDir string) string {
+	for {
+		b := make([]byte, 4)
+		_, _ = rand.Read(b)
+		id := "w-" + hex.EncodeToString(b)
+		if _, err := os.Stat(filepath.Join(stateDir, id+".json")); err != nil {
+			return id
+		}
+	}
 }
 
 // ScrubEnv clears the process environment and restores only a fixed
@@ -109,6 +114,9 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 	if err != nil {
 		return st, err
 	}
+	if abs, err := filepath.Abs(o.StateDir); err == nil {
+		g.Deny = append(g.Deny, canonical(abs))
+	}
 	if o.StateDir == "" {
 		return st, errors.New("state dir is required")
 	}
@@ -120,14 +128,22 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 
 	id := o.Resume
 	if id == "" {
-		id = newSession()
+		id = newSession(o.StateDir)
 	} else if !ValidSession(id) {
 		return st, fmt.Errorf("invalid session id")
 	}
 	st.Session = id
 	st.ReportRef = filepath.Join(o.StateDir, id+".json")
 	cancelFile := filepath.Join(o.StateDir, id+".cancel")
-	_ = os.Remove(cancelFile)
+	// A cancel written just before the run starts is honoured; an old marker is not.
+	if fi, err := os.Stat(cancelFile); err == nil {
+		_ = os.Remove(cancelFile)
+		if time.Since(fi.ModTime()) < time.Minute {
+			_ = os.Remove(st.ReportRef)
+			st.State = "cancelled"
+			return st, nil
+		}
+	}
 
 	maxTurns, secs, maxTok := pick(o.MaxTurns, w.Turns()), pick(o.RunSeconds, w.Seconds()), pick(o.RunTokens, w.RunTokens())
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(secs)*time.Second)
@@ -172,11 +188,12 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 	tools := map[string]bool{"webfetch": false, "question": false, "bash": w.AllowShell}
 	home := filepath.Join(o.StateDir, "home")
 	_ = os.MkdirAll(home, 0o700)
+	_ = os.Chmod(home, 0o700)
 	// A fixed, empty-by-default environment for the worker's shell: nothing of
 	// the parent's (no keys, no tokens). Build caches live in the state dir.
 	shell := []string{"env", "-i", "PATH=" + os.Getenv("PATH"), "HOME=" + home,
 		"GOCACHE=" + filepath.Join(home, "gocache"), "GOPATH=" + filepath.Join(home, "gopath"),
-		"GOTOOLCHAIN=local", "GOFLAGS=-mod=mod", DepthEnv + "=1", "sh", "-c"}
+		"GOTOOLCHAIN=local", "GOFLAGS=-mod=readonly", "GOPROXY=off", "GONOSUMDB=*", "GOFLAGS=-mod=readonly", DepthEnv + "=1", "sh", "-c"}
 	tk, err := tn.CreateToolkit(runCtx, tn.Options{Builtins: tn.BuiltinsConfig{
 		Tools: tools, BaseDir: g.Workspace, ConfineToBaseDir: true, Shell: shell,
 		KillGraceMs: 500,
@@ -190,7 +207,13 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 		return st, err
 	}
 	hooks := &tn.Hooks{
-		BeforeTool: func(_ context.Context, ev tn.BeforeToolEvent) (*tn.ToolOverride, error) {
+		BeforeTool: func(c context.Context, ev tn.BeforeToolEvent) (*tn.ToolOverride, error) {
+			mu.Lock()
+			spent := limit != "" || userStop || c.Err() != nil
+			mu.Unlock()
+			if spent {
+				return &tn.ToolOverride{Result: &tn.ToolResult{IsError: true, Output: "refused: the run budget is exhausted"}}, nil
+			}
 			if reason := g.Check(ev.Name, ev.Args); reason != "" {
 				mu.Lock()
 				denied = append(denied, ev.Name+": "+reason)
@@ -315,7 +338,14 @@ func prune(dir string, days int) {
 	cut := time.Now().AddDate(0, 0, -days)
 	ents, _ := os.ReadDir(dir)
 	for _, e := range ents {
-		if info, err := e.Info(); err == nil && !e.IsDir() && strings.HasSuffix(e.Name(), ".json") && info.ModTime().Before(cut) {
+		info, err := e.Info()
+		if err != nil || e.IsDir() {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(e.Name(), ".json") && info.ModTime().Before(cut):
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		case strings.HasSuffix(e.Name(), ".cancel") && time.Since(info.ModTime()) > time.Hour:
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}

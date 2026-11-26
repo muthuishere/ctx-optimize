@@ -41,6 +41,11 @@ func cmdDelegate(args []string, stdout io.Writer) error {
 		}
 		return delegate.Cancel(stateDir, rest[1])
 	case "run":
+		// Checked BEFORE ScrubEnv (which clears the variable): the companion can
+		// be invoked directly by a process inside a worker.
+		if os.Getenv(delegate.DepthEnv) != "" {
+			return fmt.Errorf("delegation does not recurse: already inside a delegated worker")
+		}
 		cfg, err := model.Load(kv["store"])
 		if err != nil {
 			return err

@@ -361,3 +361,43 @@ func TestNotConfiguredRunsNothing(t *testing.T) {
 		t.Fatal("no worker section must refuse")
 	}
 }
+
+// The over-cap response may carry a tool call: it must NOT run.
+func TestToolCallInTheOverCapTurnDoesNotRun(t *testing.T) {
+	w := ws(t)
+	m := newMock(t, script(
+		toolCall("write", map[string]any{"path": "late.txt", "content": "x"}, 900, 900), // pushes past the cap
+	))
+	st := run(t, m, w, func(o *Options) { o.RunTokens = 500 }, nil)
+	if st.State != "incomplete" || st.Limit != "tokens" {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(w, "late.txt")); err == nil {
+		t.Fatal("a write requested in the over-budget turn still ran")
+	}
+}
+
+func TestCancelBeforeStartIsHonouredAndSessionIdsAreFresh(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "delegate")
+	if err := Cancel(state, "w-1234abcd"); err != nil {
+		t.Fatal(err)
+	}
+	m := newMock(t, script(final("x", 1, 1)))
+	st, err := Run(context.Background(), worker(m.srv.URL, nil), "", Options{Task: "t", Workspace: ws(t), StateDir: state, Resume: "w-1234abcd"})
+	if err != nil || st.State != "cancelled" || m.calls() != 0 {
+		t.Fatalf("%+v %v calls=%d", st, err, m.calls())
+	}
+}
+
+func TestStateAndHomeDirsAre0700(t *testing.T) {
+	m := newMock(t, script(final("x", 1, 1)))
+	state := filepath.Join(t.TempDir(), "delegate")
+	if _, err := Run(context.Background(), worker(m.srv.URL, nil), "", Options{Task: "t", Workspace: ws(t), StateDir: state}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{state, filepath.Join(state, "home")} {
+		if fi, err := os.Stat(d); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v %v", d, fi, err)
+		}
+	}
+}
