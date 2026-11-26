@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/model"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/verify"
 )
 
 // delegateDepthEnv marks a process already inside a delegated worker (same
@@ -16,7 +18,7 @@ import (
 // package, it links ToolNexus).
 const delegateDepthEnv = "CTX_OPTIMIZE_DELEGATE_DEPTH"
 
-const delegateUsage = "usage: ctx-optimize delegate <status | run --task-file FILE [--workspace DIR] [--resume ID] [--max-turns N] [--run-seconds N] [--run-tokens N] | cancel ID>"
+const delegateUsage = "usage: ctx-optimize delegate <status | run --task-file FILE [--workspace DIR] [--resume ID] [--max-turns N] [--run-seconds N] [--run-tokens N] | cancel ID | verify --workspace DIR --baseline DIR --criteria FILE [--expect-hash H] | snapshot --workspace DIR>"
 
 // cmdDelegate is the user-invoked surface of the bounded worker loop (ADR 43,
 // issue #31). `status` is local and free. `run` and `cancel` go through the
@@ -25,6 +27,10 @@ const delegateUsage = "usage: ctx-optimize delegate <status | run --task-file FI
 // delegate again.
 func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 	f := parseFlags(args)
+	// verify and snapshot are local, model-free and need no config.
+	if len(f.args) > 0 && (f.args[0] == "verify" || f.args[0] == "snapshot") {
+		return cmdDelegateVerify(f, stdout)
+	}
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
 		return err
@@ -81,4 +87,37 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 		return model.RunCompanionVerb(context.Background(), "delegate", root, []string{"cancel", f.args[1]}, nil, stdout, stderr)
 	}
 	return fmt.Errorf("unknown delegate command %q — %s", f.args[0], delegateUsage)
+}
+
+// cmdDelegateVerify is the parent's independent check (issue #32, ADR 44):
+// it runs the project's tests itself and prints one JSON verdict. Exit status
+// is 0 only for "verified"; incomplete, blocked and unknown are errors.
+func cmdDelegateVerify(f *flags, stdout io.Writer) error {
+	ws := f.strs["workspace"]
+	if ws == "" {
+		ws = "."
+	}
+	if f.args[0] == "snapshot" {
+		h, err := verify.Snapshot(ws)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, h)
+		return nil
+	}
+	if f.strs["baseline"] == "" || f.strs["criteria"] == "" {
+		return fmt.Errorf("%s", delegateUsage)
+	}
+	var v verify.Verdict
+	if c, err := verify.LoadCriteria(f.strs["criteria"]); err != nil {
+		v = verify.Verdict{State: verify.Unknown, Reasons: []string{"criteria unreadable: " + err.Error()}}
+	} else {
+		v = verify.Run(context.Background(), ws, f.strs["baseline"], c, verify.Options{ExpectHash: f.strs["expect-hash"]})
+	}
+	b, _ := json.Marshal(v)
+	fmt.Fprintln(stdout, string(b))
+	if v.State != verify.Verified {
+		return fmt.Errorf("verification: %s", v.State)
+	}
+	return nil
 }

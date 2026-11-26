@@ -24,3 +24,20 @@ See `config.example.yaml`. The credential is an env-var NAME or an exec argv, ne
 
 ## Limits
 Verification is the caller's job (#32). Tool-calling quality depends on your model. The token cap is checked after each model call, so a run can overshoot by one call (tool calls requested in that over-budget turn are refused). Windows shell allowlisting is not supported in this slice.
+
+## Verify what the worker did (`delegate verify`)
+`done` is the worker's claim; this is the parent's check. It runs the project's own tests and replays your **baseline** tests, and never calls a model.
+```
+ctx-optimize delegate snapshot --workspace DIR                       # hash of the tree (no .git)
+ctx-optimize delegate verify --workspace DIR --baseline DIR --criteria FILE [--expect-hash H]
+```
+`criteria.json` (kept OUTSIDE the workspace, fixed before the run): `{"min_tests": 2, "protected": ["calc_test.go"], "frozen": ["go.mod"], "timeout_s": 120}`. `baseline` is a reference tree holding the real tests (and a working implementation, so the replay has a known-good set). One JSON line out; exit status 0 only for `verified`.
+
+| state | meaning |
+|---|---|
+| `verified` | the worker's suite passes with at least `min_tests` (>= 1) passes and no skips; **only the baseline's tests** (every worker-written `_test.go` is removed from a copy, the baseline's put back) all pass against the worker's code; frozen files are byte-identical; no worker `TestMain`, no `os.Exit`/`log.Fatal` in an `init` or new test file |
+| `incomplete` | any of the above failed (a weakened, emptied, renamed, skipped or deleted test fails the replay; a printed `--- PASS` is not an event) |
+| `blocked` | cannot check: no `go`, no `go.mod`, missing tree, timeout, or the workspace changed since `--expect-hash` (stale) |
+| `unknown` | criteria unreadable or unsafe (absolute or `..` paths, `min_tests` < 1, a protected or frozen path missing from the baseline) or a baseline with no passing tests; never rounded up to a pass |
+
+Canary: the replay adds an always-failing test (random name) to every package that has baseline tests and requires it to be reported failing; a test process that exits early or prints fake events from the worker's own non-test code never reports it, so the replay is rejected. Not covered, by design: `testdata/` and other fixtures the baseline tests read are trusted unless you list them in `frozen`; non-test helpers a baseline test calls are the worker's code and are trusted (the baseline decides what counts); a worker that reads the canary file at run time and fakes its name is a malicious worker, which is out of scope. Trust model: this catches a lazy or mistaken worker (false claims, weakened, emptied, skipped or deleted tests, fake output). It is **not** a defence against a malicious worker: the tests and the worker's code run unsandboxed with your privileges (`go test -json` turns printed `--- PASS` text into real events, so the replay and the TestMain/init checks, not the event stream, are what stop that). `timeout_s` applies to each of the three test runs and kills the whole process group. Run it in a container for untrusted workers. Known false-`incomplete` (fails closed): the canary is planted in every directory holding a test file, so test files under `testdata/`, `vendor/`, `_x`/`.x` directories or nested modules (which `go test ./...` skips) report "canary missing". Limits: Go projects only; a green suite that never exercises the broken behaviour still passes; baseline replay needs intended behaviour changes to be declared in the baseline beforehand; no model-judged criteria in this slice (the optional JEV check is a later, downgrade-only step).
