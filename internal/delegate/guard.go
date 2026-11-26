@@ -109,10 +109,8 @@ func (g *Guard) checkPath(p string) string {
 	if denied(rel) {
 		return "path is a protected location (secrets/credentials)"
 	}
-	for _, d := range g.Deny {
-		if r, err := filepath.Rel(d, real); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
-			return "path is inside the delegate state directory"
-		}
+	if g.insideDeny(real) {
+		return "path is inside the delegate state directory"
 	}
 	return ""
 }
@@ -303,11 +301,48 @@ func (g *Guard) protectedPath(base, p string) bool {
 	if denied(rel) || denied(p) {
 		return true
 	}
+	if g.insideDeny(abs) {
+		return true
+	}
 	for _, d := range g.Deny {
-		if r, err := filepath.Rel(d, abs); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		if tailMatches(d, p) {
 			return true
 		}
-		if tailMatches(d, p) {
+	}
+	return false
+}
+
+// insideDeny reports whether p is a denied directory or below one, by FILE
+// IDENTITY (os.SameFile on every existing ancestor), not by comparing text:
+// macOS and Windows disks ignore case, so "Store/DELEGATE" is the same
+// directory as "store/delegate" and a string compare would miss it.
+func (g *Guard) insideDeny(p string) bool {
+	if len(g.Deny) == 0 {
+		return false
+	}
+	var denyInfo []os.FileInfo
+	for _, d := range g.Deny {
+		if fi, err := os.Stat(d); err == nil {
+			denyInfo = append(denyInfo, fi)
+		}
+	}
+	for cur := filepath.Clean(p); ; {
+		if fi, err := os.Stat(cur); err == nil {
+			for _, di := range denyInfo {
+				if os.SameFile(fi, di) {
+					return true
+				}
+			}
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	// textual fallback (a deny dir that does not exist yet), case-insensitive
+	for _, d := range g.Deny {
+		if r, err := filepath.Rel(strings.ToLower(d), strings.ToLower(p)); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 			return true
 		}
 	}
@@ -328,7 +363,7 @@ func tailMatches(deny, p string) bool {
 	for j := 1; j <= len(cd) && j <= len(dd); j++ {
 		ok := true
 		for k := 0; k < j; k++ {
-			if cd[k] != dd[len(dd)-j+k] {
+			if !strings.EqualFold(cd[k], dd[len(dd)-j+k]) {
 				ok = false
 				break
 			}
