@@ -70,7 +70,7 @@ var ciEnvVars = []string{
 // build task runs to check the binary exists.
 var noAutoInstallVerbs = map[string]bool{
 	"install": true, "uninstall": true, "update": true,
-	"hook-context": true, "__autosync": true, "compress": true, "read-lines": true,
+	"hook-context": true, "__autosync": true, "compress": true, "read-lines": true, "hook": true,
 	"version": true, "--version": true, "-v": true,
 	"help": true, "--help": true, "-h": true,
 }

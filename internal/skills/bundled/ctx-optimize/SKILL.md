@@ -268,6 +268,7 @@ routing to grep is the correct behaviour, not a fallback you should apologise fo
 
 ## Deep guides
 
+- `./references/compress.md` — `compress` / `read-lines`: a result ending in `Original: <path>` is a compressed preview; recover exact lines with `ctx-optimize read-lines <path> --from N --to M`; opt-in hooks
 - `./references/code-mode.md` — `code` verb: one program chaining the read-only verbs in one process; `--input`/`--json`, exit codes 0/1/2
 - `./references/onboarding.md` — set up a store on a NEW repo or monorepo:
   scan → confirm the full module list → `init --scan --yes && add .`, verify

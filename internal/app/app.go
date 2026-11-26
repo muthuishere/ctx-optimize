@@ -178,6 +178,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdInstall(rest, stdout)
 	case "hook-context":
 		err = cmdHookContext(rest, stdout)
+	case "hook": // lifecycle hooks, opt-in via install (ADR 40); never fails the host
+		err = cmdHook(rest, stdout, os.Stdin)
 	case "update":
 		err = cmdUpdate(rest, stdout)
 	case "uninstall":
@@ -3336,6 +3338,12 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			}
 		}
 		fmt.Fprintf(stdout, "%-9s skill %s\n%-9s hook  %s\n", plat, skillNote, "", hookNote)
+		// Opt-in lifecycle hooks (ADR 40). Never part of the default install.
+		if f.bools["compress"] || f.bools["session-check"] {
+			for _, line := range installLifecycle(plat, f.bools["compress"], f.bools["session-check"]) {
+				fmt.Fprintf(stdout, "%-9s %s\n", "", line)
+			}
+		}
 	}
 	// GLOBAL always-on rule — the standing instruction across every repo:
 	// use the store before grep where one exists, and OFFER to create the
@@ -3718,6 +3726,12 @@ commands:
   read-lines <artifact> --from N [--to M]
                               exact original lines (with their numbers) of a
                               compressed output; never recompressed
+  hook post-tool|session-start|user-prompt|pre-tool
+                              thin host adapter for lifecycle hooks, run by the host,
+                              not by you: post-tool compresses a large successful Bash
+                              result (Claude Code); session-start says so when a repo
+                              needs "up"; pre-tool is a reserved no-op. Opt in with
+                              install --claude --compress [--session-check]
   services [list] [--json]     effective services registry (SDK-mediated egress:
                               embedded defaults + machine + repo overrides)
   services add <file|url>     validate + install a registry file into
