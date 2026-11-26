@@ -25,5 +25,5 @@ first delegation in a session; if no worker is configured, say so and continue y
 4. Send only what is missing via `--resume`. Stop after 2 retries, or sooner if
    a retry makes no progress, and finish it yourself.
 
-Detail: `ctx-optimize delegate help handoff|resume|openspec`.
+Cancel: `ctx-optimize delegate cancel <session>`. Reference: docs/delegate.md.
 Nothing here spends money unless the user configured a model.
