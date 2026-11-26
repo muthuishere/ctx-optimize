@@ -67,3 +67,14 @@ Replacement of tool output works on Claude Code only (#26). On Devin a compressi
 - Go-install constraint: documented, no postinstall claim.
 - Update/repeat/opt-out/uninstall/permissions tests: exist for skill #1 and the hooks; need parameterising for skill #2.
 - Hook registration firing on Claude and Devin: verified in #26; Klark needs no hook of its own.
+
+## 7. Owner decisions (2026-11-26, via CEO) — binding for implementation
+
+**(a) First run may register the SessionStart pointer.** Conditions: fixed short text with no changing values (a timestamp or counter costs about 14k re-written cache tokens per session, #35); merged idempotently into the existing hooks without overwriting any user entry; removed by `uninstall`; listed in the install output. Compression and anything that changes tool output or spends money stay opt-in.
+
+**(b) Skill directory rule, by client detection:**
+- write `~/.claude/skills` when Claude Code **or Devin** is present (Devin reads it);
+- write `~/.agents/skills` only when a client that reads `.agents` and does **not** read `.claude` is detected (Codex and similar);
+- never write both just for Devin.
+Consequence: Devin-only and Claude-only machines get exactly one copy, so `devin skills list` shows the skill once. Unknown clients get nothing automatically; the explicit `install` verb keeps its `--claude/--codex/--agents` overrides for repair.
+Open for the reviewer: Klark's own `--install-skill` writes `~/.agents`, so a Klark-installed copy plus ours can still duplicate on Devin; document, do not fight it.
