@@ -45,6 +45,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		for _, s := range sources.RegisteredSchemes() {
 			fmt.Fprintln(stdout, s)
 		}
+	case "model": // optional ToolNexus-backed model calls (ADR 39)
+		err = cmdModel(rest, os.Stdin, stdout)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "%s %s (%s, %s)\n", sources.CompanionName, version.Version, version.Commit, version.Date)
 	default:
@@ -66,6 +68,7 @@ usage:
   %[1]s capture <ENV_NAME>   dial the source named by the env var, Batch JSON on stdout
   %[1]s help <scheme>        setup card for one connector
   %[1]s schemes              registered connector schemes, one per line
+  %[1]s model ...            optional ToolNexus decision/completion calls (ctx-optimize model)
   %[1]s --version            print version
 
 Invoked by ctx-optimize's exec bridge; argv carries NAMES only — the value
