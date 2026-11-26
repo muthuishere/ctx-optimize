@@ -28,6 +28,9 @@ type GlobalConfig struct {
 	// .ctxoptimize/config.json overrides this; CTX_OPTIMIZE_AUTOSYNC overrides
 	// both.
 	Autosync AutosyncMode `json:"autosync,omitempty"`
+	// Compress tunes `compress` (ADR 2026-11-26-recoverable-compression); the
+	// zero value means the built-in defaults.
+	Compress *CompressConfig `json:"compress,omitempty"`
 
 	// Legacy v0.2.6 shape ({"agents":{"type":...}}) — read-only alias,
 	// never written back.
@@ -71,4 +74,13 @@ func SaveGlobalConfig(root string, c *GlobalConfig) error {
 		return err
 	}
 	return os.WriteFile(globalConfigPath(root), append(data, '\n'), 0o644)
+}
+
+// CompressConfig is the machine-wide tuning of deterministic output
+// compression. Every field is optional; 0 means the default.
+type CompressConfig struct {
+	Lines     int `json:"lines,omitempty"`      // outputs up to this many lines pass through (default 25)
+	Bytes     int `json:"bytes,omitempty"`      // ...unless longer than this many bytes (default 8192)
+	LineBytes int `json:"line_bytes,omitempty"` // a preview line longer than this is clipped (default 400)
+	KeepDays  int `json:"keep_days,omitempty"`  // artifacts older than this are removed on write (default 7)
 }

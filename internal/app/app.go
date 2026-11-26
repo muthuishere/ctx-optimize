@@ -110,6 +110,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdAdapters(rest, stdout)
 	case "query", "ask": // `ask` — same verb graphify users reach for
 		err = cmdQuery(rest, stdout, stderr)
+	case "compress": // deterministic recoverable compression of a large tool output (ADR 2026-11-26)
+		err = cmdCompress(rest, stdout, os.Stdin)
+	case "read-lines": // exact original lines of a compressed output, never recompressed
+		err = cmdReadLines(rest, stdout)
 	case "search": // cross-OS literal sweep — same RE2 + file set as boundary rules (ADR 2026-08-13)
 		err = cmdSearch(rest, stdout)
 	case "services": // D5 services registry — the dependency IS the boundary (ADR 2026-08-13)
@@ -746,6 +750,11 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			return *k.glob, "global"
 		}
 		return "ALL", "default"
+	}
+	// compress.* are numeric tuning knobs for `compress` (ADR 2026-11-26),
+	// global only; they live beside the enumerated keys but are not enumerated.
+	if len(f.args) >= 1 && strings.HasPrefix(f.args[0], "compress.") {
+		return configCompress(f.args, gcfg, storeRoot, stdout)
 	}
 	switch len(f.args) {
 	case 0: // list
@@ -3697,6 +3706,18 @@ commands:
                               SAME file set as the extractor — gitignore +
                               skip-dirs + size cap — so counts line up with
                               what gather saw. file:line:text by default
+  compress [--command C] [--exit-code N] [--file F|stdin]
+           [--lines N] [--bytes N]
+                              deterministic, RECOVERABLE compression of a large
+                              tool output (no model): a small one passes through;
+                              a large one is saved byte-for-byte as an artifact and
+                              replaced by the first/middle/last three lines, every
+                              error/warning/verdict line, original line numbers and
+                              "..." between omitted regions. ctx-optimize's own
+                              commands (--command) always pass through unchanged
+  read-lines <artifact> --from N [--to M]
+                              exact original lines (with their numbers) of a
+                              compressed output; never recompressed
   services [list] [--json]     effective services registry (SDK-mediated egress:
                               embedded defaults + machine + repo overrides)
   services add <file|url>     validate + install a registry file into
