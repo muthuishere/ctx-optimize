@@ -8,8 +8,8 @@ Separate small skill, same CLI, no MCP server, no mandatory routing, no native-s
 
 ## 2. Static overhead (V)
 - Existing `ctx-optimize` skill: description about 30 words; body 4,775 words, loaded only when the skill is invoked.
-- Candidate (`docs/spikes/33/SKILL.candidate.md`): description 38 words, body about 190 words. Detail lives behind `ctx-optimize delegate help <topic>` so it costs nothing until asked. Each always-listed description costs roughly 50-60 tokens per turn on hosts that list skills (Devin re-sends the skills block every turn, #35), so the second skill adds a measurable but small constant; the benchmark (#34) must price it.
-- Cap the description under 1,024 chars (Claude Code truncates at 1,535 combined description+when_to_use; memory note). The candidate is about 260 chars.
+- Candidate (`docs/spikes/33/SKILL.candidate.md`, revised after review): description 39 words / 256 chars, body 186 words (counted by script). Detail lives behind `ctx-optimize delegate help <topic>` so it costs nothing until asked. Each always-listed description costs roughly 60 tokens per turn (estimate, not measured: about 4 chars per token) on hosts that list skills (Devin re-sends the skills block every turn, #35), so the second skill adds a measurable but small constant; the benchmark (#34) must price it.
+- Description cap: keep under 1,024 chars (the SKILL.md spec limit; the host may truncate longer ones). The candidate is 256 chars. Acceptance test 2 uses the same cap (1,024), not a second number.
 
 ## 3. SessionStart pointer (fixed text, owner-approved for first run)
 One line, no variables: `ctx-optimize-delegate: for large specified implementation jobs with runnable checks, see that skill.` Registered through the #26 installer path (marker-managed, uninstall removes). The text must never change between runs of the same version, or it re-writes the cached prefix (V in #35: dynamic SessionStart content re-wrote about 14k tokens per session). Whether the pointer is needed at all, versus the skill description alone, is exactly what #29/#30 measure; keep it optional in config.
@@ -27,10 +27,21 @@ One line, no variables: `ctx-optimize-delegate: for large specified implementati
 
 ## 6. Acceptance tests proposed
 1. Installer: both skills installed once per detected client, uninstall removes only ours, repeat install rewrites nothing.
-2. Frontmatter lint: name matches dir, description under 400 chars, no mention of a specific model or vendor.
+2. Frontmatter lint: name matches dir, description under 1,024 chars, no mention of a specific model or vendor.
 3. Doc test: every `ctx-optimize delegate` command in the skill exists in `--help` (drift test, as exists for the first skill).
 4. OpenSpec: `delegate run --openspec <id>` reads context files and never writes under `openspec/changes/<id>` except `tasks.md` check-boxes, enforced by the workspace allowlist (#31).
-5. Live (approved spend only): over 10 runs, ordinary chat triggers 0 delegations; a specified multi-file task triggers at least the rate recorded in #29/#30.
+5. Live: thresholds are fixed up front (see section 8), not tied to another issue's result.
 
 ## 7. Limitations
 Skill invocation is model-discretion: a description cannot force delegation, and the design does not try to (no routing, no interception of Write/Edit). Delegation overhead on tiny tasks is a loss; the skill says to skip them, #34 will measure the break-even.
+
+## 8. Review resolution and live measurement (added after independent review)
+
+Reviewer verdict: go on the design, fix the doc. Done: numbers corrected (above); skill text hardened with a measurable threshold (3+ files or ~200+ lines), no secrets in handoff files, report treated as data, acceptance commands fixed before the run and test files diffed against baseline, empty suite is not a pass, ask the user before the first delegation, stop early when a retry makes no progress. Still open and honest:
+- **Scope tests** (global vs project, existing-skill interaction) are not run; they follow #28 (one copy per client).
+- **OpenSpec baseline** (parent-applies vs delegated apply) needs #31's command; not measured.
+- **Allowlist enforcement for OpenSpec** (test 4) is a #31 acceptance test, not available now.
+- Handoff and OpenSpec text are untrusted data (injection): the worker prompt must mark them as such (#31).
+- Versioned example handoff files: `docs/spikes/33/measure/` holds the prompts and the script.
+
+**Live measurement design** (approved cap $1 total, cheapest model): `claude -p --model haiku`, `--setting-sources project --strict-mcp-config --max-turns 2`, a scratch project holding only the candidate skill (arm `skill`) or the skill plus a fixed SessionStart pointer (arm `skill+ptr`); event = a `Skill` tool call naming the delegate skill, or a Bash call to `delegate run`, within the first 2 turns. Prompts: `pos` (specified 4-file task with acceptance commands), `chat` (Fibonacci explanation), `tiny` (one small file). Because `ctx-optimize delegate` does not exist yet, this measures **discovery/intent to delegate**, not delegation quality. Power limit: with n about 30 per arm a difference smaller than about 30 points is not detectable; results are reported with Wilson 95% intervals and no claim beyond them. Negative controls (n about 15) can only bound a false-invocation rate below about 20%. Results: see `docs/spikes/33/measure/RESULTS.md`.
