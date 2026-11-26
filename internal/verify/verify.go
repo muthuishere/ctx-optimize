@@ -35,6 +35,9 @@ type Criteria struct {
 	Task string `json:"task,omitempty"`
 	// MinTests is how many tests must pass in the worker's own suite.
 	MinTests int `json:"min_tests"`
+	// Language is go (default), node or python. Empty detects from the baseline
+	// (go.mod, then package.json, then test*.py).
+	Language string `json:"language,omitempty"`
 	// Protected test files: the baseline copies are replayed over a copy of
 	// the worker's code, so weakening, emptying, renaming or deleting one
 	// cannot help.
@@ -58,6 +61,11 @@ func LoadCriteria(path string) (*Criteria, error) {
 	}
 	if c.MinTests < 1 {
 		return nil, errors.New("min_tests must be at least 1 (a suite with no tests proves nothing)")
+	}
+	if c.Language != "" {
+		if _, ok := langByName(c.Language); !ok {
+			return nil, errors.New("language must be go, node or python")
+		}
 	}
 	return &c, nil
 }
@@ -93,11 +101,17 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 			return Verdict{State: Blocked, Reasons: []string{"workspace or baseline missing"}}
 		}
 	}
-	if _, err := exec.LookPath("go"); err != nil {
-		return Verdict{State: Blocked, Reasons: []string{"go is not installed"}}
+	lg := detectLang(baseline)
+	if c.Language != "" {
+		lg, _ = langByName(c.Language)
 	}
-	if _, err := os.Stat(filepath.Join(workspace, "go.mod")); err != nil {
-		return Verdict{State: Blocked, Reasons: []string{"no go.mod in the workspace"}}
+	if _, err := exec.LookPath(lg.tool); err != nil {
+		return Verdict{State: Blocked, Reasons: []string{lg.tool + " is not installed"}}
+	}
+	if lg.marker != "" {
+		if _, err := os.Stat(filepath.Join(workspace, lg.marker)); err != nil {
+			return Verdict{State: Blocked, Reasons: []string{"no " + lg.marker + " in the workspace"}}
+		}
 	}
 	if o.ExpectHash != "" {
 		now, err := Snapshot(workspace)
@@ -132,7 +146,7 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	var reasons []string
 	// 0. a worker must not take over the test process (a TestMain or init that
 	// exits early or prints fake events), see suspicious().
-	reasons = append(reasons, suspicious(workspace, baseline)...)
+	reasons = append(reasons, lg.suspicious(workspace, baseline)...)
 	// 1. frozen files byte-identical to the baseline
 	for _, f := range c.Frozen {
 		if sum(filepath.Join(workspace, f)) != sum(filepath.Join(baseline, f)) {
@@ -140,7 +154,7 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 		}
 	}
 	// 2. the worker's own suite, run fresh
-	res, err := runTests(ctx, workspace, timeout)
+	res, err := lg.run(ctx, workspace, timeout)
 	if err != nil {
 		return Verdict{State: Blocked, Reasons: []string{err.Error()}}
 	}
@@ -171,8 +185,10 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	// files (all of them, plus the protected paths) are put back. A TestMain
 	// or fake output added by the worker therefore never runs here.
 	_ = filepath.WalkDir(cp, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(p, "_test.go") {
-			_ = os.Remove(p)
+		if err == nil && !d.IsDir() {
+			if rel, e := filepath.Rel(cp, p); e == nil && lg.isTest(filepath.ToSlash(rel)) {
+				_ = os.Remove(p)
+			}
 		}
 		return nil
 	})
@@ -181,9 +197,11 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 		restore[filepath.ToSlash(f)] = true
 	}
 	_ = filepath.WalkDir(baseline, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(p, "_test.go") {
+		if err == nil && !d.IsDir() {
 			rel, _ := filepath.Rel(baseline, p)
-			restore[filepath.ToSlash(rel)] = true
+			if lg.isTest(filepath.ToSlash(rel)) {
+				restore[filepath.ToSlash(rel)] = true
+			}
 		}
 		return nil
 	})
@@ -198,13 +216,13 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	// which the replay keeps) never reports it failing, so the replay is not
 	// trusted. The name is random per run.
 	canary := "TestZZCanary" + randHex()
-	canaryPkgs := addCanaries(cp, canary)
-	rep, err := runTests(ctx, cp, timeout)
+	canaryPkgs := lg.canary(cp, canary)
+	rep, err := lg.run(ctx, cp, timeout)
 	if err != nil {
 		return Verdict{State: Blocked, Reasons: []string{err.Error()}}
 	}
 	for k := range rep.failed {
-		if strings.HasSuffix(k, " "+canary) {
+		if strings.Contains(k, canary) {
 			delete(rep.failed, k)
 		}
 	}
@@ -223,7 +241,7 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	if len(rep.skipped) > 0 {
 		reasons = append(reasons, "baseline replay has skipped tests")
 	}
-	want, err := runTests(ctx, baseline, timeout)
+	want, err := lg.run(ctx, baseline, timeout)
 	if err != nil {
 		return Verdict{State: Blocked, Reasons: []string{err.Error()}}
 	}
