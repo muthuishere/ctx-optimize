@@ -210,8 +210,9 @@ export default async function* (source) {
     if (e.type !== 'test:pass' && e.type !== 'test:fail') continue;
     const d = e.data;
     if (d.details && d.details.type === 'suite') continue;
+    if (d.file && d.name && path.basename(d.file) === d.name) continue; // file-level wrapper, not a test
     const file = d.file ? path.relative(process.cwd(), d.file).split(path.sep).join('/') : '';
-    rows.push({ file, name: d.name, status: e.type === 'test:fail' ? 'fail' : (d.skip !== undefined || d.todo !== undefined) ? 'skip' : 'pass' });
+    rows.push({ file, name: d.name + '@' + (d.line || 0), status: e.type === 'test:fail' ? 'fail' : (d.skip !== undefined || d.todo !== undefined) ? 'skip' : 'pass' });
   }
   fs.writeFileSync(__OUT__, JSON.stringify({ done: true, tests: rows }));
 }
@@ -245,7 +246,7 @@ class R(unittest.TestResult):
     def addFailure(self, t, e): rows.append({'file': '', 'name': t.id(), 'status': 'fail'})
     def addError(self, t, e): rows.append({'file': '', 'name': t.id(), 'status': 'fail'})
     def addSkip(self, t, r): rows.append({'file': '', 'name': t.id(), 'status': 'skip'})
-    def addExpectedFailure(self, t, e): rows.append({'file': '', 'name': t.id(), 'status': 'pass'})
+    def addExpectedFailure(self, t, e): rows.append({'file': '', 'name': t.id(), 'status': 'skip'})
     def addUnexpectedSuccess(self, t): rows.append({'file': '', 'name': t.id(), 'status': 'fail'})
     def addSubTest(self, t, sub, e):
         if e is not None: rows.append({'file': '', 'name': str(sub), 'status': 'fail'})
