@@ -103,8 +103,9 @@ func maybeFirstRunInstall(cmd string, stdout, stderr io.Writer) {
 	if len(written) == 0 {
 		return
 	}
-	fmt.Fprintf(stderr, "ctx-optimize: first run — installed the agent skill, the prompt hook and a SessionStart hook (fixed text, in ~/.claude/settings.json when Claude Code or Devin is present), writing %s. Undo with `ctx-optimize uninstall`; skip with %s=1.\n",
+	fmt.Fprintf(stderr, "ctx-optimize: first run — installed the agent skill, the prompt hook and a SessionStart hook (fixed text, in ~/.claude/settings.json when Claude Code or Devin is present; Devin also gets its post-compaction pointer hooks in ~/.config/devin/config.json), writing %s. Undo with `ctx-optimize uninstall`; skip with %s=1.\n",
 		strings.Join(written, ", "), noAutoInstallEnv)
+	fmt.Fprintf(stderr, "ctx-optimize: installed an agent CLI later? Run `ctx-optimize install` to add its skill and hooks.\n")
 	fmt.Fprintf(stderr, "ctx-optimize: `ctx-optimize install` additionally adds the always-on \"knowledge graph before grep\" rule to your global ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md — first run does not touch those, or any repo.\n")
 }
 
@@ -260,6 +261,14 @@ func firstRunInstall() ([]string, error) {
 	// step first run cannot perform.
 	if hookPlats["claude"] && skills.ReadsClaudeSettings() {
 		if p, changed, err := skills.InstallClaudeSessionStart(); err == nil && changed {
+			written = appendUnique(written, p)
+		}
+	}
+
+	// Devin: post-compaction flag + one-shot pointer in its own config.json
+	// (verified path, ADR 42). Same safety rules: only if it parses.
+	if len(hookPlats) > 0 && skills.OnPath("devin") {
+		if p, changed, err := skills.InstallDevinHooks(); err == nil && changed {
 			written = appendUnique(written, p)
 		}
 	}

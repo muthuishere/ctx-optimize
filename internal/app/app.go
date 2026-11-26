@@ -3307,11 +3307,20 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			case plat == "devin":
 				// Devin writes no hook file: it reads the Claude hook AND
 				// AGENTS.md natively — say which lane covers it here.
+				if len(allowedHooks) > 0 {
+					if dp, changed, derr := skills.InstallDevinHooks(); derr != nil {
+						note = " · devin post-compaction hooks skipped (" + derr.Error() + ")"
+					} else if changed {
+						note = " · post-compaction pointer hooks → " + dp
+					} else {
+						note = " · post-compaction pointer hooks already in " + dp
+					}
+				}
 				switch {
 				case allowedHooks["claude"]:
-					hookNote = "✓ covered — devin reads the Claude hook in ~/.claude/settings.json natively"
+					hookNote = "✓ covered — devin reads the Claude hook in ~/.claude/settings.json natively" + note
 				case len(allowedHooks) > 0:
-					hookNote = "✓ covered — devin reads AGENTS.md + ~/.agents/skills natively"
+					hookNote = "✓ covered — devin reads AGENTS.md + ~/.agents/skills natively" + note
 				default:
 					hookNote = "covered by AGENTS.md alone (global config hooks = NONE)"
 				}
