@@ -11,15 +11,15 @@ line that mattered. A model summary would be a model call and a second source of
 post-tool hook of issue #26 calls too. No model, no per-command parser, no external compression dependency.
 - Passes through unchanged: output of at most `lines` lines (default 25) AND at most `bytes` (default 8192; the guard
   for very long lines); every `ctx-optimize` command (matched per simple command, so `cd x && ctx-optimize q | head`
-  counts) however large; a result that already names one of our artifacts (no recursion); a preview that would not be
-  smaller than the input; any storage error.
+  counts) however large; a result that already names one of our artifacts (no recursion); binary output (a NUL byte or invalid UTF-8); a newline counts as a command separator when matching `ctx-optimize`; a preview that would not be
+  smaller than the input (sized before anything is written, so no artifact is created for it); any storage error.
 - Otherwise the exact original is saved byte for byte to `<store root>/artifacts/<sha256[:16]>.txt` (dir 0700, file
   0600, content-addressed so the same output is one file, files untouched for `keep_days` (7) removed on write) and the
   result becomes: first three, middle three, last three lines plus every diagnostic line (error, warning, exception,
   failed, passed, success ... whole-word, case-insensitive; at most 40, first and last half kept), each as
   `N | verbatim text` with its original line number, `...` between omitted regions, no counts or prose, then
   `exit status: N` only when the caller supplied the real status (never inferred), `Original: <path>` and one
-  `read-lines` command for the first omitted range. A preview line over `line_bytes` (400) is clipped at a rune
+  `read-lines` command for the first omitted range (or the whole text when only a long line was clipped), always printed. A preview line over `line_bytes` (400) is clipped at a rune
   boundary with `…`; the exact line stays recoverable.
 - `read-lines <artifact> --from N [--to M]` returns exact lines with numbers, never recompressed, and reads only
   files inside the artifact directory (symlinks and `..` refused): it is a recovery verb, not a file reader.

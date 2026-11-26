@@ -13,6 +13,13 @@ import (
 // Dir is the artifact directory under a store root.
 func Dir(storeRoot string) string { return filepath.Join(storeRoot, "artifacts") }
 
+// PathFor is where Save would put text: content-addressed, so it is known before
+// anything is written (a preview can be sized and rejected without touching disk).
+func PathFor(storeRoot, text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return filepath.Join(Dir(storeRoot), hex.EncodeToString(sum[:])[:16]+".txt")
+}
+
 // Save writes text byte-for-byte as a content-addressed artifact (the same
 // output always lands in the same file) with owner-only permissions, and
 // removes artifacts older than keepDays. It returns the absolute path.
@@ -21,8 +28,7 @@ func Save(storeRoot, text string, keepDays int) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(text))
-	path := filepath.Join(dir, hex.EncodeToString(sum[:])[:16]+".txt")
+	path := PathFor(storeRoot, text)
 	if existing, err := os.ReadFile(path); err != nil || string(existing) != text {
 		tmp, err := os.CreateTemp(dir, ".tmp-*")
 		if err != nil {

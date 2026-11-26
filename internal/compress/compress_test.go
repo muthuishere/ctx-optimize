@@ -269,3 +269,58 @@ func TestRangeErrors(t *testing.T) {
 }
 
 func runtimeUnix() bool { return filepath.Separator == '/' }
+
+func TestNewlineSeparatesCommands(t *testing.T) {
+	for _, c := range []string{"cd repo\nctx-optimize query x", "set -e\n\nctx-optimize code run -", "echo hi\n  ctx-optimize card X"} {
+		if !BypassCommand(c) {
+			t.Errorf("a ctx-optimize command on its own line must bypass: %q", c)
+		}
+	}
+	if BypassCommand("echo hi\necho ctx-optimizer") {
+		t.Error("a lookalike word must not bypass")
+	}
+}
+
+func TestBinaryOutputIsNotCompressed(t *testing.T) {
+	root := t.TempDir()
+	for name, bin := range map[string]string{
+		"NUL byte":      strings.Repeat("abc\x00def\n", 500),
+		"invalid UTF-8": strings.Repeat("ok\xff\xfe line\n", 500),
+	} {
+		out, changed, _ := Process(root, Input{Text: bin}, Options{}, 0)
+		if changed || out != bin {
+			t.Errorf("%s: binary output must pass through unchanged", name)
+		}
+	}
+	if _, err := os.Stat(Dir(root)); err == nil {
+		t.Error("no artifact directory should be created for output we decline")
+	}
+}
+
+func TestNoArtifactWhenPreviewIsNotShorter(t *testing.T) {
+	root := t.TempDir()
+	// 30 two-byte lines: over the line threshold, but any preview plus the
+	// Original/Read lines is longer than the input itself.
+	text := strings.Repeat("x\n", 30)
+	out, changed, _ := Process(root, Input{Text: text}, Options{}, 0)
+	if changed || out != text {
+		t.Fatal("a preview that is not shorter must not replace the output")
+	}
+	if _, err := os.Stat(Dir(root)); err == nil {
+		t.Fatal("and no artifact may be written for it")
+	}
+}
+
+func TestReadLinesHintIsAlwaysPrinted(t *testing.T) {
+	root := t.TempDir()
+	// one huge line: nothing is "omitted" as whole lines, but it is clipped.
+	long := strings.Repeat("word ", 20000)
+	out, changed, art := Process(root, Input{Text: long}, Options{}, 0)
+	if !changed {
+		t.Fatal("a single huge line must compress")
+	}
+	want := "ctx-optimize read-lines " + filepath.FromSlash(art) + " --from 1 --to 1"
+	if !strings.Contains(out, want) {
+		t.Fatalf("hint missing %q in:\n%s", want, out)
+	}
+}
