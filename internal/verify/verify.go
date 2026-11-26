@@ -321,6 +321,16 @@ func addCanaries(root, name string) []string {
 		if err != nil || !d.IsDir() {
 			return nil
 		}
+		if p != root {
+			// go test ./... skips these; a canary there would never run.
+			b := d.Name()
+			if b == "testdata" || b == "vendor" || strings.HasPrefix(b, "_") || strings.HasPrefix(b, ".") {
+				return filepath.SkipDir
+			}
+			if _, e := os.Stat(filepath.Join(p, "go.mod")); e == nil {
+				return filepath.SkipDir
+			}
+		}
 		ents, _ := os.ReadDir(p)
 		pkgName := ""
 		for _, e := range ents {
@@ -358,7 +368,11 @@ func moduleName(root string) string {
 	for _, l := range strings.Split(string(b), "\n") {
 		l = strings.TrimSpace(l)
 		if strings.HasPrefix(l, "module ") {
-			return strings.Trim(strings.TrimSpace(strings.TrimPrefix(l, "module ")), "\"")
+			l = strings.TrimPrefix(l, "module ")
+			if i := strings.Index(l, "//"); i >= 0 {
+				l = l[:i]
+			}
+			return strings.Trim(strings.TrimSpace(l), "\"")
 		}
 	}
 	return ""
