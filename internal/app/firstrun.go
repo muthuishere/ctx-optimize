@@ -103,7 +103,7 @@ func maybeFirstRunInstall(cmd string, stdout, stderr io.Writer) {
 	if len(written) == 0 {
 		return
 	}
-	fmt.Fprintf(stderr, "ctx-optimize: first run — installed the agent skill + prompt hook, writing %s. Undo with `ctx-optimize uninstall`; skip with %s=1.\n",
+	fmt.Fprintf(stderr, "ctx-optimize: first run — installed the agent skill, the prompt hook and a SessionStart hook (fixed text, in ~/.claude/settings.json when Claude Code or Devin is present), writing %s. Undo with `ctx-optimize uninstall`; skip with %s=1.\n",
 		strings.Join(written, ", "), noAutoInstallEnv)
 	fmt.Fprintf(stderr, "ctx-optimize: `ctx-optimize install` additionally adds the always-on \"knowledge graph before grep\" rule to your global ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md — first run does not touch those, or any repo.\n")
 }
@@ -143,6 +143,15 @@ func firstRunEligible(cmd string, stdout io.Writer) bool {
 		}
 	}
 	return true
+}
+
+func appendUnique(list []string, p string) []string {
+	for _, x := range list {
+		if x == p {
+			return list
+		}
+	}
+	return append(list, p)
 }
 
 func isCI() bool {
@@ -187,9 +196,21 @@ func firstRunInstall() ([]string, error) {
 			gcfg = c
 		}
 	}
-	skillDirs, err := skills.SkillTargets(gcfg.Skills)
+	// An explicit machine-global `skills` setting wins; otherwise one copy per
+	// detected client (ADR 42). No client detected: write nothing, leave no
+	// stamp, so a client installed later still gets its first run.
+	var skillDirs []string
+	var err error
+	if gcfg.Skills != "" {
+		skillDirs, err = skills.SkillTargets(gcfg.Skills)
+	} else {
+		skillDirs, err = skills.AutoSkillTargets()
+	}
 	if err != nil {
 		return nil, err
+	}
+	if len(skillDirs) == 0 {
+		return nil, nil
 	}
 	hookPlats, err := skills.HookPlatforms(gcfg.Hooks)
 	if err != nil {
@@ -217,6 +238,9 @@ func firstRunInstall() ([]string, error) {
 		if !hookPlats[h.plat] {
 			continue
 		}
+		if h.plat == "claude" && !skills.ReadsClaudeSettings() {
+			continue // no Claude Code or Devin here: no ~/.claude/settings.json litter
+		}
 		if h.plat != "claude" && !skills.OnPath(h.plat) {
 			continue
 		}
@@ -225,7 +249,18 @@ func firstRunInstall() ([]string, error) {
 			continue // a hook we cannot write is not worth failing the verb over
 		}
 		if changed {
-			written = append(written, p)
+			written = appendUnique(written, p)
+		}
+	}
+
+	// SessionStart: ADR 42. Fixed text only (the hook emits nothing that
+	// varies per run), merged into settings.json only if it parses, never
+	// replacing a user's entry. Claude Code reads it natively and Devin reads
+	// the same file. Codex gets no hook here: its hooks need a one-time trust
+	// step first run cannot perform.
+	if hookPlats["claude"] && skills.ReadsClaudeSettings() {
+		if p, changed, err := skills.InstallClaudeSessionStart(); err == nil && changed {
+			written = appendUnique(written, p)
 		}
 	}
 

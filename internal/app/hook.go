@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
@@ -21,6 +23,9 @@ import (
 //	hook post-tool     compress a large successful Bash result (Claude Code)
 //	hook session-start one short line, only when this repo needs `up`
 //	hook user-prompt   the existing per-prompt store pointer (hook-context)
+//	hook post-compaction  Devin: record that the context was compacted (flag file)
+//	hook pointer          Devin: on the next prompt after a compaction, inject the
+//	                      fixed pointer ONCE and clear the flag (ADR 42)
 //	hook pre-tool      extension point, deliberately does nothing
 func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	defer func() { _ = recover() }() // fail open: a panic is a pass-through, never a host error
@@ -35,6 +40,10 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 		hookSessionStart(rest, stdout)
 	case "user-prompt":
 		_ = cmdHookContext(rest, stdout)
+	case "post-compaction":
+		hookPostCompaction(stdin)
+	case "pointer":
+		hookPointer(stdout)
 	case "pre-tool":
 		_, _ = io.Copy(io.Discard, stdin) // reserved: no interception is promised or implemented
 	}
@@ -172,4 +181,48 @@ func writeHookJSON(w io.Writer, v any) {
 	if err := enc.Encode(v); err == nil {
 		_, _ = w.Write(buf.Bytes())
 	}
+}
+
+// PointerText is the fixed one-line reminder. It must never contain anything
+// that varies per run: a changing SessionStart/early-context value re-writes
+// the cached prefix (measured, #35). It is deliberately short.
+const PointerText = "ctx-optimize: where a .ctxoptimize store exists, use `ctx-optimize query|card|change-plan` before grep-and-read."
+
+func compactionFlagPath() (string, error) {
+	p, err := firstRunStampPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "compacted.flag"), nil
+}
+
+// hookPostCompaction records that a compaction happened. Verified on Devin
+// 2026.8.18: SessionStart does not re-fire after /compact and the
+// PostCompaction hook's own additionalContext is ignored, so the injection has
+// to happen on the NEXT UserPromptSubmit (verified: reached the model once).
+// Claude Code needs none of this: SessionStart:compact re-injects natively.
+func hookPostCompaction(stdin io.Reader) {
+	_, _ = io.Copy(io.Discard, stdin)
+	p, err := compactionFlagPath()
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {
+		return
+	}
+	_ = os.WriteFile(p, []byte("1\n"), 0o600)
+}
+
+// hookPointer injects PointerText exactly once after a compaction. No flag,
+// no output: ordinary prompts cost nothing and the cache prefix is untouched.
+func hookPointer(stdout io.Writer) {
+	p, err := compactionFlagPath()
+	if err != nil {
+		return
+	}
+	if os.Remove(p) != nil { // absent (the usual case) or unremovable: stay silent
+		return
+	}
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "UserPromptSubmit", "additionalContext": PointerText}})
 }

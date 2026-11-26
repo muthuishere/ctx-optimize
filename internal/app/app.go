@@ -3284,8 +3284,8 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	for _, plat := range plats {
 		skillNote, hookNote := "—", "—"
 		dir := agentsDir
-		if plat == "claude" {
-			dir = claudeDir
+		if d, err := skills.SkillDirFor(plat); err == nil {
+			dir = d // one copy per client: claude/devin/copilot -> .claude, codex -> .agents (ADR 42)
 		}
 		if doSkills {
 			d, err := skillFor(dir)

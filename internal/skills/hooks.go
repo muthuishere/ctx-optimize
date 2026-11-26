@@ -88,6 +88,11 @@ func marshalSettings(v any) ([]byte, error) {
 // writeSettings replaces p atomically and keeps the file's existing mode (a
 // 0600 settings.json stays 0600); a new file is 0644.
 func writeSettings(p string, data []byte) error {
+	// A settings.json that is itself a symlink must stay one: write through to
+	// its target instead of replacing the link with a regular file.
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		p = real
+	}
 	mode := os.FileMode(0o644)
 	if info, err := os.Stat(p); err == nil {
 		mode = info.Mode().Perm()

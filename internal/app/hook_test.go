@@ -196,3 +196,40 @@ func TestHookOutputIsNotHTMLEscaped(t *testing.T) {
 
 // esc builds a JSON \\uXXXX escape without writing the sequence in source.
 func esc(hex string) string { return "\\" + "u" + hex }
+
+func TestDevinPointerIsInjectedExactlyOnceAfterCompaction(t *testing.T) {
+	home, _ := firstRunHome(t)
+	_ = home
+	run := func(ev string) string {
+		var out bytes.Buffer
+		if err := cmdHook([]string{ev}, &out, strings.NewReader(`{"summary":"x"}`)); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := run("pointer"); got != "" {
+		t.Fatalf("no compaction yet, but pointer printed: %q", got)
+	}
+	if got := run("post-compaction"); got != "" {
+		t.Fatalf("post-compaction must print nothing (Devin ignores it): %q", got)
+	}
+	first := run("pointer")
+	if !strings.Contains(first, PointerText) || !strings.Contains(first, `"UserPromptSubmit"`) {
+		t.Fatalf("first prompt after compaction must carry the pointer: %q", first)
+	}
+	if got := run("pointer"); got != "" {
+		t.Fatalf("pointer must be one-shot, got again: %q", got)
+	}
+	// two compactions in a row still produce one injection
+	run("post-compaction")
+	run("post-compaction")
+	if run("pointer") == "" || run("pointer") != "" {
+		t.Fatal("repeated flag writes must still inject once")
+	}
+}
+
+func TestPointerTextIsFixedAndShort(t *testing.T) {
+	if len(PointerText) > 160 || strings.ContainsAny(PointerText, "\n") {
+		t.Fatalf("pointer must be one short line: %q", PointerText)
+	}
+}
