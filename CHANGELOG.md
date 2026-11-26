@@ -8,6 +8,9 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — `delegate`: bounded worker loop on your own model (#31, ADR 43)
+- `ctx-optimize delegate status|run|cancel` (companion binary): an agent loop on the model you configure (`worker` section), tools confined to one workspace, shell off by default, hard turn/token/time budgets, resumable sessions, transcripts 0600 with retention. Never automatic; no default model.
+
 ## [Unreleased]
 
 - **Optional ToolNexus decision and completion models: the foundation (issue #25, ADR 41).**

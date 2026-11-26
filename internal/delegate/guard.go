@@ -1,0 +1,202 @@
+// Package delegate is the bounded worker loop behind `ctx-optimize delegate`
+// (ADR 43, issue #31). guard.go is pure stdlib: the path and command policy
+// applied to every tool call before it runs. It is a GUARDRAIL, not a sandbox:
+// a worker with write + an allowed test command runs its own code with the
+// user's privileges.
+package delegate
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Guard decides whether one tool call may run.
+type Guard struct {
+	Workspace  string // canonical absolute path
+	AllowShell bool
+	ShellAllow [][]string // argv prefixes
+}
+
+// NewGuard canonicalises the workspace and parses the shell allowlist.
+func NewGuard(workspace string, allowShell bool, shellAllow []string) (*Guard, error) {
+	abs, err := filepath.Abs(workspace)
+	if err != nil {
+		return nil, err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: %w", err)
+	}
+	if st, err := os.Stat(real); err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("workspace %q is not a directory", workspace)
+	}
+	g := &Guard{Workspace: real, AllowShell: allowShell}
+	for _, s := range shellAllow {
+		g.ShellAllow = append(g.ShellAllow, strings.Fields(s))
+	}
+	return g, nil
+}
+
+// allowedTools is every tool the worker may call; webfetch and question are
+// absent on purpose (also disabled in the toolkit).
+var allowedTools = map[string]bool{
+	"read": true, "write": true, "edit": true, "grep": true, "glob": true,
+	"apply_patch": true, "todowrite": true, "bash": true,
+}
+
+// Check returns "" when the call may run, else the reason it is refused.
+func (g *Guard) Check(tool string, args map[string]any) string {
+	if !allowedTools[tool] {
+		return "tool " + tool + " is not available to the worker"
+	}
+	str := func(k string) string { s, _ := args[k].(string); return s }
+	switch tool {
+	case "read", "write", "edit":
+		return g.checkPath(str("path"))
+	case "grep", "glob":
+		if p := str("path"); p != "" {
+			return g.checkPath(p)
+		}
+	case "apply_patch":
+		for _, p := range patchPaths(str("patchText")) {
+			if r := g.checkPath(p); r != "" {
+				return r
+			}
+		}
+	case "bash":
+		return g.checkShell(str("command"), str("workdir"))
+	}
+	return ""
+}
+
+// patchRe matches the file headers of the apply_patch format.
+var patchRe = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$`)
+
+func patchPaths(text string) []string {
+	var out []string
+	for _, m := range patchRe.FindAllStringSubmatch(text, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// checkPath refuses a path whose canonical form is outside the workspace or
+// names a secret-bearing location.
+func (g *Guard) checkPath(p string) string {
+	if p == "" {
+		return "empty path"
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(g.Workspace, p)
+	}
+	p = filepath.Clean(p)
+	real := canonical(p)
+	rel, err := filepath.Rel(g.Workspace, real)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "path is outside the workspace"
+	}
+	if denied(rel) {
+		return "path is a protected location (secrets/credentials)"
+	}
+	return ""
+}
+
+// canonical resolves symlinks on the longest existing prefix, so a
+// not-yet-created file below a symlinked directory is still judged by where
+// it would really land.
+func canonical(p string) string {
+	cur, tail := p, ""
+	for {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, tail)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		tail = filepath.Join(filepath.Base(cur), tail)
+		cur = parent
+	}
+}
+
+var deniedDirs = map[string]bool{".git": true, ".ssh": true, ".aws": true, ".gnupg": true, ".kube": true}
+
+func denied(rel string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		l := strings.ToLower(part)
+		if deniedDirs[l] || l == ".npmrc" || l == ".netrc" || l == ".pypirc" ||
+			strings.HasPrefix(l, ".env") || strings.HasPrefix(l, "id_rsa") || strings.HasPrefix(l, "id_ed25519") ||
+			strings.HasSuffix(l, ".pem") || strings.HasSuffix(l, ".key") {
+			return true
+		}
+	}
+	return false
+}
+
+// shellMeta is any character that could chain, redirect, substitute or quote.
+const shellMeta = ";&|<>$`\n\r\\(){}*?~\"'!#"
+
+func (g *Guard) checkShell(cmd, workdir string) string {
+	if !g.AllowShell {
+		return "shell is disabled (worker.allow_shell is false)"
+	}
+	if strings.ContainsAny(cmd, shellMeta) {
+		return "shell syntax (pipes, chaining, substitution, quotes, redirects) is not allowed"
+	}
+	argv := strings.Fields(cmd)
+	if len(argv) == 0 {
+		return "empty command"
+	}
+	ok := false
+	for _, pre := range g.ShellAllow {
+		if len(argv) >= len(pre) && equal(argv[:len(pre)], pre) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return "command is not on the worker's allowlist"
+	}
+	if workdir != "" {
+		return g.checkPath(workdir)
+	}
+	return ""
+}
+
+func equal(a, b []string) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// FilterOutput drops lines of a grep result that come from protected files,
+// so a pattern search cannot read a .env that lives inside the workspace.
+func (g *Guard) FilterOutput(tool, out string) string {
+	if tool != "grep" && tool != "glob" {
+		return out
+	}
+	var keep []string
+	for _, line := range strings.Split(out, "\n") {
+		head := line
+		if i := strings.Index(line, ":"); tool == "grep" && i > 0 {
+			head = line[:i]
+		}
+		rel := head
+		if filepath.IsAbs(head) {
+			if r, err := filepath.Rel(g.Workspace, head); err == nil {
+				rel = r
+			}
+		}
+		if denied(rel) {
+			continue
+		}
+		keep = append(keep, line)
+	}
+	return strings.Join(keep, "\n")
+}

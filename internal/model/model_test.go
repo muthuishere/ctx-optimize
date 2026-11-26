@@ -241,3 +241,27 @@ func TestYAMLErrorsNeverEchoValues(t *testing.T) {
 		t.Errorf("an unknown key should be named: %v", err)
 	}
 }
+
+func TestWorkerSectionValidation(t *testing.T) {
+	ok := "worker:\n  base_url: http://127.0.0.1:8080/v1\n  style: openai\n  model: m\n"
+	c, err := Parse([]byte(ok))
+	if err != nil || c.Worker == nil || c.Worker.Turns() != DefaultWorkerTurns || c.Worker.AllowShell {
+		t.Fatalf("minimal worker: %+v %v", c, err)
+	}
+	for name, bad := range map[string]string{
+		"no style":        "worker:\n  base_url: http://127.0.0.1:1/v1\n  model: m\n",
+		"no model":        "worker:\n  base_url: http://127.0.0.1:1/v1\n  style: openai\n",
+		"remote no key":   "worker:\n  base_url: https://api.example.com/v1\n  style: openai\n  model: m\n",
+		"shell no list":   ok + "  allow_shell: true\n",
+		"list no shell":   ok + "  shell_allow: [\"go test\"]\n",
+		"shell syntax":    ok + "  allow_shell: true\n  shell_allow: [\"go test | cat\"]\n",
+		"negative budget": ok + "  max_turns: -1\n",
+	} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("%s: want a validation error", name)
+		}
+	}
+	if _, err := Parse([]byte(ok + "  allow_shell: true\n  shell_allow: [\"go test\", \"go vet\"]\n")); err != nil {
+		t.Errorf("valid shell config rejected: %v", err)
+	}
+}

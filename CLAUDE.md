@@ -3,7 +3,8 @@
 Standalone Go CLI + agent skill. **The binary is deterministic: no LLM calls,
 no embeddings, no MCP, no credentials at rest — ever. The MAIN binary keeps
 no DB drivers; the `ctx-optimize-adapters` companion carries them, dialing
-ONLY inside `add`/`up`/`capture` at the user's command** (same doctrine as
+ONLY inside `add`/`up`/`capture` — and `model test` / `delegate run`, which call the
+model the USER configured — at the user's command, never automatically** (same doctrine as
 `update` and the zig download). The host agent is the only intelligence;
 DB/bucket/queue/API schemas enter via native sources (env-var name → URL →
 connector), everything else via adapter scripts through the validated

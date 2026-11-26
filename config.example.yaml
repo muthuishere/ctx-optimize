@@ -39,3 +39,16 @@ completion:                     # ToolNexus client (one prompt, no tools)
 #   base_url: http://127.0.0.1:8080/v1
 #   style: openai
 #   model: local
+
+# `ctx-optimize delegate run` — a bounded agent loop on the model YOU pick.
+# Optional. Nothing runs unless you invoke it. No default model or endpoint.
+# worker:
+#   base_url: http://127.0.0.1:8080/v1   # self-hosted needs no credential;
+#   style: openai                        # a remote endpoint needs api_key_env
+#   model: local-coder                   #   or api_key_exec (NAMES only, never values)
+#   max_turns: 20                        # default 20
+#   max_run_tokens: 200000               # whole-run cap (prompt+completion), default 200000
+#   run_seconds: 1200                    # whole-run deadline, default 1200
+#   retention_days: 7                    # resume transcripts are deleted after this
+#   allow_shell: false                   # default false. When true it is a FILTER, not a
+#   shell_allow: []                      #   sandbox: e.g. ["go test", "go vet", "npm test"]

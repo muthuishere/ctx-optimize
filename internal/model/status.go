@@ -17,6 +17,13 @@ func Status(w io.Writer, storeRoot string, cfg *Config) {
 	}
 	section(w, "decision", cfg.Decision)
 	section(w, "completion", cfg.Completion)
+	if cfg.Worker == nil {
+		fmt.Fprintf(w, "worker: not configured\n")
+	} else {
+		section(w, "worker", &cfg.Worker.Section)
+		fmt.Fprintf(w, "worker limits: turns=%d run_tokens=%d seconds=%d shell=%v retention_days=%d\n",
+			cfg.Worker.Turns(), cfg.Worker.RunTokens(), cfg.Worker.Seconds(), cfg.Worker.AllowShell, cfg.Worker.Retention())
+	}
 }
 
 func section(w io.Writer, name string, s *Section) {

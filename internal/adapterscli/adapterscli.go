@@ -47,6 +47,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	case "model": // optional ToolNexus-backed model calls (ADR 41)
 		err = cmdModel(rest, os.Stdin, stdout)
+	case "delegate": // bounded worker loop on the user's model (ADR 43)
+		err = cmdDelegate(rest, stdout)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "%s %s (%s, %s)\n", sources.CompanionName, version.Version, version.Commit, version.Date)
 	default:

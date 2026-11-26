@@ -31,6 +31,9 @@ const FileName = "config.yaml"
 type Config struct {
 	Decision   *Section `yaml:"decision,omitempty"`
 	Completion *Section `yaml:"completion,omitempty"`
+	// Worker configures `delegate run` (ADR 43, issue #31): a bounded agent loop
+	// on the model the USER picked. Never run automatically.
+	Worker *Worker `yaml:"worker,omitempty"`
 }
 
 // Section configures one API. Field names follow the ToolNexus registry
@@ -161,6 +164,11 @@ func (c *Config) Validate() error {
 		}
 		if c.Completion.Style != "openai" && c.Completion.Style != "anthropic" {
 			return errors.New("completion: style must be openai or anthropic")
+		}
+	}
+	if c.Worker != nil {
+		if err := c.Worker.validate(); err != nil {
+			return err
 		}
 	}
 	return nil
