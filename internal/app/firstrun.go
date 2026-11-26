@@ -163,6 +163,61 @@ type firstRunStamp struct {
 // It writes the skill dir only (hooks stay the explicit `install`'s job: they
 // edit user config files), same gates as first run, and only for dirs the
 // stamp has never seen, so uninstall is still respected. Never fails the verb.
+func readStamp() (string, firstRunStamp, bool) {
+	var st firstRunStamp
+	p, err := firstRunStampPath()
+	if err != nil {
+		return "", st, false
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || json.Unmarshal(b, &st) != nil {
+		return p, st, false
+	}
+	// A stamp that says nothing (hand-edited, truncated) knows no dirs: acting
+	// on it would treat every uninstalled dir as new.
+	if st.At == "" && len(st.Paths) == 0 && len(st.Seen) == 0 {
+		return p, st, false
+	}
+	return p, st, true
+}
+
+// recordSeenClients is called by the explicit install and uninstall: whatever
+// clients are detected at that moment are marked as handled, so a later
+// uninstall is never undone by a top-up for a client the stamp has not seen.
+func recordSeenClients() {
+	p, st, ok := readStamp()
+	if !ok {
+		return
+	}
+	targets, err := skills.AutoSkillTargets()
+	if err != nil {
+		return
+	}
+	dirty := false
+	known := map[string]bool{}
+	for _, x := range st.Seen {
+		known[x] = true
+	}
+	for _, x := range st.Paths {
+		known[x] = true
+	}
+	for _, d := range targets {
+		if !known[d] {
+			st.Seen = appendUnique(st.Seen, d)
+			dirty = true
+		}
+	}
+	if !dirty {
+		return
+	}
+	for _, x := range st.Paths {
+		st.Seen = appendUnique(st.Seen, x)
+	}
+	if nb, err := json.MarshalIndent(st, "", "  "); err == nil {
+		_ = os.WriteFile(p, append(nb, '\n'), 0o644)
+	}
+}
+
 func maybeTopUp(cmd string, stdout, stderr io.Writer) {
 	if os.Getenv(noAutoInstallEnv) != "" || isCI() || !isTerminal(stdout) || noAutoInstallVerbs[cmd] {
 		return
@@ -170,22 +225,17 @@ func maybeTopUp(cmd string, stdout, stderr io.Writer) {
 	if _, known := verbFlags[cmd]; !known {
 		return
 	}
-	stampPath, err := firstRunStampPath()
+	stampPath, st, ok := readStamp()
+	if !ok {
+		return
+	}
+	root, err := store.Root("")
 	if err != nil {
 		return
 	}
-	b, err := os.ReadFile(stampPath)
-	if err != nil {
-		return
-	}
-	var st firstRunStamp
-	if json.Unmarshal(b, &st) != nil {
-		return
-	}
-	if root, err := store.Root(""); err == nil {
-		if c, err := store.LoadGlobalConfig(root); err == nil && c.Skills != "" {
-			return // an explicit skills setting is the user's decision, not ours to widen
-		}
+	c, err := store.LoadGlobalConfig(root)
+	if err != nil || c.Skills != "" {
+		return // unreadable config, or an explicit skills setting: not ours to widen
 	}
 	targets, err := skills.AutoSkillTargets()
 	if err != nil {

@@ -192,6 +192,51 @@ func TestTopUpAddsLaterClientButRespectsUninstall(t *testing.T) {
 	}
 }
 
+// Review finding: explicit install then uninstall, with a later client the
+// stamp never saw, must not be undone by the next verb. Also a legacy stamp
+// (at+paths only) and an empty stamp.
+func TestTopUpInstallThenUninstallSticks(t *testing.T) {
+	home, _ := firstRunHome(t)
+	t.Setenv(assumeTTYEnv, "1")
+	runRaw(t, "status")
+	onlyClients(t, "claude", "codex")
+	runCLI(t, 0, "install", "--skills")
+	runCLI(t, 0, "uninstall")
+	gone := snapshot(t, home)
+	runRaw(t, "status")
+	if again := snapshot(t, home); again != gone {
+		t.Fatalf("top-up undid an explicit install+uninstall\n%s\n%s", gone, again)
+	}
+}
+
+func TestTopUpLegacyAndEmptyStamps(t *testing.T) {
+	home, _ := firstRunHome(t)
+	t.Setenv(assumeTTYEnv, "1")
+	runRaw(t, "status")
+	stamp := filepath.Join(home, ".config", "ctx-optimize", "auto-install.json")
+	claude := filepath.Join(home, ".claude", "skills", "ctx-optimize")
+	// legacy: only at + paths (as written before ADR 46); claude uninstalled
+	legacy := "{\n  \"at\": \"2026-11-01T00:00:00Z\",\n  \"paths\": [\n    " + "\"" + claude + "\"\n  ]\n}\n"
+	if err := os.WriteFile(stamp, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runCLI(t, 0, "uninstall")
+	gone := snapshot(t, home)
+	runRaw(t, "status")
+	if again := snapshot(t, home); again != gone {
+		t.Fatalf("legacy stamp: uninstalled dir came back\n%s", again)
+	}
+	// an empty stamp knows nothing and must do nothing
+	if err := os.WriteFile(stamp, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, home)
+	runRaw(t, "status")
+	if snapshot(t, home) != before {
+		t.Fatal("an empty stamp triggered a write")
+	}
+}
+
 func TestTopUpSuppressedWithoutTerminalOrWithOptOut(t *testing.T) {
 	home, _ := firstRunHome(t)
 	t.Setenv(assumeTTYEnv, "1")
