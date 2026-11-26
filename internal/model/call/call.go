@@ -1,5 +1,5 @@
 // Package call holds the ToolNexus-linked model calls. Only the companion
-// binary imports it (ADR 39): the main binary must not link ToolNexus.
+// binary imports it (ADR 41): the main binary must not link ToolNexus.
 package call
 
 import (
@@ -19,7 +19,7 @@ import (
 // This file is the ONLY place ToolNexus is imported. It adds no model client:
 // Decide is tn.CreateClassifier + tn.Ask, Complete is tn.CreateClient +
 // Client.Run with a nil toolkit (no tools). Compiled into the companion
-// binary only (ADR 39).
+// binary only (ADR 41).
 
 // privateKeyEnv is the process-private variable the resolved decision
 // credential is handed to the classifier through (it accepts an env-var NAME,

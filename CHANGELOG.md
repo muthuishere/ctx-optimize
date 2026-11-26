@@ -10,7 +10,7 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
-- **Optional ToolNexus decision and completion models: the foundation (issue #25, ADR 39).**
+- **Optional ToolNexus decision and completion models: the foundation (issue #25, ADR 41).**
   One global `~/ctxoptimize/config.yaml` (sample `config.example.yaml`) with independently
   optional `decision` and `completion` sections (`base_url`, `model`, `style`, credential
   reference, `timeout_seconds`, `retries`, `max_tokens`). Credentials are an env-var NAME or a

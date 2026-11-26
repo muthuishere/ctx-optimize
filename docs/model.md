@@ -1,7 +1,7 @@
 # Optional models: `decision` and `completion`
 
 ctx-optimize is deterministic: no model runs unless you configure one **and** invoke it. This page is the foundation
-only (ADR 39, issue #25): one config file, two optional APIs, and a `model` verb to prove they work. Nothing in
+only (ADR 41, issue #25): one config file, two optional APIs, and a `model` verb to prove they work. Nothing in
 `query`, `card`, `add`, `up`, `code` or compression calls a model, and none will without its own decision.
 
 ## The config: one global file

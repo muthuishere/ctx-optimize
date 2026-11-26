@@ -13,7 +13,7 @@ import (
 )
 
 // cmdModel is the ToolNexus-linked half of the optional model foundation
-// (ADR 39). Only the companion links ToolNexus; the main binary execs here.
+// (ADR 41). Only the companion links ToolNexus; the main binary execs here.
 //
 //	model test decision|completion --store DIR   one tiny real call, human output
 //	model decide   --store DIR   stdin {"state":..,"questions":[..]} -> JSON answers

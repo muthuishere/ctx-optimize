@@ -1,4 +1,4 @@
-// Package model is the OPTIONAL model foundation (ADR 39, issue #25): one
+// Package model is the OPTIONAL model foundation (ADR 41, issue #25): one
 // global machine-level YAML config with two independently optional sections,
 // `decision` (ToolNexus classifier, System One wire) and `completion`
 // (ToolNexus client, OpenAI/Anthropic style). Nothing here runs unless the

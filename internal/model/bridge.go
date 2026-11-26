@@ -11,7 +11,7 @@ import (
 )
 
 // RunCompanion execs `ctx-optimize-adapters model <args...> --store <root>`
-// (the only binary that links ToolNexus, ADR 39). The child inherits the
+// (the only binary that links ToolNexus, ADR 41). The child inherits the
 // environment; argv carries the store PATH and verb words only — never a
 // credential. stdin/stdout/stderr are passed through untouched.
 func RunCompanion(ctx context.Context, storeRoot string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {

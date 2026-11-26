@@ -10,7 +10,7 @@ import (
 )
 
 // cmdModel is the thin, user-invoked surface of the optional model
-// foundation (ADR 39). `status` is local and free: it reads the global
+// foundation (ADR 41). `status` is local and free: it reads the global
 // config and never resolves a credential or dials. `test` makes ONE real
 // call through the companion (the only binary that links ToolNexus) and is
 // the only way anything here reaches the network. No other verb calls a

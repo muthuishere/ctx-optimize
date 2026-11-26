@@ -45,7 +45,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		for _, s := range sources.RegisteredSchemes() {
 			fmt.Fprintln(stdout, s)
 		}
-	case "model": // optional ToolNexus-backed model calls (ADR 39)
+	case "model": // optional ToolNexus-backed model calls (ADR 41)
 		err = cmdModel(rest, os.Stdin, stdout)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "%s %s (%s, %s)\n", sources.CompanionName, version.Version, version.Commit, version.Date)

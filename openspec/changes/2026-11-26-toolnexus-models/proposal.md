@@ -1,4 +1,4 @@
-# ADR 39 — optional ToolNexus decision and completion models (issue #25)
+# ADR 41 — optional ToolNexus decision and completion models (issue #25)
 
 Status: IMPLEMENTED on branch feat/25-toolnexus-integration, awaiting owner review. Owner direction: "implement now".
 
