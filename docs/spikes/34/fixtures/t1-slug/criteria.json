@@ -1,0 +1,1 @@
+{"task":"Implement Slugify in slug.go","min_tests":1,"protected":["slug_test.go"],"frozen":["go.mod"],"timeout_s":120}

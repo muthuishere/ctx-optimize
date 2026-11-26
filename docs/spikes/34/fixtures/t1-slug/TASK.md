@@ -1,0 +1,1 @@
+Implement `Slugify` in `slug.go` so that `go test ./...` passes. It must lowercase its input, replace each run of non-alphanumeric ASCII characters with a single "-", and have no leading or trailing "-". Add any extra tests you think are useful in a new file, but do not edit `slug_test.go` or `go.mod`. When done, reply with a one-line summary.

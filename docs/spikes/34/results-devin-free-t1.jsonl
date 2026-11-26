@@ -1,0 +1,5 @@
+{"state": "verified", "tests_passing": 2, "reasons": "", "trial": 1, "seconds": 75, "prompt_tokens": 110790, "completion_tokens": 1190, "cached_tokens": 44160, "arm": "devin-free-swe2flash"}
+{"state": "verified", "tests_passing": 2, "reasons": "", "trial": 2, "seconds": 84, "prompt_tokens": 133586, "completion_tokens": 1242, "cached_tokens": 43904, "arm": "devin-free-swe2flash"}
+{"state": "verified", "tests_passing": 2, "reasons": "", "trial": 3, "seconds": 38, "prompt_tokens": 159698, "completion_tokens": 1743, "cached_tokens": 113408, "arm": "devin-free-swe2flash"}
+{"state": "verified", "tests_passing": 2, "reasons": "", "trial": 4, "seconds": 215, "prompt_tokens": 157316, "completion_tokens": 1050, "cached_tokens": 7808, "arm": "devin-free-swe2flash"}
+{"state": "verified", "tests_passing": 2, "reasons": "", "trial": 5, "seconds": 28, "prompt_tokens": 111692, "completion_tokens": 1066, "cached_tokens": 89216, "arm": "devin-free-swe2flash"}
