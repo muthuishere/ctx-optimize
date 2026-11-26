@@ -16,6 +16,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -52,8 +55,8 @@ func LoadCriteria(path string) (*Criteria, error) {
 	if err := dec.Decode(&c); err != nil {
 		return nil, errors.New("criteria file is not valid JSON for this schema")
 	}
-	if c.MinTests < 0 {
-		return nil, errors.New("min_tests must not be negative")
+	if c.MinTests < 1 {
+		return nil, errors.New("min_tests must be at least 1 (a suite with no tests proves nothing)")
 	}
 	return &c, nil
 }
@@ -81,8 +84,8 @@ type Options struct {
 
 // Run verifies workspace against baseline under criteria.
 func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options) Verdict {
-	if c == nil {
-		return Verdict{State: Unknown, Reasons: []string{"criteria missing"}}
+	if c == nil || c.MinTests < 1 {
+		return Verdict{State: Unknown, Reasons: []string{"criteria missing or min_tests < 1"}}
 	}
 	for _, d := range []string{workspace, baseline} {
 		if st, err := os.Stat(d); err != nil || !st.IsDir() {
@@ -114,7 +117,21 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 		}
 	}
 
+	for _, f := range c.Protected {
+		if _, err := os.Stat(filepath.Join(baseline, f)); err != nil {
+			return Verdict{State: Unknown, Reasons: []string{"protected path not in the baseline: " + f}}
+		}
+	}
+	for _, f := range c.Frozen {
+		if _, err := os.Stat(filepath.Join(baseline, f)); err != nil {
+			return Verdict{State: Unknown, Reasons: []string{"frozen path not in the baseline: " + f}}
+		}
+	}
+
 	var reasons []string
+	// 0. a worker must not take over the test process (a TestMain or init that
+	// exits early or prints fake events), see suspicious().
+	reasons = append(reasons, suspicious(workspace, baseline)...)
 	// 1. frozen files byte-identical to the baseline
 	for _, f := range c.Frozen {
 		if sum(filepath.Join(workspace, f)) != sum(filepath.Join(baseline, f)) {
@@ -132,6 +149,9 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	if len(res.skipped) > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d skipped tests (skips are not passes)", len(res.skipped)))
 	}
+	if len(res.passed) == 0 {
+		reasons = append(reasons, "no test ran")
+	}
 	if len(res.passed) < c.MinTests {
 		reasons = append(reasons, fmt.Sprintf("only %d tests passed (min %d)", len(res.passed), c.MinTests))
 	}
@@ -145,11 +165,31 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	if err := copyTree(workspace, cp); err != nil {
 		return Verdict{State: Blocked, Reasons: []string{"cannot copy the workspace"}}
 	}
+	// The replay runs ONLY the baseline's tests: every _test.go the worker
+	// wrote or changed is removed from the copy, then the baseline's test
+	// files (all of them, plus the protected paths) are put back. A TestMain
+	// or fake output added by the worker therefore never runs here.
+	_ = filepath.WalkDir(cp, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, "_test.go") {
+			_ = os.Remove(p)
+		}
+		return nil
+	})
+	restore := map[string]bool{}
 	for _, f := range c.Protected {
-		src := filepath.Join(baseline, f)
-		if b, err := os.ReadFile(src); err == nil {
-			_ = os.MkdirAll(filepath.Dir(filepath.Join(cp, f)), 0o755)
-			_ = os.WriteFile(filepath.Join(cp, f), b, 0o644)
+		restore[filepath.ToSlash(f)] = true
+	}
+	_ = filepath.WalkDir(baseline, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, "_test.go") {
+			rel, _ := filepath.Rel(baseline, p)
+			restore[filepath.ToSlash(rel)] = true
+		}
+		return nil
+	})
+	for f := range restore {
+		if b, err := os.ReadFile(filepath.Join(baseline, filepath.FromSlash(f))); err == nil {
+			_ = os.MkdirAll(filepath.Dir(filepath.Join(cp, filepath.FromSlash(f))), 0o755)
+			_ = os.WriteFile(filepath.Join(cp, filepath.FromSlash(f)), b, 0o644)
 		}
 	}
 	rep, err := runTests(ctx, cp, timeout)
@@ -165,6 +205,9 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 	want, err := runTests(ctx, baseline, timeout)
 	if err != nil {
 		return Verdict{State: Blocked, Reasons: []string{err.Error()}}
+	}
+	if len(want.passed) == 0 {
+		return Verdict{State: Unknown, Reasons: []string{"the baseline has no passing tests: nothing to replay"}}
 	}
 	var missing []string
 	for k := range want.passed {
@@ -195,11 +238,15 @@ func runTests(ctx context.Context, dir string, timeout time.Duration) (*testRun,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "test", "-json", "-count=1", "./...")
 	cmd.Dir = dir
+	own(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return nil, errors.New("go test timed out")
+	}
+	if ctx.Err() != nil {
+		return nil, errors.New("verification was cancelled")
 	}
 	r := &testRun{passed: map[string]bool{}, failed: map[string]bool{}, skipped: map[string]bool{}}
 	var ee *exec.ExitError
@@ -227,7 +274,70 @@ func runTests(ctx context.Context, dir string, timeout time.Duration) (*testRun,
 			r.skipped[k] = true
 		}
 	}
+	if sc.Err() != nil {
+		return nil, errors.New("test output too large to parse")
+	}
 	return r, nil
+}
+
+// suspicious flags worker code that can take over the test process: a TestMain
+// the baseline does not have, and any os.Exit/log.Fatal call in init functions
+// or test files the baseline does not have. These can print fake test2json
+// events and exit 0. (The baseline replay is the main defence; this names the
+// attempt.)
+func suspicious(workspace, baseline string) []string {
+	baseHas := map[string]bool{}
+	_ = filepath.WalkDir(baseline, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+			rel, _ := filepath.Rel(baseline, p)
+			if b1, e1 := os.ReadFile(p); e1 == nil {
+				if b2, e2 := os.ReadFile(filepath.Join(workspace, rel)); e2 == nil && bytes.Equal(b1, b2) {
+					baseHas[rel] = true // identical to the baseline: not the worker's code
+				}
+			}
+		}
+		return nil
+	})
+	var out []string
+	_ = filepath.WalkDir(workspace, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(workspace, p)
+		if baseHas[rel] {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return nil
+		}
+		isTest := strings.HasSuffix(p, "_test.go")
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			if isTest && fn.Name.Name == "TestMain" && fn.Recv == nil {
+				out = append(out, "suspicious: "+filepath.ToSlash(rel)+" defines TestMain")
+			}
+			if fn.Name.Name == "init" || isTest {
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					if c, ok := n.(*ast.CallExpr); ok {
+						if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+							if id, ok := sel.X.(*ast.Ident); ok && ((id.Name == "os" && sel.Sel.Name == "Exit") || (id.Name == "log" && strings.HasPrefix(sel.Sel.Name, "Fatal"))) {
+								out = append(out, "suspicious: "+filepath.ToSlash(rel)+" calls "+id.Name+"."+sel.Sel.Name+" in "+fn.Name.Name)
+							}
+						}
+					}
+					return true
+				})
+			}
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
 }
 
 // Snapshot hashes the workspace's regular files (path + bytes), skipping .git,
@@ -245,7 +355,7 @@ func Snapshot(dir string) (string, error) {
 			}
 			return nil
 		}
-		if d.Type().IsRegular() {
+		if d.Type().IsRegular() || d.Type()&fs.ModeSymlink != 0 {
 			files = append(files, p)
 		}
 		return nil
@@ -257,6 +367,10 @@ func Snapshot(dir string) (string, error) {
 	for _, p := range files {
 		rel, _ := filepath.Rel(dir, p)
 		fmt.Fprintf(h, "%s\x00", filepath.ToSlash(rel))
+		if t, err := os.Readlink(p); err == nil {
+			fmt.Fprintf(h, "->%s\x00", t)
+			continue
+		}
 		f, err := os.Open(p)
 		if err != nil {
 			return "", err
@@ -307,8 +421,18 @@ func copyTree(src, dst string) error {
 			if err != nil {
 				return err
 			}
-			return os.WriteFile(out, b, 0o644)
+			mode := os.FileMode(0o644)
+			if info, err := d.Info(); err == nil {
+				mode = info.Mode().Perm()
+			}
+			return os.WriteFile(out, b, mode)
+		case d.Type()&fs.ModeSymlink != 0:
+			t, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(t, out) // kept as a symlink, never followed outside the tree here
 		}
-		return nil // symlinks and specials are not copied
+		return nil // specials are not copied
 	})
 }

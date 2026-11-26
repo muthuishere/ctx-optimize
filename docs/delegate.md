@@ -35,9 +35,9 @@ ctx-optimize delegate verify --workspace DIR --baseline DIR --criteria FILE [--e
 
 | state | meaning |
 |---|---|
-| `verified` | the worker's suite passes with at least `min_tests` passes and no skips; every baseline test passes when replayed over a **copy** of the worker's code; frozen files are byte-identical |
+| `verified` | the worker's suite passes with at least `min_tests` (>= 1) passes and no skips; **only the baseline's tests** (every worker-written `_test.go` is removed from a copy, the baseline's put back) all pass against the worker's code; frozen files are byte-identical; no worker `TestMain`, no `os.Exit`/`log.Fatal` in an `init` or new test file |
 | `incomplete` | any of the above failed (a weakened, emptied, renamed, skipped or deleted test fails the replay; a printed `--- PASS` is not an event) |
 | `blocked` | cannot check: no `go`, no `go.mod`, missing tree, timeout, or the workspace changed since `--expect-hash` (stale) |
-| `unknown` | criteria unreadable or unsafe (absolute or `..` paths); never rounded up to a pass |
+| `unknown` | criteria unreadable or unsafe (absolute or `..` paths, `min_tests` < 1, a protected or frozen path missing from the baseline) or a baseline with no passing tests; never rounded up to a pass |
 
-Limits: Go projects only; a green suite that never exercises the broken behaviour still passes; baseline replay needs intended behaviour changes to be declared in the baseline beforehand; no model-judged criteria in this slice (the optional JEV check is a later, downgrade-only step).
+Trust model: this catches a lazy or mistaken worker (false claims, weakened, emptied, skipped or deleted tests, fake output). It is **not** a defence against a malicious worker: the tests and the worker's code run unsandboxed with your privileges (`go test -json` turns printed `--- PASS` text into real events, so the replay and the TestMain/init checks, not the event stream, are what stop that). `timeout_s` applies to each of the three test runs and kills the whole process group. Run it in a container for untrusted workers. Limits: Go projects only; a green suite that never exercises the broken behaviour still passes; baseline replay needs intended behaviour changes to be declared in the baseline beforehand; no model-judged criteria in this slice (the optional JEV check is a later, downgrade-only step).
