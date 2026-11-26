@@ -3213,6 +3213,7 @@ func cmdLanguages(args []string, stdout io.Writer) error {
 // devin). The hook exists only for claude — the one supported CLI with a
 // hook API; everyone else's trigger is the repo pointer `init` writes.
 func cmdInstall(args []string, stdout io.Writer) error {
+	recordSeenClients() // ADR 46: explicit install handles every detected client
 	f := parseFlags(args)
 	plats := []string{}
 	for _, p := range []string{"claude", "codex", "copilot", "devin"} {
@@ -3493,7 +3494,8 @@ func envOr(key, def string) string {
 // blocks self-gate on `command -v ctx-optimize`, going inert on machines
 // without the binary.
 func cmdUninstall(args []string, stdout io.Writer) error {
-	parseFlags(args) // tolerate --skills and friends
+	recordSeenClients() // ADR 46: a removal must outlive a client the stamp had not seen
+	parseFlags(args)    // tolerate --skills and friends
 	removed, err := skills.Uninstall()
 	if err != nil {
 		return err

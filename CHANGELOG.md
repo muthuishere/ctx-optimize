@@ -8,6 +8,9 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — install top-up (ADR 46)
+- A client installed after first run gets its skill on the next verb (skill dir only; hooks stay with `ctx-optimize install`). The first-run stamp now records `seen` skill dirs, so an uninstalled dir is never re-added. Same gates as first run (terminal, not CI, opt-out env); an explicit `skills` setting is respected.
+
 ## [Unreleased] — delegate report through compression (#24)
 - `delegate run` keeps its JSON status intact and shrinks only a large worker `text` to the recoverable preview (`text_artifact` points at the original).
 

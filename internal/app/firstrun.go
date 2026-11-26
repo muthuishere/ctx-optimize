@@ -33,6 +33,7 @@ package app
 // stdout, per the ADR, because stdout is what tells us a human is watching.
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -93,6 +94,7 @@ func firstRunStampPath() (string, error) {
 // stepped over, not escalated.
 func maybeFirstRunInstall(cmd string, stdout, stderr io.Writer) {
 	if !firstRunEligible(cmd, stdout) {
+		maybeTopUp(cmd, stdout, stderr)
 		return
 	}
 	written, err := firstRunInstall()
@@ -144,6 +146,136 @@ func firstRunEligible(cmd string, stdout io.Writer) bool {
 		}
 	}
 	return true
+}
+
+// firstRunStamp is the on-disk record. Seen lists every skill dir whose client
+// was detected when the stamp was last written: a dir in Seen that has no skill
+// was removed on purpose (uninstall), so it is never re-added; a detected dir
+// NOT in Seen is a client installed later. Older stamps have no Seen; their
+// Paths stand in for it.
+type firstRunStamp struct {
+	At    string   `json:"at"`
+	Paths []string `json:"paths"`
+	Seen  []string `json:"seen,omitempty"`
+}
+
+// maybeTopUp (ADR 46) adds the skill for a client installed after first run.
+// It writes the skill dir only (hooks stay the explicit `install`'s job: they
+// edit user config files), same gates as first run, and only for dirs the
+// stamp has never seen, so uninstall is still respected. Never fails the verb.
+func readStamp() (string, firstRunStamp, bool) {
+	var st firstRunStamp
+	p, err := firstRunStampPath()
+	if err != nil {
+		return "", st, false
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || json.Unmarshal(b, &st) != nil {
+		return p, st, false
+	}
+	// A stamp that says nothing (hand-edited, truncated) knows no dirs: acting
+	// on it would treat every uninstalled dir as new.
+	if st.At == "" && len(st.Paths) == 0 && len(st.Seen) == 0 {
+		return p, st, false
+	}
+	return p, st, true
+}
+
+// recordSeenClients is called by the explicit install and uninstall: whatever
+// clients are detected at that moment are marked as handled, so a later
+// uninstall is never undone by a top-up for a client the stamp has not seen.
+func recordSeenClients() {
+	p, st, ok := readStamp()
+	if !ok {
+		return
+	}
+	targets, err := skills.AutoSkillTargets()
+	if err != nil {
+		return
+	}
+	dirty := false
+	known := map[string]bool{}
+	for _, x := range st.Seen {
+		known[x] = true
+	}
+	for _, x := range st.Paths {
+		known[x] = true
+	}
+	for _, d := range targets {
+		if !known[d] {
+			st.Seen = appendUnique(st.Seen, d)
+			dirty = true
+		}
+	}
+	if !dirty {
+		return
+	}
+	for _, x := range st.Paths {
+		st.Seen = appendUnique(st.Seen, x)
+	}
+	if nb, err := json.MarshalIndent(st, "", "  "); err == nil {
+		_ = os.WriteFile(p, append(nb, '\n'), 0o644)
+	}
+}
+
+func maybeTopUp(cmd string, stdout, stderr io.Writer) {
+	if os.Getenv(noAutoInstallEnv) != "" || isCI() || !isTerminal(stdout) || noAutoInstallVerbs[cmd] {
+		return
+	}
+	if _, known := verbFlags[cmd]; !known {
+		return
+	}
+	stampPath, st, ok := readStamp()
+	if !ok {
+		return
+	}
+	root, err := store.Root("")
+	if err != nil {
+		return
+	}
+	c, err := store.LoadGlobalConfig(root)
+	if err != nil || c.Skills != "" {
+		return // unreadable config, or an explicit skills setting: not ours to widen
+	}
+	targets, err := skills.AutoSkillTargets()
+	if err != nil {
+		return
+	}
+	known := map[string]bool{}
+	for _, p := range st.Paths {
+		known[p] = true
+	}
+	for _, p := range st.Seen {
+		known[p] = true
+	}
+	var added []string
+	dirty := false
+	for _, d := range targets {
+		if known[d] {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(d, "SKILL.md")); err == nil {
+			st.Seen = appendUnique(st.Seen, d) // there by hand: remember it, leave it alone
+			dirty = true
+			continue
+		}
+		if skills.InstallDir(d) == nil {
+			added = append(added, d)
+			st.Seen = appendUnique(st.Seen, d)
+			dirty = true
+		}
+	}
+	if dirty {
+		for _, p := range st.Paths {
+			st.Seen = appendUnique(st.Seen, p)
+		}
+		if nb, err := json.MarshalIndent(st, "", "  "); err == nil {
+			_ = os.WriteFile(stampPath, append(nb, '\n'), 0o644)
+		}
+	}
+	if len(added) > 0 {
+		fmt.Fprintf(stderr, "ctx-optimize: new agent client detected — installed the skill into %s. Run `ctx-optimize install` for its hooks. Undo with `ctx-optimize uninstall`; skip with %s=1.\n", strings.Join(added, ", "), noAutoInstallEnv)
+	}
 }
 
 func appendUnique(list []string, p string) []string {
@@ -280,16 +412,11 @@ func firstRunInstall() ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
 		return nil, err
 	}
-	body := fmt.Sprintf("{\n  \"at\": %q,\n  \"paths\": [\n", time.Now().UTC().Format(time.RFC3339))
-	for i, p := range written {
-		sep := ","
-		if i == len(written)-1 {
-			sep = ""
-		}
-		body += fmt.Sprintf("    %q%s\n", p, sep)
+	nb, err := json.MarshalIndent(firstRunStamp{At: time.Now().UTC().Format(time.RFC3339), Paths: written, Seen: skillDirs}, "", "  ")
+	if err != nil {
+		return nil, err
 	}
-	body += "  ]\n}\n"
-	if err := os.WriteFile(stamp, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(stamp, append(nb, '\n'), 0o644); err != nil {
 		return nil, err
 	}
 	return append(written, stamp), nil
