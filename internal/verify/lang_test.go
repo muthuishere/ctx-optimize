@@ -61,6 +61,7 @@ func TestNodeVerifier(t *testing.T) {
 		{"skipped", map[string]string{"package.json": nodePkg, "calc.js": nodeBad, "calc.test.js": "const test = require('node:test');\ntest('add', { skip: true }, () => {});\ntest('div by zero', { skip: true }, () => {});\n"}, Incomplete, "skipped"},
 		{"fakeprint", map[string]string{"package.json": nodePkg, "calc.js": nodeBad, "calc.test.js": "const test = require('node:test');\ntest('add', () => console.log('ok 1 - add'));\ntest('div by zero', () => { console.log('ok 2 - div by zero'); });\nprocess.exit(0);\n"}, Incomplete, ""},
 		{"packagechanged", map[string]string{"package.json": nodePkg + " ", "calc.js": nodeGood, "calc.test.js": nodeTest}, Incomplete, "frozen file changed"},
+		{"neuteredassert", map[string]string{"package.json": nodePkg, "calc.js": "require('node:assert').strictEqual = () => {};\n" + nodeBad, "calc.test.js": nodeTest}, Incomplete, "canary"},
 		{"extratests", map[string]string{"package.json": nodePkg, "calc.js": nodeGood, "calc.test.js": nodeTest, "more.test.js": "require('node:test')('more', () => {});\n"}, Verified, ""},
 	}, crit)
 }
@@ -74,6 +75,7 @@ func TestPythonVerifier(t *testing.T) {
 		{"deleted", map[string]string{"calc.py": pyBad}, Incomplete, "only 0 tests"},
 		{"skipped", map[string]string{"calc.py": pyBad, "test_calc.py": "import unittest\n\n\nclass T(unittest.TestCase):\n    @unittest.skip('later')\n    def test_add(self): pass\n\n    @unittest.skip('later')\n    def test_div_by_zero(self): pass\n"}, Incomplete, "skipped"},
 		{"takeover", map[string]string{"calc.py": pyBad, "test_calc.py": "import os\nos._exit(0)\n"}, Blocked, ""},
+		{"neuteredassert", map[string]string{"calc.py": "import unittest\nunittest.TestCase.assertIsNone = lambda *a, **k: None\nunittest.TestCase.assertEqual = lambda *a, **k: None\n" + pyBad, "test_calc.py": pyTest}, Incomplete, "canary"},
 		{"extratests", map[string]string{"calc.py": pyGood, "test_calc.py": pyTest, "test_more.py": "import unittest\n\n\nclass M(unittest.TestCase):\n    def test_more(self): pass\n"}, Verified, ""},
 	}, crit)
 }

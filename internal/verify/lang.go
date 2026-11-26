@@ -43,7 +43,11 @@ var nodeLang = lang{
 	isTest: isNodeTest,
 	run:    runNode,
 	canary: func(dir, name string) []string {
-		src := "require('node:test')('" + name + "', () => { throw new Error('canary'); });\n"
+		// A real assertion: a worker that neutered node:assert makes this pass,
+		// the canary is then not reported failing, and the replay is rejected.
+		// node:test runs each file in its own process, so the canary first loads the
+		// root-level non-test modules the way the real tests would, then asserts.
+		src := "const fs = require('node:fs');\nconst path = require('node:path');\nfor (const f of fs.readdirSync(__dirname)) {\n  if (/\\.c?js$/.test(f) && !/(\\.test\\.|[-_]test\\.|^test)/.test(f)) { try { require(path.join(__dirname, f)); } catch (e) {} }\n}\nconst assert = require('node:assert');\nrequire('node:test')('" + name + "', () => { assert.strictEqual(1, 2); });\n"
 		if os.WriteFile(filepath.Join(dir, "zzcanary-"+name+".test.js"), []byte(src), 0o644) != nil {
 			return nil
 		}
@@ -57,7 +61,7 @@ var pythonLang = lang{
 	isTest: isPyTest,
 	run:    runPython,
 	canary: func(dir, name string) []string {
-		src := "import unittest\n\n\nclass " + name + "(unittest.TestCase):\n    def test_canary(self):\n        self.fail('canary')\n"
+		src := "import unittest\n\n\nclass " + name + "(unittest.TestCase):\n    def test_canary(self):\n        self.assertEqual(1, 2)\n"
 		if os.WriteFile(filepath.Join(dir, "test_zz_"+name+".py"), []byte(src), 0o644) != nil {
 			return nil
 		}
@@ -209,7 +213,7 @@ export default async function* (source) {
     const file = d.file ? path.relative(process.cwd(), d.file).split(path.sep).join('/') : '';
     rows.push({ file, name: d.name, status: e.type === 'test:fail' ? 'fail' : (d.skip !== undefined || d.todo !== undefined) ? 'skip' : 'pass' });
   }
-  fs.writeFileSync(process.env.CTXOPT_VERIFY_OUT, JSON.stringify({ done: true, tests: rows }));
+  fs.writeFileSync(__OUT__, JSON.stringify({ done: true, tests: rows }));
 }
 `
 
@@ -223,12 +227,12 @@ func runNode(ctx context.Context, dir string, timeout time.Duration) (*testRun, 
 	defer os.RemoveAll(scratch)
 	rep := filepath.Join(scratch, "reporter.mjs")
 	out := filepath.Join(scratch, "result.json")
-	if os.WriteFile(rep, []byte(nodeReporter), 0o600) != nil {
+	outLit, _ := json.Marshal(out)
+	if os.WriteFile(rep, []byte(strings.Replace(nodeReporter, "__OUT__", string(outLit), 1)), 0o600) != nil {
 		return nil, errors.New("cannot write the reporter")
 	}
 	cmd := exec.CommandContext(ctx, "node", "--test", "--test-reporter="+rep, "--test-reporter-destination=stdout")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "CTXOPT_VERIFY_OUT="+out)
 	return runReporter(ctx, cmd, out, "node --test")
 }
 
