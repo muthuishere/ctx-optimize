@@ -209,7 +209,8 @@ func (g *Guard) checkShell(cmd, workdir string) string {
 var badFlags = map[string]bool{"o": true, "c": true, "exec": true, "toolexec": true, "vettool": true,
 	"coverprofile": true, "cpuprofile": true, "memprofile": true, "blockprofile": true, "mutexprofile": true,
 	"trace": true, "outputdir": true, "script-shell": true, "overlay": true, "modfile": true, "pkgdir": true,
-	"cover": true, "coverpkg": true, "work": true, "x": true}
+	"cover": true, "coverpkg": true, "work": true, "x": true,
+	"ldflags": true, "gcflags": true, "asmflags": true, "gccgoflags": true, "compiler": true, "args": true}
 
 func hasParentSeg(tok string) bool {
 	for _, seg := range strings.FieldsFunc(tok, func(r rune) bool { return r == '/' || r == '\\' || r == '=' }) {
@@ -237,13 +238,26 @@ var hitRe = regexp.MustCompile(`[:-]\d+[:-]`)
 // FilterOutput drops lines of a grep/glob result that come from protected
 // files or from the delegate state directory, so a pattern search cannot read
 // a .env or a transcript that lives inside the workspace.
-func (g *Guard) FilterOutput(tool, out string) string {
+func (g *Guard) FilterOutput(tool, out string) string { return g.FilterOutputAt(tool, "", out) }
+
+// FilterOutputAt is FilterOutput for a search rooted at root (the tool's `path`
+// argument, workspace-relative or absolute; "" = the workspace). ToolNexus
+// prints paths relative to that root, so they are resolved against it.
+func (g *Guard) FilterOutputAt(tool, root, out string) string {
 	if tool != "grep" && tool != "glob" {
 		return out
 	}
+	base := g.Workspace
+	if root != "" {
+		base = root
+		if !filepath.IsAbs(base) {
+			base = filepath.Join(g.Workspace, base)
+		}
+		base = filepath.Clean(base)
+	}
 	var keep []string
 	for _, line := range strings.Split(out, "\n") {
-		if g.protectedLine(tool, line) {
+		if g.protectedLine(tool, base, line) {
 			continue
 		}
 		keep = append(keep, line)
@@ -251,7 +265,7 @@ func (g *Guard) FilterOutput(tool, out string) string {
 	return strings.Join(keep, "\n")
 }
 
-func (g *Guard) protectedLine(tool, line string) bool {
+func (g *Guard) protectedLine(tool, base, line string) bool {
 	cands := []string{line}
 	if tool == "grep" {
 		cands = nil
@@ -266,31 +280,60 @@ func (g *Guard) protectedLine(tool, line string) bool {
 		}
 	}
 	for _, c := range cands {
-		if g.protectedPath(c) {
+		if g.protectedPath(base, c) {
 			return true
 		}
 	}
 	return false
 }
 
-func (g *Guard) protectedPath(p string) bool {
+func (g *Guard) protectedPath(base, p string) bool {
 	if p == "" {
 		return false
 	}
 	abs := p
 	if !filepath.IsAbs(abs) {
-		abs = filepath.Join(g.Workspace, abs)
+		abs = filepath.Join(base, abs)
 	}
 	abs = filepath.Clean(abs)
 	rel, err := filepath.Rel(g.Workspace, abs)
 	if err != nil {
 		rel = p
 	}
-	if denied(rel) {
+	if denied(rel) || denied(p) {
 		return true
 	}
 	for _, d := range g.Deny {
 		if r, err := filepath.Rel(d, abs); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return true
+		}
+		if tailMatches(d, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// tailMatches is the root-agnostic backstop: whatever directory the search was
+// rooted at, a printed path whose leading directories equal the END of a
+// denied directory (e.g. "delegate/w-1.json" for <ws>/store/delegate) is
+// dropped. It over-drops same-named directories elsewhere, which is the safe side.
+func tailMatches(deny, p string) bool {
+	dir := filepath.ToSlash(filepath.Dir(filepath.Clean(p)))
+	if dir == "." || dir == "/" {
+		return false
+	}
+	cd := strings.Split(strings.Trim(dir, "/"), "/")
+	dd := strings.Split(strings.Trim(filepath.ToSlash(deny), "/"), "/")
+	for j := 1; j <= len(cd) && j <= len(dd); j++ {
+		ok := true
+		for k := 0; k < j; k++ {
+			if cd[k] != dd[len(dd)-j+k] {
+				ok = false
+				break
+			}
+		}
+		if ok {
 			return true
 		}
 	}

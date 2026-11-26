@@ -194,7 +194,7 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 	}
 	defer os.RemoveAll(home)
 	// A fixed, empty-by-default environment for the worker's shell: nothing of
-	// the parent's (no keys, no tokens). Build caches live in the state dir.
+	// the parent's (no keys, no tokens). HOME and the Go caches live in a private temp dir outside the state dir.
 	shell := []string{"env", "-i", "PATH=" + os.Getenv("PATH"), "HOME=" + home,
 		"GOCACHE=" + filepath.Join(home, "gocache"), "GOPATH=" + filepath.Join(home, "gopath"),
 		"GOTOOLCHAIN=local", "GOFLAGS=-mod=readonly", "GOPROXY=off", "GONOSUMDB=*", "GOFLAGS=-mod=readonly", DepthEnv + "=1", "sh", "-c"}
@@ -250,7 +250,7 @@ func Run(ctx context.Context, w *model.Worker, secret string, o Options) (Status
 				}
 				mu.Unlock()
 			}
-			if out := g.FilterOutput(ev.Name, ev.Result.Output); out != ev.Result.Output {
+			if out := g.FilterOutputAt(ev.Name, rootArg(ev.Args), ev.Result.Output); out != ev.Result.Output {
 				r := ev.Result
 				r.Output = out
 				return &tn.ToolOverride{Result: &r}, nil
@@ -404,4 +404,10 @@ func usageOf(resp map[string]any) (prompt, completion int) {
 	prompt = n("prompt_tokens") + n("input_tokens")
 	completion = n("completion_tokens") + n("output_tokens")
 	return
+}
+
+// rootArg is the search root a grep/glob call named ("" = the workspace).
+func rootArg(args map[string]any) string {
+	p, _ := args["path"].(string)
+	return p
 }
