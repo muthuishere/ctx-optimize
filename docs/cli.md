@@ -74,6 +74,17 @@ ctx-optimize config instructions AGENTS --project  # this repo, committable
 **When**: you want different agent files targeted, or per-repo pinning.
 Keys: `instructions`, `skills`, `hooks` (each `CLAUDE|AGENTS|ALL|NONE`).
 
+### `model` — optional ToolNexus models (off by default)
+
+```sh
+ctx-optimize model status                    # what is configured (names only, no dial)
+ctx-optimize model test decision|completion  # ONE explicit call to your configured endpoint
+```
+
+**When**: you opted into a model via the global `~/ctxoptimize/config.yaml`
+(sample: `config.example.yaml`) and want to prove it works. No other verb calls
+a model. Full schema, credential rules and limits: [model.md](model.md).
+
 ---
 
 ## Gather

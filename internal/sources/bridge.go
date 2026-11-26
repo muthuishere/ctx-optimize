@@ -148,3 +148,7 @@ func companionSchemes() []string {
 	})
 	return cachedSchemes
 }
+
+// CompanionPath is companionPath for callers outside this package (the
+// optional `model` verbs exec the companion the same way capture does).
+func CompanionPath() (string, error) { return companionPath() }

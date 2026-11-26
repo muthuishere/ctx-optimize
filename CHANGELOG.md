@@ -31,6 +31,17 @@ embeddings, no MCP, no network except your configured remote.**
   `read-lines` command to get any range back. ctx-optimize's own commands, small outputs and
   anything that fails to save pass through unchanged. Tune with `config compress.lines`.
 
+- **Optional ToolNexus decision and completion models: the foundation (issue #25, ADR 41).**
+  One global `~/ctxoptimize/config.yaml` (sample `config.example.yaml`) with independently
+  optional `decision` and `completion` sections (`base_url`, `model`, `style`, credential
+  reference, `timeout_seconds`, `retries`, `max_tokens`). Credentials are an env-var NAME or a
+  trusted executable run as plain argv (no shell); the value never reaches output, errors or the
+  audit log. New verbs: `model status` (local, names only) and `model test decision|completion`
+  (one explicit call). Reuses ToolNexus `golang` v0.30.0 (`CreateClassifier`+`Ask`,
+  `CreateClient`+`Run`); no JevX/ASKX. ToolNexus links only into `ctx-optimize-adapters` (+1.3 MB);
+  the main binary gains 18 KB and no init cost. With no config, nothing changes and nothing dials.
+  No automatic call, fallback provider, repo-level config or compression use. See `docs/model.md`.
+
 ## [0.17.0] — 2026-11-25
 
 - **`code`: ships four JS modules agents import instead of composing raw ops.**

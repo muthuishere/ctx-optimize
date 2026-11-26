@@ -185,6 +185,7 @@ ctx-optimize serve                     # → 127.0.0.1:4747, embedded dashboard,
 | combine or dump the graph | `merge a b --into all` · `export --format dot` |
 | a human-readable wiki of the codebase | `wiki` |
 | browse it | `serve` |
+| (optional, off by default) check a configured ToolNexus decision / completion model | `model status` · `model test decision` ([docs/model.md](docs/model.md)) |
 
 Full reference with when-and-why for each: [docs/cli.md](docs/cli.md).
 
@@ -313,7 +314,7 @@ Raw data and methodology: [`benchmarks/`](benchmarks/). Agent-level harness
 ## More
 
 [CLI reference](docs/cli.md) · [monorepos](docs/monorepos.md) ·
-[native sources](docs/sources.md) · [sharing the store](docs/remote-github.md) ·
+[native sources](docs/sources.md) · [optional models](docs/model.md) · [sharing the store](docs/remote-github.md) ·
 [custom adapters](docs/adapters.md) · [grammar & route packs](docs/languages-packs.md) ·
 [agent integration](docs/agents.md) · [cookbook](docs/cookbook.md) ·
 [troubleshooting](docs/troubleshooting.md) ·

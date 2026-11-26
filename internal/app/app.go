@@ -172,6 +172,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdRemote(rest, stdout)
 	case "config":
 		err = cmdConfig(rest, stdout)
+	case "model":
+		err = cmdModel(rest, stdout, stderr)
 	case "log":
 		err = cmdLog(rest, stdout)
 	case "install":
@@ -3581,6 +3583,15 @@ commands:
                               hooks CLAUDE|AGENTS|ALL|NONE — platform hook
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
+  model <status|test decision|completion>
+                              OPTIONAL ToolNexus decision/completion models,
+                              configured in ONE global file
+                              (~/ctxoptimize/config.yaml, sample:
+                              config.example.yaml). status = what is
+                              configured (credential names only, no dial);
+                              test = ONE explicit call via the companion. No
+                              other verb calls a model; unconfigured = nothing
+                              happens
   up                          THE command — from any state to a store that
                               answers: bare repo → bootstrap (init, monorepos
                               via scan) + gather · fresh clone → pull the
@@ -3842,7 +3853,7 @@ Secrets stay env-var NAMES in commands and scripts; the shell expands them
 at run time (values are never written or printed).
 
 The binary is deterministic: no LLM, no DB, and network ONLY when you ask —
-your remote (push/pull), update (releases), grammar build (zig, once).
+your remote (push/pull), update (releases), grammar build (zig, once), and "model test" (only if you configured a model).
 `
 }
 

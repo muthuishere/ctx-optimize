@@ -1,0 +1,41 @@
+# ctx-optimize optional model config. Copy to <store root>/config.yaml
+# (default: ~/ctxoptimize/config.yaml). ONE global file; there is no per-repo
+# model config. Delete the file, or either section, and that API is simply off:
+# nothing calls a model unless a section is configured AND you run
+# `ctx-optimize model test <decision|completion>`.
+#
+# Key names follow the ToolNexus registry contract (base_url, style,
+# api_key_env, model). There is no default endpoint and no default model, and
+# no fallback to another provider.
+#
+# Credentials are NEVER written here. Use exactly one of:
+#   api_key_env   the NAME of an env var (process env, then
+#                 ~/.config/ctx-optimize/.env; the repo .env is not read)
+#   api_key_exec  a trusted executable that prints the secret; run WITHOUT a
+#                 shell as: command args... name   (stdout is the secret)
+# A non-loopback endpoint must name one of them; a loopback endpoint
+# (localhost / 127.0.0.1 / ::1) may omit both.
+
+decision:                       # ToolNexus classifier (System One wire)
+  base_url: https://api.typesafe.ai/v1
+  model: jev-latest             # pin a model id once you tune against it
+  api_key_exec:
+    command: node               # any trusted executable (a node script, a secrets CLI)
+    args: [/path/to/print-secret.mjs]   # argv = node /path/to/print-secret.mjs TYPESAFE_API_KEY
+    name: TYPESAFE_API_KEY
+  timeout_seconds: 10
+  retries: 0                    # default 0: a failed paid call is not re-sent
+
+completion:                     # ToolNexus client (one prompt, no tools)
+  base_url: https://openrouter.ai/api/v1
+  style: openai                 # openai | anthropic
+  model: openai/gpt-4o-mini
+  api_key_env: OPENROUTER_API_KEY
+  timeout_seconds: 60
+  max_tokens: 512
+
+# A local model needs no credential:
+# completion:
+#   base_url: http://127.0.0.1:8080/v1
+#   style: openai
+#   model: local
