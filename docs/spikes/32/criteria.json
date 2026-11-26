@@ -1,0 +1,8 @@
+{
+  "task": "Make Div reject division by zero and cover it with a test",
+  "acceptance": [
+    {"id": "tests", "cmd": "go test ./...", "must_exit": 0, "min_tests": 2},
+    {"id": "vet", "cmd": "go vet ./...", "must_exit": 0}
+  ],
+  "protected": ["calc_test.go"]
+}
