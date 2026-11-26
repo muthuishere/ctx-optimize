@@ -78,3 +78,19 @@ Replacement of tool output works on Claude Code only (#26). On Devin a compressi
 - never write both just for Devin.
 Consequence: Devin-only and Claude-only machines get exactly one copy, so `devin skills list` shows the skill once. Unknown clients get nothing automatically; the explicit `install` verb keeps its `--claude/--codex/--agents` overrides for repair.
 Open for the reviewer: Klark's own `--install-skill` writes `~/.agents`, so a Klark-installed copy plus ours can still duplicate on Devin; document, do not fight it.
+
+## 8. Independent review (2026-11-26) and resolution
+
+Reviewer verdict: no-go until three items were settled. Resolution:
+
+1. **"Devin reads ~/.claude/skills" — now verified (V).** The first evidence was confounded by symlinks on the dev machine. Clean test with a throwaway `$HOME` per case, one probe skill, `devin skills list`: only `~/.claude/skills` -> listed once; only `~/.agents/skills` -> once; both -> **twice**. So Devin reads both, and the duplicate is real. (`devin skills paths` does not list `~/.claude/skills`, but it is read.)
+2. **Detection is thinner than section 4 said.** Today `cmdInstall` uses PATH detection for codex/copilot/devin with claude assumed present, and `firstRunInstall` does no detection (it writes both dirs). Implementation must add a detector and give `gcfg.Skills` (CLAUDE/AGENTS/ALL) explicit precedence: an explicit setting wins over detection. Cases the rule must decide, with the proposed default:
+   - Copilot reads both dirs: treat as satisfied by `~/.claude/skills`, so a Copilot-only machine gets `.claude` (not nothing).
+   - No client detected: write nothing on first run (the explicit `install` still works).
+   - Client without a PATH binary (IDE, app): not auto-detected; the explicit `install --claude|--agents` is the repair.
+   - Mixed machine (Claude + Codex): both dirs, so Devin sees a duplicate. Documented, not fought.
+   - Stamp file records the target set; a later-installed client triggers a top-up, not a full reinstall.
+3. **ADR amendment needed before code.** ADR 2026-08-15 D1 limits first run to skill + prompt hooks. Writing `settings.json` there widens it: amend the ADR (owner already approved the SessionStart pointer), merge only into a valid JSON file (abort untouched on parse failure, follow symlinks, keep mode, #26 `dropOurs`/`writeSettings`), include the settings path in the announcement and the stamp, and note that Codex hooks need a one-time trust step that first run cannot do (so no Codex hook on first run).
+4. `--compress`/`--session-check` exist only on branch feat/26-lifecycle-hooks (unpushed); #28 implementation must be built on top of #26.
+
+Go/no-go after resolution: GO for implementation once the ADR amendment is written and agreed.
