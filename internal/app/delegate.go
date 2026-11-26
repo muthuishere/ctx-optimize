@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/model"
@@ -103,7 +104,9 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 // surprise returns the companion's output unchanged.
 func compressDelegateStatus(root, raw string, o compress.Options, keep int) string {
 	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) != nil {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber() // keep large integers exact
+	if dec.Decode(&m) != nil {
 		return raw
 	}
 	t, ok := m["text"].(string)

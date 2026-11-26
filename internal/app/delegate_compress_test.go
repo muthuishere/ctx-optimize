@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,6 +20,11 @@ func TestCompressDelegateStatusKeepsFieldsShrinksText(t *testing.T) {
 	}
 	if m["state"] != "done" || m["session"] != "w-0123abcd" {
 		t.Fatalf("status fields lost: %v", m)
+	}
+	if a, _ := m["text_artifact"].(string); a != "" {
+		if got, err := os.ReadFile(a); err != nil || string(got) != big {
+			t.Fatalf("artifact does not hold the original text: %v", err)
+		}
 	}
 	if len(out) >= len(raw) || m["text_artifact"] == "" || m["text_artifact"] == nil {
 		t.Fatalf("not compressed (%d vs %d): %v", len(out), len(raw), m["text_artifact"])
