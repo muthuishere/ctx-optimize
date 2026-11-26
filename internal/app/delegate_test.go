@@ -156,3 +156,42 @@ func TestDelegateRunEndToEnd(t *testing.T) {
 		t.Fatal("transcript survived cancel")
 	}
 }
+
+func TestDelegateVerifyCLI(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not installed")
+	}
+	mk := func(files map[string]string) string {
+		d := t.TempDir()
+		for n, c := range files {
+			os.WriteFile(filepath.Join(d, n), []byte(c), 0o644)
+		}
+		return d
+	}
+	mod := "module fx\n\ngo 1.21\n"
+	impl := "package fx\n\nfunc F() int { return 1 }\n"
+	tst := "package fx\n\nimport \"testing\"\n\nfunc TestF(t *testing.T) {\n\tif F() != 1 {\n\t\tt.Fatal(\"f\")\n\t}\n}\n"
+	base := mk(map[string]string{"go.mod": mod, "f.go": impl, "f_test.go": tst})
+	good := mk(map[string]string{"go.mod": mod, "f.go": impl, "f_test.go": tst})
+	bad := mk(map[string]string{"go.mod": mod, "f.go": "package fx\n\nfunc F() int { return 2 }\n", "f_test.go": "package fx\nimport \"testing\"\nfunc TestF(t *testing.T) {}\n"})
+	crit := filepath.Join(t.TempDir(), "c.json")
+	os.WriteFile(crit, []byte(`{"min_tests":1,"protected":["f_test.go"],"frozen":["go.mod"]}`), 0o644)
+
+	var out, errb strings.Builder
+	if code := Run([]string{"delegate", "verify", "--workspace", good, "--baseline", base, "--criteria", crit}, &out, &errb); code != 0 || !strings.Contains(out.String(), `"state":"verified"`) {
+		t.Fatalf("good: %d %q %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	errb.Reset()
+	if code := Run([]string{"delegate", "verify", "--workspace", bad, "--baseline", base, "--criteria", crit}, &out, &errb); code == 0 || !strings.Contains(out.String(), `"state":"incomplete"`) {
+		t.Fatalf("emptied test must be incomplete with a non-zero exit: %d %q", code, out.String())
+	}
+	out.Reset()
+	if code := Run([]string{"delegate", "verify", "--workspace", good, "--baseline", base, "--criteria", filepath.Join(t.TempDir(), "none.json")}, &out, &errb); code == 0 || !strings.Contains(out.String(), `"state":"unknown"`) {
+		t.Fatalf("missing criteria must be unknown: %d %q", code, out.String())
+	}
+	out.Reset()
+	if code := Run([]string{"delegate", "snapshot", "--workspace", good}, &out, &errb); code != 0 || len(strings.TrimSpace(out.String())) != 64 {
+		t.Fatalf("snapshot: %d %q", code, out.String())
+	}
+}

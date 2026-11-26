@@ -24,3 +24,20 @@ See `config.example.yaml`. The credential is an env-var NAME or an exec argv, ne
 
 ## Limits
 Verification is the caller's job (#32). Tool-calling quality depends on your model. The token cap is checked after each model call, so a run can overshoot by one call (tool calls requested in that over-budget turn are refused). Windows shell allowlisting is not supported in this slice.
+
+## Verify what the worker did (`delegate verify`)
+`done` is the worker's claim; this is the parent's check. It runs the project's own tests and replays your **baseline** tests, and never calls a model.
+```
+ctx-optimize delegate snapshot --workspace DIR                       # hash of the tree (no .git)
+ctx-optimize delegate verify --workspace DIR --baseline DIR --criteria FILE [--expect-hash H]
+```
+`criteria.json` (kept OUTSIDE the workspace, fixed before the run): `{"min_tests": 2, "protected": ["calc_test.go"], "frozen": ["go.mod"], "timeout_s": 120}`. `baseline` is a reference tree holding the real tests (and a working implementation, so the replay has a known-good set). One JSON line out; exit status 0 only for `verified`.
+
+| state | meaning |
+|---|---|
+| `verified` | the worker's suite passes with at least `min_tests` passes and no skips; every baseline test passes when replayed over a **copy** of the worker's code; frozen files are byte-identical |
+| `incomplete` | any of the above failed (a weakened, emptied, renamed, skipped or deleted test fails the replay; a printed `--- PASS` is not an event) |
+| `blocked` | cannot check: no `go`, no `go.mod`, missing tree, timeout, or the workspace changed since `--expect-hash` (stale) |
+| `unknown` | criteria unreadable or unsafe (absolute or `..` paths); never rounded up to a pass |
+
+Limits: Go projects only; a green suite that never exercises the broken behaviour still passes; baseline replay needs intended behaviour changes to be declared in the baseline beforehand; no model-judged criteria in this slice (the optional JEV check is a later, downgrade-only step).

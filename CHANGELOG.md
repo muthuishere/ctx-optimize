@@ -8,6 +8,9 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — `delegate verify` (#32, ADR 44)
+- `ctx-optimize delegate verify|snapshot`: the parent's independent, model-free check of a delegated result (go test -json events, baseline-test replay over a copy, frozen files, stale-workspace guard); exit 0 only for `verified`.
+
 ## [Unreleased] — automatic install by client detection (#28, ADR 42)
 - First run writes one skill copy per detected client (`~/.claude/skills` for Claude Code/Devin/Copilot, `~/.agents/skills` only for Codex-class clients) and registers a fixed-text SessionStart hook in `~/.claude/settings.json` when it parses; no client detected means nothing written.
 - `hook post-compaction` / `hook pointer`: Devin re-injection after `/compact` (flag file, one-shot).
