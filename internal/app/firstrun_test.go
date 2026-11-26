@@ -23,7 +23,21 @@ func firstRunHome(t *testing.T) (home, storeRoot string) {
 	for _, k := range ciEnvVars {
 		t.Setenv(k, "")
 	}
+	onlyClients(t, "claude") // detection is PATH-based: never depend on the host's real CLIs
 	return home, storeRoot
+}
+
+// onlyClients replaces PATH with a directory holding stub executables for the
+// named clients, so detection sees exactly those and nothing else.
+func onlyClients(t *testing.T, names ...string) {
+	t.Helper()
+	bin := t.TempDir()
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(bin, n), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
 }
 
 // runRaw is runCLI without the exit-code assertion and with stderr kept apart:
@@ -62,13 +76,12 @@ func TestFirstRunInstallsTheSkillThenGoesSilent(t *testing.T) {
 	if !strings.Contains(after, filepath.Join(home, ".claude", "skills", "ctx-optimize", "SKILL.md")) {
 		t.Fatalf("first run installed no skill:\n%s", after)
 	}
-	if !strings.Contains(after, filepath.Join(home, ".agents", "skills", "ctx-optimize", "SKILL.md")) {
-		t.Fatalf("first run skipped the ~/.agents skill dir:\n%s", after)
+	if strings.Contains(after, filepath.Join(home, ".agents", "skills")) {
+		t.Fatalf("claude-only machine must not get a second ~/.agents copy (ADR 42):\n%s", after)
 	}
 	// Every path written is named, and the undo is named with them.
 	for _, want := range []string{
 		filepath.Join(home, ".claude", "skills", "ctx-optimize"),
-		filepath.Join(home, ".agents", "skills", "ctx-optimize"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".config", "ctx-optimize", "auto-install.json"),
 		"ctx-optimize uninstall",

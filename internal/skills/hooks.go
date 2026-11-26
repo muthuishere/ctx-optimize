@@ -88,6 +88,11 @@ func marshalSettings(v any) ([]byte, error) {
 // writeSettings replaces p atomically and keeps the file's existing mode (a
 // 0600 settings.json stays 0600); a new file is 0644.
 func writeSettings(p string, data []byte) error {
+	// A settings.json that is itself a symlink must stay one: write through to
+	// its target instead of replacing the link with a regular file.
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		p = real
+	}
 	mode := os.FileMode(0o644)
 	if info, err := os.Stat(p); err == nil {
 		mode = info.Mode().Perm()
@@ -147,7 +152,40 @@ const (
 	PostToolCommand     = "ctx-optimize hook post-tool"
 	SessionStartCommand = "ctx-optimize hook session-start"
 	lifecyclePrefix     = "ctx-optimize hook "
+	// Devin only (ADR 42): SessionStart does not re-fire after /compact and the
+	// PostCompaction hook's own context is ignored, so the flag is written
+	// there and the NEXT prompt injects the fixed pointer once.
+	PostCompactionCommand = "ctx-optimize hook post-compaction"
+	PointerCommand        = "ctx-optimize hook pointer"
 )
+
+// DevinConfigPath is Devin's native config file (XDG_CONFIG_HOME aware).
+func DevinConfigPath() (string, error) {
+	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
+		return filepath.Join(x, "devin", "config.json"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "devin", "config.json"), nil
+}
+
+// InstallDevinHooks merges the post-compaction flag hook and the one-shot
+// pointer hook into Devin's config.json under the same rules as settings.json:
+// only if the file parses, user entries kept, symlink followed, mode kept.
+func InstallDevinHooks() (string, bool, error) {
+	p, err := DevinConfigPath()
+	if err != nil {
+		return "", false, err
+	}
+	_, c1, err := installEventHook(p, "PostCompaction", "", PostCompactionCommand, 10)
+	if err != nil {
+		return p, false, err
+	}
+	_, c2, err := installEventHook(p, "UserPromptSubmit", "", PointerCommand, 10)
+	return p, c1 || c2, err
+}
 
 // InstallClaudePostTool registers the compression hook for Bash results.
 func InstallClaudePostTool() (string, bool, error) {
@@ -217,7 +255,7 @@ func removeLifecycleHooks(p string) (bool, error) {
 	}
 	hooks, _ := root["hooks"].(map[string]any)
 	changed := false
-	for _, event := range []string{"PostToolUse", "SessionStart"} {
+	for _, event := range []string{"PostToolUse", "SessionStart", "PostCompaction", "UserPromptSubmit"} {
 		entries, _ := hooks[event].([]any)
 		if len(entries) == 0 {
 			continue
@@ -333,6 +371,13 @@ func RemoveHooks() ([]string, error) {
 		return removed, err
 	} else if ok {
 		removed = append(removed, filepath.Join(home, ".claude", "settings.json"))
+	}
+	if dp, err := DevinConfigPath(); err == nil {
+		if ok, err := removeLifecycleHooks(dp); err != nil {
+			return removed, err
+		} else if ok {
+			removed = append(removed, dp)
+		}
 	}
 	cp := filepath.Join(home, ".copilot", "hooks", "ctx-optimize.json")
 	if _, err := os.Stat(cp); err == nil {
