@@ -12,6 +12,9 @@ embeddings, no MCP, no network except your configured remote.**
 - First run writes one skill copy per detected client (`~/.claude/skills` for Claude Code/Devin/Copilot, `~/.agents/skills` only for Codex-class clients) and registers a fixed-text SessionStart hook in `~/.claude/settings.json` when it parses; no client detected means nothing written.
 - `hook post-compaction` / `hook pointer`: Devin re-injection after `/compact` (flag file, one-shot).
 
+## [Unreleased] — `delegate`: bounded worker loop on your own model (#31, ADR 43)
+- `ctx-optimize delegate status|run|cancel` (companion binary): an agent loop on the model you configure (`worker` section), tools confined to one workspace, shell off by default, hard turn/token/time budgets, resumable sessions, transcripts 0600 with retention. Never automatic; no default model.
+
 ## [Unreleased]
 
 - **Opt-in lifecycle hooks (issue #26, ADR 40).** `ctx-optimize install --claude --compress`

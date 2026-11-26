@@ -174,6 +174,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdConfig(rest, stdout)
 	case "model":
 		err = cmdModel(rest, stdout, stderr)
+	case "delegate":
+		err = cmdDelegate(rest, stdout, stderr)
 	case "log":
 		err = cmdLog(rest, stdout)
 	case "install":
@@ -3584,6 +3586,7 @@ commands:
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
   model <status|test decision|completion>
+  delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,
                               configured in ONE global file
                               (~/ctxoptimize/config.yaml, sample:
@@ -3853,7 +3856,7 @@ Secrets stay env-var NAMES in commands and scripts; the shell expands them
 at run time (values are never written or printed).
 
 The binary is deterministic: no LLM, no DB, and network ONLY when you ask —
-your remote (push/pull), update (releases), grammar build (zig, once), and "model test" (only if you configured a model).
+your remote (push/pull), update (releases), grammar build (zig, once), "model test" and "delegate run" (only if you configured a model, never automatically).
 `
 }
 
