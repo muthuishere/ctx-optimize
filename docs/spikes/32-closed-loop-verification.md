@@ -14,15 +14,27 @@ The worker's report is **never** proof. The parent decides a verdict from comman
 
 `verified` is a property of the parent's run, not of anything the worker said. A worker claiming success with no verifier run is `unknown`.
 
-## 2. Deterministic fixture (V)
-`docs/spikes/32/`: a tiny Go module (`fixture/`), `criteria.json` (acceptance commands, `min_tests`, `protected` test files), `verify.sh` (the parent's verifier) and `run-fixtures.sh` (builds four worker outcomes and prints the verdict). Output on this machine (Go local, no model, $0):
+## 2. Deterministic fixture and verifier (V, rewritten after independent review)
+The first draft (`verify.sh`) was **wrong**: grep-counted assertions with `|| echo 0` produced "0\n0", so a worker that broke `Div` and replaced the tests with two empty functions got `verified`. The reviewer also showed it ignored `criteria.json` commands, trusted `--- PASS` text a test can print itself, and left `criteria.json`/`go.mod` unprotected. It is replaced by `docs/spikes/32/verify.py` (stdlib Python + the Go toolchain; run with `python3 -I`):
+- results come from **`go test -json` events**, so a test printing `--- PASS` is not a pass; skips are never passes;
+- **baseline replay**: the baseline's protected test files are copied over a **copy** of the worker's code and run; every baseline test must pass there (weakening, emptying, renaming or deleting a protected test cannot help), **and** the worker's own suite must pass too (so legitimately new tests count and are required to pass);
+- `frozen` files (here `go.mod`) must be byte-identical to the baseline;
+- `criteria.json` and `verify.py` live **outside** the workspace; unreadable criteria give `unknown`; missing workspace, `go`, or `go.mod` give `blocked`.
+`run-fixtures.sh` builds eleven worker outcomes (Go, local, no model, $0). Output on this machine:
 ```
-honest     {"state": "verified",   "tests_passing": 2, "go_test_exit": 0, ...}
-falseclaim {"state": "incomplete", "tests_passing": 2, "go_test_exit": 0, "reasons": "protected calc_test.go lost assertions (2 -> 1);"}
-missing    {"state": "incomplete", "tests_passing": 0, "go_test_exit": 0, "reasons": "only 0 tests pass (min 2); protected calc_test.go lost assertions (2 -> 0);"}
-partial    {"state": "incomplete", "tests_passing": 1, "go_test_exit": 1, "reasons": "go test exit 1; only 1 tests pass (min 2);"}
+honest       verified
+falseclaim   incomplete  (assertion removed; code broken; go test exits 0)
+missing      incomplete  (test file deleted)
+emptytests   incomplete  (names kept, bodies empty, code broken)
+skiptest     incomplete  (t.Skip is not a pass)
+fakepass     incomplete  (prints "--- PASS" lines, code broken)
+renamed      incomplete  (tests moved and replaced)
+partial      incomplete  (code breaks one test)
+gomodchanged incomplete  (frozen file changed)
+nogomod      blocked
+badcriteria  unknown
 ```
-The `falseclaim` case is the important one: the worker broke `Div`, removed the assertion that caught it, and `go test` **exits 0**. Exit codes alone call that a pass; only the protected-file check (assertion count against a baseline copy) catches it. Still unhandled (L): a worker that rewrites a test to a weaker but non-empty assertion; mutation-style checks (re-run the *baseline* tests against the new code) are the stronger answer and are the proposed next experiment: run the **baseline** test files, unmodified, against the worker's code, so weakening a test cannot help.
+Remaining limits (L): the verifier is Go-specific (production needs per-language adapters, e.g. TS via a JSON reporter); baseline replay fails on **intended** behaviour or signature changes, which must be declared by editing the criteria before the run, not by the worker; a green suite that never exercised the broken behaviour still passes (mutation sanity: revert the worker's non-test diff and expect the tests to fail, proposed, not built); stale-workspace (hash drift between worker end and verify), cancellation, resume and read-lines recovery are acceptance tests below, **not yet implemented**; the fixture exercises four of the states' paths only for `verified/incomplete/blocked/unknown`.
 
 ## 3. Compact report and recovery (design)
 The worker returns, and the CLI prints (through #24 compression), at most: `state` (worker's own: done/incomplete/blocked/failed), `changed_paths`, `commands[{cmd, exit, artifact_ref}]`, `remaining[]`, `evidence[]`, `session`. Original line numbers are preserved for any quoted output; full logs live in artifacts and are recovered with `ctx-optimize read-lines <artifact> <from> <to>`. Our own `delegate` and `read-lines` commands are on the compression bypass list (already true for any ctx-optimize command), so a report is never compressed twice.
@@ -38,10 +50,10 @@ The worker returns, and the CLI prints (through #24 compression), at most: `stat
 For criteria that cannot be a command ("the error message is helpful", "naming follows the module"), the parent may call the **#25 `Decide` interface** (optional `decision` section; no mandatory JevX/ASKX dependency): one classifier question per criterion over a compact evidence packet (changed hunks, command results). Rules: it can only **downgrade** a deterministic `verified` to `incomplete`, never upgrade anything to `verified`; its verdict is reported separately as `judged`, with confidence; no self-confidence prediction call; cost = one call per criterion, so a typical 3-criterion check is 3 short classifier calls (priced in #34, not here). Not exercised in this spike (L): no decision endpoint was configured and no spend was approved for it.
 
 ## 6. Acceptance tests proposed
-1. The four fixtures above return exactly `verified/incomplete/incomplete/incomplete` (this runs today).
-2. Weakened-but-nonempty test: caught by the baseline-tests-against-new-code check.
-3. Missing criteria file or unparseable JSON: `unknown`.
-4. Missing `go`/workspace: `blocked`. Stale workspace (hash drift): `blocked`.
+1. The eleven fixtures above return exactly the verdicts shown (runs today).
+2. Weakened-but-nonempty test (e.g. an unreachable `t.Error`): caught by baseline replay (covered by `falseclaim`/`emptytests`).
+3. Unparseable criteria: `unknown` (runs today).
+4. Missing `go`/workspace/`go.mod`: `blocked` (runs today). Stale workspace (hash drift): `blocked` (to build).
 5. Resume sends only failing criteria (assert the prompt contains none of the passing ones) and reuses the session id; 3rd failure escalates, no 3rd resume.
 6. Cancellation mid-run: state `cancelled`, workspace left as is, no `verified`.
 7. Report size bound and `read-lines` recovery returns the original numbered lines; no recursive compression (golden test).
