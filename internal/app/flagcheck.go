@@ -81,6 +81,8 @@ var verbFlags = map[string][]string{
 	"drift":        {"strict", "ndjson"},
 	"services":     {"ndjson"},
 	"search":       {"count", "ext", "files", "ndjson"},
+	"compress":     {"command", "exit-code", "file", "lines", "bytes", "line-bytes"},
+	"read-lines":   {"from", "to"},
 	"add":          {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "prune-sources", "sources", "into", "strict"},
 	"sync":         {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "prune-sources", "sources", "strict"},
 	"up":           {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "depth", "scan", "yes", "modules", "instructions", "sources", "prune-sources", "strict"},

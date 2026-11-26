@@ -10,6 +10,14 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+- **`compress` + `read-lines` — recoverable, deterministic compression of large tool
+  output (issue #24, ADR 39).** No model. A result over 25 lines (or 8 KB) is saved
+  byte for byte under `<store>/artifacts/` (0600, pruned after 7 days) and replaced by the
+  first/middle/last three lines plus every error/warning/exception/verdict line, each with its
+  original line number and `...` between omitted regions, the artifact path and the exact
+  `read-lines` command to get any range back. ctx-optimize's own commands, small outputs and
+  anything that fails to save pass through unchanged. Tune with `config compress.lines`.
+
 ## [0.17.0] — 2026-11-25
 
 - **`code`: ships four JS modules agents import instead of composing raw ops.**

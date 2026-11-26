@@ -205,6 +205,43 @@ failing verb throws, so use try/catch. Measured (query, card x5, change-plan;
 best of 5 on this repo): seven processes 63 ms / 22,538 bytes back, one
 `code run` 29 ms / 825 bytes back.
 
+### `compress` and `read-lines` — shrink a large output, keep every byte recoverable
+
+`some-command 2>&1 | ctx-optimize compress --command "some-command" --exit-code $?` is deterministic and
+needs no model. Output of at most 25 lines (and 8 KB) is printed unchanged. A larger one is saved exactly as an
+artifact (`<store>/artifacts/<hash>.txt`, owner-only, removed after 7 days) and replaced by the first three, middle
+three and last three lines plus every line with an error, warning, exception, failure or pass/fail verdict:
+
+```text
+1 | Build started
+2 | Restoring packages
+3 | Restore complete
+...
+25 | WARNING: Deprecated API
+...
+36 | ERROR: Compilation failed
+...
+499 | Processing modules
+500 | Validating dependencies
+501 | Running checks
+...
+998 | Tests passed: 98
+999 | Tests failed: 2
+1000 | Build failed
+exit status: 1
+
+Original: /Users/you/ctxoptimize/artifacts/3f9a0c7e12b4d5a6.txt
+Read specific lines: ctx-optimize read-lines /Users/you/ctxoptimize/artifacts/3f9a0c7e12b4d5a6.txt --from 4 --to 24
+```
+
+Line numbers are the original's; `...` marks omitted lines; `exit status` appears only when you pass the real
+`--exit-code` (never guessed). `read-lines <artifact> --from N --to M` returns exactly those lines, uncompressed, and
+only reads artifacts. Output of `ctx-optimize` commands (`--command`), a result that already points at an
+artifact, a preview that would not be smaller, or any storage failure is returned unchanged. A line over 400 bytes
+is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize config compress.lines 40`
+(also `compress.bytes`, `compress.line_bytes`, `compress.keep_days`; 0 = default); `--lines/--bytes/--line-bytes`
+override per call. `--json` prints `{text, changed, artifact}`.
+
 ### A filter that cannot possibly match says so
 
 `--kind` and `--relation` are OPEN vocabularies — adapters mint their own — so
