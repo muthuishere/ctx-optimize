@@ -90,7 +90,7 @@ func Parse(data []byte) (*Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid YAML: %s", firstLine(err.Error()))
+		return nil, fmt.Errorf("invalid YAML: %s", safeYAMLError(err))
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -98,12 +98,47 @@ func Parse(data []byte) (*Config, error) {
 	return &cfg, nil
 }
 
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
+// safeYAMLError describes a parse failure by LINE and kind only. yaml.v3's own
+// text quotes the offending VALUE ("cannot unmarshal !!str `sk-...` into int"),
+// and a value in a config that holds credential references may be a secret that
+// was pasted into the wrong field, so it is never echoed.
+func safeYAMLError(err error) string {
+	var te *yaml.TypeError
+	if errors.As(err, &te) {
+		var parts []string
+		for _, m := range te.Errors {
+			line := yamlLine.FindString(m)
+			switch {
+			case strings.Contains(m, "not found in type"): // an unknown key: the key name is safe and useful
+				if k := unknownKey.FindStringSubmatch(m); k != nil {
+					parts = append(parts, strings.TrimSpace(line+" unknown key "+k[1]))
+					continue
+				}
+				parts = append(parts, strings.TrimSpace(line+" unknown key"))
+			default:
+				parts = append(parts, strings.TrimSpace(line+" a value has the wrong type for its field"))
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, "; ")
+		}
 	}
-	return s
+	// Syntax errors ("yaml: line 3: did not find expected key") carry no values;
+	// still cut at the first line and any quoted text.
+	msg := err.Error()
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = msg[:i]
+	}
+	if i := strings.IndexAny(msg, "`'\""); i >= 0 {
+		msg = msg[:i] + "(value omitted)"
+	}
+	return msg
 }
+
+var (
+	yamlLine   = regexp.MustCompile(`line \d+:`)
+	unknownKey = regexp.MustCompile(`field (\S+) not found`)
+)
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 

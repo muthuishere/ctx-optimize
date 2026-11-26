@@ -64,7 +64,11 @@ or the audit log: errors name the env var or command only, and library errors ar
 
 - ToolNexus' classifier accepts a credential only as an env-var name, so for the decision API the resolved secret is
   staged in a process-private env var (`CTX_OPTIMIZE_MODEL_DECISION_KEY`) of the short-lived companion process for the
-  duration of that one call. Completion passes the key by value.
+  duration of that one call, then removed. That is a short staging window in which the value sits in that process's
+  environment (readable by the same user through the OS process tools, like any env-var credential). Completion passes
+  the key by value and has no such window. The companion process exits right after the call.
+- Config parse errors name the line and the kind of problem, never the value, so a secret pasted into the wrong field
+  is not echoed.
 - `status` does not verify the credential exists; `test` does.
 - No streaming, tools, conversation history, caching, or image input is exposed. Redirects are not followed.
 - The `exec` helper is trusted: it runs with your environment and is only as safe as the program you name.

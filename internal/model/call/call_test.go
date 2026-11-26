@@ -3,6 +3,7 @@ package call
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -180,5 +181,41 @@ func TestRetriesDefaultToNone(t *testing.T) {
 	_, _ = Complete(context.Background(), sec(srv.URL, "m"), "x")
 	if n.Load() != 1 {
 		t.Fatalf("a failed paid call must not be silently retried: %d attempts", n.Load())
+	}
+}
+
+// The library masks a "Bearer <key>" echo itself; a server that reflects the
+// bare key in another shape is only caught by our own scrub. This test fails
+// if scrubErr is removed from any of the three error paths.
+func TestBareSecretEchoedByServerIsScrubbed(t *testing.T) {
+	const secret = "sk-BARE-ECHO-SECRET-424242"
+	t.Setenv("CTXOPT_ECHO_KEY", secret)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bare := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprintf(w, `{"error":"upstream rejected key=%s"}`, bare)
+	}))
+	defer srv.Close()
+	s := &model.Section{BaseURL: srv.URL + "/v1", Style: "openai", Model: "m", APIKeyEnv: "CTXOPT_ECHO_KEY"}
+
+	_, errDecide := Decide(context.Background(), s, "x", []Question{{Name: "q", Instructions: "?"}})
+	_, errComplete := Complete(context.Background(), s, "x")
+	for name, err := range map[string]error{"decide": errDecide, "complete": errComplete} {
+		if err == nil {
+			t.Fatalf("%s: want a failure", name)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the server echoed the key and it reached the error: %v", name, err)
+		}
+		if !strings.Contains(err.Error(), "upstream rejected") {
+			t.Errorf("%s: the useful part of the error must survive scrubbing: %v", name, err)
+		}
+	}
+}
+
+func TestScrubErrReplacesTheValue(t *testing.T) {
+	err := scrubErr(errors.New("failed with token sk-XYZ-1234567 in url"), "sk-XYZ-1234567")
+	if strings.Contains(err.Error(), "sk-XYZ-1234567") {
+		t.Fatalf("scrubErr left the value: %v", err)
 	}
 }

@@ -210,3 +210,34 @@ func TestExecFailureNeverQuotesHelperOutput(t *testing.T) {
 		t.Fatal("empty output is an error")
 	}
 }
+
+// A secret pasted into the wrong field must never come back in an error: the
+// message names the line and the kind of problem, never the value.
+func TestYAMLErrorsNeverEchoValues(t *testing.T) {
+	const secret = "sk-PASTED-SECRET-77889900"
+	cases := map[string]string{
+		"wrong type":        "decision:\n  base_url: http://127.0.0.1:1\n  model: m\n  timeout_seconds: " + secret + "\n",
+		"quoted wrong type": "completion:\n  base_url: http://127.0.0.1:1\n  model: m\n  style: openai\n  max_tokens: \"" + secret + "\"\n",
+		"syntax":            "decision:\n  base_url: \"" + secret + "\n  model: [\n",
+		"unknown key":       "decision:\n  base_url: http://127.0.0.1:1\n  model: m\n  api_key: " + secret + "\n",
+		"value as env name": "decision:\n  base_url: http://127.0.0.1:1\n  model: m\n  api_key_env: " + secret + "\n",
+		"url credentials":   "decision:\n  base_url: http://user:" + secret + "@127.0.0.1:1\n  model: m\n",
+	}
+	for name, doc := range cases {
+		_, err := Parse([]byte(doc))
+		if err == nil {
+			t.Errorf("%s: must fail", name)
+			continue
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the error echoed the value: %v", name, err)
+		}
+		if !strings.Contains(err.Error(), "line") && !strings.Contains(err.Error(), "decision") && !strings.Contains(err.Error(), "completion") {
+			t.Errorf("%s: the error should still say where: %v", name, err)
+		}
+	}
+	// The unknown key NAME is useful and safe; keep it.
+	if _, err := Parse([]byte(cases["unknown key"])); err == nil || !strings.Contains(err.Error(), "api_key") {
+		t.Errorf("an unknown key should be named: %v", err)
+	}
+}
