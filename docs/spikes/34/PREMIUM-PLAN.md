@@ -5,7 +5,7 @@ No prices are asserted. Cost = measured token volumes x a **price file the owner
 ## Token volumes measured so far (use as planning inputs, not as claims)
 | Source | Per run |
 |---|---|
-| Claude Code haiku, 6-turn window, small prompt, no repo (this repo's #33 runs) | reported API-equivalent cost about $0.005-0.007 (mean $0.0066 over 60 positive runs) |
+| Claude Code haiku, 6-turn window, small prompt, no repo (this repo's #33 runs) | reported API-equivalent cost about $0.005-0.007 (mean $0.0068 over 60 positive runs) |
 | Devin Free (swe-2-flash), T1 single-file feature, 5 runs | 110k-160k prompt tokens (up to 113k cached), 1.0k-1.7k completion tokens, 28-215 s |
 | Claude Code, repeated turn after compression hook (#35) | 297 cache-write tokens on the tool turn vs 17,114 without |
 A premium-class trial on a T1 fixture is therefore planned at about **120k-160k input tokens (60-70% cache-read once warm) and 1.5k-4k output tokens**; T2-T3 fixtures at 2-4x that; T5 (OpenSpec apply) at up to 6x. These are estimates from one free model and must be replaced by pilot measurements before the budget is fixed.
