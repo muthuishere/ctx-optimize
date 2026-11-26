@@ -103,7 +103,7 @@ var verbFlags = map[string][]string{
 	"remote":       {"force"},
 	"config":       {"project", "global"},
 	"log":          {"ndjson"},
-	"install":      append([]string{"hooks", "skills", "instructions", "global", "yes"}, agentTargets...),
+	"install":      append([]string{"hooks", "skills", "instructions", "global", "yes", "compress", "session-check"}, agentTargets...),
 	"uninstall":    append([]string{"hooks", "skills", "global", "yes"}, agentTargets...),
 	"store":        {"yes", "delete"},
 	"status":       {"ndjson"},

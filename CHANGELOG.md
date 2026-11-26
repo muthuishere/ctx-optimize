@@ -10,6 +10,15 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+- **Opt-in lifecycle hooks (issue #26, ADR 40).** `ctx-optimize install --claude --compress`
+  adds a `PostToolUse` hook (Bash only) that runs the same `compress` code on a large successful
+  result and replaces what the model sees; `--session-check` adds a `SessionStart` check that
+  speaks only when a repo needs `ctx-optimize up`. Default `install` is unchanged; merge,
+  idempotent, removed by `uninstall`. Verified on Claude Code 2.1.332; Devin 2026.8.18 ignores
+  result replacement, so nothing is installed there and `install` says why. A failing command is
+  delivered by the host in full (not replaceable). `hook pre-tool` is a reserved no-op. The global
+  always-on rule gains two lines about `read-lines`. See docs/hooks.md.
+
 - **`compress` + `read-lines` — recoverable, deterministic compression of large tool
   output (issue #24, ADR 39).** No model. A result over 25 lines (or 8 KB) is saved
   byte for byte under `<store>/artifacts/` (0600, pruned after 7 days) and replaced by the

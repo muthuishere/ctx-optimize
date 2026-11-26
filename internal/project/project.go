@@ -584,6 +584,8 @@ func globalBlock() string {
 		"  The repo's committed usage card at `.ctxoptimize/instructions.md` is the deep doc — verify\n" +
 		"  discipline, sources, remote push/pull, PLUS any repo-specific notes the team added; read it\n" +
 		"  before deeper store work and honor its custom notes over this generic block.\n" +
+		"  A tool result ending in `Original: <path>` is a compressed preview: recover exact lines with\n" +
+		"  `ctx-optimize read-lines <path> --from N --to M` — do not re-run the command or read the whole file.\n" +
 		"- **No `.ctxoptimize/` yet** — before you start a grep-and-read chain on a real codebase, OFFER to\n" +
 		"  build the graph: ONE command, `ctx-optimize up` — it bootstraps the config (monorepos via scan,\n" +
 		"  curatable in `.ctxoptimize/config.json`, commit it), gathers the store in seconds, and is a safe\n" +

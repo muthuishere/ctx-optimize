@@ -1,0 +1,175 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/muthuishere/ctx-optimize/internal/compress"
+	"github.com/muthuishere/ctx-optimize/internal/skills"
+	"github.com/muthuishere/ctx-optimize/internal/store"
+)
+
+// cmdHook is the thin host-facing entry for lifecycle hooks (ADR 40): the host
+// adapter (a settings.json entry) only names the event; everything else is the
+// same deterministic code the CLI runs. A hook NEVER fails the host: every
+// error, bad payload or unsupported event ends as silent success with the
+// original tool result untouched.
+//
+//	hook post-tool     compress a large successful Bash result (Claude Code)
+//	hook session-start one short line, only when this repo needs `up`
+//	hook user-prompt   the existing per-prompt store pointer (hook-context)
+//	hook pre-tool      extension point, deliberately does nothing
+func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
+	defer func() { _ = recover() }() // fail open: a panic is a pass-through, never a host error
+	if len(args) == 0 {
+		return nil
+	}
+	event, rest := args[0], args[1:]
+	switch event {
+	case "post-tool":
+		hookPostTool(rest, stdout, stdin)
+	case "session-start":
+		hookSessionStart(rest, stdout)
+	case "user-prompt":
+		_ = cmdHookContext(rest, stdout)
+	case "pre-tool":
+		_, _ = io.Copy(io.Discard, stdin) // reserved: no interception is promised or implemented
+	}
+	return nil
+}
+
+// hookPostTool answers Claude Code's PostToolUse. Verified against Claude Code
+// 2.1.332: only a SUCCESSFUL Bash result arrives here (a non-zero exit is the
+// PostToolUseFailure event, whose output cannot be replaced), tool_response is
+// {stdout, stderr, interrupted, isImage}, and hookSpecificOutput.updatedToolOutput
+// carrying that same object shape replaces what the model sees. Any other
+// tool, or Devin's differently shaped payload (tool "exec", which ignores
+// replacement), passes through untouched so no saving is ever claimed that did
+// not happen.
+func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
+	var p struct {
+		ToolName  string `json:"tool_name"`
+		ToolInput struct {
+			Command string `json:"command"`
+		} `json:"tool_input"`
+		ToolResponse map[string]any `json:"tool_response"`
+	}
+	raw, err := io.ReadAll(stdin)
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolName != "Bash" || p.ToolResponse == nil {
+		return
+	}
+	so, ok1 := p.ToolResponse["stdout"].(string)
+	se, ok2 := p.ToolResponse["stderr"].(string)
+	if !ok1 || !ok2 {
+		return
+	}
+	if b, _ := p.ToolResponse["interrupted"].(bool); b {
+		return
+	}
+	if b, _ := p.ToolResponse["isImage"].(bool); b {
+		return
+	}
+	text := so
+	if se != "" {
+		if text != "" && !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		text += se
+	}
+	f := parseFlags(args)
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return
+	}
+	opts, keep := compressOptions(f, root)
+	zero := 0 // PostToolUse only fires for a command that succeeded
+	out, changed, _ := compress.Process(root, compress.Input{Command: p.ToolInput.Command, Text: text, ExitCode: &zero}, opts, keep)
+	if !changed {
+		return
+	}
+	resp := map[string]any{}
+	for k, v := range p.ToolResponse {
+		resp[k] = v
+	}
+	resp["stdout"], resp["stderr"] = out, ""
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
+}
+
+// hookSessionStart checks one thing without any model call: a repo that
+// commits a .ctxoptimize config but has no local store here (a fresh clone).
+// Everything else is silent, so there is no repeated verbose instruction.
+func hookSessionStart(args []string, stdout io.Writer) {
+	f := parseFlags(args)
+	sc, err := resolveScope(f)
+	if err != nil || sc.cfg == nil {
+		return
+	}
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return
+	}
+	if s, err := store.Open(root, sc.storeKey); err == nil {
+		if nodes, err := s.Nodes(); err == nil && len(nodes) > 0 {
+			return
+		}
+	}
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "SessionStart",
+		"additionalContext": "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
+			"Run `ctx-optimize up` once (seconds), then use `ctx-optimize query|card|change-plan` instead of grep-and-read.",
+	}})
+}
+
+// installLifecycle wires the opt-in lifecycle hooks for one platform and says
+// plainly what each host can and cannot do (verified: Claude Code 2.1.332,
+// Devin 2026.8.18).
+func installLifecycle(plat string, compressOn, sessionOn bool) []string {
+	var out []string
+	switch plat {
+	case "claude":
+		if compressOn {
+			p, changed, err := skills.InstallClaudePostTool()
+			out = append(out, lifecycleNote("compress (PostToolUse, Bash)", p, changed, err))
+		}
+		if sessionOn {
+			p, changed, err := skills.InstallClaudeSessionStart()
+			out = append(out, lifecycleNote("session-check (SessionStart)", p, changed, err))
+		}
+	case "devin":
+		if compressOn {
+			out = append(out, "compress: not installed — Devin 2026.8.18 runs PostToolUse hooks but ignores result replacement, so it would save no tokens")
+		}
+		if sessionOn {
+			out = append(out, "session-check: covered — devin reads the Claude SessionStart hook from ~/.claude/settings.json natively when installed for claude")
+		}
+	default:
+		out = append(out, "lifecycle hooks: not supported for "+plat+" (no verified replacement or session API)")
+	}
+	return out
+}
+
+func lifecycleNote(what, path string, changed bool, err error) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s: skipped (%v)", what, err)
+	case changed:
+		return fmt.Sprintf("%s: ✓ installed (%s)", what, path)
+	default:
+		return fmt.Sprintf("%s: ✓ already installed (%s)", what, path)
+	}
+}
+
+// writeHookJSON prints one JSON object without HTML escaping, so previews
+// containing < > & reach the host as written.
+func writeHookJSON(w io.Writer, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err == nil {
+		_, _ = w.Write(buf.Bytes())
+	}
+}

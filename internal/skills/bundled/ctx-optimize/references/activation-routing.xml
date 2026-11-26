@@ -36,6 +36,13 @@
       <note>Alias: `node`. Wants the node's LABEL exactly. Unsure? `query` the short name, copy the label from the hit, then `card` it. `--include-content` returns the full verbatim body inline (read from the source file at answer time) — use it instead of opening the file. Credential-shaped lines are `[redacted]`, including without the flag; that is the hard rule that a secret's VALUE must never reach model context, so do not route around it with a file read.</note>
     </route>
 
+    <route id="read-lines" group="answer">
+      <when>a tool result ends with `Original: <path>` (a compressed preview), you need the exact lines it omitted, a bigger compress threshold, or the opt-in hooks</when>
+      <goal>Recover exact original lines, with their numbers, from the saved artifact instead of re-running the command or reading the whole file.</goal>
+      <cmd>ctx-optimize read-lines &lt;path&gt; --from N --to M  (also: compress [--command C] [--exit-code N] | install --claude --compress --session-check | config compress.lines N)</cmd>
+      <note>No model. read-lines reads only ctx-optimize artifacts and never recompresses. ctx-optimize's own output is never compressed. Claude Code only for the automatic hook; Devin ignores result replacement. Guide: references/compress.md.</note>
+    </route>
+
     <route id="code" group="answer">
       <when>about to chain 3+ dependent verb calls, query then card on the top hits then change-plan, fan out over many symbols, want only a filtered slice of several answers</when>
       <goal>ONE process, one program: the six read-only verbs as operations, results as JSON objects, only what you return comes back (measured 27x less output, ~2x faster than separate processes).</goal>
