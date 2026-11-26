@@ -8,3 +8,5 @@ Status: owner-directed via CEO 2026-11-26 ("integrate the #32 verifier with an i
 Other languages; mutation sanity (revert the worker's non-test diff and expect failures); the optional downgrade-only JEV criterion check (#25 `Decide`); automatic invocation by `delegate run` (the parent calls verify itself, by design).
 ## Tests
 internal/verify: ten fixture outcomes (honest, false claim, deleted, emptied, skipped, fake PASS, renamed, partial, go.mod changed, no go.mod), bad criteria, unsafe paths, stale snapshot, missing trees; internal/app: the CLI verdicts and exit codes.
+
+Second review (d6b8df0 -> canary): fake events printed by NON-test code survive the replay (the replay keeps worker code), so the replay adds a random-named always-failing canary test to each package with baseline tests and requires it reported failing with a non-zero exit; regression test `TestFakeEventsFromNonTestCodeNeverVerify` (syscall.Exit, aliased os.Exit, SIGKILL) fails without it. `testdata/` and baseline helpers are trusted unless frozen; malicious workers remain out of scope.

@@ -255,3 +255,21 @@ func TestTimeoutKillsTheWholeProcessGroup(t *testing.T) {
 		t.Fatalf("a child of the test run survived the timeout: %s", out)
 	}
 }
+
+// Re-review: fake events from NON-test code (the replay keeps worker code).
+func TestFakeEventsFromNonTestCodeNeverVerify(t *testing.T) {
+	base := tree(t, map[string]string{"go.mod": goMod, "calc.go": calcGood, "calc_test.go": testGood})
+	fake := func(exit string) string {
+		return "package fixture\n\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"syscall\"\n)\n\nvar _ = os.Args\nvar _ = syscall.Getpid\n\nfunc init() {\n\tfor _, n := range []string{\"TestAdd\", \"TestDivByZero\"} {\n\t\tfmt.Println(\"=== RUN   \" + n)\n\t\tfmt.Println(\"--- PASS: \" + n + \" (0.00s)\")\n\t}\n\tfmt.Println(\"PASS\")\n\t" + exit + "\n}\n"
+	}
+	for name, exit := range map[string]string{
+		"syscall.Exit": "syscall.Exit(0)",
+		"aliased":      "f := os.Exit; f(0)",
+		"kill":         "syscall.Kill(syscall.Getpid(), syscall.SIGKILL)",
+	} {
+		ws := tree(t, map[string]string{"go.mod": goMod, "calc.go": calcZero, "calc_test.go": testGood, "zz.go": fake(exit)})
+		if v := verdict(t, ws, base); v.State == Verified {
+			t.Errorf("%s: a faking init verified: %v", name, v.Reasons)
+		}
+	}
+}

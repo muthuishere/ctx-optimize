@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -192,11 +193,31 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 			_ = os.WriteFile(filepath.Join(cp, filepath.FromSlash(f)), b, 0o644)
 		}
 	}
+	// A canary test per package that has baseline tests: it ALWAYS fails. A
+	// test process that exits early or prints fake events (from non-test code,
+	// which the replay keeps) never reports it failing, so the replay is not
+	// trusted. The name is random per run.
+	canary := "TestZZCanary" + randHex()
+	canaryPkgs := addCanaries(cp, canary)
 	rep, err := runTests(ctx, cp, timeout)
 	if err != nil {
 		return Verdict{State: Blocked, Reasons: []string{err.Error()}}
 	}
-	if rep.exit != 0 || len(rep.failed) > 0 {
+	for k := range rep.failed {
+		if strings.HasSuffix(k, " "+canary) {
+			delete(rep.failed, k)
+		}
+	}
+	for _, pkg := range canaryPkgs {
+		if !rep.canary[pkg] {
+			reasons = append(reasons, "the replay test process did not run to completion (canary missing): "+pkg)
+			break
+		}
+	}
+	if rep.exit == 0 && len(canaryPkgs) > 0 {
+		reasons = append(reasons, "the replay exited 0 although a canary must fail: the test process was taken over")
+	}
+	if len(rep.failed) > 0 {
 		reasons = append(reasons, fmt.Sprintf("baseline tests fail on the new code (%d failed)", len(rep.failed)))
 	}
 	if len(rep.skipped) > 0 {
@@ -229,6 +250,7 @@ func Run(ctx context.Context, workspace, baseline string, c *Criteria, o Options
 type testRun struct {
 	exit                    int
 	passed, failed, skipped map[string]bool
+	canary                  map[string]bool // packages whose canary reported a failure
 }
 
 // runTests runs `go test -json` and reads the structured events: a test that
@@ -248,7 +270,7 @@ func runTests(ctx context.Context, dir string, timeout time.Duration) (*testRun,
 	if ctx.Err() != nil {
 		return nil, errors.New("verification was cancelled")
 	}
-	r := &testRun{passed: map[string]bool{}, failed: map[string]bool{}, skipped: map[string]bool{}}
+	r := &testRun{passed: map[string]bool{}, failed: map[string]bool{}, skipped: map[string]bool{}, canary: map[string]bool{}}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -270,6 +292,9 @@ func runTests(ctx context.Context, dir string, timeout time.Duration) (*testRun,
 			r.passed[k] = true
 		case "fail":
 			r.failed[k] = true
+			if strings.HasPrefix(e.Test, "TestZZCanary") {
+				r.canary[e.Package] = true
+			}
 		case "skip":
 			r.skipped[k] = true
 		}
@@ -278,6 +303,65 @@ func runTests(ctx context.Context, dir string, timeout time.Duration) (*testRun,
 		return nil, errors.New("test output too large to parse")
 	}
 	return r, nil
+}
+
+func randHex() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// addCanaries writes the always-failing test into every directory of the copy
+// that holds test files, using the package name those files declare. It returns
+// the go packages (as reported by test2json, module-relative) it covered.
+func addCanaries(root, name string) []string {
+	mod := moduleName(root)
+	var pkgs []string
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		ents, _ := os.ReadDir(p)
+		pkgName := ""
+		for _, e := range ents {
+			if strings.HasSuffix(e.Name(), "_test.go") {
+				if f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p, e.Name()), nil, parser.PackageClauseOnly); err == nil {
+					n := strings.TrimSuffix(f.Name.Name, "_test")
+					if pkgName == "" || !strings.HasSuffix(f.Name.Name, "_test") {
+						pkgName = n
+					}
+				}
+			}
+		}
+		if pkgName == "" {
+			return nil
+		}
+		src := "package " + pkgName + "\n\nimport \"testing\"\n\nfunc " + name + "(t *testing.T) { t.Fatal(\"canary\") }\n"
+		if os.WriteFile(filepath.Join(p, "zz_canary_test.go"), []byte(src), 0o644) == nil {
+			rel, _ := filepath.Rel(root, p)
+			pkg := mod
+			if rel != "." {
+				pkg = mod + "/" + filepath.ToSlash(rel)
+			}
+			pkgs = append(pkgs, pkg)
+		}
+		return nil
+	})
+	return pkgs
+}
+
+func moduleName(root string) string {
+	b, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "module ") {
+			return strings.Trim(strings.TrimSpace(strings.TrimPrefix(l, "module ")), "\"")
+		}
+	}
+	return ""
 }
 
 // suspicious flags worker code that can take over the test process: a TestMain
