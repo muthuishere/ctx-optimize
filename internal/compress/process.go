@@ -93,16 +93,23 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
 		return b.String()
 	}
-	collapse := !o.Off.Collapse
+	// Classify every line once; all candidates below reuse it, the generic
+	// selection and the run spans.
+	s := newScan(lines)
+	var plainStart, plainEnd, start, end []int // nil spans = no collapsing
+	if !o.Off.Collapse {
+		start, end = runSpans(lines, true)
+	}
+	genericKeep := s.selectKeep()
 	var cands []string
-	if shape := Classify(lines, o.Off); shape != ShapeGeneric {
-		p, g := Render(lines, SmartKeep(lines, shape), collapse, o)
+	if shape := s.classify(o.Off); shape != ShapeGeneric {
+		p, g := render(lines, s.smartKeep(shape), start, end, o)
 		cands = append(cands, build(p, g))
 	}
-	p, g := Render(lines, GenericKeep(lines), collapse, o)
+	p, g := render(lines, genericKeep, start, end, o)
 	cands = append(cands, build(p, g))
 	// the plain ADR 39 preview is always a candidate, so collapsing can never make the output larger than ADR 39
-	p, g = Render(lines, GenericKeep(lines), false, o)
+	p, g = render(lines, genericKeep, plainStart, plainEnd, o)
 	cands = append(cands, build(p, g))
 	best := ""
 	for _, c := range cands {

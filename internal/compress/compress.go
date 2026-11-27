@@ -12,7 +12,6 @@ package compress
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -73,9 +72,12 @@ func Eligible(text string, o Options) bool {
 // Select returns the 0-based indexes of the lines kept in the preview,
 // ascending and deduplicated: first three, middle three, last three, and the
 // diagnostic lines.
-func Select(lines []string) []int {
+func Select(lines []string) []int { return newScan(lines).selectKeep() }
+
+func (s *scan) selectKeep() []int {
+	lines := s.lines
 	n := len(lines)
-	keep := map[int]bool{}
+	keep := make([]bool, n)
 	add := func(i int) {
 		if i >= 0 && i < n {
 			keep[i] = true
@@ -90,8 +92,8 @@ func Select(lines []string) []int {
 		add(mid + i)
 	}
 	var diag []int
-	for i, l := range lines {
-		if diagRE.MatchString(l) {
+	for i := range lines {
+		if s.flags[i]&fDiag != 0 {
 			diag = append(diag, i)
 		}
 	}
@@ -102,12 +104,7 @@ func Select(lines []string) []int {
 	for _, i := range diag {
 		add(i)
 	}
-	out := make([]int, 0, len(keep))
-	for i := range keep {
-		out = append(out, i)
-	}
-	sort.Ints(out)
-	return out
+	return sortedKeys(keep)
 }
 
 // Preview renders the selected lines as "N | text" with original 1-based line
