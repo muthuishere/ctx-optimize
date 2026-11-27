@@ -33,6 +33,40 @@ func TestCommandHeadSkipsSecretsAndWrappers(t *testing.T) {
 	}
 }
 
+func TestCommandHeadNeverLeaksQuotedValues(t *testing.T) {
+	for _, in := range []string{
+		`GH_TOKEN="ghp_abc def" make test`,
+		`"API_KEY=abc123" make`,
+		`TOKEN='my secret' make`,
+		`"my secret" make`,
+	} {
+		got := CommandHead(in)
+		if got != "make" {
+			t.Errorf("CommandHead(%q) = %q, want make (no value fragment)", in, got)
+		}
+	}
+	if got := CommandHead("/usr/bin/env -i FOO=1 go test"); got != "go" {
+		t.Errorf("full-path wrapper not skipped: %q", got)
+	}
+}
+
+func TestRecoveryAttributedToEverySessionThatProducedArtifact(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	for _, s := range []string{"A", "B"} { // identical output: same artifact id
+		Record(root, 7, Event{TS: now, Kind: "decision", Session: s, Outcome: "compressed", Reason: "compressed", BytesShown: 100, BytesOut: 10, Artifact: "same.txt"})
+	}
+	Record(root, 7, Event{TS: now, Kind: "recovery", Artifact: "same.txt", Lines: 1})
+	a, _ := Summarize(root, "A")
+	if a.Recoveries != 1 {
+		t.Fatalf("session A must see the recovery of its own artifact: %+v", a)
+	}
+	none, _ := Summarize(root, "Z")
+	if none.Recoveries != 0 {
+		t.Fatalf("session Z produced nothing: %+v", none)
+	}
+}
+
 func TestSessionIDSanitized(t *testing.T) {
 	if got := SessionID("ab-12_x.y/../../etc"); strings.ContainsAny(got, "/ ") || got == "" {
 		t.Errorf("SessionID kept unsafe chars: %q", got)

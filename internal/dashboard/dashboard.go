@@ -413,13 +413,12 @@ func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	// root, not per module (ADR 2026-11-27-session-stats).
 	cs, err := compressstats.Summarize(s.root, "")
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
+		cs = nil // the compress block drops out; the served counter still answers
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
 		*usage.Summary
-		Compress *compressstats.Summary `json:"compress"`
+		Compress *compressstats.Summary `json:"compress,omitempty"`
 	}{sum, cs})
 }
 

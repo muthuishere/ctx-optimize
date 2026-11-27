@@ -49,7 +49,6 @@ type Event struct {
 func Path(root string) string { return filepath.Join(root, fileName) }
 
 var (
-	assignRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	segmentRE = regexp.MustCompile("&&|\\|\\||[;|&\n()`]")
 	safeRE    = regexp.MustCompile(`[^A-Za-z0-9._+-]`)
 	wrappers  = map[string]bool{"env": true, "command": true, "exec": true, "sudo": true,
@@ -57,18 +56,23 @@ var (
 )
 
 // CommandHead is the first real word of a command, basename only, charset
-// whitelisted and capped: `TOKEN=x env -i make test` gives "make". Leading
-// assignments, wrappers and options are skipped; secrets in them never survive.
+// whitelisted and capped: `TOKEN=x env -i make test` gives "make". Any token
+// carrying a quote, '=' or '$' is skipped whole (an env assignment, or a piece
+// of a quoted value), so a secret never survives as a fragment; wrappers and
+// options are skipped too.
 func CommandHead(cmd string) string {
 	for _, seg := range segmentRE.Split(cmd, -1) {
 		if f := strings.Fields(seg); len(f) == 0 || f[0] == "cd" { // a cd segment names no command
 			continue
 		}
 		for _, tok := range strings.Fields(seg) {
-			if assignRE.MatchString(tok) || strings.HasPrefix(tok, "-") || wrappers[tok] {
+			if strings.ContainsAny(tok, "\"'=$") || strings.HasPrefix(tok, "-") {
 				continue
 			}
 			base := tok[strings.LastIndexAny(tok, "/\\")+1:]
+			if wrappers[base] {
+				continue
+			}
 			base = safeRE.ReplaceAllString(base, "")
 			if len(base) > maxCommand {
 				base = base[:maxCommand]
@@ -128,6 +132,10 @@ func Prune(root string, keepDays int) {
 		keepDays = defaultKeep
 	}
 	cutoff := time.Now().Add(-time.Duration(keepDays) * 24 * time.Hour)
+	st0, err := os.Stat(Path(root))
+	if err != nil {
+		return
+	}
 	in, err := os.Open(Path(root))
 	if err != nil {
 		return
@@ -146,7 +154,13 @@ func Prune(root string, keepDays int) {
 		keep.Write(sc.Bytes())
 		keep.WriteByte('\n')
 	}
-	if !dropped {
+	if sc.Err() != nil || !dropped { // never rewrite from a partial read
+		return
+	}
+	// Best effort: an append that lands between the read and the rename would be
+	// lost, so skip the rewrite when the file changed while we read it. The
+	// window left is the instant between this check and the rename.
+	if st1, err := os.Stat(Path(root)); err != nil || st1.Size() != st0.Size() || !st1.ModTime().Equal(st0.ModTime()) {
 		return
 	}
 	tmp, err := os.CreateTemp(root, ".compress-*.tmp")
@@ -230,10 +244,15 @@ func Summarize(root, session string) (*Summary, error) {
 	}
 	// artifact id → the session that produced it, so a recovery (no payload)
 	// can be attributed to a session.
-	artSess := map[string]string{}
+	// Artifacts are content-addressed, so two sessions can produce the same one:
+	// keep every producing session, never just the last one.
+	artSess := map[string]map[string]bool{}
 	for _, e := range evs {
 		if e.Kind == "decision" && e.Artifact != "" {
-			artSess[e.Artifact] = e.Session
+			if artSess[e.Artifact] == nil {
+				artSess[e.Artifact] = map[string]bool{}
+			}
+			artSess[e.Artifact][e.Session] = true
 		}
 	}
 	cmds := map[string]*CommandStat{}
@@ -289,12 +308,22 @@ func Summarize(root, session string) (*Summary, error) {
 				c.BytesSaved += saved
 			}
 		case "recovery":
-			s := artSess[e.Artifact]
-			if session != "" && s != session {
+			owners := artSess[e.Artifact]
+			if session != "" {
+				if !owners[session] {
+					continue
+				}
+				sum.Recoveries++
+				row(session, "").Recoveries++
 				continue
 			}
 			sum.Recoveries++
-			row(s, "").Recoveries++
+			if len(owners) == 0 {
+				row("", "").Recoveries++
+			}
+			for o := range owners {
+				row(o, "").Recoveries++
+			}
 		}
 	}
 	if sum.BytesShown > 0 {

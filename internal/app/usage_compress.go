@@ -23,7 +23,14 @@ func cmdUsage(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sum, err := compressstats.Summarize(root, f.strs["session"])
+	if f.bools["session"] {
+		return fmt.Errorf("usage: --session needs an ID")
+	}
+	sess := compressstats.SessionID(f.strs["session"])
+	if f.strs["session"] != "" && sess == "" {
+		return fmt.Errorf("usage: --session ID has no usable characters")
+	}
+	sum, err := compressstats.Summarize(root, sess)
 	if err != nil {
 		return err
 	}
