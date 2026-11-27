@@ -1,6 +1,6 @@
 # ADR 55 (DRAFT): smaller images for the model (Claude Code and Devin)
 
-Status: ACCEPTED 2026-11-27 (owner: "yes please work on it"; defaults: edge 1024, OCR later, paste feature handed to klark as a separate proposal). Evidence: spike-devin-images.md in this folder (30 real interactive cases through klark, e2e/images/run.sh). Cost reference (Anthropic vision docs): tokens = ceil(w/28) x ceil(h/28), at most 4,784 on Claude 4.7+, where a long edge over 2,576 px is downscaled first. A 1920x1080 image costs about 2,691 tokens; at 1024x576 it costs about 777 (3.5x less).
+Status: ACCEPTED 2026-11-27 (owner: "yes please work on it"; defaults: edge 1024, OCR later, paste not handled (owner: no clipboard interception)). Evidence: spike-devin-images.md in this folder (30 real interactive cases through klark, e2e/images/run.sh). Cost reference (Anthropic vision docs): tokens = ceil(w/28) x ceil(h/28), at most 4,784 on Claude 4.7+, where a long edge over 2,576 px is downscaled first. A 1920x1080 image costs about 2,691 tokens; at 1024x576 it costs about 777 (3.5x less).
 
 ## Decision (proposed)
 1. **The agent reads an image file (Claude Read, Devin read/view_image).**
@@ -11,10 +11,7 @@ Status: ACCEPTED 2026-11-27 (owner: "yes please work on it"; defaults: edge 1024
    - It is deterministic: the same input and edge give the same bytes, cached by sha.
 2. **Devin `@file.png`.** Devin doesn't attach the file itself; the model calls read after the hook runs, so rule 1 covers it (VERIFIED: 960x540).
 3. **Claude `@file.png`: not possible.** Claude attaches the file before any hook runs (LIMITATION, verified). Documented, with the advice "ask the agent to read the file instead of @-mentioning it".
-4. **Pasted images: not possible in ctx-optimize.** No hook sees the bytes on either host. The only working point is replacing the clipboard before Ctrl+V (VERIFIED: 960x540 on both). That is a KLARK feature, proposed separately to the klark repo:
-   - remote mode already intercepts Ctrl+V (src/client/clipboard_images.rs)
-   - local panes would need the same interception
-   - it would call `ctxo image shrink <png>` so the same resize rule applies
+4. **Pasted images: not handled.** No hook sees the bytes on either host. Clipboard interception before Ctrl+V was proven to work in a test, but the owner rejected it (2026-11-27): it must not interrupt the user's paste. Another way is to be found later (for example asking the user to save the image and have the agent read the file).
 5. **New verb `ctxo image shrink <file> [--edge N]`**:
    - prints the path of the resized copy
    - it is the shared primitive for the hook, klark and scripts
@@ -34,5 +31,4 @@ Status: ACCEPTED 2026-11-27 (owner: "yes please work on it"; defaults: edge 1024
 
 ## Open questions for the owner
 1. Default edge 1024? Devin's own floor is 1024; text-heavy screenshots may need 1280-1568.
-2. Should I hand the paste feature (rule 4) to the klark agent now?
 3. OCR later, or not at all?
