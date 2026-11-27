@@ -253,6 +253,15 @@ is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize con
 (also `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (preview budget, default 100), `compress.keep_days`; 0 = default); `--lines/--bytes/--line-bytes/--max-lines`
 override per call. `--json` prints `{text, changed, artifact}`.
 
+### `image shrink` — a smaller copy of a screenshot for the model
+
+`ctx-optimize image shrink shot.png [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default
+`compress.image_max_edge`, 1024), in `<store>/artifacts/images/`. The original is never changed. A PNG stays a PNG, a JPEG is
+re-encoded at quality 85; an image already at or under the edge, a GIF/WebP, or a missing or corrupt file is printed back
+unchanged, so the output is always safe to read. Deterministic (the same bytes every run). `--json` prints
+`{path, changed, reason, from, to, bytes_in, bytes_out, edge}`; put the file name before `--json`. The agent hook that does this
+automatically is in [hooks.md](hooks.md#images-the-agent-reads-adr-55).
+
 ### A filter that cannot possibly match says so
 
 `--kind` and `--relation` are OPEN vocabularies — adapters mint their own — so

@@ -6,6 +6,8 @@
 # then the final dims the host stored (Claude transcript IHDR / Devin sessions.db) and whether the
 # original file came back byte-for-byte (sha256 + mtime). Never stores base64.
 # Needs: klark, claude, devin, magick, osascript, python3. Cost: ~24 sessions, haiku ~0.003 USD each, Devin free.
+# Techs "product" (ADR 55) use the REAL binary: it is built, `install --claude --devin --compress` writes the hook entries
+# into a throwaway HOME, and those are merged with the logging hook; expected final dims 1024x576 on both hosts.
 # Usage: bash e2e/images/run.sh               (whole matrix)
 #        CASES='claude-tool-.*' bash e2e/images/run.sh   (regex over host-arrival-tech)
 set -u
@@ -30,6 +32,14 @@ cleanup() { restore_clip; for w in $WSLIST; do k workspace close "$w" >/dev/null
 trap cleanup EXIT
 log "work dir: $WORK"
 
+# --- the REAL product hook (ADR 55): build the binary, let `install --compress` write the hook entries into a
+# throwaway HOME / XDG_CONFIG_HOME, and merge them with the logging hook below. Techs named "product" use these.
+mkdir -p "$WORK/bin" "$WORK/home" "$WORK/xdg" "$WORK/store"
+( cd "$REPO" && go build -o "$WORK/bin/ctx-optimize" ./cmd/ctx-optimize ) || { log "go build failed"; exit 1; }
+HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg" CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 \
+  || { log "install failed:"; cat "$WORK/install.log"; exit 1; }
+PRODPATH="$WORK/bin:$PATH"
+
 # --- hook configs (one hook script, every event; Devin has no PostToolUseFailure event)
 HOOK="python3 $HERE/hook.py"
 python3 - "$WORK" "$HOOK" <<'PY'
@@ -39,6 +49,15 @@ def cfg(events): return {e: [{"matcher": "", "hooks": [{"type": "command", "comm
 ev = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionStart"]
 json.dump({"hooks": cfg(ev + ["PostToolUseFailure"])}, open(w + "/claude-settings.json", "w"))
 json.dump({"hooks": cfg(ev), "version": 1, "skip_workspace_trust": True}, open(w + "/devin-cfg.json", "w"))
+def merged(base, prod_path, dst):  # logging hooks + the hook entries the product's own install wrote
+    b = json.load(open(base)); p = json.load(open(prod_path)).get("hooks", {})
+    for e, entries in p.items():
+        for en in entries:  # the pane's rc files reorder PATH, so pin the freshly built binary by absolute path
+            for h in en.get("hooks", []): h["command"] = h["command"].replace("ctx-optimize hook", w + "/bin/ctx-optimize hook", 1)
+        b["hooks"].setdefault(e, []).extend(entries)
+    json.dump(b, open(dst, "w"))
+merged(w + "/claude-settings.json", w + "/home/.claude/settings.json", w + "/claude-settings-product.json")
+merged(w + "/devin-cfg.json", w + "/xdg/devin/config.json", w + "/devin-cfg-product.json")
 PY
 
 new_pane() { # $1 cwd $2 label, rest = --env args; sets global NP (a subshell would lose WSLIST)
@@ -50,7 +69,7 @@ start_agent() { # $1 pane $2 host $3 session-id-or-cfgcopy
   local P=$1
   if [ "$2" = claude ]; then
     # not 'agent start': it drops the agent when a one-time dialog blocks startup; detection happens once the UI is up
-    k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --session-id $3" >/dev/null 2>&1; sleep 4
+    k pane run "$P" "claude --model haiku --setting-sources project --settings $CSET --session-id $3" >/dev/null 2>&1; sleep 4
   else
     k agent start a --kind devin --pane "$P" -- --config "$3" --permission-mode dangerous >/dev/null 2>&1
   fi
@@ -80,12 +99,14 @@ run_case() { # host arrival tech
   local sz=1920x1080; [ "$tech" = base_small ] && sz=800x400
   magick -size $sz xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$RANDOM" "$dir/img.png"
   magick "$dir/img.png" -resize 50% "$WORK/half-$name.png"; echo "not an image" > "$WORK/garbage.txt"
-  case $tech in base|base_small|clip_resize) mode=none;; esac
+  case $tech in base|base_small|clip_resize|product) mode=none;; esac
+  CSET="$WORK/claude-settings.json"; DSET="$WORK/devin-cfg.json"
+  [ "$tech" = product ] && { CSET="$WORK/claude-settings-product.json"; DSET="$WORK/devin-cfg-product.json"; }
   subst="$WORK/half-$name.png"; [ "$tech" = swap_fail ] && { subst="$WORK/garbage.txt"; mode=swap; }
-  sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$WORK/devin-cfg.json" "$cfg"
+  sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$DSET" "$cfg"
   key=$sid; [ "$host" = devin ] && key=$cfg
   local before; before=$(fsig "$dir/img.png")
-  local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=$mode" --env "IMG_SUBST=$subst" --env "IMG_HOST=$host"; P=$NP
+  local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=$mode" --env "IMG_SUBST=$subst" --env "IMG_HOST=$host" --env "PATH=$PRODPATH" --env "CTX_OPTIMIZE_STORE=$WORK/store"; P=$NP
   [ -n "$P" ] || { log "SKIP $name (no pane)"; return; }
   start_agent "$P" "$host" "$key"
   local prompt
@@ -121,10 +142,12 @@ b, a = os.environ["BEFORE"], os.environ["AFTER"]
 print(json.dumps({"host": os.environ["HOST"], "arrival": os.environ["ARR"], "tech": os.environ["TECH"], "orig": os.environ["ORIG"], "dims": json.loads(os.environ["DIMS"] or "[]"),
   "restored": ("yes" if a == b else "NO") + ("" if os.environ["LEFT"] == "n/a" else " (left dirty after kill: " + os.environ["LEFT"] + ")"), "events": evs}))
 PY
+  [ "$tech" = product ] && log "product copies in store: $(ls "$WORK/store/artifacts/images" 2>/dev/null | wc -l | tr -d ' ') ($(ls "$WORK/store/artifacts/images" 2>/dev/null | tr '\n' ' '))"
   log "done $name"
 }
 
 for host in claude devin; do
+  run_case $host tool product; run_case $host atpath product  # real product hook: expect 1024x576 (ADR 55)
   for t in base base_small pre_subst post_text pre_deny swap swap_fail swap_kill; do run_case $host tool $t; done
   for t in base base_small ups_swap pre_subst; do run_case $host atpath $t; done
   for t in base base_small clip_resize; do run_case $host paste $t; done

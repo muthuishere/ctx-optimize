@@ -26,6 +26,9 @@ Status: ACCEPTED 2026-11-27 (owner: "yes please work on it"; defaults: edge 1024
    - It could come later as an opt-in companion-side step that adds the text next to the smaller image.
 8. **Saved copies** follow ADR 54 rule 7: keep_days, the size cap, status, and --purge.
 
+## Implementation (2026-11-27)
+Shipped in internal/imgshrink (stdlib only: x/image is not in go.mod, so no dependency was added; an exact integer area-average filter instead of CatmullRom, because integer math is byte-identical across platforms), internal/app/hook_pretool.go, internal/app/image.go, internal/skills/hooks_image.go. Real-host numbers: product-e2e.md. Not done: the `--purge` and `status` parts of rule 8 (copies age out after compress.keep_days); per-decision stats lines for images.
+
 ## Tests
 - Go unit tests: resize bounds, aspect ratio, deterministic bytes, pass-through under the edge, GIF/WebP untouched, a corrupt file passes through.
 - Hook payload tests per host.

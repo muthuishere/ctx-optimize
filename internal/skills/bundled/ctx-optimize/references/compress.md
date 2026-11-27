@@ -23,3 +23,11 @@ Read specific lines: ctx-optimize read-lines /home/me/ctxoptimize/artifacts/3f9a
 - Automatic, opt-in, Claude Code only: `ctx-optimize install --claude --compress` (and `--session-check`).
   A failing command (non-zero exit) is delivered by the host in full: its result cannot be replaced.
   Devin runs the hook but ignores replacement, so it is not installed there.
+
+## Screenshots and images (ADR 55)
+
+- A large PNG/JPEG you read is shrunk for you when the hook is installed (`install --claude --compress`): the read is redirected to a
+  copy at most `compress.image_max_edge` (default 1024) px on the long edge, in `<store>/artifacts/images/`. The user's file is unchanged.
+- By hand: `ctx-optimize image shrink <file> [--edge N]` prints the path of the smaller copy (or the same path if it is already small).
+  Read that path instead. For small text in a screenshot, raise the edge (`--edge 1568`) rather than reading the original.
+- `@file.png` mentions and pasted images are attached before any hook runs and are NOT shrunk: read the file with your read tool instead.

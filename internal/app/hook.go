@@ -49,7 +49,7 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	case "pointer":
 		hookPointer(stdout)
 	case "pre-tool":
-		_, _ = io.Copy(io.Discard, stdin) // reserved: no interception is promised or implemented
+		hookPreTool(rest, stdout, stdin) // ADR 55: shrink an image the agent reads
 	}
 	return nil
 }
@@ -397,6 +397,8 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		if compressOn {
 			p, changed, err := skills.InstallClaudePostTool()
 			out = append(out, lifecycleNote("compress (PostToolUse, Bash)", p, changed, err))
+			p, changed, err = skills.InstallClaudePreToolImage()
+			out = append(out, lifecycleNote("image shrink (PreToolUse, Read)", p, changed, err))
 		}
 		if sessionOn {
 			p, changed, err := skills.InstallClaudeSessionStart()
@@ -406,6 +408,8 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		if compressOn {
 			p, changed, err := skills.InstallDevinPostTool()
 			out = append(out, lifecycleNote("compress (PostToolUse, exec)", p, changed, err))
+			p, changed, err = skills.InstallDevinPreToolImage()
+			out = append(out, lifecycleNote("image shrink (PreToolUse, read)", p, changed, err))
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — devin reads the Claude SessionStart hook from ~/.claude/settings.json natively when installed for claude")

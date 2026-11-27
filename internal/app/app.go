@@ -114,6 +114,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdCompress(rest, stdout, os.Stdin)
 	case "read-lines": // exact original lines of a compressed output, never recompressed
 		err = cmdReadLines(rest, stdout)
+	case "image": // image shrink <file> [--edge N]: a smaller copy for the model (ADR 55)
+		err = cmdImage(rest, stdout)
 	case "usage": // compression numbers per session (ADR 2026-11-27-session-stats)
 		err = cmdUsage(rest, stdout)
 	case "search": // cross-OS literal sweep — same RE2 + file set as boundary rules (ADR 2026-08-13)
@@ -3768,11 +3770,15 @@ commands:
                               compression numbers: bytes shown/out/saved, est
                               tokens (bytes/4), recoveries, passthrough reasons,
                               top commands, per-session rows (compress.ndjson)
+  image shrink <file> [--edge N] [--json]
+                              print the path of a copy whose long edge is at most N
+                              (default compress.image_max_edge = 1024); a small, odd or
+                              unreadable file is printed back unchanged. PNG/JPEG only
   hook post-tool|session-start|user-prompt|pre-tool
                               thin host adapter for lifecycle hooks, run by the host,
                               not by you: post-tool compresses a large successful Bash
                               result (Claude Code); session-start says so when a repo
-                              needs "up"; pre-tool is a reserved no-op. Opt in with
+                              needs "up"; pre-tool shrinks an image the agent reads (ADR 55). Opt in with
                               install --claude --compress [--session-check]
   services [list] [--json]     effective services registry (SDK-mediated egress:
                               embedded defaults + machine + repo overrides)

@@ -84,6 +84,7 @@ var verbFlags = map[string][]string{
 	"compress":     {"command", "exit-code", "file", "lines", "bytes", "line-bytes", "max-lines"},
 	"read-lines":   {"from", "to"},
 	"usage":        {"compress", "session", "json"},
+	"image":        {"edge", "json", "store"},
 	"add":          {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "prune-sources", "sources", "into", "strict"},
 	"sync":         {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "prune-sources", "sources", "strict"},
 	"up":           {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "depth", "scan", "yes", "modules", "instructions", "sources", "prune-sources", "strict"},

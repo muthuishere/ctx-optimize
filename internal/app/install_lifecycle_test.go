@@ -41,6 +41,9 @@ func TestInstallOptInLifecycleAndUninstall(t *testing.T) {
 	if strings.Count(string(b), "ctx-optimize hook post-tool") != 1 || strings.Count(string(b), "ctx-optimize hook session-start") != 1 || !strings.Contains(string(b), `"theme": "dark"`) {
 		t.Fatalf("idempotent merge failed:\n%s", b)
 	}
+	if strings.Count(string(b), "ctx-optimize hook pre-tool") != 1 || !strings.Contains(string(b), `"matcher": "Read"`) {
+		t.Fatalf("image hook must be installed once on Read:\n%s", b)
+	}
 	if rc, _, errb := runWithStdin(t, "", "uninstall"); rc != 0 {
 		t.Fatalf("uninstall rc=%d %s", rc, errb)
 	}
@@ -59,7 +62,7 @@ func TestInstallCompressWiresDevinExecHook(t *testing.T) {
 	os.WriteFile(cp, []byte(`{"theme_mode":"dark","hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}]}}`), 0o600)
 	for i := 0; i < 2; i++ {
 		lines := installLifecycle("devin", true, false)
-		if len(lines) != 1 || !strings.Contains(lines[0], "compress (PostToolUse, exec)") || strings.Contains(lines[0], "skipped") {
+		if len(lines) != 2 || !strings.Contains(lines[0], "compress (PostToolUse, exec)") || !strings.Contains(lines[1], "image shrink") || strings.Contains(lines[1], "skipped") || strings.Contains(lines[0], "skipped") {
 			t.Fatalf("devin compress hook not installed: %v", lines)
 		}
 	}

@@ -8,6 +8,13 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — smaller images for the model (ADR 55)
+- `ctx-optimize image shrink <file> [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default `compress.image_max_edge`, 1024). A file already that small, a GIF/WebP, a corrupt or missing file is printed back unchanged. PNG stays PNG; JPEG is re-encoded at quality 85. The copy is content-addressed (`<store>/artifacts/images/<sha>-<edge>.png|jpg`), kept `compress.keep_days` (default 7).
+- `hook pre-tool` (no longer a no-op) rewrites `updatedInput` of an image read (Claude `Read`, Devin read tools) to that copy, so the model is sent fewer image tokens (1920x1080: about 2,691 → 777). The user's file is never touched, nothing is auto-approved, every failure passes the original through. Installed by `install --claude|--devin --compress`; `uninstall` removes it.
+- Pure standard library (no new dependency; `golang.org/x/image` is not in go.mod): an exact integer area-average resize, so the same input and edge give the same bytes on every platform. 4K PNG shrink: about 0.12 s including decode and encode.
+- Limits, verified on both hosts: Claude `@file.png` and pasted images reach the model before any hook runs, so they are not shrunk (ask the agent to read the file instead).
+- `e2e/images/run.sh` gained `product` cases that run the real binary and its real `install` output on Claude and Devin.
+
 ## [Unreleased] — error context and a 100-line preview budget (ADR 53)
 - The preview is filled to a line budget (`ctx-optimize config compress.max_lines N`, default 100, audited) instead of the 40-diagnostic cap: start/middle/end 3, each error with 3 lines before and 4 after (extended over stack traces, max 20 per block), warnings with 1 line after (identical ones collapsed to `xN identical, lines A-B`), verdict lines, then the rarest remaining lines (IDF over normalized tokens). Over budget, whole error blocks go in first and last first, never split.
 - Warning detection covers warn/warning(s), `[WARN]`, `level=warn`, `severity: warning`, `npm WARN`, `deprecated`, `*Warning` classes, logcat `W/`, rust `warning[E…]` and compiler `path:line: warning`.

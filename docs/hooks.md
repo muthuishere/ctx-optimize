@@ -24,7 +24,8 @@ Tested against real hosts on 2026-11-26. Re-verify on a new major version of eit
 | Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | **Compressed**: Devin still fires `PostToolUse` with `success: true` and `error: null`, and the only sign of failure is the trailing `Exit code: N` in `output`; that code is kept as `exit status: N`. A `success: false` or non-null `error` result (the tool call itself failed) passes through |
 | Large output | full text read from Claude's `persistedOutputPath` | full text read from Devin's `overflow_path` (only a regular, non-empty file under `$TMPDIR/devin-overflows-*`, owned by you, ≤ 64 MB, UTF-8) |
 | What `install --compress` does | installs the hook | installs the hook (`--devin`) |
-| Other tools (Read, Grep, MCP) | not touched: only `Bash` is matched | not touched: only `exec` is matched |
+| Other tools (Grep, MCP) | not touched: only `Bash` is matched for output | not touched: only `exec` is matched for output |
+| Image reads (ADR 55, see below) | PreToolUse `updatedInput` on `Read` | PreToolUse `updatedInput` on the read tools |
 
 Measured on Devin 3000.15.14 ($0): `seq 1 20000` — Devin would have shown 43,160 bytes (a 26 KB view of a 108,894-byte
 output); after compression 526 bytes, artifact holds all 20,000 lines. A failing 3,000-line loop (exit 1): 27,066 → 615 bytes,
@@ -43,7 +44,7 @@ So on Claude Code the saving applies to large *successful* Bash output; on Devin
 with an exit code (a result with `success: false`, an `error`, or no `Exit code: N` trailer passes through). The overflow
 file is only read from the hook's own `$TMPDIR`; if Devin's temp directory differs, large output passes through uncompressed. A 5,000-line failing build log still reaches the
 model whole; use `ctx-optimize compress` yourself (`cmd 2>&1 | ctx-optimize compress --exit-code $?`) when you want that
-shrunk. We do not intercept before the model and do not replace prompts you attach directly.
+shrunk. We do not replace prompts you attach directly; the one thing intercepted before a tool runs is an image read (below).
 
 ## Never in the way
 
@@ -53,10 +54,29 @@ artifact; the result is an image or interrupted; the preview would not be smalle
 saving the artifact fails. A hook error never fails the tool call. Artifacts are local (`<store>/artifacts`, owner-only,
 removed after 7 days).
 
+## Images the agent reads (ADR 55)
+
+`install --claude --compress` / `--devin --compress` also install a PreToolUse hook (`ctx-optimize hook pre-tool`; Claude matcher
+`Read`, Devin `read`). When the agent reads a PNG or JPEG whose long edge is over
+`compress.image_max_edge` (default 1024; `ctx-optimize config compress.image_max_edge 1280`), the hook answers with
+`updatedInput` pointing at a resized copy in `<store>/artifacts/images/<sha>-<edge>.png`. Verified on Claude Code 2.1.332 and Devin
+3000.15.14: the host stores the copy's size, and the original file is byte-for-byte untouched. Tokens per image are about
+ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
+
+- Nothing is auto-approved: the hook sends no `permissionDecision`, only the rewritten input.
+- Passes through untouched: an image at or under the edge, GIF/WebP, a file that is missing, corrupt, over 64 MB or over 120 megapixels, a
+  relative path with no `cwd`, `~/` paths, any other tool. A hook error never fails the read.
+- Devin keeps its own cap (1344 px for a 1920x1080 original), so on Devin the saving is 1344 → 1024 on the long edge.
+- Not possible from a hook, on either host: Claude `@file.png` (attached before any hook runs) and pasted images (no hook sees the
+  bytes). Ask the agent to read the file instead of @-mentioning it. Shrinking the clipboard before paste is a klark feature, which can
+  call `ctx-optimize image shrink <png>`.
+- By hand: `ctx-optimize image shrink shot.png [--edge 800]` prints the path to read.
+- Copies older than `compress.keep_days` (default 7) are removed when a new one is written.
+
 ## Extension points
 
-`hook user-prompt` is the existing per-prompt store pointer (`hook-context`). `hook pre-tool` exists so a host adapter can
-be wired later; today it reads and discards its input. Nothing is intercepted before a model call.
+`hook user-prompt` is the existing per-prompt store pointer (`hook-context`). `hook pre-tool` is the image hook above and does
+nothing for any other tool.
 
 ## Global instructions
 
