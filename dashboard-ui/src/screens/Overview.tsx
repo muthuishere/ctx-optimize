@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { kindColorMap } from '../App'
 import { useStores } from '../stores'
 import { groupByRepo, OVERVIEW_MODULE_PREVIEW } from '../grouping'
+import CompressPanel from './CompressPanel'
 
 // Overview — the landing page. Global roll-up (stores, nodes, edges, fresh vs
 // stale, producer breakdown) summed client-side from /api/stores, plus a
@@ -73,6 +74,7 @@ export default function Overview() {
         </div>
       ) : (
         <>
+          {stores && stores.length > 0 && <CompressPanel moduleKey={stores[0].key} />}
           <div className="card">
             <div className="stat-grid">
               <div className="stat"><b>{roll.count.toLocaleString()}</b><span>{roll.count === 1 ? 'repo' : 'repos'}</span></div>

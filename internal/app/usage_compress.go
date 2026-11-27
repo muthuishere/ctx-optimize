@@ -1,0 +1,98 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+
+	"github.com/muthuishere/ctx-optimize/internal/compressstats"
+	"github.com/muthuishere/ctx-optimize/internal/store"
+)
+
+// cmdUsage prints the compression numbers (ADR 2026-11-27-session-stats):
+//
+//	usage --compress [--json] [--session ID]
+func cmdUsage(args []string, stdout io.Writer) error {
+	f := parseFlags(args)
+	if !f.bools["compress"] {
+		return fmt.Errorf("usage: ctx-optimize usage --compress [--json] [--session ID]")
+	}
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return err
+	}
+	if f.bools["session"] {
+		return fmt.Errorf("usage: --session needs an ID")
+	}
+	sess := compressstats.SessionID(f.strs["session"])
+	if f.strs["session"] != "" && sess == "" {
+		return fmt.Errorf("usage: --session ID has no usable characters")
+	}
+	sum, err := compressstats.Summarize(root, sess)
+	if err != nil {
+		return err
+	}
+	if f.bools["json"] {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(sum)
+	}
+	printCompressSummary(stdout, sum)
+	return nil
+}
+
+func printCompressSummary(w io.Writer, s *compressstats.Summary) {
+	scope := "all sessions"
+	if s.Session != "" {
+		scope = "session " + s.Session
+	}
+	fmt.Fprintf(w, "compression · %s · %s\n", scope, s.File)
+	if s.Decisions == 0 && s.Recoveries == 0 {
+		fmt.Fprintln(w, "no compression decisions recorded yet")
+		return
+	}
+	fmt.Fprintf(w, "decisions %d (compressed %d, passthrough %d) · recoveries %d\n",
+		s.Decisions, s.Compressed, s.Passthrough, s.Recoveries)
+	fmt.Fprintf(w, "bytes shown %s -> out %s · saved %s · ratio %.3f\n",
+		human(s.BytesShown), human(s.BytesOut), human(s.BytesSaved), s.Ratio)
+	fmt.Fprintf(w, "est tokens saved ~%d (bytes/4, an estimate, not a tokenizer count)\n", s.EstTokensSaved)
+	if len(s.PassthroughWhy) > 0 {
+		var parts []string
+		for r, n := range s.PassthroughWhy {
+			parts = append(parts, fmt.Sprintf("%s %d", r, n))
+		}
+		sort.Strings(parts)
+		fmt.Fprintf(w, "passthrough reasons: %s\n", strings.Join(parts, ", "))
+	}
+	if len(s.TopCommands) > 0 {
+		fmt.Fprintln(w, "top commands:")
+		for _, c := range s.TopCommands {
+			fmt.Fprintf(w, "  %-20s %4d decisions  saved %s\n", c.Command, c.Count, human(c.BytesSaved))
+		}
+	}
+	if s.Session == "" && len(s.Sessions) > 0 {
+		fmt.Fprintln(w, "sessions:")
+		for _, r := range s.Sessions {
+			id := r.Session
+			if id == "" {
+				id = "(no session id)"
+			}
+			fmt.Fprintf(w, "  %-24s %-6s %4d decisions  saved %s  recoveries %d\n",
+				id, r.Host, r.Decisions, human(r.BytesSaved), r.Recoveries)
+		}
+	}
+}
+
+// human formats a byte count for a terminal line.
+func human(n int) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}

@@ -41,6 +41,22 @@ export interface FreshnessReport {
 // Usage mirrors internal/usage.Summary — the served-counter roll-up (answers
 // served + tokens/$ saved) the `status` verb prints. Only the fields the
 // Overview needs are typed.
+// CompressStats mirrors internal/compressstats.Summary: per-session compression
+// numbers (ADR 2026-11-27-session-stats). Global, one file under the store root.
+export interface CompressStats {
+  decisions: number
+  compressed: number
+  passthrough: number
+  recoveries: number
+  bytes_shown: number
+  bytes_out: number
+  bytes_saved: number
+  ratio: number
+  est_tokens_saved: number
+  passthrough_reasons: Record<string, number>
+  top_commands: { command: string; count: number; bytes_saved: number }[]
+}
+
 export interface Usage {
   total_served: number
   est_tokens_saved: number

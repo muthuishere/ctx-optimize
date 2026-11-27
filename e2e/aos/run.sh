@@ -97,6 +97,90 @@ if echo "$SCENARIOS" | grep -q verify; then
 	done
 fi
 
+if echo "$SCENARIOS" | grep -q matrix; then
+	log "## matrix: bytes the model received, with vs without compression (ADR 2026-11-27-session-stats)"
+	log "Claude: user-role content bytes in the host transcript (tool results and prompts), per task. Devin: the hook log bytes_out when hooked; otherwise the same command's own output size (no Devin transcript exists on this machine). Expected sizes come from running the same command outside the agent."
+	MF="$WORK/mfx"; mkdir -p "$MF"
+	(cd "$MF" && git init -q 2>/dev/null; echo "# matrix fixture" > README.md; seq 1 3000 | sed 's/$/ item of sample text/' > big.txt)
+	MFP=$(cd "$MF" && pwd -P)
+	PD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(echo "$MFP" | sed 's|/|-|g')"
+	cat > "$WORK/sum.js" <<'JS'
+const fs = require('fs'); let t = 0;
+const f = process.argv[2];
+if (f && fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
+  if (!l.trim()) continue; let e; try { e = JSON.parse(l) } catch { continue }
+  if (e.type === 'user' && e.message) t += Buffer.byteLength(JSON.stringify(e.message.content || ''));
+}
+console.log(t);
+JS
+	task_prompt() { case "$1" in
+	noisy-build) echo "Run exactly: seq 1 3000 | sed 's/^/build step /' ; then create the file done-noisy-build.txt and reply only DONE" ;;
+	failing-test) echo "Run exactly: (seq 1 1500 | sed 's/^/test log line /'; false) ; then create the file done-failing-test.txt and reply only DONE" ;;
+	big-read) echo "Read the file big.txt, then create the file done-big-read.txt and reply only DONE" ;;
+	big-grep) echo "Run exactly: grep -n item big.txt ; then create the file done-big-grep.txt and reply only DONE" ;;
+	pasted-log) echo "Count the lines of this pasted log, reply with the number only, then create the file done-pasted-log.txt. LOG: $(seq 1 400 | sed 's/^/paste row /' | tr '\n' ' ')" ;;
+	esac; }
+	expect_bytes() { case "$1" in
+	noisy-build) seq 1 3000 | sed 's/^/build step /' | wc -c | tr -d ' ' ;;
+	failing-test) (seq 1 1500 | sed 's/^/test log line /') | wc -c | tr -d ' ' ;;
+	big-read) wc -c < "$MF/big.txt" | tr -d ' ' ;;
+	big-grep) (cd "$MF" && grep -n item big.txt) | wc -c | tr -d ' ' ;;
+	pasted-log) seq 1 400 | sed 's/^/paste row /' | tr '\n' ' ' | wc -c | tr -d ' ' ;;
+	esac; }
+	MTASKS="noisy-build failing-test big-read big-grep pasted-log"
+	run_cell() { # $1 host (claude|devin), $2 mode (with|without)
+		host=$1; mode=$2; name="m-$host-$mode"
+		CST="$WORK/store-$host-$mode"; mkdir -p "$CST"; HC="$WORK/cfg-$host-$mode.json"
+		if [ "$mode" = with ]; then
+			ev=PostToolUse; m=Bash; [ "$host" = devin ] && m=exec
+			printf '{"hooks":{"%s":[{"matcher":"%s","hooks":[{"type":"command","command":"CTX_OPTIMIZE_STORE=%s %s hook post-tool","timeout":30}]}]}}' "$ev" "$m" "$CST" "$BIN" > "$HC"
+		else
+			echo '{"hooks":{}}' > "$HC"
+		fi
+		AP=$(new_pane "$MF"); sleep 2
+		if [ "$host" = claude ]; then
+			k agent start "$name" --kind claude --pane "$AP" -- --model haiku --dangerously-skip-permissions --settings "$HC" >/dev/null 2>&1
+		else
+			k agent start "$name" --kind devin --pane "$AP" -- --config "$HC" --permission-mode dangerous >/dev/null 2>&1
+		fi
+		sleep 6
+		if k agent read "$AP" --lines 30 2>/dev/null | grep -q "trust this folder"; then
+			k agent send-keys "$AP" Down >/dev/null; sleep 1; k agent send-keys "$AP" Enter >/dev/null; sleep 6
+		fi
+		k agent wait "$AP" --until idle --timeout 60000 >/dev/null 2>&1
+		for t in $MTASKS; do
+			rm -f "$MF/done-$t.txt"
+			if [ "$host" = claude ]; then
+				tf=$(ls -t "$PD"/*.jsonl 2>/dev/null | head -1)
+				b0=$(node "$WORK/sum.js" "$tf")
+			else
+				n0=$(wc -l < "$CST/compress.ndjson" 2>/dev/null | tr -d ' '); n0=${n0:-0}
+			fi
+			k agent prompt "$AP" "$(task_prompt "$t")" --wait >/dev/null 2>&1
+			if [ "$host" = claude ]; then
+				tf=$(ls -t "$PD"/*.jsonl 2>/dev/null | head -1)
+				b1=$(node "$WORK/sum.js" "$tf"); bytes=$((b1 - b0)); src="transcript user-role bytes"
+			else
+				new=$(tail -n +$((n0 + 1)) "$CST/compress.ndjson" 2>/dev/null)
+				if [ -n "$new" ]; then
+					bytes=$(echo "$new" | awk -F'"bytes_out":' 'NF>1{split($2,a,/[,}]/); s+=a[1]} END{print s+0}'); src="hook log bytes_out"
+				else
+					bytes=$(expect_bytes "$t"); src="command output (not hooked)"
+				fi
+			fi
+			[ "$mode" = without ] && [ "$host" = devin ] && { bytes=$(expect_bytes "$t"); src="command output (no hooks)"; }
+			if [ -f "$MF/done-$t.txt" ]; then v=yes; else v=no; fi
+			log "- $host/$mode $t: model_bytes=$bytes verified=$v ($src)"
+		done
+		stop_agent
+	}
+	for host in claude devin; do
+		for mode in without with; do
+			run_cell "$host" "$mode"
+		done
+	done
+fi
+
 log ""
 log "result: $pass passed, $fail failed"
 case "$WORK" in "${TMPDIR:-/tmp}"/ctxo-e2e.*) rm -rf "$WORK";; esac

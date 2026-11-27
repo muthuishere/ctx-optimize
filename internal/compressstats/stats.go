@@ -1,0 +1,399 @@
+// Package compressstats is the per-session compression numbers (ADR
+// 2026-11-27-session-stats). Every PostToolUse compress/passthrough decision and
+// every read-lines recovery appends ONE numbers-only line to
+// <store root>/compress.ndjson. Never content: the command is recorded as its
+// first real word only, sanitized, so a secret in the environment or an argument
+// never reaches the file. The command is recorded by name only when it is on a
+// fixed known-tools list; any other plain word is recorded as "other", and a
+// word containing '/' or any risky character is refused (""). No network, no
+// LLM, fail-silent on write.
+package compressstats
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	fileName      = "compress.ndjson"
+	pruneMarker   = "compress.pruned"
+	pruneInterval = time.Hour
+	defaultKeep   = 7 // the same default as compress artifacts (compress.DefaultKeepDays)
+	maxCommand    = 32
+	maxSession    = 64
+)
+
+// Event is one line of compress.ndjson. Numbers and sanitized heads only.
+type Event struct {
+	TS         time.Time `json:"ts"`
+	Kind       string    `json:"kind"` // decision | recovery
+	Host       string    `json:"host,omitempty"`
+	Session    string    `json:"session,omitempty"`
+	Tool       string    `json:"tool,omitempty"`
+	Command    string    `json:"command,omitempty"`
+	Lines      int       `json:"lines,omitempty"`
+	BytesIn    int       `json:"bytes_in,omitempty"`    // full text the tool produced
+	BytesShown int       `json:"bytes_shown,omitempty"` // what the host showed the model before our hook
+	BytesOut   int       `json:"bytes_out,omitempty"`   // what we returned in its place
+	Outcome    string    `json:"outcome,omitempty"`     // compressed | passthrough
+	Reason     string    `json:"reason,omitempty"`
+	Artifact   string    `json:"artifact,omitempty"` // artifact id (basename), never the path
+	Spilled    bool      `json:"spilled,omitempty"`  // the host spilled the output and showed a preview
+}
+
+// Path is the ndjson file under a store root.
+func Path(root string) string { return filepath.Join(root, fileName) }
+
+var (
+	segmentRE = regexp.MustCompile("&&|\\|\\||[;|&\n()`]")
+	safeRE    = regexp.MustCompile(`[^A-Za-z0-9._+-]`)
+	assignRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
+	headRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$`)
+	wrappers  = map[string]bool{"env": true, "command": true, "exec": true, "sudo": true,
+		"time": true, "nohup": true, "npx": true}
+)
+
+// OtherTool is the only bucket for a command that is a plain word but not on
+// knownTools. Owner decision: arbitrary command names are never recorded.
+const OtherTool = "other"
+
+// knownTools is the fixed list of command names the stats may record by name.
+var knownTools = map[string]bool{}
+
+func init() {
+	for _, n := range strings.Fields(`go npm npx pnpm yarn node python python3 pytest pip uv cargo make mvn gradle dotnet git docker kubectl terraform rg grep find ls cat tsc jest bun deno zig swift xcodebuild curl wget sed awk head tail wc sort diff tar gcc clang ctx-optimize`) {
+		knownTools[n] = true
+	}
+}
+
+// CommandHead is the first real word of a command, recorded only when it is
+// provably a plain word. Allowlist, never a cleanup: the whole command is
+// refused ("") if it holds a quote, backslash, < > # ! or any non-ASCII byte;
+// a word is accepted only if it already matches headRE, unchanged. Env
+// assignments (with =) and wrappers are skipped; a bare flag, or any token
+// with : or @, gives "". Anything uncertain is "".
+func CommandHead(cmd string) string {
+	if strings.ContainsAny(cmd, "'\"`\\<>#!(){}") {
+		return ""
+	}
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		if c >= 0x80 || (c < 0x20 && c != '\t' && c != '\n') || c == 0x7f {
+			return "" // control bytes (\v \f \r ...) stay inside a bash word
+		}
+	}
+	for _, seg := range segmentRE.Split(cmd, -1) {
+		toks := strings.Fields(seg)
+		if len(toks) == 0 || toks[0] == "cd" { // a cd segment names no command
+			continue
+		}
+		for _, tok := range toks {
+			if strings.ContainsAny(tok, ":@") {
+				return ""
+			}
+			if strings.HasPrefix(tok, "-") {
+				if strings.Contains(tok, "=") {
+					continue
+				}
+				return "" // a flag's value may be the next word: never guess
+			}
+			if strings.Contains(tok, "=") {
+				if !assignRE.MatchString(tok) {
+					return ""
+				}
+				continue // env assignment
+			}
+			if wrappers[tok] {
+				continue
+			}
+			if !headRE.MatchString(tok) {
+				return ""
+			}
+			if knownTools[tok] {
+				return tok
+			}
+			return OtherTool // a plain word we do not know: never recorded by name
+		}
+	}
+	return ""
+}
+
+// SessionID keeps a host session id to a safe charset, capped.
+func SessionID(s string) string {
+	s = safeRE.ReplaceAllString(s, "")
+	if len(s) > maxSession {
+		s = s[:maxSession]
+	}
+	return s
+}
+
+// Record appends one event and, at most once an hour, prunes events older than
+// keepDays (0 = default). Errors are dropped: analytics never fail a hook.
+func Record(root string, keepDays int, e Event) {
+	if root == "" {
+		return
+	}
+	if e.TS.IsZero() {
+		e.TS = time.Now()
+	}
+	if st, err := os.Stat(root); err != nil || !st.IsDir() { // never create a store from a hook
+		return
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	f, err := os.OpenFile(Path(root), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, _ = f.Write(append(b, '\n')) // one write per line
+		_ = f.Close()
+	}
+	maybePrune(root, keepDays)
+}
+
+func maybePrune(root string, keepDays int) {
+	m := filepath.Join(root, pruneMarker)
+	if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) < pruneInterval {
+		return
+	}
+	_ = os.WriteFile(m, nil, 0o600)
+	Prune(root, keepDays)
+}
+
+// Prune rewrites the file without events older than keepDays (via temp file
+// and rename, so a reader never sees a half file).
+func Prune(root string, keepDays int) {
+	if keepDays <= 0 {
+		keepDays = defaultKeep
+	}
+	cutoff := time.Now().Add(-time.Duration(keepDays) * 24 * time.Hour)
+	st0, err := os.Stat(Path(root))
+	if err != nil {
+		return
+	}
+	in, err := os.Open(Path(root))
+	if err != nil {
+		return
+	}
+	defer in.Close()
+	var keep bytes.Buffer
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	dropped := false
+	for sc.Scan() {
+		var e Event
+		if json.Unmarshal(sc.Bytes(), &e) != nil || e.TS.Before(cutoff) {
+			dropped = true
+			continue
+		}
+		keep.Write(sc.Bytes())
+		keep.WriteByte('\n')
+	}
+	if sc.Err() != nil || !dropped { // never rewrite from a partial read
+		return
+	}
+	// Best effort: an append that lands between the read and the rename would be
+	// lost, so skip the rewrite when the file changed while we read it. The
+	// window left is the instant between this check and the rename.
+	if st1, err := os.Stat(Path(root)); err != nil || st1.Size() != st0.Size() || !st1.ModTime().Equal(st0.ModTime()) {
+		return
+	}
+	tmp, err := os.CreateTemp(root, ".compress-*.tmp")
+	if err != nil {
+		return
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(keep.Bytes()); err != nil {
+		tmp.Close()
+		return
+	}
+	if tmp.Close() == nil {
+		_ = os.Rename(tmp.Name(), Path(root))
+	}
+}
+
+// CommandStat is one command head's totals.
+type CommandStat struct {
+	Command    string `json:"command"`
+	Count      int    `json:"count"`
+	BytesSaved int    `json:"bytes_saved"`
+}
+
+// SessionRow is one session's totals.
+type SessionRow struct {
+	Session    string `json:"session"`
+	Host       string `json:"host,omitempty"`
+	Decisions  int    `json:"decisions"`
+	Compressed int    `json:"compressed"`
+	BytesShown int    `json:"bytes_shown"`
+	BytesOut   int    `json:"bytes_out"`
+	BytesSaved int    `json:"bytes_saved"`
+	Recoveries int    `json:"recoveries"`
+}
+
+// Summary is the totals. Saved = shown - out, summed over decisions.
+// Ratio = out / shown (1 means nothing saved). EstTokensSaved = saved / 4: an
+// estimate at 4 bytes per token, not a tokenizer count.
+type Summary struct {
+	Decisions      int            `json:"decisions"`
+	Compressed     int            `json:"compressed"`
+	Passthrough    int            `json:"passthrough"`
+	Recoveries     int            `json:"recoveries"`
+	BytesIn        int            `json:"bytes_in"`
+	BytesShown     int            `json:"bytes_shown"`
+	BytesOut       int            `json:"bytes_out"`
+	BytesSaved     int            `json:"bytes_saved"`
+	Ratio          float64        `json:"ratio"`
+	EstTokensSaved int            `json:"est_tokens_saved"`
+	TokenEstimate  string         `json:"token_estimate"`
+	PassthroughWhy map[string]int `json:"passthrough_reasons"`
+	TopCommands    []CommandStat  `json:"top_commands"`
+	Sessions       []SessionRow   `json:"sessions"`
+	FirstEvent     string         `json:"first_event,omitempty"`
+	LastEvent      string         `json:"last_event,omitempty"`
+	Session        string         `json:"session_filter,omitempty"`
+	File           string         `json:"file"`
+}
+
+// Summarize folds compress.ndjson into totals. A missing file is zero totals;
+// it never writes. session != "" keeps only that session's decisions and the
+// recoveries whose artifact that session produced.
+func Summarize(root, session string) (*Summary, error) {
+	sum := &Summary{PassthroughWhy: map[string]int{}, TokenEstimate: "bytes / 4", Session: session, File: Path(root)}
+	f, err := os.Open(Path(root))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return sum, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var evs []Event
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var e Event
+		if json.Unmarshal(sc.Bytes(), &e) == nil {
+			evs = append(evs, e)
+		}
+	}
+	// artifact id → the session that produced it, so a recovery (no payload)
+	// can be attributed to a session.
+	// Artifacts are content-addressed, so two sessions can produce the same one:
+	// keep every producing session, never just the last one.
+	artSess := map[string]map[string]bool{}
+	for _, e := range evs {
+		if e.Kind == "decision" && e.Artifact != "" {
+			if artSess[e.Artifact] == nil {
+				artSess[e.Artifact] = map[string]bool{}
+			}
+			artSess[e.Artifact][e.Session] = true
+		}
+	}
+	cmds := map[string]*CommandStat{}
+	sess := map[string]*SessionRow{}
+	row := func(id, host string) *SessionRow {
+		r := sess[id]
+		if r == nil {
+			r = &SessionRow{Session: id, Host: host}
+			sess[id] = r
+		}
+		return r
+	}
+	for _, e := range evs {
+		if !e.TS.IsZero() {
+			d := e.TS.Format("2006-01-02")
+			if sum.FirstEvent == "" || d < sum.FirstEvent {
+				sum.FirstEvent = d
+			}
+			if d > sum.LastEvent {
+				sum.LastEvent = d
+			}
+		}
+		switch e.Kind {
+		case "decision":
+			if session != "" && e.Session != session {
+				continue
+			}
+			saved := e.BytesShown - e.BytesOut
+			sum.Decisions++
+			sum.BytesIn += e.BytesIn
+			sum.BytesShown += e.BytesShown
+			sum.BytesOut += e.BytesOut
+			r := row(e.Session, e.Host)
+			r.Decisions++
+			r.BytesShown += e.BytesShown
+			r.BytesOut += e.BytesOut
+			r.BytesSaved += saved
+			if e.Outcome == "compressed" {
+				sum.Compressed++
+				r.Compressed++
+			} else {
+				sum.Passthrough++
+				sum.PassthroughWhy[e.Reason]++
+			}
+			sum.BytesSaved += saved
+			if e.Command != "" {
+				c := cmds[e.Command]
+				if c == nil {
+					c = &CommandStat{Command: e.Command}
+					cmds[e.Command] = c
+				}
+				c.Count++
+				c.BytesSaved += saved
+			}
+		case "recovery":
+			owners := artSess[e.Artifact]
+			if session != "" {
+				if !owners[session] {
+					continue
+				}
+				sum.Recoveries++
+				row(session, "").Recoveries++
+				continue
+			}
+			sum.Recoveries++
+			if len(owners) == 0 {
+				row("", "").Recoveries++
+			}
+			for o := range owners {
+				row(o, "").Recoveries++
+			}
+		}
+	}
+	if sum.BytesShown > 0 {
+		sum.Ratio = float64(sum.BytesOut) / float64(sum.BytesShown)
+	}
+	sum.EstTokensSaved = sum.BytesSaved / 4
+	for _, c := range cmds {
+		sum.TopCommands = append(sum.TopCommands, *c)
+	}
+	sort.Slice(sum.TopCommands, func(i, j int) bool {
+		a, b := sum.TopCommands[i], sum.TopCommands[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.Command < b.Command
+	})
+	if len(sum.TopCommands) > 10 {
+		sum.TopCommands = sum.TopCommands[:10]
+	}
+	for _, r := range sess {
+		sum.Sessions = append(sum.Sessions, *r)
+	}
+	sort.Slice(sum.Sessions, func(i, j int) bool {
+		a, b := sum.Sessions[i], sum.Sessions[j]
+		if a.BytesSaved != b.BytesSaved {
+			return a.BytesSaved > b.BytesSaved
+		}
+		return a.Session < b.Session
+	})
+	return sum, sc.Err()
+}
