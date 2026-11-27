@@ -4,11 +4,12 @@
 
 ```
 ctx-optimize install --claude --compress        # PostToolUse: compress large successful Bash results
+ctx-optimize install --devin --compress         # PostToolUse on Devin's exec tool (successful and failing commands)
 ctx-optimize install --claude --session-check   # SessionStart: one line, only if this repo needs `up`
 ctx-optimize uninstall                          # removes these and everything else we installed
 ```
 
-Both merge into `~/.claude/settings.json` (your other settings and hooks are untouched, a file we cannot parse is
+Claude hooks merge into `~/.claude/settings.json`, the Devin hook into `~/.config/devin/config.json` (matcher `exec`; your other settings and hooks are untouched, a file we cannot parse is
 left alone) and are idempotent. The hooks call `ctx-optimize hook post-tool` / `hook session-start`; the logic is the
 same deterministic code as `ctx-optimize compress` ([cli.md](cli.md#compress-and-read-lines--shrink-a-large-output-keep-every-byte-recoverable)).
 No model is involved.
@@ -17,14 +18,19 @@ No model is involved.
 
 Tested against real hosts on 2026-11-26. Re-verify on a new major version of either.
 
-| | Claude Code 2.1.332 | Devin 2026.8.18 |
+| | Claude Code 2.1.332 | Devin 3000.15.14 |
 |---|---|---|
-| Replace a Bash/exec result | **Yes, successful commands**, via `hookSpecificOutput.updatedToolOutput` in the tool's own response shape | **No** (ignored; `additionalContext` adds tokens) |
-| Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | n/a |
-| What `install --compress` does | installs the hook | installs nothing and says why |
-| Other tools (Read, Grep, MCP) | not touched: only `Bash` is matched | not touched |
+| Replace a Bash/exec result | **Yes, successful commands**, via `hookSpecificOutput.updatedToolOutput` in the tool's own response shape | **Yes**, same field, in Devin's `{success, output, error}` shape (Devin 2026.8.18 ignored it) |
+| Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | **Compressed**; the real exit code (Devin's trailing `Exit code: N`) is kept as `exit status: N` |
+| Large output | full text read from Claude's `persistedOutputPath` | full text read from Devin's `overflow_path` (only a regular file under `$TMPDIR/devin-overflows-*`, ≤ 64 MB, UTF-8) |
+| What `install --compress` does | installs the hook | installs the hook (`--devin`) |
+| Other tools (Read, Grep, MCP) | not touched: only `Bash` is matched | not touched: only `exec` is matched |
 
-So the saving applies to large *successful* Bash output on Claude Code. A 5,000-line failing build log still reaches the
+Measured on Devin 3000.15.14 ($0): `seq 1 20000` — Devin would have shown 43,160 bytes (a 26 KB view of a 108,894-byte
+output); after compression 526 bytes, artifact holds all 20,000 lines. A failing 3,000-line loop (exit 1): 27,066 → 615 bytes,
+`exit status: 1` kept.
+
+So on Claude Code the saving applies to large *successful* Bash output; on Devin to every large exec output. A 5,000-line failing build log still reaches the
 model whole; use `ctx-optimize compress` yourself (`cmd 2>&1 | ctx-optimize compress --exit-code $?`) when you want that
 shrunk. We do not intercept before the model and do not replace prompts you attach directly.
 

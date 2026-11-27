@@ -23,7 +23,7 @@ L4 Subagent offload (no LLM in our binary): the host's own subagent (Devin subag
 | SessionStart | yes | yes | record session id; one fixed line: "large output comes back as a preview + read-lines" (fixed text, cache-safe) |
 | UserPromptSubmit | yes | yes | big pasted block -> artifact + preview, if the host lets the hook rewrite the prompt (spike); else a pointer only |
 | PreToolUse | spike | yes | nothing rewritten; spike only records what Devin's PreToolUse can do |
-| PostToolUse | ignored today: spike every Devin hook output field (updatedToolOutput variants, exec result shape) | yes | Claude: existing compress + #36 full-output fix; extend matcher to Read/Grep/MCP if replacement works there (spike) |
+| PostToolUse | **yes since 3000.15.14** — shipped in spike #51 (matcher `exec`, overflow_path full text, failures too) | yes | Claude: existing compress + #36 full-output fix; extend matcher to Read/Grep/MCP if replacement works there (spike) |
 | PostToolUseFailure | ? | yes (not replaceable) | spike whether either host lets a hook replace failing output |
 | PreCompact / PostCompaction | yes | yes | keep the pointer alive (exists for Devin, ADR 42) |
 | SessionEnd | spike | yes | write that session's numbers (events, bytes in/out, recoveries) to the analytics log; drop the session's tee/temp files |
@@ -46,3 +46,13 @@ Every hook fails open (a hook error never fails the tool call) and every number 
 1. OK to add `read` / `grep` verbs (L2) to the main binary (deterministic, no network)? No wrapper verb.
 2. jevx as an optional companion-side judge: install globally and wire like ToolNexus?
 3. (dropped) no history proxy: per-session hooks only (owner, 2026-11-27).
+
+## Result: Devin PostToolUse compression (spike #51, devin 3000.15.14, 2026-11-27, $0)
+
+`hook post-tool` now also handles Devin's `exec` payload: body from `overflow_path` (guarded: symlinks evaluated, regular file under `os.TempDir()/devin-overflows-*`, ≤ 64 MB, UTF-8) or from `output` minus Devin's "Output from command in shell X:" header; exit code parsed from the trailing `\n\nExit code: N`; reply in Devin's own `{success, output, error}` shape (overflow_path dropped). Anything off-shape, `success:false`, a non-empty `error`, own commands, artifact reads and already-compressed text pass through. `install --devin --compress` merges the `PostToolUse`/`exec` hook into Devin's config.json (same merge rules as the pointer hooks; `uninstall` removes it).
+
+Real e2e (temp `--config`, fresh worktree binary, temp store):
+| scenario | Devin would show | after | artifact | model saw |
+|---|---|---|---|---|
+| `seq 1 20000` | 43,160 B (view of 108,894 B) | 526 B | 20,000 lines; read-lines 10000 ok | quoted `Original:` + `exit status: 0` |
+| 3,000-line loop, exit 1 | 27,066 B | 615 B | 3,000 lines; read-lines 1700 ok | quoted `Original:` + `exit status: 1` |
