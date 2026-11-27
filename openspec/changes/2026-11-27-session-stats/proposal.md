@@ -1,0 +1,31 @@
+# ADR 2026-11-27 session-stats — per-session compression numbers (ADR 48 part B)
+
+Status: ACCEPTED for build by the owner's klark task (2026-11-27). Local only; no network, no LLM.
+Builds on: 2026-11-26-recoverable-compression, 2026-11-26-lifecycle-hooks, 2026-11-27-input-compression (spike #51).
+
+## Decision
+1. Every compress/passthrough decision the PostToolUse hooks make (Claude `Bash`, Devin `exec`) appends ONE numbers-only
+   line to `<store root>/compress.ndjson`: ts, kind=decision, host claude|devin, session (payload `session_id`, sanitized,
+   empty when absent), tool, command HEAD only (first real word, basename, charset-whitelisted, <=32 chars; leading
+   `VAR=value` assignments and wrappers are skipped so a secret in the environment is never recorded), lines in, bytes
+   in (full text the tool produced), bytes shown (what the host showed the model before our hook: the host preview when it
+   spilled), bytes out, outcome compressed|passthrough, reason, artifact id (basename, not the path), spilled flag.
+   Never content. Saved bytes = shown - out, so a host spill is counted against what the model really saw.
+2. `read-lines` appends kind=recovery against the artifact id (lines returned, bytes returned). Sessions are joined to
+   recoveries at summary time (read-lines has no payload).
+3. Retention follows `compress.keep_days` (0 = default 7 days, the same rule as artifacts). Pruning rewrites the file via a
+   temp file and rename, at most once an hour (marker file). Recording never writes to stdout and never fails the hook.
+4. `ctx-optimize usage --compress [--json] [--session ID]` prints totals: decisions, compressed/passthrough, bytes shown/out,
+   ratio (out/shown), est tokens saved = saved bytes / 4 (a rough estimate: 4 bytes per token, not a tokenizer count),
+   recoveries, passthrough reasons, top commands, and one row per session.
+5. `/api/usage` gains a `compress` block (same numbers, read from the dashboard store root) and the dashboard shows a panel.
+
+## Not in this slice (open, from ADR 48 part B)
+- `delegate verify` verdicts are not recorded as analytics events.
+- `compress --file` and delegate text are not a recorded source; only the two PostToolUse hooks and read-lines are.
+- The e2e matrix reports zero saving where no lane exists (Claude failing commands, Read/Grep results, pasted text). It does
+  not build the L2/L3 lanes to fill the table.
+
+## Why
+The owner asked for a per-session "this session: N KB in, M KB to the model" that the e2e harness and the dashboard can show
+for real sessions. Recording at the hook is the only place that knows both sides (what the host showed, what we returned).
