@@ -336,7 +336,7 @@ func TestBypassCtxoAlias(t *testing.T) {
 			t.Errorf("must bypass: %q", c)
 		}
 	}
-	for _, c := range []string{"echo ctxo", "cat ctxo.md", "ctxofoo run", "mctxo run", "grep ctxo-x file"} {
+	for _, c := range []string{"npx ctxo query x", "npx -y ctxo q", "echo ctxo", "cat ctxo.md", "ctxofoo run", "mctxo run", "grep ctxo-x file"} {
 		if BypassCommand(c) {
 			t.Errorf("must NOT bypass: %q", c)
 		}

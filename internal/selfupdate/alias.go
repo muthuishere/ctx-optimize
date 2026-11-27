@@ -56,10 +56,13 @@ func ensureAlias(goos, exe string) (string, bool, error) {
 	return p, true, nil
 }
 
-// aliasHint is what to print when the alias cannot be created.
+// AliasHint is what to print when the alias cannot be created.
 func AliasHint(exe string, err error) string {
 	if strings.Contains(err.Error(), "not ours") {
 		return fmt.Sprintf("alias: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		return fmt.Sprintf("alias: could not create %s.cmd beside %s (%v) — create it yourself with this one line: %s", AliasName, exe, err, strings.TrimSpace(windowsShim(filepath.Base(exe))))
 	}
 	return fmt.Sprintf("alias: could not create %s beside %s (%v) — create it yourself: ln -s %s %s", AliasName, exe, err, filepath.Base(exe), filepath.Join(filepath.Dir(exe), AliasName))
 }

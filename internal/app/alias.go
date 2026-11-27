@@ -31,7 +31,30 @@ func ensureShortAlias(stdout io.Writer) {
 		fmt.Fprintln(stdout, selfupdate.AliasHint(exe, err))
 	case created:
 		fmt.Fprintf(stdout, "alias: %s → %s (short form of ctx-optimize)\n", p, filepath.Base(exe))
+		if !dirOnPath(filepath.Dir(p), os.Getenv("PATH")) {
+			fmt.Fprintf(stdout, "alias: %s is not on PATH — link %s into a PATH dir to use it\n", filepath.Dir(p), p)
+		}
 	}
+}
+
+// dirOnPath reports whether dir is one of the PATH entries, comparing
+// symlink-resolved paths.
+func dirOnPath(dir, path string) bool {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	for _, d := range filepath.SplitList(path) {
+		if d == "" {
+			continue
+		}
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			d = r
+		}
+		if filepath.Clean(d) == filepath.Clean(dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func aliasEligible(exe string) bool {
