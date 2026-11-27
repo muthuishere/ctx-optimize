@@ -148,13 +148,15 @@ func (s *scan) budgetKeep(shape Shape, max int, dedupe bool) ([]int, map[int]str
 				if k, ok := first[lines[i]]; ok {
 					wCount[k]++
 					wLast[k] = i
-					continue
+				} else {
+					first[lines[i]] = len(warns)
+					wCount = append(wCount, 1)
+					wLast = append(wLast, i)
+					warns = append(warns, i)
 				}
-				first[lines[i]] = len(warns)
-				wCount = append(wCount, 1)
-				wLast = append(wLast, i)
+			} else {
+				warns = append(warns, i)
 			}
-			warns = append(warns, i)
 		}
 		if f&fSummary != 0 {
 			verdicts = append(verdicts, i)

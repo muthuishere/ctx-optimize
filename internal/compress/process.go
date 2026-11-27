@@ -101,7 +101,11 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 	if !o.Off.Collapse {
 		start, end = runSpans(lines, true)
 		pc, gc := render(lines, keep, start, end, o, notes)
-		cands = append(cands, build(pc, gc))
+		// a collapsed run prints its first and last line: it may only be a
+		// candidate while the preview stays within the line budget (ADR 53)
+		if contentLines(pc) <= o.MaxLines {
+			cands = append(cands, build(pc, gc))
+		}
 	}
 	pp, gp := render(lines, keep, nil, nil, o, notes)
 	cands = append(cands, build(pp, gp))
@@ -112,6 +116,22 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		}
 	}
 	return best, best != ""
+}
+
+// contentLines counts the preview lines that show original text ("N | …").
+func contentLines(preview string) int {
+	n := 0
+	for len(preview) > 0 {
+		if c := preview[0]; c >= '0' && c <= '9' {
+			n++
+		}
+		i := strings.IndexByte(preview, '\n')
+		if i < 0 {
+			break
+		}
+		preview = preview[i+1:]
+	}
+	return n
 }
 
 // isText is false for binary output (a NUL byte, or not valid UTF-8): line

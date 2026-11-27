@@ -238,7 +238,7 @@ func render(lines []string, keep []int, start, end []int, o Options, notes map[i
 		emit(fmtLine(s+1, clip(lines[s], o.LineBytes)))
 		if note, ok := notes[s]; ok { // a warning that repeats elsewhere: its own count and range
 			emit(note)
-			prev = s
+			prev = e // the note stands for the run's lines
 			continue
 		}
 		if e > s {

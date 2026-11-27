@@ -100,7 +100,7 @@ func check(t *testing.T, name, text string, o Options) (out string, shown map[in
 	}
 	if pending {
 		gap(last+1, len(lines))
-	} else if last != len(lines) {
+	} else if last != len(lines) && !marker {
 		t.Errorf("%s: tail %d-%d vanished without a gap", name, last+1, len(lines))
 	}
 	if len(shown) > max {
@@ -363,5 +363,42 @@ func TestRareLinesCountNormalizedDuplicatesOnce(t *testing.T) {
 	}
 	if len(shown) > 20 {
 		t.Errorf("numbers made lines unique: %d lines shown", len(shown))
+	}
+}
+
+// Each distinct line repeated three times: collapsing prints first+last of
+// every run, which must never push the preview past the budget (review finding).
+func TestCollapsedRunsStayWithinBudget(t *testing.T) {
+	var ls []string
+	for i := 0; i < 400; i++ {
+		l := fmt.Sprintf("alpha%s %s beta%s", strings.Repeat("x", i%11), strings.Repeat("y", i%13), strings.Repeat("z", i%17))
+		l = fmt.Sprintf("%s %d", l, i*i%997) + strings.Repeat("q", i%5)
+		ls = append(ls, l, l, l)
+	}
+	text := strings.Join(ls, "\n") + "\n"
+	out, _ := check(t, "runs", text, Options{})
+	if n := contentLines(out); n > DefaultMaxLines {
+		t.Errorf("%d content lines, ceiling %d", n, DefaultMaxLines)
+	}
+}
+
+func TestWarningNoteCoversItsRunWithoutBogusGap(t *testing.T) {
+	ls := noise(30, "pre")
+	for i := 0; i < 50; i++ {
+		ls = append(ls, "warning: dup")
+	}
+	text := strings.Join(ls, "\n") + "\n"
+	out, _ := check(t, "warnrun", text, Options{})
+	if !strings.Contains(out, "x50 identical, lines 31-80") {
+		t.Errorf("missing note:\n%s", out)
+	}
+	if strings.HasSuffix(strings.SplitN(out, "\n\nOriginal", 2)[0], "...") && strings.Contains(out, "80 | warning: dup") {
+		t.Errorf("bogus trailing gap after the note:\n%s", out)
+	}
+}
+
+func TestDuplicateWarningThatIsAlsoAVerdictIsStillAVerdict(t *testing.T) {
+	if f := diagFlags("warning: all tests passed"); f&fWarn == 0 || f&fSummary == 0 {
+		t.Fatalf("flags %b", f)
 	}
 }
