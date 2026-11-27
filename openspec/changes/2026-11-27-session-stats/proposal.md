@@ -29,3 +29,21 @@ Builds on: 2026-11-26-recoverable-compression, 2026-11-26-lifecycle-hooks, 2026-
 ## Why
 The owner asked for a per-session "this session: N KB in, M KB to the model" that the e2e harness and the dashboard can show
 for real sessions. Recording at the hook is the only place that knows both sides (what the host showed, what we returned).
+
+## E2E matrix status (2026-11-27, first live run — NOT a valid result yet)
+
+`SCENARIOS=matrix sh e2e/aos/run.sh` runs Claude and Devin, each without and with the hook, over five fixed tasks.
+The first live run did not produce trustworthy numbers, so no table is published. Known defects, all open:
+
+1. Claude bytes are read from the host transcript under `$CLAUDE_CONFIG_DIR/projects/<cwd>`. The first run read the wrong
+   config dir (`~/.claude`, not `~/.claude-cys`), so every Claude cell read 0. The path is fixed in the script; a
+   re-run is still needed to confirm the transcript sum is non-zero.
+2. Claude `with` cells did not verify (no `done-*.txt`) in the same run where the `without` cells did. Cause not diagnosed.
+3. The script deletes its work directory at exit, so the Devin hook logs (`store-devin-*/compress.ndjson`) were lost.
+   The Devin `with` figures in the run were not checkable afterwards. Keep the work dir on failure before trusting them.
+4. Devin has no local transcript on this machine, so its "without" figure is the command's own output size, not what the
+   model received. It is labelled that way in the output.
+5. The `wc -l` on a missing store file prints an error before the first Devin cell. Harmless, still noisy.
+
+Also measured by the hook itself (not the matrix): the compressed output is the only saving the hooks make. Failing Claude
+commands, Read/Grep results and pasted text have no lane, so the matrix expects zero saving for them.
