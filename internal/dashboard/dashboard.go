@@ -36,6 +36,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/muthuishere/ctx-optimize/internal/compressstats"
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -408,8 +409,18 @@ func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// The compression numbers are global: one compress.ndjson under the store
+	// root, not per module (ADR 2026-11-27-session-stats).
+	cs, err := compressstats.Summarize(s.root, "")
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(sum)
+	json.NewEncoder(w).Encode(struct {
+		*usage.Summary
+		Compress *compressstats.Summary `json:"compress"`
+	}{sum, cs})
 }
 
 // listModules walks the store root for every store dir — including the
