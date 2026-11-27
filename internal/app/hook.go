@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
+	"github.com/muthuishere/ctx-optimize/internal/compressstats"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
@@ -53,6 +54,60 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	return nil
 }
 
+// hookRec is one decision's numbers (ADR 2026-11-27-session-stats). A hook
+// records exactly one line per call: every return path sets a reason before it
+// returns, and flush (deferred) writes it. Recording never touches stdout.
+type hookRec struct {
+	root string
+	keep int
+	ev   compressstats.Event
+}
+
+func newHookRec(args []string, host, session, tool, command string) *hookRec {
+	r := &hookRec{ev: compressstats.Event{Kind: "decision", Host: host, Tool: tool,
+		Session: compressstats.SessionID(session), Command: compressstats.CommandHead(command),
+		Outcome: "passthrough"}}
+	f := parseFlags(args)
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return r
+	}
+	r.root = root
+	_, r.keep = compressOptions(f, root)
+	return r
+}
+
+func (r *hookRec) flush() {
+	if r.root == "" || r.ev.Reason == "" { // no reason set: the call never reached a decision
+		return
+	}
+	compressstats.Record(r.root, r.keep, r.ev)
+}
+
+// bytesIn counts the full text the tool produced and its lines.
+func (r *hookRec) setIn(text string, shown int, spilled bool) {
+	r.ev.BytesIn = len(text)
+	if text != "" {
+		r.ev.Lines = strings.Count(text, "\n") + 1
+	}
+	r.ev.BytesShown = shown
+	r.ev.Spilled = spilled
+}
+
+// setOut records the decision: out is what the model gets; a passthrough
+// returns the shown bytes, so it saves nothing.
+func (r *hookRec) setOut(d compress.Outcome, out string) {
+	r.ev.Reason = d.Reason
+	if d.Changed {
+		r.ev.Outcome = "compressed"
+		r.ev.BytesOut = len(out)
+		r.ev.Artifact = filepath.Base(d.Artifact)
+		return
+	}
+	r.ev.Outcome = "passthrough"
+	r.ev.BytesOut = r.ev.BytesShown
+}
+
 // hookPostTool answers Claude Code's PostToolUse. Verified against Claude Code
 // 2.1.332: only a SUCCESSFUL Bash result arrives here (a non-zero exit is the
 // PostToolUseFailure event, whose output cannot be replaced), tool_response is
@@ -62,6 +117,7 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 // happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	var p struct {
+		SessionID string `json:"session_id"`
 		ToolName  string `json:"tool_name"`
 		ToolInput struct {
 			Command string `json:"command"`
@@ -74,21 +130,26 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	if p.ToolName == "exec" {
-		hookPostToolDevin(args, stdout, p.ToolInput.Command, p.ToolResponse)
+		hookPostToolDevin(args, stdout, p.SessionID, p.ToolInput.Command, p.ToolResponse)
 		return
 	}
 	if p.ToolName != "Bash" {
 		return
 	}
+	rec := newHookRec(args, "claude", p.SessionID, p.ToolName, p.ToolInput.Command)
+	defer rec.flush()
 	so, ok1 := p.ToolResponse["stdout"].(string)
 	se, ok2 := p.ToolResponse["stderr"].(string)
 	if !ok1 || !ok2 {
+		rec.ev.Reason = "not-text"
 		return
 	}
 	if b, _ := p.ToolResponse["interrupted"].(bool); b {
+		rec.ev.Reason = "interrupted"
 		return
 	}
 	if b, _ := p.ToolResponse["isImage"].(bool); b {
+		rec.ev.Reason = "image"
 		return
 	}
 	text := so
@@ -98,14 +159,15 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		}
 		text += se
 	}
-	f := parseFlags(args)
-	root, err := store.Root(f.strs["store"])
-	if err != nil {
+	shown := len(text) // what the host showed the model before this hook
+	root := rec.root
+	if root == "" {
 		return
 	}
 	// Issue #36: for large output Claude Code passes only a ~30 KB head in
 	// stdout and saves the whole output to persistedOutputPath. Compress from
 	// that full text so read-lines can reach every line.
+	spilled := false
 	if full, ok := persistedFull(p.ToolResponse, p.TranscriptPath); ok && len(full) > len(text) {
 		if se != "" && !strings.Contains(full, se) { // keep stderr if the spill holds stdout only
 			if !strings.HasSuffix(full, "\n") {
@@ -114,18 +176,21 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 			full += se
 		}
 		text = full
+		spilled = true
 	}
-	opts, keep := compressOptions(f, root)
+	rec.setIn(text, shown, spilled)
+	opts, keep := compressOptions(parseFlags(args), root)
 	zero := 0 // PostToolUse only fires for a command that succeeded
-	out, changed, _ := compress.Process(root, compress.Input{Command: p.ToolInput.Command, Text: text, ExitCode: &zero}, opts, keep)
-	if !changed {
+	d := compress.Decide(root, compress.Input{Command: p.ToolInput.Command, Text: text, ExitCode: &zero}, opts, keep)
+	rec.setOut(d, d.Out)
+	if !d.Changed {
 		return
 	}
 	resp := map[string]any{}
 	for k, v := range p.ToolResponse {
 		resp[k] = v
 	}
-	resp["stdout"], resp["stderr"] = out, ""
+	resp["stdout"], resp["stderr"] = d.Out, ""
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
 }
@@ -187,50 +252,61 @@ var (
 // {success, output, error} shape replaces what the model sees; the hook fires
 // for failing commands too, so the real exit code is kept). Anything not
 // matching the verified shape passes through untouched.
-func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map[string]any) {
+func hookPostToolDevin(args []string, stdout io.Writer, session, command string, resp map[string]any) {
+	rec := newHookRec(args, "devin", session, "exec", command)
+	defer rec.flush()
 	output, ok := resp["output"].(string)
 	success, ok2 := resp["success"].(bool)
-	if !ok || !ok2 || !success {
-		return
-	}
-	if resp["error"] != nil {
+	if !ok || !ok2 || !success || resp["error"] != nil {
+		rec.ev.Reason = "tool-failed"
 		return
 	}
 	m := devinExitRE.FindStringSubmatchIndex(output)
 	if m == nil {
+		rec.ev.Reason = "no-exit-trailer"
 		return
 	}
 	code, err := strconv.Atoi(output[m[2]:m[3]])
 	if err != nil {
+		rec.ev.Reason = "no-exit-trailer"
 		return
 	}
 	var text string
+	spilled := false
 	// A command still running has no exit trailer (checked above), so the
 	// live-written overflow file is only read once Devin reports it finished.
 	if op, _ := resp["overflow_path"].(string); op != "" {
 		if !strings.HasPrefix(output, "Output from command in shell ") || !strings.Contains(output, op) {
+			rec.ev.Reason = "unrecognized-shape"
 			return
 		}
 		full, ok := devinOverflowFull(op)
 		if !ok {
-			return // a preview we cannot recover in full is left as Devin gave it
+			rec.ev.Reason = "overflow-unreadable" // a preview we cannot recover in full is left as Devin gave it
+			return
 		}
 		text = full
+		spilled = true
 	} else {
 		h := devinHeadRE.FindStringIndex(output)
 		if h == nil {
+			rec.ev.Reason = "unrecognized-shape"
 			return
 		}
 		text = output[h[1]:m[0]]
 	}
-	f := parseFlags(args)
-	root, err := store.Root(f.strs["store"])
-	if err != nil {
+	root := rec.root
+	if root == "" {
 		return
 	}
-	opts, keep := compressOptions(f, root)
-	out, changed, _ := compress.Process(root, compress.Input{Command: command, Text: text, ExitCode: &code}, opts, keep)
-	if !changed || len(out) >= len(output) {
+	rec.setIn(text, len(output), spilled)
+	opts, keep := compressOptions(parseFlags(args), root)
+	d := compress.Decide(root, compress.Input{Command: command, Text: text, ExitCode: &code}, opts, keep)
+	if d.Changed && len(d.Out) >= len(output) {
+		d.Changed, d.Reason = false, "no-saving" // the header would not shrink: pass Devin's own output through
+	}
+	rec.setOut(d, d.Out)
+	if !d.Changed {
 		return
 	}
 	repl := map[string]any{}
@@ -238,7 +314,7 @@ func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map
 		repl[k] = v
 	}
 	delete(repl, "overflow_path")
-	repl["output"] = out
+	repl["output"] = d.Out
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PostToolUse", "updatedToolOutput": repl}})
 }

@@ -29,16 +29,39 @@ func BypassCommand(cmd string) bool {
 // optionally path-qualified or run through npx/env wrappers.
 var ctxCmdRE = regexp.MustCompile("(?:^|[;&|\n(`]|\\$\\()\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*(?:(?:env|command|exec|sudo|time)\\s+)*(?:(?:npx\\s+(?:-y\\s+|--yes\\s+)?(?:@[\\w.-]+/)?|\\S*[/\\\\])?ctx-optimize|(?:\\S*[/\\\\])?ctxo)(?:\\.exe|\\.cmd)?(?:\\s|$|[;&|)])")
 
+// Outcome is one compression decision: what the model gets, and why.
+type Outcome struct {
+	Out      string // the text to hand the model
+	Changed  bool   // true when Out replaces the original
+	Artifact string // the saved artifact path, when Changed
+	Reason   string // compressed | empty | bypass-ctx-optimize | artifact-read | already-compressed | binary | below-threshold | no-saving | save-failed
+}
+
 // Process returns the text to hand the model: the original, unchanged, unless
 // compression applies and succeeds. changed reports whether it was replaced.
 // artifact is the saved path when it was. It never fails: any error leaves the
 // original.
 func Process(storeRoot string, in Input, o Options, keepDays int) (out string, changed bool, artifact string) {
-	if in.Text == "" || BypassCommand(in.Command) || readsArtifact(storeRoot, in.Command) || alreadyCompressed(storeRoot, in.Text) || !isText(in.Text) {
-		return in.Text, false, ""
-	}
-	if !Eligible(in.Text, o) {
-		return in.Text, false, ""
+	d := Decide(storeRoot, in, o, keepDays)
+	return d.Out, d.Changed, d.Artifact
+}
+
+// Decide is Process with the reason for the outcome (numbers for session stats).
+func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
+	pass := func(reason string) Outcome { return Outcome{Out: in.Text, Reason: reason} }
+	switch {
+	case in.Text == "":
+		return pass("empty")
+	case BypassCommand(in.Command):
+		return pass("bypass-ctx-optimize")
+	case readsArtifact(storeRoot, in.Command):
+		return pass("artifact-read")
+	case alreadyCompressed(storeRoot, in.Text):
+		return pass("already-compressed")
+	case !isText(in.Text):
+		return pass("binary")
+	case !Eligible(in.Text, o):
+		return pass("below-threshold")
 	}
 	lines := Lines(in.Text)
 	preview, gap := Preview(lines, o)
@@ -53,14 +76,14 @@ func Process(storeRoot string, in Input, o Options, keepDays int) (out string, c
 	}
 	fmt.Fprintf(&b, "\nOriginal: %s\n", path)
 	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
-	out = b.String()
+	out := b.String()
 	if len(out) >= len(in.Text) { // no saving: do not pretend, and do not write an artifact for it
-		return in.Text, false, ""
+		return pass("no-saving")
 	}
 	if _, err := Save(storeRoot, in.Text, keepDays); err != nil {
-		return in.Text, false, ""
+		return pass("save-failed")
 	}
-	return out, true, filepath.ToSlash(path)
+	return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
 }
 
 // isText is false for binary output (a NUL byte, or not valid UTF-8): line

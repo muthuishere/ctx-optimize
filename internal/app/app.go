@@ -114,6 +114,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdCompress(rest, stdout, os.Stdin)
 	case "read-lines": // exact original lines of a compressed output, never recompressed
 		err = cmdReadLines(rest, stdout)
+	case "usage": // compression numbers per session (ADR 2026-11-27-session-stats)
+		err = cmdUsage(rest, stdout)
 	case "search": // cross-OS literal sweep — same RE2 + file set as boundary rules (ADR 2026-08-13)
 		err = cmdSearch(rest, stdout)
 	case "services": // D5 services registry — the dependency IS the boundary (ADR 2026-08-13)
@@ -3750,6 +3752,10 @@ commands:
                               "..." between omitted regions. ctx-optimize's own
                               commands (--command) always pass through unchanged
   read-lines <artifact> --from N [--to M]
+  usage --compress [--json] [--session ID]
+                              compression numbers: bytes shown/out/saved, est
+                              tokens (bytes/4), recoveries, passthrough reasons,
+                              top commands, per-session rows (compress.ndjson)
                               exact original lines (with their numbers) of a
                               compressed output; never recompressed
   hook post-tool|session-start|user-prompt|pre-tool
