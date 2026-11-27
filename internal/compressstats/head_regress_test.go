@@ -14,7 +14,7 @@ func TestCommandHeadRound3Leaks(t *testing.T) {
 		"FOO=\"a;hunter2 b\" make":       "",
 		"git clone http://u:hunter2@h/r": "git",
 		"http://u:hunter2@h make":        "",
-		"TOKEN=sk\\ live make test":      "make",
+		"TOKEN=sk\\ live make test":      "",
 		"TOKEN=abc make test":            "make",
 		"env -i FOO=1 go test":           "",
 		"make test":                      "make",

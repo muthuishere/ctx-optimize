@@ -51,33 +51,32 @@ func Path(root string) string { return filepath.Join(root, fileName) }
 var (
 	segmentRE = regexp.MustCompile("&&|\\|\\||[;|&\n()`]")
 	safeRE    = regexp.MustCompile(`[^A-Za-z0-9._+-]`)
+	headRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$`)
 	wrappers  = map[string]bool{"env": true, "command": true, "exec": true, "sudo": true,
-		"time": true, "nohup": true, "npx": true, "cd": true}
+		"time": true, "nohup": true, "npx": true}
 )
 
-// CommandHead is the first real word of a command, basename only, charset
-// whitelisted and capped: `TOKEN=x env -i make test` gives "make". It is
-// deliberately conservative: any quote anywhere, any token with ':' or '@'
-// (URLs and user:pass@host), and any flag without '=' (its value may be the
-// next word) returns "" instead of guessing. Env assignments and wrappers are
-// skipped; a token right after one ending in a backslash is an escaped-space
-// continuation and is skipped too.
+// CommandHead is the first real word of a command, recorded only when it is
+// provably a plain word. Allowlist, never a cleanup: the whole command is
+// refused ("") if it holds a quote, backslash, < > # ! or any non-ASCII byte;
+// a word is accepted only if it already matches headRE, unchanged. Env
+// assignments (with =) and wrappers are skipped; a bare flag, or any token
+// with : or @, gives "". Anything uncertain is "".
 func CommandHead(cmd string) string {
-	if strings.ContainsAny(cmd, "'\"`") {
+	if strings.ContainsAny(cmd, "'\"`\\<>#!") {
 		return ""
+	}
+	for i := 0; i < len(cmd); i++ {
+		if cmd[i] >= 0x80 {
+			return ""
+		}
 	}
 	for _, seg := range segmentRE.Split(cmd, -1) {
 		toks := strings.Fields(seg)
 		if len(toks) == 0 || toks[0] == "cd" { // a cd segment names no command
 			continue
 		}
-		prev := ""
 		for _, tok := range toks {
-			cont := strings.HasSuffix(prev, "\\")
-			prev = tok
-			if cont {
-				continue
-			}
 			if strings.ContainsAny(tok, ":@") {
 				return ""
 			}
@@ -87,18 +86,16 @@ func CommandHead(cmd string) string {
 				}
 				return "" // a flag's value may be the next word: never guess
 			}
-			if strings.ContainsAny(tok, "=$\\") {
+			if strings.Contains(tok, "=") {
 				continue // env assignment
 			}
-			base := tok[strings.LastIndexAny(tok, "/\\")+1:]
-			if wrappers[base] {
+			if wrappers[tok] {
 				continue
 			}
-			base = safeRE.ReplaceAllString(base, "")
-			if len(base) > maxCommand {
-				base = base[:maxCommand]
+			if !headRE.MatchString(tok) {
+				return ""
 			}
-			return base
+			return tok
 		}
 	}
 	return ""

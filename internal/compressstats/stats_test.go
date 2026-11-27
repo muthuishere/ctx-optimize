@@ -13,7 +13,7 @@ func TestCommandHeadSkipsSecretsAndWrappers(t *testing.T) {
 		"make test":                          "make",
 		"TOKEN=sup3rsecret make test":        "make",
 		"cd repo && npm run build | tee log": "npm",
-		"/usr/bin/git status":                "git",
+		"/usr/bin/git status":                "",
 		"":                                   "",
 		"env -i HOME=/x API_KEY=abc go test": "",
 		"sudo -n apt-get install x":          "",
@@ -24,9 +24,11 @@ func TestCommandHeadSkipsSecretsAndWrappers(t *testing.T) {
 			t.Errorf("CommandHead(%q) = %q, want %q", in, got, want)
 		}
 	}
-	long := strings.Repeat("a", 80)
-	if got := CommandHead(long); len(got) != maxCommand {
-		t.Errorf("command head not capped: %d", len(got))
+	if got := CommandHead(strings.Repeat("a", 33)); got != "" {
+		t.Errorf("over-long word must be refused, got %q", got)
+	}
+	if got := CommandHead(strings.Repeat("a", maxCommand)); got != strings.Repeat("a", maxCommand) {
+		t.Errorf("max-length word must be kept: %q", got)
 	}
 }
 
