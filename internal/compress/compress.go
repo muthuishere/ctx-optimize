@@ -30,6 +30,7 @@ type Options struct {
 	Lines     int
 	Bytes     int
 	LineBytes int
+	Off       Off // smart-preview opt-outs (ADR 51); zero = all on
 }
 
 func (o Options) norm() Options {

@@ -41,26 +41,53 @@ func Process(storeRoot string, in Input, o Options, keepDays int) (out string, c
 		return in.Text, false, ""
 	}
 	lines := Lines(in.Text)
-	preview, gap := Preview(lines, o)
 	path := PathFor(storeRoot, in.Text) // known before writing: size the answer first
-	if gap == [2]int{} {                // nothing omitted (e.g. one clipped long line): still point at the exact text
-		gap = [2]int{1, len(lines)}
-	}
-	var b strings.Builder
-	b.WriteString(preview)
-	if in.ExitCode != nil {
-		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
-	}
-	fmt.Fprintf(&b, "\nOriginal: %s\n", path)
-	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
-	out = b.String()
-	if len(out) >= len(in.Text) { // no saving: do not pretend, and do not write an artifact for it
+	out, ok := bestPreview(lines, in, o, path)
+	if !ok { // no saving: do not pretend, and do not write an artifact for it
 		return in.Text, false, ""
 	}
 	if _, err := Save(storeRoot, in.Text, keepDays); err != nil {
 		return in.Text, false, ""
 	}
 	return out, true, filepath.ToSlash(path)
+}
+
+// bestPreview builds the smart preview for the detected shape and the generic
+// ADR 39 preview, and returns the smaller one when it is smaller than the
+// input. A smart preview is therefore never larger than the generic one.
+func bestPreview(lines []string, in Input, o Options, path string) (string, bool) {
+	o = o.norm()
+	build := func(preview string, gap [2]int) string {
+		if gap == [2]int{} { // nothing omitted (e.g. one clipped long line): still point at the exact text
+			gap = [2]int{1, len(lines)}
+		}
+		var b strings.Builder
+		b.WriteString(preview)
+		if in.ExitCode != nil {
+			fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+		}
+		fmt.Fprintf(&b, "\nOriginal: %s\n", path)
+		fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
+		return b.String()
+	}
+	collapse := !o.Off.Collapse
+	var cands []string
+	if shape := Classify(lines, o.Off); shape != ShapeGeneric {
+		p, g := Render(lines, SmartKeep(lines, shape), collapse, o)
+		cands = append(cands, build(p, g))
+	}
+	p, g := Render(lines, GenericKeep(lines), collapse, o)
+	cands = append(cands, build(p, g))
+	// the plain ADR 39 preview is always a candidate, so collapsing can never make the output larger than ADR 39
+	p, g = Render(lines, GenericKeep(lines), false, o)
+	cands = append(cands, build(p, g))
+	best := ""
+	for _, c := range cands {
+		if len(c) < len(in.Text) && (best == "" || len(c) < len(best)) {
+			best = c
+		}
+	}
+	return best, best != ""
 }
 
 // isText is false for binary output (a NUL byte, or not valid UTF-8): line
