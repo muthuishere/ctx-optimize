@@ -1,0 +1,70 @@
+PASS src/components/ok0.test.tsx
+PASS src/components/ok1.test.tsx
+PASS src/components/ok2.test.tsx
+PASS src/components/ok3.test.tsx
+PASS src/components/ok4.test.tsx
+PASS src/components/ok5.test.tsx
+PASS src/components/ok6.test.tsx
+PASS src/components/ok7.test.tsx
+PASS src/components/ok8.test.tsx
+PASS src/components/ok9.test.tsx
+PASS src/components/ok10.test.tsx
+PASS src/components/ok11.test.tsx
+PASS src/components/ok12.test.tsx
+PASS src/components/ok13.test.tsx
+PASS src/components/ok14.test.tsx
+PASS src/components/ok15.test.tsx
+PASS src/components/ok16.test.tsx
+PASS src/components/ok17.test.tsx
+PASS src/components/ok18.test.tsx
+PASS src/components/ok19.test.tsx
+PASS src/components/ok20.test.tsx
+PASS src/components/ok21.test.tsx
+PASS src/components/ok22.test.tsx
+PASS src/components/ok23.test.tsx
+PASS src/components/ok24.test.tsx
+PASS src/components/ok25.test.tsx
+PASS src/components/ok26.test.tsx
+PASS src/components/ok27.test.tsx
+PASS src/components/ok28.test.tsx
+PASS src/components/ok29.test.tsx
+PASS src/components/ok30.test.tsx
+PASS src/components/ok31.test.tsx
+PASS src/components/ok32.test.tsx
+PASS src/components/ok33.test.tsx
+PASS src/components/ok34.test.tsx
+PASS src/components/ok35.test.tsx
+PASS src/components/ok36.test.tsx
+PASS src/components/ok37.test.tsx
+PASS src/components/ok38.test.tsx
+PASS src/components/ok39.test.tsx
+PASS src/components/ok40.test.tsx
+PASS src/components/ok41.test.tsx
+PASS src/components/ok42.test.tsx
+PASS src/components/ok43.test.tsx
+PASS src/components/ok44.test.tsx
+PASS src/components/ok45.test.tsx
+PASS src/components/ok46.test.tsx
+PASS src/components/ok47.test.tsx
+PASS src/components/ok48.test.tsx
+PASS src/components/ok49.test.tsx
+PASS src/components/ok50.test.tsx
+PASS src/components/ok51.test.tsx
+PASS src/components/ok52.test.tsx
+PASS src/components/ok53.test.tsx
+PASS src/components/ok54.test.tsx
+PASS src/components/ok55.test.tsx
+PASS src/components/ok56.test.tsx
+PASS src/components/ok57.test.tsx
+PASS src/components/ok58.test.tsx
+PASS src/components/ok59.test.tsx
+FAIL src/api/session.test.ts
+  ● session › refreshes the token
+    expect(received).toEqual(expected) // deep equality
+    Expected: "fresh"
+    Received: "stale"
+      42 |   await refresh();
+      43 |   expect(store.token).toEqual("fresh");
+      at Object.<anonymous> (src/api/session.test.ts:43:31)
+Test Suites: 1 failed, 60 passed, 61 total
+Tests:       1 failed, 240 passed, 241 total

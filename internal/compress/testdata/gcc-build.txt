@@ -1,0 +1,145 @@
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+In file included from src/util/h0.h:3:
+In file included from src/util/h1.h:3:
+In file included from src/util/h2.h:3:
+In file included from src/util/h3.h:3:
+In file included from src/util/h4.h:3:
+src/net/conn.c:100:9: warning: unused variable 'tmp0' [-Wunused-variable]
+  100 |     int tmp0 = 0;
+      |         ^~~~
+src/net/conn.c:107:9: warning: unused variable 'tmp1' [-Wunused-variable]
+  107 |     int tmp1 = 0;
+      |         ^~~~
+src/net/conn.c:114:9: warning: unused variable 'tmp2' [-Wunused-variable]
+  114 |     int tmp2 = 0;
+      |         ^~~~
+src/net/conn.c:121:9: warning: unused variable 'tmp3' [-Wunused-variable]
+  121 |     int tmp3 = 0;
+      |         ^~~~
+src/net/conn.c:128:9: warning: unused variable 'tmp4' [-Wunused-variable]
+  128 |     int tmp4 = 0;
+      |         ^~~~
+src/net/conn.c:135:9: warning: unused variable 'tmp5' [-Wunused-variable]
+  135 |     int tmp5 = 0;
+      |         ^~~~
+src/net/conn.c:142:9: warning: unused variable 'tmp6' [-Wunused-variable]
+  142 |     int tmp6 = 0;
+      |         ^~~~
+src/net/conn.c:149:9: warning: unused variable 'tmp7' [-Wunused-variable]
+  149 |     int tmp7 = 0;
+      |         ^~~~
+src/net/conn.c:156:9: warning: unused variable 'tmp8' [-Wunused-variable]
+  156 |     int tmp8 = 0;
+      |         ^~~~
+src/net/conn.c:163:9: warning: unused variable 'tmp9' [-Wunused-variable]
+  163 |     int tmp9 = 0;
+      |         ^~~~
+src/net/conn.c:170:9: warning: unused variable 'tmp10' [-Wunused-variable]
+  170 |     int tmp10 = 0;
+      |         ^~~~
+src/net/conn.c:177:9: warning: unused variable 'tmp11' [-Wunused-variable]
+  177 |     int tmp11 = 0;
+      |         ^~~~
+src/net/conn.c:184:9: warning: unused variable 'tmp12' [-Wunused-variable]
+  184 |     int tmp12 = 0;
+      |         ^~~~
+src/net/conn.c:191:9: warning: unused variable 'tmp13' [-Wunused-variable]
+  191 |     int tmp13 = 0;
+      |         ^~~~
+src/net/conn.c:198:9: warning: unused variable 'tmp14' [-Wunused-variable]
+  198 |     int tmp14 = 0;
+      |         ^~~~
+src/net/conn.c:205:9: warning: unused variable 'tmp15' [-Wunused-variable]
+  205 |     int tmp15 = 0;
+      |         ^~~~
+src/net/conn.c:212:9: warning: unused variable 'tmp16' [-Wunused-variable]
+  212 |     int tmp16 = 0;
+      |         ^~~~
+src/net/conn.c:219:9: warning: unused variable 'tmp17' [-Wunused-variable]
+  219 |     int tmp17 = 0;
+      |         ^~~~
+src/net/conn.c:226:9: warning: unused variable 'tmp18' [-Wunused-variable]
+  226 |     int tmp18 = 0;
+      |         ^~~~
+src/net/conn.c:233:9: warning: unused variable 'tmp19' [-Wunused-variable]
+  233 |     int tmp19 = 0;
+      |         ^~~~
+src/net/conn.c:240:9: warning: unused variable 'tmp20' [-Wunused-variable]
+  240 |     int tmp20 = 0;
+      |         ^~~~
+src/net/conn.c:247:9: warning: unused variable 'tmp21' [-Wunused-variable]
+  247 |     int tmp21 = 0;
+      |         ^~~~
+src/net/conn.c:254:9: warning: unused variable 'tmp22' [-Wunused-variable]
+  254 |     int tmp22 = 0;
+      |         ^~~~
+src/net/conn.c:261:9: warning: unused variable 'tmp23' [-Wunused-variable]
+  261 |     int tmp23 = 0;
+      |         ^~~~
+src/net/conn.c:268:9: warning: unused variable 'tmp24' [-Wunused-variable]
+  268 |     int tmp24 = 0;
+      |         ^~~~
+src/net/conn.c:275:9: warning: unused variable 'tmp25' [-Wunused-variable]
+  275 |     int tmp25 = 0;
+      |         ^~~~
+src/net/conn.c:282:9: warning: unused variable 'tmp26' [-Wunused-variable]
+  282 |     int tmp26 = 0;
+      |         ^~~~
+src/net/conn.c:289:9: warning: unused variable 'tmp27' [-Wunused-variable]
+  289 |     int tmp27 = 0;
+      |         ^~~~
+src/net/conn.c:296:9: warning: unused variable 'tmp28' [-Wunused-variable]
+  296 |     int tmp28 = 0;
+      |         ^~~~
+src/net/conn.c:303:9: warning: unused variable 'tmp29' [-Wunused-variable]
+  303 |     int tmp29 = 0;
+      |         ^~~~
+src/net/conn.c:212:5: error: implicit declaration of function 'tls_init' [-Werror=implicit-function-declaration]
+  212 |     tls_init(ctx);
+src/net/conn.c:240:12: note: each undeclared identifier is reported only once
+src/io/buf.c:18:7: error: 'struct buf' has no member named 'cap'
+make: *** [Makefile:41: obj/conn.o] Error 1

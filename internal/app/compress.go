@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/store"
@@ -17,7 +18,7 @@ func compressOptions(f *flags, storeRoot string) (compress.Options, int) {
 	var o compress.Options
 	keep := 0
 	if g, err := store.LoadGlobalConfig(storeRoot); err == nil && g.Compress != nil {
-		o = compress.Options{Lines: g.Compress.Lines, Bytes: g.Compress.Bytes, LineBytes: g.Compress.LineBytes}
+		o = compress.Options{Lines: g.Compress.Lines, Bytes: g.Compress.Bytes, LineBytes: g.Compress.LineBytes, Off: smartOff(g.Compress.Smart)}
 		keep = g.Compress.KeepDays
 	}
 	num := func(name string, dst *int) {
@@ -29,6 +30,15 @@ func compressOptions(f *flags, storeRoot string) (compress.Options, int) {
 	num("bytes", &o.Bytes)
 	num("line-bytes", &o.LineBytes)
 	return o, keep
+}
+
+// smartOff maps the config's smart switches (nil = on) to opt-outs.
+func smartOff(s *store.CompressSmart) compress.Off {
+	if s == nil {
+		return compress.Off{}
+	}
+	off := func(p *bool) bool { return p != nil && !*p }
+	return compress.Off{TestRun: off(s.TestRun), Diagnostics: off(s.Diagnostics), Listing: off(s.Listing), Collapse: off(s.Collapse)}
 }
 
 // cmdCompress is the direct form of the shared implementation the post-tool
@@ -100,6 +110,9 @@ func cmdReadLines(args []string, stdout io.Writer) error {
 func configCompress(args []string, g *store.GlobalConfig, storeRoot string, stdout io.Writer) error {
 	if g.Compress == nil {
 		g.Compress = &store.CompressConfig{}
+	}
+	if len(args) > 0 && strings.HasPrefix(args[0], "compress.smart.") {
+		return configSmart(args, g, storeRoot, stdout)
 	}
 	fields := map[string]*int{
 		"compress.lines": &g.Compress.Lines, "compress.bytes": &g.Compress.Bytes,
