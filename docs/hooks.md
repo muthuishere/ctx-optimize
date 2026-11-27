@@ -64,7 +64,7 @@ removed after 7 days).
 ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
 
 - Nothing is auto-approved: the hook sends no `permissionDecision`, only the rewritten input.
-- Passes through untouched: an image at or under the edge, GIF/WebP, a file that is missing, corrupt, over 64 MB or over 120 megapixels, a
+- Passes through untouched: an image at or under the edge, GIF/WebP, a file that is missing, corrupt, over 64 MB or over 40 megapixels, a
   relative path with no `cwd`, `~/` paths, any other tool. A hook error never fails the read.
 - Devin keeps its own cap (1344 px for a 1920x1080 original), so on Devin the saving is 1344 → 1024 on the long edge.
 - Not possible from a hook, on either host: Claude `@file.png` (attached before any hook runs) and pasted images (no hook sees the

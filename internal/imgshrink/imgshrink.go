@@ -24,7 +24,7 @@ const DefaultEdge = 1024
 
 const (
 	maxFileBytes = 64 << 20
-	maxPixels    = 120_000_000
+	maxPixels    = 40_000_000 // the working planes cost 8 bytes a pixel; this bounds a decompression bomb to ~0.3 GB
 	jpegQuality  = 85
 	// DefaultKeepDays mirrors the artifact retention of ADR 54 rule 7.
 	DefaultKeepDays = 7
@@ -95,7 +95,7 @@ func Shrink(storeRoot, src string, edge, keepDays int) Result {
 		res.Reason = "under-edge"
 		return res
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxPixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		res.Reason = "too-large"
 		return res
 	}
@@ -108,7 +108,7 @@ func Shrink(storeRoot, src string, edge, keepDays int) Result {
 	out := filepath.Join(dir, fmt.Sprintf("%s-%d%s", hex.EncodeToString(sum[:])[:16], edge, ext))
 	tw, th := target(cfg.Width, cfg.Height, edge)
 	res.ToW, res.ToH = tw, th
-	if st, err := os.Stat(out); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
+	if st, err := os.Lstat(out); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
 		now := time.Now()
 		_ = os.Chtimes(out, now, now)
 		res.Path, res.Changed, res.BytesOut = out, true, int(st.Size())
@@ -120,10 +120,12 @@ func Shrink(storeRoot, src string, edge, keepDays int) Result {
 		return res
 	}
 	enc, err := encode(resize(img, tw, th), format)
-	if err != nil || len(enc) >= len(data) && format == "jpeg" {
+	if err != nil {
 		res.Reason = "corrupt"
 		return res
 	}
+	// No size guard on purpose: image tokens follow the pixel dimensions, not the
+	// file size, so a flat PNG that re-encodes larger is still cheaper for the model.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		res.Reason = "unreadable"
 		return res
