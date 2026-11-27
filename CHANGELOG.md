@@ -14,7 +14,8 @@ embeddings, no MCP, no network except your configured remote.**
 - JSON-aware preview for a one-line JSON document: outline to depth 3, array lengths, first 3 items per top-level array, and a pretty sidecar so `read-lines` reaches the middle of a 10 MB one-line JSON.
 - A preview built from Devin's overflow file says "Saved by Devin, may be partial." (spike: 8.36 of 10.0 MB).
 - New `compress.max_store_mb` (default 1024): oldest saved outputs go first; `status` shows their count, bytes and folder.
-- Perf pin: a small pass-through result costs well under the 10 ms CPU budget (test).
+- The JSON outline fires for one whole JSON document on at most three lines; NDJSON, header-plus-JSON and pretty-printed JSON keep the line preview.
+- Perf: a small pass-through result costs about 5 ms CPU for the whole hook call (4 ms of it process start); an in-process CPU test guards a 2 ms ceiling on the work itself.
 
 ## [Unreleased] — error context and a 100-line preview budget (ADR 53)
 - The preview is filled to a line budget (`ctx-optimize config compress.max_lines N`, default 100, audited) instead of the 40-diagnostic cap: start/middle/end 3, each error with 3 lines before and 4 after (extended over stack traces, max 20 per block), warnings with 1 line after (identical ones collapsed to `xN identical, lines A-B`), verdict lines, then the rarest remaining lines (IDF over normalized tokens). Over budget, whole error blocks go in first and last first, never split.

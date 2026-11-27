@@ -102,6 +102,15 @@ func TestJSONPreviewTopLevelArrayAndFallbacks(t *testing.T) {
 	}
 }
 
+// A failing command that prints one JSON line still tells the model it failed.
+func TestJSONPreviewKeepsExitStatus(t *testing.T) {
+	code := 7
+	d := Decide(t.TempDir(), Input{Text: oneLineJSON(500), ExitCode: &code}, Options{}, 0)
+	if !d.Changed || !strings.Contains(d.Out, "exit status: 7") {
+		t.Fatalf("exit status lost in the JSON preview:\n%s", d.Out)
+	}
+}
+
 func TestNoteIsCarriedByBothPreviewKinds(t *testing.T) {
 	d := Decide(t.TempDir(), Input{Text: oneLineJSON(500), Note: "NOTE-X"}, Options{}, 0)
 	g := Decide(t.TempDir(), Input{Text: strings.Repeat("row\nrow2 a\n", 900), Note: "NOTE-X"}, Options{}, 0)
@@ -145,6 +154,29 @@ func TestArtifactCapRemovesOldestFirst(t *testing.T) {
 	}
 	if _, err := os.Stat(PathFor(root, "fresh output\n")); err != nil {
 		t.Error("the artifact just written must survive the cap")
+	}
+}
+
+// An original and its pretty sidecar are evicted together, and a file touched in the last minute stays.
+func TestArtifactCapEvictsPairsTogetherAndSparesFresh(t *testing.T) {
+	root := t.TempDir()
+	dir := Dir(root)
+	os.MkdirAll(dir, 0o700)
+	mb := strings.Repeat("a", 1<<20)
+	for _, n := range []string{"aaaa.txt", "aaaa.pretty.json", "bbbb.txt", "cccc.txt"} {
+		os.WriteFile(filepath.Join(dir, n), []byte(mb), 0o600)
+	}
+	age(t, filepath.Join(dir, "aaaa.txt"), 5*time.Hour)
+	age(t, filepath.Join(dir, "aaaa.pretty.json"), 4*time.Hour) // slightly newer than its original
+	age(t, filepath.Join(dir, "bbbb.txt"), 3*time.Hour)
+	// cccc.txt was just written (a concurrent hook): untouchable
+	if _, err := SaveSidecar(root, "x\n", "", 7, 2); err != nil { // cap 2 MB, 4 MB present
+		t.Fatal(err)
+	}
+	for n, gone := range map[string]bool{"aaaa.txt": true, "aaaa.pretty.json": true, "bbbb.txt": true, "cccc.txt": false} {
+		if _, err := os.Stat(filepath.Join(dir, n)); (err != nil) != gone {
+			t.Errorf("%s: removed=%v want %v", n, err != nil, gone)
+		}
 	}
 }
 

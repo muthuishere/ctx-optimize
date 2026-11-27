@@ -61,19 +61,24 @@ Size is measured on the FULL result:
 **JSON-aware preview.** When the result is one valid JSON object or array on at most three lines (minified API output, an MCP payload), the preview is the key
 outline to depth 3 with types, array lengths, and the first 3 items of each top-level array, then `Original` (exact bytes) and **`Pretty copy`**
 (`<sha>.pretty.json`, 2-space indent, keys in original order, every value byte preserved) with its `read-lines` command. This is what makes the middle of a
-10 MB one-line JSON reachable: neither host's own Read can (Claude returns empty past line 1, Devin says "beyond end of file (3 lines)"). Multi-line or
-invalid JSON keeps the line preview. No model, stdlib only, deterministic.
+10 MB one-line JSON reachable: neither host's own Read can (Claude returns empty past line 1, Devin says "beyond end of file (3 lines)"). Multi-line (already
+pretty-printed), NDJSON, JSON with a header line, truncated or invalid JSON keep the line preview: the outline only fires for one whole document. No model, stdlib only, deterministic.
 
 **Saved outputs** live in `<store>/artifacts` (default `~/ctxoptimize/artifacts`), never in a repo, content-addressed and written once, kept
-`compress.keep_days` (7), and capped in total by `compress.max_store_mb` (default 1024; oldest removed first, never the file just written; one
+`compress.keep_days` (7), and capped in total by `compress.max_store_mb` (default 1024; oldest first, an original and its pretty copy together, never a file touched in the last minute; one
 result larger than the whole cap is not stored and passes through). `ctx-optimize status` shows the count, the bytes and the folder.
 
 **Still not covered (verified limits):** Claude `Read` over about 25k tokens fails before the hook runs; `WebFetch` already returns a small summary;
 Claude `WebSearch`/`Task` and Devin edit/write were not tested and pass through; Devin's re-send on resume or compaction was not verified (Claude stores
 the replaced text, so a resume keeps the saving). A `Read`/`Grep` of one of our own artifacts is never compressed again.
 
-**Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (pinned at 10 ms by `TestSmallResultPassThroughCPUPin`,
-CPU time not wall time); the rest of a hook call is process start. Big results take longer by design (below).
+**Known limit: Devin runs both hook files.** Devin reads Claude-format hooks (`~/.claude/settings.json`, a repo's `.claude/settings.json`) as well as its own
+`config.json` (verified 2026-11-27: both fired, in parallel, each receiving the ORIGINAL result, not chained). With `install --claude --compress` and
+`install --devin --compress` both done, a Devin tool call therefore runs the hook twice: the replacement and the saved file are identical (the second write
+is a no-op), but the session stats get two rows and the CPU is paid twice. Install the hook on one of them if that matters.
+
+**Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (`TestSmallResultPassThroughCPUPin` guards a 2 ms ceiling on the in-process work, CPU time not wall time; measured about 0.15 ms. Process start is about 4 ms CPU
+on this machine and outside that test; the whole real hook call measured about 5 ms CPU per small result); the rest of a hook call is process start. Big results take longer by design (below).
 
 ## Never in the way
 

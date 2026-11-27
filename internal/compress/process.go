@@ -98,6 +98,9 @@ func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
 func jsonAnswer(outline string, in Input, path, pretty string, prettyLines int) string {
 	var b strings.Builder
 	b.WriteString(outline)
+	if in.ExitCode != nil {
+		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+	}
 	if in.Note != "" {
 		b.WriteString(in.Note + "\n")
 	}

@@ -25,6 +25,9 @@ const devinPartialNote = "Saved by Devin, may be partial."
 // about 25k tokens ("Error: result (N chars) exceeds maximum ... saved to <path>").
 var mcpPointerRE = regexp.MustCompile("exceeds maximum[\\s\\S]*?saved to (/[^\\s\"'`]+?\\.(?:txt|json))")
 
+// maxMCPPointer bounds what can be Claude's pointer string (about 1.6 KB).
+const maxMCPPointer = 4096
+
 // statsTool is the tool name as recorded in session stats: a fixed set of
 // host tools by name, MCP tools as one bucket, anything else as "other".
 func statsTool(name string) string {
@@ -65,7 +68,7 @@ func hookPostToolOther(args []string, stdout io.Writer, session, tool string, in
 	case host == "devin":
 		tgt = devinTarget(rec, resp)
 	case strings.HasPrefix(tool, "mcp__"):
-		tgt = claudeMCPTarget(rec, rawResp, transcript)
+		tgt = claudeMCPTarget(rec, rawResp, transcript, session)
 	default:
 		tgt = claudeBuiltinTarget(rec, tool, resp)
 	}
@@ -145,7 +148,7 @@ func devinTarget(rec *hookRec, resp map[string]any) *toolTarget {
 // claudeMCPTarget: tool_response is a STRING (or the content-block array of
 // the same text). Over about 25k tokens Claude already swapped it for a small
 // pointer to a saved file, so the size comes from that file.
-func claudeMCPTarget(rec *hookRec, raw json.RawMessage, transcript string) *toolTarget {
+func claudeMCPTarget(rec *hookRec, raw json.RawMessage, transcript, session string) *toolTarget {
 	var text string
 	if json.Unmarshal(raw, &text) != nil {
 		var blocks []struct {
@@ -165,7 +168,16 @@ func claudeMCPTarget(rec *hookRec, raw json.RawMessage, transcript string) *tool
 		}
 	}
 	t := &toolTarget{text: text, shown: len(text), field: "updatedMCPToolOutput"}
-	if m := mcpPointerRE.FindStringSubmatch(text); m != nil {
+	// The pointer is about 1.6 KB; a big result that merely CONTAINS such a sentence
+	// (a doc, a log, a hostile server) is content, not a pointer. And the file must
+	// sit in THIS session's tool-results folder, not another session's.
+	if len(text) > maxMCPPointer {
+		// content: sized as is
+	} else if m := mcpPointerRE.FindStringSubmatch(text); m != nil {
+		if session == "" || !strings.Contains(filepath.ToSlash(m[1]), "/"+session+"/tool-results/") {
+			rec.ev.Reason = "persisted-unreadable"
+			return nil
+		}
 		full, ok := hostSavedFile(m[1], 0, transcript)
 		if !ok {
 			rec.ev.Reason = "persisted-unreadable"

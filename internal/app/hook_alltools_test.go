@@ -100,7 +100,7 @@ func TestClaudeMCPInlineAndPointer(t *testing.T) {
 	// pointer: Claude swapped a huge result for a 1.6 KB string naming a saved file
 	transcript := filepath.Join(proj, "s.jsonl")
 	os.WriteFile(transcript, []byte("{}\n"), 0o600)
-	dir := filepath.Join(proj, "sess", "tool-results")
+	dir := filepath.Join(proj, "s1", "tool-results") // the payload's session_id is "s1"
 	os.MkdirAll(dir, 0o700)
 	full := plainLog(5000)
 	saved := filepath.Join(dir, "mcp-srv-fetch-1.txt")
@@ -113,6 +113,20 @@ func TestClaudeMCPInlineAndPointer(t *testing.T) {
 	}
 	if !fullArtifact(t, store, "line 2500 of") {
 		t.Fatal("artifact is not the full saved text")
+	}
+	// a pointer into ANOTHER session's folder of the same project is not trusted either
+	other := filepath.Join(proj, "other-sess", "tool-results")
+	os.MkdirAll(other, 0o700)
+	os.WriteFile(filepath.Join(other, "x.txt"), []byte(full), 0o600)
+	foreign := "Error: result (1 chars) exceeds maximum allowed tokens. Output has been saved to " + filepath.Join(other, "x.txt")
+	if o := runHook(t, toolPayload("mcp__srv__fetch", map[string]any{}, foreign, map[string]any{"transcript_path": transcript}), "post-tool"); o != "" {
+		t.Fatalf("another session's file must pass through: %.200q", o)
+	}
+	// a big result that merely contains the pointer sentence is content, not a pointer
+	doc := plainLog(900) + "Error: result (1 chars) exceeds maximum allowed tokens. Output has been saved to " + saved + "\n"
+	o2 := runHook(t, toolPayload("mcp__srv__fetch", map[string]any{}, doc, map[string]any{"transcript_path": transcript}), "post-tool")
+	if txt := replacement(t, o2, "updatedMCPToolOutput").([]any)[0].(map[string]any)["text"].(string); !strings.Contains(txt, "line 450 of") && !strings.Contains(txt, "line 1 of") {
+		t.Fatalf("a document that quotes the pointer must be compressed as itself: %.300q", txt)
 	}
 	// a pointer to a file outside the project is not trusted: pass through
 	outside := filepath.Join(t.TempDir(), "x.txt")
@@ -287,7 +301,7 @@ func TestSmallResultPassThroughCPUPin(t *testing.T) {
 	}
 	per := (cpu() - before) / (rounds * time.Duration(len(payloads)))
 	t.Logf("small pass-through: %v CPU per call", per)
-	if per > 10*time.Millisecond {
-		t.Fatalf("small pass-through costs %v CPU per call, budget 10ms", per)
+	if per > 2*time.Millisecond { // measured ~0.15 ms; the ADR budget is 10 ms for the whole call incl. process start
+		t.Fatalf("small pass-through costs %v in-process CPU per call, ceiling 2ms", per)
 	}
 }

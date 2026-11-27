@@ -91,6 +91,11 @@ func writeOnce(dir, path, data string) error {
 	return os.Rename(tmp.Name(), path)
 }
 
+// artifactKey names the pair "<sha>.txt" + "<sha>.pretty.json" by "<sha>".
+func artifactKey(n string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(n, prettySuffix), ".txt")
+}
+
 func isArtifactName(n string) bool {
 	return strings.HasSuffix(n, ".txt") || strings.HasSuffix(n, prettySuffix)
 }
@@ -142,19 +147,51 @@ func prune(dir string, keepDays, maxMB int, protect []string) {
 		}
 		return live[i].name < live[j].name
 	})
+	// An original and its pretty sidecar go together (a preview that names a
+	// missing file is worse than none), oldest group first; a group touched in the
+	// last minute may belong to a concurrent hook and stays.
 	keep := map[string]bool{}
 	for _, p := range protect {
-		keep[p] = true
+		keep[artifactKey(p)] = true
 	}
+	type group struct {
+		key   string
+		files []fe
+		newer time.Time
+	}
+	byKey := map[string]*group{}
+	var groups []*group
 	for _, f := range live {
+		k := artifactKey(f.name)
+		g := byKey[k]
+		if g == nil {
+			g = &group{key: k}
+			byKey[k] = g
+			groups = append(groups, g)
+		}
+		g.files = append(g.files, f)
+		if f.mod.After(g.newer) {
+			g.newer = f.mod
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if !groups[i].newer.Equal(groups[j].newer) {
+			return groups[i].newer.Before(groups[j].newer)
+		}
+		return groups[i].key < groups[j].key
+	})
+	fresh := time.Now().Add(-time.Minute)
+	for _, g := range groups {
 		if total <= limit {
 			break
 		}
-		if keep[f.name] {
+		if keep[g.key] || g.newer.After(fresh) {
 			continue
 		}
-		if os.Remove(filepath.Join(dir, f.name)) == nil {
-			total -= f.size
+		for _, f := range g.files {
+			if os.Remove(filepath.Join(dir, f.name)) == nil {
+				total -= f.size
+			}
 		}
 	}
 }
