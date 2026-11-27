@@ -150,7 +150,7 @@ grep on structure wastes the store):
 | Exporting for OTHER TOOLS (Graphviz/Gephi/Neo4j/Obsidian) | `ctx-optimize export --format json|dot|graphml|csv|obsidian|all` — for ANSWERING questions use `nodes`/`edges`/`deps` above instead, not `export \| jq` |
 | Asked for a language we don't cover | `ctx-optimize languages add <name>` (kotlin, ruby, lua, swift, …— `languages list` shows all) or `languages add <github-url>`; then review the suggested .json mapping |
 | Just answered a question from the store | `ctx-optimize save-result --question Q --answer A --type T --nodes "id1,id2" --outcome useful` |
-| `ctx-optimize` command NOT FOUND when you try to run it | The binary isn't installed (this skill is global; the binary is separate). Tell the user: `npm install -g @muthuishere/ctx-optimize` (or download the release binary). If they can't/won't install it, DON'T loop on the error — fall back to Grep/Read; the store is an optimization, not a requirement. |
+| `ctx-optimize` command NOT FOUND when you try to run it | The binary isn't installed (this skill is global; the binary is separate). Tell the user: `npm install -g @muthuishere/ctx-optimize` (or download the release binary). If they can't/won't install it, DON'T loop on the error — fall back to Grep/Read; the store is an optimization, not a requirement. `ctxo` is the same binary under a short name — use either. |
 | Starting a session in a repo with a store | `ctx-optimize reflect` — then read `reflections/LESSONS.md` in the store |
 
 Fast path, imperative: **if `ctx-optimize status --json` shows nodes > 0 and
