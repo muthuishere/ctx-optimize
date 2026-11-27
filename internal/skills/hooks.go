@@ -264,7 +264,7 @@ func removeLifecycleHooks(p string) (bool, error) {
 	}
 	hooks, _ := root["hooks"].(map[string]any)
 	changed := false
-	for _, event := range []string{"PostToolUse", "SessionStart", "PostCompaction", "UserPromptSubmit"} {
+	for _, event := range []string{"PostToolUse", "PreToolUse", "SessionStart", "PostCompaction", "UserPromptSubmit"} {
 		entries, _ := hooks[event].([]any)
 		if len(entries) == 0 {
 			continue

@@ -123,10 +123,11 @@ func configCompress(args []string, g *store.GlobalConfig, storeRoot string, stdo
 	fields := map[string]*int{
 		"compress.lines": &g.Compress.Lines, "compress.bytes": &g.Compress.Bytes,
 		"compress.line_bytes": &g.Compress.LineBytes, "compress.max_lines": &g.Compress.MaxLines, "compress.keep_days": &g.Compress.KeepDays,
+		"compress.image_max_edge": &g.Compress.ImageMaxEdge,
 	}
 	p, ok := fields[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days", args[0])
+		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.image_max_edge", args[0])
 	}
 	if len(args) == 1 {
 		fmt.Fprintln(stdout, *p)
