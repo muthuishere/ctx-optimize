@@ -27,8 +27,8 @@ func TestCommandHeadSkipsSecretsAndWrappers(t *testing.T) {
 	if got := CommandHead(strings.Repeat("a", 33)); got != "" {
 		t.Errorf("over-long word must be refused, got %q", got)
 	}
-	if got := CommandHead(strings.Repeat("a", maxCommand)); got != strings.Repeat("a", maxCommand) {
-		t.Errorf("max-length word must be kept: %q", got)
+	if got := CommandHead(strings.Repeat("a", maxCommand)); got != "other" {
+		t.Errorf("unknown max-length word must be other: %q", got)
 	}
 }
 

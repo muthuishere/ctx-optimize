@@ -57,6 +57,19 @@ var (
 		"time": true, "nohup": true, "npx": true}
 )
 
+// OtherTool is the only bucket for a command that is a plain word but not on
+// knownTools. Owner decision: arbitrary command names are never recorded.
+const OtherTool = "other"
+
+// knownTools is the fixed list of command names the stats may record by name.
+var knownTools = map[string]bool{}
+
+func init() {
+	for _, n := range strings.Fields(`go npm npx pnpm yarn node python python3 pytest pip uv cargo make mvn gradle dotnet git docker kubectl terraform rg grep find ls cat tsc jest bun deno zig swift xcodebuild curl wget sed awk head tail wc sort diff tar gcc clang ctx-optimize`) {
+		knownTools[n] = true
+	}
+}
+
 // CommandHead is the first real word of a command, recorded only when it is
 // provably a plain word. Allowlist, never a cleanup: the whole command is
 // refused ("") if it holds a quote, backslash, < > # ! or any non-ASCII byte;
@@ -100,7 +113,10 @@ func CommandHead(cmd string) string {
 			if !headRE.MatchString(tok) {
 				return ""
 			}
-			return tok
+			if knownTools[tok] {
+				return tok
+			}
+			return OtherTool // a plain word we do not know: never recorded by name
 		}
 	}
 	return ""
