@@ -12,7 +12,7 @@ Status: DRAFT plan for owner discussion, 2026-11-27. No product code until agree
 3. History: every earlier tool result is re-sent on every turn until compaction.
 
 ## Lanes (each a separate spike, measured by the e2e harness, Devin first)
-L1 Command wrapper (Devin + Claude, all exits): `ctx-optimize run -- <cmd>` runs the command in its own process, saves the full output as an artifact, prints the preview + read-lines hint, and exits with the command's own status. Failing builds get compressed too. Delivery: (a) Devin/Claude PreToolUse rewrite only if the host accepts updatedInput WITHOUT auto-approving (spike: Devin's PreToolUse contract; the Claude 'allow' problem from #36 must not come back), wrapping only simple commands (no cd/export/set -e/exit); (b) otherwise the skill + SessionStart pointer tell the agent to prefix noisy commands (builds, tests, logs, find, git log). Measure how often the agent actually uses it (the #33 lesson: hints are weak, so (a) is preferred).
+L1 (dropped, owner 2026-11-27): no command wrapper. Compression happens only in hooks.
 L2 Read/search compression: `ctx-optimize read <file> [--lines a:b]` and `ctx-optimize grep` that return outline/preview + hint for big files instead of the whole file, using the existing graph (card/outline) for code. Skill steers Devin to it; Claude additionally via PostToolUse on Read where replacement works (spike).
 L3 Agent-input compression: `ctx-optimize compress --file <paste>` / a UserPromptSubmit hook that detects a large pasted block, saves it as an artifact and replaces it with a preview + hint (spike per host: can UserPromptSubmit rewrite the prompt, or only add context?).
 L4 Subagent offload (no LLM in our binary): the host's own subagent (Devin subagent / Claude Task) or the external `delegate` worker reads the full artifact and returns a short answer; our part is the artifact + a fixed instruction. Optional judge: jevx (installed globally) as a companion-side, user-configured check "is this preview enough?", downgrade-only, same rule as ToolNexus: never in the main binary.
@@ -22,9 +22,9 @@ L4 Subagent offload (no LLM in our binary): the host's own subagent (Devin subag
 |---|---|---|---|
 | SessionStart | yes | yes | record session id; one fixed line: "large output comes back as a preview + read-lines" (fixed text, cache-safe) |
 | UserPromptSubmit | yes | yes | big pasted block -> artifact + preview, if the host lets the hook rewrite the prompt (spike); else a pointer only |
-| PreToolUse | spike | yes | Devin: wrap simple noisy commands with `ctx-optimize run --` (only if no auto-approve side effect); Claude: nothing (PostToolUse already works) |
-| PostToolUse | ignored | yes | Claude: existing compress + #36 full-output fix; extend matcher to Read/Grep/MCP if replacement works there (spike) |
-| PostToolUseFailure | ? | yes (not replaceable) | failing output: only via the PreToolUse wrapper |
+| PreToolUse | spike | yes | nothing rewritten; spike only records what Devin's PreToolUse can do |
+| PostToolUse | ignored today: spike every Devin hook output field (updatedToolOutput variants, exec result shape) | yes | Claude: existing compress + #36 full-output fix; extend matcher to Read/Grep/MCP if replacement works there (spike) |
+| PostToolUseFailure | ? | yes (not replaceable) | spike whether either host lets a hook replace failing output |
 | PreCompact / PostCompaction | yes | yes | keep the pointer alive (exists for Devin, ADR 42) |
 | SessionEnd | spike | yes | write that session's numbers (events, bytes in/out, recoveries) to the analytics log; drop the session's tee/temp files |
 
@@ -37,12 +37,12 @@ Every hook fails open (a hook error never fails the tool call) and every number 
 
 ## Order
 1. Spike Devin's PreToolUse/UserPromptSubmit contracts (can it rewrite input? does it auto-approve?) — $0, Devin Free.
-2. L1 `ctx-optimize run` + Devin delivery, harness matrix, analytics record.
+2. Devin hooks that work (from step 1) + harness matrix + analytics record.
 3. L2 read/grep for Devin.
 4. Same lanes on Claude Code (plus Read replacement spike).
 5. L3 paste compression; L4 subagent/jevx.
 
 ## Open questions for the owner
-1. OK to add `ctx-optimize run` / `read` / `grep` verbs to the main binary (deterministic, no network)?
+1. OK to add `read` / `grep` verbs (L2) to the main binary (deterministic, no network)? No wrapper verb.
 2. jevx as an optional companion-side judge: install globally and wire like ToolNexus?
 3. (dropped) no history proxy: per-session hooks only (owner, 2026-11-27).
