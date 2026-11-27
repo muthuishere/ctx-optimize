@@ -245,8 +245,9 @@ func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map
 
 // devinOverflowFull reads Devin's full copy of a large exec output. It only
 // reads a regular file (symlinks evaluated) inside a devin-overflows-*
-// directory directly under os.TempDir(), at most maxPersisted bytes, valid
-// UTF-8. Anything else: not used.
+// directory directly under os.TempDir(), owned by the current user (not
+// checked on Windows), at most maxPersisted bytes, valid UTF-8. Anything
+// else: not used.
 func devinOverflowFull(p string) (string, bool) {
 	tmp, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
@@ -275,7 +276,7 @@ func devinOverflowFull(p string) (string, bool) {
 	defer fh.Close()
 	// Check the opened handle is the file that was vetted: a directory in the
 	// path swapped for a symlink between the check and the open is refused.
-	if fst, err := fh.Stat(); err != nil || !os.SameFile(st, fst) || !fst.Mode().IsRegular() {
+	if fst, err := fh.Stat(); err != nil || !os.SameFile(st, fst) || !fst.Mode().IsRegular() || !ownedByMe(fst) {
 		return "", false
 	}
 	b, err := io.ReadAll(io.LimitReader(fh, maxPersisted+1))
