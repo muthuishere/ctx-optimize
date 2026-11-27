@@ -51,6 +51,7 @@ func Path(root string) string { return filepath.Join(root, fileName) }
 var (
 	segmentRE = regexp.MustCompile("&&|\\|\\||[;|&\n()`]")
 	safeRE    = regexp.MustCompile(`[^A-Za-z0-9._+-]`)
+	assignRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 	headRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$`)
 	wrappers  = map[string]bool{"env": true, "command": true, "exec": true, "sudo": true,
 		"time": true, "nohup": true, "npx": true}
@@ -63,12 +64,13 @@ var (
 // assignments (with =) and wrappers are skipped; a bare flag, or any token
 // with : or @, gives "". Anything uncertain is "".
 func CommandHead(cmd string) string {
-	if strings.ContainsAny(cmd, "'\"`\\<>#!") {
+	if strings.ContainsAny(cmd, "'\"`\\<>#!(){}") {
 		return ""
 	}
 	for i := 0; i < len(cmd); i++ {
-		if cmd[i] >= 0x80 {
-			return ""
+		c := cmd[i]
+		if c >= 0x80 || (c < 0x20 && c != '\t' && c != '\n') || c == 0x7f {
+			return "" // control bytes (\v \f \r ...) stay inside a bash word
 		}
 	}
 	for _, seg := range segmentRE.Split(cmd, -1) {
@@ -87,6 +89,9 @@ func CommandHead(cmd string) string {
 				return "" // a flag's value may be the next word: never guess
 			}
 			if strings.Contains(tok, "=") {
+				if !assignRE.MatchString(tok) {
+					return ""
+				}
 				continue // env assignment
 			}
 			if wrappers[tok] {
@@ -119,7 +124,7 @@ func Record(root string, keepDays int, e Event) {
 	if e.TS.IsZero() {
 		e.TS = time.Now()
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if st, err := os.Stat(root); err != nil || !st.IsDir() { // never create a store from a hook
 		return
 	}
 	b, err := json.Marshal(e)
