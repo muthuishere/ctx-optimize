@@ -28,6 +28,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/analyze"
 	"github.com/muthuishere/ctx-optimize/internal/audit"
+	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/dashboard"
 	"github.com/muthuishere/ctx-optimize/internal/export"
 	"github.com/muthuishere/ctx-optimize/internal/extract/code"
@@ -1481,6 +1482,12 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	if sumErr == nil && sum.Total > 0 {
 		st["served"] = sum
 	}
+	artFiles, artBytes := 0, int64(0)
+	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
+		if artFiles, artBytes = compress.Usage(root); artFiles > 0 {
+			st["artifacts"] = map[string]any{"files": artFiles, "bytes": artBytes, "dir": compress.Dir(root)}
+		}
+	}
 	if f.bools["json"] {
 		return emit(stdout, st)
 	}
@@ -1498,6 +1505,10 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	// grep-and-read chain) has saved so far, per the usage estimator.
 	if sumErr == nil && sum.Total > 0 {
 		fmt.Fprintf(stdout, "served: %d answers · ~%d tokens saved (~$%.2f)\n", sum.Total, sum.EstSaved, sum.EstUSD)
+	}
+	if artFiles > 0 {
+		root, _ := store.Root(f.strs["store"])
+		fmt.Fprintf(stdout, "saved outputs: %d files, %.1f MB in %s\n", artFiles, float64(artBytes)/(1<<20), compress.Dir(root))
 	}
 	return nil
 }
@@ -3770,8 +3781,8 @@ commands:
                               top commands, per-session rows (compress.ndjson)
   hook post-tool|session-start|user-prompt|pre-tool
                               thin host adapter for lifecycle hooks, run by the host,
-                              not by you: post-tool compresses a large successful Bash
-                              result (Claude Code); session-start says so when a repo
+                              not by you: post-tool compresses any large tool
+                              result (Claude Code, Devin; ADR 54); session-start says so when a repo
                               needs "up"; pre-tool is a reserved no-op. Opt in with
                               install --claude --compress [--session-check]
   services [list] [--json]     effective services registry (SDK-mediated egress:

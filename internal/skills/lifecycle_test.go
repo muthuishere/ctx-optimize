@@ -71,9 +71,9 @@ func TestLifecycleInstallMergesAndIsIdempotent(t *testing.T) {
 	if n := count(t, p, "SessionStart", SessionStartCommand); n != 1 {
 		t.Fatalf("session-start hook present %d times, want 1", n)
 	}
-	// The compression hook is scoped to Bash, so it can never touch another tool.
-	if !strings.Contains(mustJSON(t, readSettings(t, p)["hooks"].(map[string]any)["PostToolUse"]), `"matcher":"Bash"`) {
-		t.Fatal("the compression hook must be scoped to the Bash tool")
+	// ADR 54: one catch-all entry; the trigger is size, not the tool.
+	if !strings.Contains(mustJSON(t, readSettings(t, p)["hooks"].(map[string]any)["PostToolUse"]), `"matcher":"*"`) {
+		t.Fatal("the compression hook must be the catch-all (matcher *)")
 	}
 	// Second call reports no change.
 	if _, changed, _ := InstallClaudePostTool(); changed {

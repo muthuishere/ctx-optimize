@@ -8,6 +8,14 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — compress every big tool result (ADR 54)
+- One catch-all `PostToolUse` hook (matcher `*`) on Claude Code and Devin replaces the Bash/exec-only entries; `install --claude|--devin --compress` migrates an old entry (the user's own hooks in the same group stay) and `uninstall` removes it. The trigger is size, not the tool.
+- Claude `Read`, `Grep`, `Glob`, `WebFetch` are replaced in their own object shape, MCP results via `updatedMCPToolOutput` (a >25k-token result is sized from the saved file Claude's pointer names), Devin tools via `{success, output, error}`. An unknown shape passes through and is recorded as `unknown-shape`.
+- JSON-aware preview for a one-line JSON document: outline to depth 3, array lengths, first 3 items per top-level array, and a pretty sidecar so `read-lines` reaches the middle of a 10 MB one-line JSON.
+- A preview built from Devin's overflow file says "Saved by Devin, may be partial." (spike: 8.36 of 10.0 MB).
+- New `compress.max_store_mb` (default 1024): oldest saved outputs go first; `status` shows their count, bytes and folder.
+- Perf pin: a small pass-through result costs well under the 10 ms CPU budget (test).
+
 ## [Unreleased] — error context and a 100-line preview budget (ADR 53)
 - The preview is filled to a line budget (`ctx-optimize config compress.max_lines N`, default 100, audited) instead of the 40-diagnostic cap: start/middle/end 3, each error with 3 lines before and 4 after (extended over stack traces, max 20 per block), warnings with 1 line after (identical ones collapsed to `xN identical, lines A-B`), verdict lines, then the rarest remaining lines (IDF over normalized tokens). Over budget, whole error blocks go in first and last first, never split.
 - Warning detection covers warn/warning(s), `[WARN]`, `level=warn`, `severity: warning`, `npm WARN`, `deprecated`, `*Warning` classes, logcat `W/`, rust `warning[E…]` and compiler `path:line: warning`.

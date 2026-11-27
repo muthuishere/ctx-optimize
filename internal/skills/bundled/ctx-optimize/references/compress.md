@@ -19,7 +19,14 @@ Read specific lines: ctx-optimize read-lines /home/me/ctxoptimize/artifacts/3f9a
   whole file. `read-lines` reads only ctx-optimize artifacts.
 - `ctx-optimize` commands (including `code run`) are never compressed. A small output is never compressed.
 - By hand: `cmd 2>&1 | ctx-optimize compress --command "cmd" --exit-code $?`. Tune: `ctx-optimize config
-  compress.lines 40` (also `compress.bytes`, `compress.line_bytes`, `compress.max_lines`, `compress.keep_days`).
-- Automatic, opt-in, Claude Code only: `ctx-optimize install --claude --compress` (and `--session-check`).
-  A failing command (non-zero exit) is delivered by the host in full: its result cannot be replaced.
-  Devin runs the hook but ignores replacement, so it is not installed there.
+  compress.lines 40` (also `compress.bytes`, `compress.line_bytes`, `compress.max_lines`, `compress.keep_days`,
+  `compress.max_store_mb` = total size cap of saved outputs, default 1024, oldest removed first).
+- Automatic, opt-in: `ctx-optimize install --claude --compress` / `--devin --compress` (and `--session-check`).
+  One catch-all hook: any tool's result (Bash, Read, Grep, Glob, WebFetch, MCP on Claude; every tool on Devin) is
+  replaced when it is large, by size, not by tool. A tool the hook has no verified shape for passes through.
+  A failing Claude command (non-zero exit) is delivered by the host in full: its result cannot be replaced.
+- A result that is one JSON document on one line shows an outline instead (keys and types to depth 3, array lengths,
+  the first 3 items of each top-level array) and a **Pretty copy** path: one value per line, same key order. Use
+  `read-lines <pretty copy> --from N --to M` to reach the middle of it; the `Original` is the exact one-line bytes.
+- "Saved by Devin, may be partial": Devin's own copy of a very large result was cut short by Devin; the preview
+  cannot tell. Re-run the command to a file if the missing part matters.

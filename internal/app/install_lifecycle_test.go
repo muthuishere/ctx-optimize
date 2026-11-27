@@ -33,7 +33,7 @@ func TestInstallOptInLifecycleAndUninstall(t *testing.T) {
 	os.WriteFile(sp, []byte(`{"theme":"dark"}`), 0o644)
 	for i := 0; i < 2; i++ {
 		rc, out, errb := runWithStdin(t, "", "install", "--claude", "--compress", "--session-check")
-		if rc != 0 || !strings.Contains(out, "compress (PostToolUse, Bash)") {
+		if rc != 0 || !strings.Contains(out, "compress (PostToolUse, all tools)") {
 			t.Fatalf("rc=%d out=%s err=%s", rc, out, errb)
 		}
 	}
@@ -59,13 +59,13 @@ func TestInstallCompressWiresDevinExecHook(t *testing.T) {
 	os.WriteFile(cp, []byte(`{"theme_mode":"dark","hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}]}}`), 0o600)
 	for i := 0; i < 2; i++ {
 		lines := installLifecycle("devin", true, false)
-		if len(lines) != 1 || !strings.Contains(lines[0], "compress (PostToolUse, exec)") || strings.Contains(lines[0], "skipped") {
+		if len(lines) != 1 || !strings.Contains(lines[0], "compress (PostToolUse, all tools)") || strings.Contains(lines[0], "skipped") {
 			t.Fatalf("devin compress hook not installed: %v", lines)
 		}
 	}
 	b, _ := os.ReadFile(cp)
 	s := string(b)
-	if strings.Count(s, "ctx-optimize hook post-tool") != 1 || !strings.Contains(s, `"matcher": "exec"`) || !strings.Contains(s, `"mine"`) || !strings.Contains(s, `"theme_mode": "dark"`) {
+	if strings.Count(s, "ctx-optimize hook post-tool") != 1 || !strings.Contains(s, `"matcher": "*"`) || !strings.Contains(s, `"mine"`) || !strings.Contains(s, `"theme_mode": "dark"`) {
 		t.Fatalf("idempotent merge into devin config failed:\n%s", s)
 	}
 	if st, _ := os.Stat(cp); st.Mode().Perm() != 0o600 {

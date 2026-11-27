@@ -20,7 +20,7 @@ func compressOptions(f *flags, storeRoot string) (compress.Options, int) {
 	var o compress.Options
 	keep := 0
 	if g, err := store.LoadGlobalConfig(storeRoot); err == nil && g.Compress != nil {
-		o = compress.Options{Lines: g.Compress.Lines, Bytes: g.Compress.Bytes, LineBytes: g.Compress.LineBytes, MaxLines: g.Compress.MaxLines, Off: smartOff(g.Compress.Smart)}
+		o = compress.Options{Lines: g.Compress.Lines, Bytes: g.Compress.Bytes, LineBytes: g.Compress.LineBytes, MaxLines: g.Compress.MaxLines, MaxStoreMB: g.Compress.MaxStoreMB, Off: smartOff(g.Compress.Smart)}
 		keep = g.Compress.KeepDays
 	}
 	num := func(name string, dst *int) {
@@ -122,11 +122,11 @@ func configCompress(args []string, g *store.GlobalConfig, storeRoot string, stdo
 	}
 	fields := map[string]*int{
 		"compress.lines": &g.Compress.Lines, "compress.bytes": &g.Compress.Bytes,
-		"compress.line_bytes": &g.Compress.LineBytes, "compress.max_lines": &g.Compress.MaxLines, "compress.keep_days": &g.Compress.KeepDays,
+		"compress.line_bytes": &g.Compress.LineBytes, "compress.max_lines": &g.Compress.MaxLines, "compress.keep_days": &g.Compress.KeepDays, "compress.max_store_mb": &g.Compress.MaxStoreMB,
 	}
 	p, ok := fields[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days", args[0])
+		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.max_store_mb", args[0])
 	}
 	if len(args) == 1 {
 		fmt.Fprintln(stdout, *p)

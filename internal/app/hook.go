@@ -117,38 +117,40 @@ func (r *hookRec) setOut(d compress.Outcome, out string) {
 // happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	var p struct {
-		SessionID string `json:"session_id"`
-		ToolName  string `json:"tool_name"`
-		ToolInput struct {
-			Command string `json:"command"`
-		} `json:"tool_input"`
-		ToolResponse   map[string]any `json:"tool_response"`
-		TranscriptPath string         `json:"transcript_path"`
+		SessionID      string          `json:"session_id"`
+		ToolName       string          `json:"tool_name"`
+		ToolInput      map[string]any  `json:"tool_input"`
+		ToolResponse   json.RawMessage `json:"tool_response"`
+		TranscriptPath string          `json:"transcript_path"`
 	}
 	raw, err := io.ReadAll(stdin)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolResponse == nil {
+	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
 		return
 	}
-	if p.ToolName == "exec" {
-		hookPostToolDevin(args, stdout, p.SessionID, p.ToolInput.Command, p.ToolResponse)
+	command, _ := p.ToolInput["command"].(string)
+	var resp map[string]any
+	_ = json.Unmarshal(p.ToolResponse, &resp) // a string or array response (Claude MCP) leaves resp nil
+	if p.ToolName == "exec" && resp != nil {
+		hookPostToolDevin(args, stdout, p.SessionID, command, resp)
 		return
 	}
-	if p.ToolName != "Bash" {
+	if p.ToolName != "Bash" || resp == nil {
+		hookPostToolOther(args, stdout, p.SessionID, p.ToolName, p.ToolInput, p.ToolResponse, resp, p.TranscriptPath)
 		return
 	}
-	rec := newHookRec(args, "claude", p.SessionID, p.ToolName, p.ToolInput.Command)
+	rec := newHookRec(args, "claude", p.SessionID, p.ToolName, command)
 	defer rec.flush()
-	so, ok1 := p.ToolResponse["stdout"].(string)
-	se, ok2 := p.ToolResponse["stderr"].(string)
+	so, ok1 := resp["stdout"].(string)
+	se, ok2 := resp["stderr"].(string)
 	if !ok1 || !ok2 {
 		rec.ev.Reason = "not-text"
 		return
 	}
-	if b, _ := p.ToolResponse["interrupted"].(bool); b {
+	if b, _ := resp["interrupted"].(bool); b {
 		rec.ev.Reason = "interrupted"
 		return
 	}
-	if b, _ := p.ToolResponse["isImage"].(bool); b {
+	if b, _ := resp["isImage"].(bool); b {
 		rec.ev.Reason = "image"
 		return
 	}
@@ -168,7 +170,7 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	// stdout and saves the whole output to persistedOutputPath. Compress from
 	// that full text so read-lines can reach every line.
 	spilled := false
-	if full, ok := persistedFull(p.ToolResponse, p.TranscriptPath); ok && len(full) > len(text) {
+	if full, ok := persistedFull(resp, p.TranscriptPath); ok && len(full) > len(text) {
 		if se != "" && !strings.Contains(full, se) { // keep stderr if the spill holds stdout only
 			if !strings.HasSuffix(full, "\n") {
 				full += "\n"
@@ -181,18 +183,18 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	rec.setIn(text, shown, spilled)
 	opts, keep := compressOptions(parseFlags(args), root)
 	zero := 0 // PostToolUse only fires for a command that succeeded
-	d := compress.Decide(root, compress.Input{Command: p.ToolInput.Command, Text: text, ExitCode: &zero}, opts, keep)
+	d := compress.Decide(root, compress.Input{Command: command, Text: text, ExitCode: &zero}, opts, keep)
 	rec.setOut(d, d.Out)
 	if !d.Changed {
 		return
 	}
-	resp := map[string]any{}
-	for k, v := range p.ToolResponse {
-		resp[k] = v
+	repl := map[string]any{}
+	for k, v := range resp {
+		repl[k] = v
 	}
-	resp["stdout"], resp["stderr"] = d.Out, ""
+	repl["stdout"], repl["stderr"] = d.Out, ""
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
+		"hookEventName": "PostToolUse", "updatedToolOutput": repl}})
 }
 
 // maxPersisted bounds what the hook will read back from the host's spill file.
@@ -206,7 +208,19 @@ const maxPersisted = 64 << 20
 func persistedFull(resp map[string]any, transcript string) (string, bool) {
 	p, _ := resp["persistedOutputPath"].(string)
 	size, _ := resp["persistedOutputSize"].(float64)
-	if p == "" || transcript == "" || size <= 0 || size > maxPersisted {
+	if size <= 0 {
+		return "", false
+	}
+	return hostSavedFile(p, int64(size), transcript)
+}
+
+// hostSavedFile reads a file Claude Code saved inside the session's
+// tool-results directory. size is the size the host reported, or 0 when it
+// gave none (an MCP pointer string names only a path): then the file's own
+// size, at most maxPersisted, is used.
+func hostSavedFile(p string, want int64, transcript string) (string, bool) {
+	size := float64(want)
+	if p == "" || transcript == "" || size < 0 || size > maxPersisted {
 		return "", false
 	}
 	proj, err := filepath.EvalSymlinks(filepath.Dir(transcript))
@@ -223,9 +237,10 @@ func persistedFull(resp map[string]any, transcript string) (string, bool) {
 		return "", false
 	}
 	st, err := os.Stat(real)
-	if err != nil || !st.Mode().IsRegular() || st.Size() != int64(size) {
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxPersisted || (want > 0 && st.Size() != want) {
 		return "", false
 	}
+	size = float64(st.Size())
 	fh, err := os.Open(real)
 	if err != nil {
 		return "", false
@@ -301,7 +316,11 @@ func hookPostToolDevin(args []string, stdout io.Writer, session, command string,
 	}
 	rec.setIn(text, len(output), spilled)
 	opts, keep := compressOptions(parseFlags(args), root)
-	d := compress.Decide(root, compress.Input{Command: command, Text: text, ExitCode: &code}, opts, keep)
+	in := compress.Input{Command: command, Text: text, ExitCode: &code}
+	if spilled {
+		in.Note = devinPartialNote
+	}
+	d := compress.Decide(root, in, opts, keep)
 	if d.Changed && len(d.Out) >= len(output) {
 		d.Changed, d.Reason = false, "no-saving" // the header would not shrink: pass Devin's own output through
 	}
@@ -396,7 +415,7 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 	case "claude":
 		if compressOn {
 			p, changed, err := skills.InstallClaudePostTool()
-			out = append(out, lifecycleNote("compress (PostToolUse, Bash)", p, changed, err))
+			out = append(out, lifecycleNote("compress (PostToolUse, all tools)", p, changed, err))
 		}
 		if sessionOn {
 			p, changed, err := skills.InstallClaudeSessionStart()
@@ -405,7 +424,7 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 	case "devin":
 		if compressOn {
 			p, changed, err := skills.InstallDevinPostTool()
-			out = append(out, lifecycleNote("compress (PostToolUse, exec)", p, changed, err))
+			out = append(out, lifecycleNote("compress (PostToolUse, all tools)", p, changed, err))
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — devin reads the Claude SessionStart hook from ~/.claude/settings.json natively when installed for claude")

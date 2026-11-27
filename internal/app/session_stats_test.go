@@ -73,14 +73,17 @@ func TestHookRecordsExactlyOneDecisionPerCall(t *testing.T) {
 	}
 }
 
-func TestHookIgnoresUnhandledToolsAndRecordsNothing(t *testing.T) {
+func TestHookLogsUnknownToolShapeAsPassthrough(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
-	b, _ := json.Marshal(map[string]any{"tool_name": "Read", "tool_input": map[string]any{},
-		"tool_response": map[string]any{"file": "x"}})
-	runHook(t, string(b), "post-tool")
-	if n := len(statsEvents(t, root)); n != 0 {
-		t.Fatalf("a Read result is not a compression decision: %d lines", n)
+	b, _ := json.Marshal(map[string]any{"tool_name": "WebSearch", "tool_input": map[string]any{},
+		"tool_response": map[string]any{"results": []any{"x"}}})
+	if out := runHook(t, string(b), "post-tool"); out != "" {
+		t.Fatalf("an unknown tool must pass through silently, got %q", out)
+	}
+	ev := statsEvents(t, root)
+	if len(ev) != 1 || ev[0].Reason != "unknown-shape" || ev[0].Outcome != "passthrough" || ev[0].Tool != "other" {
+		t.Fatalf("want one unknown-shape passthrough line, got %+v", ev)
 	}
 }
 

@@ -6,12 +6,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
 
 // Dir is the artifact directory under a store root.
 func Dir(storeRoot string) string { return filepath.Join(storeRoot, "artifacts") }
+
+// DefaultMaxStoreMB caps the whole artifact directory (ADR 54): the oldest
+// files go first when a write would take it past this.
+const DefaultMaxStoreMB = 1024
+
+// prettySuffix names the pretty-printed sidecar of a one-line JSON artifact.
+const prettySuffix = ".pretty.json"
 
 // PathFor is where Save would put text: content-addressed, so it is known before
 // anything is written (a preview can be sized and rejected without touching disk).
@@ -20,62 +28,154 @@ func PathFor(storeRoot, text string) string {
 	return filepath.Join(Dir(storeRoot), hex.EncodeToString(sum[:])[:16]+".txt")
 }
 
+// PrettyPathFor is the sidecar next to PathFor(text).
+func PrettyPathFor(storeRoot, text string) string {
+	return strings.TrimSuffix(PathFor(storeRoot, text), ".txt") + prettySuffix
+}
+
 // Save writes text byte-for-byte as a content-addressed artifact (the same
 // output always lands in the same file) with owner-only permissions, and
 // removes artifacts older than keepDays. It returns the absolute path.
 func Save(storeRoot, text string, keepDays int) (string, error) {
+	return SaveSidecar(storeRoot, text, "", keepDays, 0)
+}
+
+// SaveSidecar is Save plus an optional pretty-printed sidecar (pretty != "")
+// and the total-size cap maxMB (0 = DefaultMaxStoreMB). Pruning (age, then the
+// cap, oldest first) never removes the files just written.
+func SaveSidecar(storeRoot, text, pretty string, keepDays, maxMB int) (string, error) {
 	dir := Dir(storeRoot)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	path := PathFor(storeRoot, text)
-	if existing, err := os.ReadFile(path); err != nil || string(existing) != text {
-		tmp, err := os.CreateTemp(dir, ".tmp-*")
-		if err != nil {
-			return "", err
-		}
-		defer os.Remove(tmp.Name())
-		if err := tmp.Chmod(0o600); err != nil {
-			tmp.Close()
-			return "", err
-		}
-		if _, err := tmp.WriteString(text); err != nil {
-			tmp.Close()
-			return "", err
-		}
-		if err := tmp.Close(); err != nil {
-			return "", err
-		}
-		if err := os.Rename(tmp.Name(), path); err != nil {
-			return "", err
-		}
-	} else {
-		now := time.Now()
-		_ = os.Chtimes(path, now, now) // reuse keeps it alive
+	if err := writeOnce(dir, path, text); err != nil {
+		return "", err
 	}
-	prune(dir, keepDays)
+	protect := []string{filepath.Base(path)}
+	if pretty != "" {
+		pp := PrettyPathFor(storeRoot, text)
+		if err := writeOnce(dir, pp, pretty); err != nil {
+			return "", err
+		}
+		protect = append(protect, filepath.Base(pp))
+	}
+	prune(dir, keepDays, maxMB, protect)
 	return path, nil
 }
 
-// prune removes artifacts untouched for more than keepDays. Errors are
+// writeOnce writes data to path atomically unless it already holds exactly it
+// (then only the mtime moves, so a reused artifact stays alive).
+func writeOnce(dir, path, data string) error {
+	if existing, err := os.ReadFile(path); err == nil && string(existing) == data {
+		now := time.Now()
+		_ = os.Chtimes(path, now, now)
+		return nil
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.WriteString(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func isArtifactName(n string) bool {
+	return strings.HasSuffix(n, ".txt") || strings.HasSuffix(n, prettySuffix)
+}
+
+// prune removes artifacts untouched for more than keepDays, then the oldest
+// ones until the directory fits maxMB. Files named in protect stay. Errors are
 // ignored: cleanup must never fail a tool result.
-func prune(dir string, keepDays int) {
+func prune(dir string, keepDays, maxMB int, protect []string) {
 	if keepDays <= 0 {
 		keepDays = DefaultKeepDays
+	}
+	if maxMB <= 0 {
+		maxMB = DefaultMaxStoreMB
 	}
 	cutoff := time.Now().Add(-time.Duration(keepDays) * 24 * time.Hour)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
+	type fe struct {
+		name string
+		size int64
+		mod  time.Time
+	}
+	var live []fe
+	var total int64
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".txt") {
+		if e.IsDir() || !isArtifactName(e.Name()) {
 			continue
 		}
-		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if info.ModTime().Before(cutoff) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
+			continue
+		}
+		live = append(live, fe{e.Name(), info.Size(), info.ModTime()})
+		total += info.Size()
+	}
+	limit := int64(maxMB) << 20
+	if total <= limit {
+		return
+	}
+	sort.Slice(live, func(i, j int) bool {
+		if !live[i].mod.Equal(live[j].mod) {
+			return live[i].mod.Before(live[j].mod)
+		}
+		return live[i].name < live[j].name
+	})
+	keep := map[string]bool{}
+	for _, p := range protect {
+		keep[p] = true
+	}
+	for _, f := range live {
+		if total <= limit {
+			break
+		}
+		if keep[f.name] {
+			continue
+		}
+		if os.Remove(filepath.Join(dir, f.name)) == nil {
+			total -= f.size
 		}
 	}
+}
+
+// Usage is the artifact directory's file count and total bytes (ctx-optimize
+// status). A missing directory is zero, and nothing is created.
+func Usage(storeRoot string) (files int, bytes int64) {
+	entries, err := os.ReadDir(Dir(storeRoot))
+	if err != nil {
+		return 0, 0
+	}
+	for _, e := range entries {
+		if e.IsDir() || !isArtifactName(e.Name()) {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			files++
+			bytes += info.Size()
+		}
+	}
+	return files, bytes
 }
 
 // Open reads an artifact. Only files inside the artifact directory are

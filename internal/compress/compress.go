@@ -24,11 +24,12 @@ const (
 
 // Options tunes compression. The zero value means the defaults.
 type Options struct {
-	Lines     int
-	Bytes     int
-	LineBytes int
-	MaxLines  int // preview budget in lines (default 100, ADR 53)
-	Off       Off // smart-preview opt-outs (ADR 51); zero = all on
+	Lines      int
+	Bytes      int
+	LineBytes  int
+	MaxLines   int // preview budget in lines (default 100, ADR 53)
+	MaxStoreMB int // artifact directory cap in MB (default 1024, ADR 54)
+	Off        Off // smart-preview opt-outs (ADR 51); zero = all on
 }
 
 func (o Options) norm() Options {
@@ -43,6 +44,9 @@ func (o Options) norm() Options {
 	}
 	if o.LineBytes <= 0 {
 		o.LineBytes = DefaultLineBytes
+	}
+	if o.MaxStoreMB <= 0 {
+		o.MaxStoreMB = DefaultMaxStoreMB
 	}
 	return o
 }
