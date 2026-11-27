@@ -36,7 +36,7 @@ func buildLog() string {
 
 func TestSelectFirstMiddleLastAndDiagnostics(t *testing.T) {
 	got := Select(Lines(buildLog()))
-	want := []int{0, 1, 2, 24, 35, 498, 499, 500, 997, 998, 999}
+	want := []int{0, 1, 2, 24, 25, 32, 33, 34, 35, 36, 37, 38, 39, 498, 499, 500, 995, 996, 997, 998, 999}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("selected %v, want %v", got, want)
 	}

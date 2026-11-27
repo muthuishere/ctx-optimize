@@ -41,8 +41,9 @@ const (
 	fFail uint8 = 1 << iota
 	fCompile
 	fList
-	fDiag
-	fSummary
+	fErr     // an error word (ADR 53): the line anchors an error block
+	fWarn    // a warning form (ADR 53)
+	fSummary // test-run verdict line, or a pass/success verdict
 )
 
 // scan holds the per-line classification of lines. Identical consecutive lines
@@ -72,9 +73,7 @@ func newScan(lines []string) *scan {
 		if l != "" && mayList(l) && listRE.MatchString(l) {
 			f |= fList
 		}
-		if diagRE.MatchString(l) {
-			f |= fDiag
-		}
+		f |= diagFlags(l)
 		s.flags[i] = f
 	}
 	return s
@@ -151,57 +150,14 @@ func (s *scan) classify(off Off) Shape {
 	return ShapeGeneric
 }
 
-// SmartKeep returns the 0-based indexes a shape wants to show, ascending.
-// Unlike the generic selection it keeps every diagnostic line: nothing that
-// matches the diagnostic words is capped away.
-func SmartKeep(lines []string, shape Shape) []int { return newScan(lines).smartKeep(shape) }
-
-func (s *scan) smartKeep(shape Shape) []int {
-	lines := s.lines
-	n := len(lines)
-	keep := make([]bool, n)
-	add := func(i int) {
-		if i >= 0 && i < n {
-			keep[i] = true
-		}
-	}
-	if shape == ShapeTestRun {
-		s.withSummary()
-	}
-	ends := 3
-	if shape == ShapeListing {
-		ends = 5
-	}
-	for i := 0; i < ends; i++ {
-		add(i)
-		add(n - 1 - i)
-	}
-	if shape != ShapeListing {
-		mid := (n - 3) / 2
-		for i := 0; i < 3; i++ {
-			add(mid + i)
-		}
-	}
-	for i := range lines {
-		f := s.flags[i]
-		if f&(fDiag|fCompile) != 0 {
-			add(i)
-		}
-		if shape == ShapeTestRun {
-			if f&fFail != 0 { // the failure header and the assertion lines after it
-				for j := i; j <= i+6 && j < n; j++ {
-					add(j)
-				}
-			}
-			if f&fSummary != 0 {
-				add(i)
-			}
-		}
-	}
-	return sortedKeys(keep)
+// SmartKeep returns the 0-based indexes a shape wants to show, ascending,
+// under the default 100-line budget (ADR 53).
+func SmartKeep(lines []string, shape Shape) []int {
+	keep, _ := newScan(lines).budgetKeep(shape, DefaultMaxLines, true)
+	return keep
 }
 
-// GenericKeep is the ADR 39 selection (cap on diagnostics included).
+// GenericKeep is the generic (shape-less) selection under the default budget.
 func GenericKeep(lines []string) []int { return Select(lines) }
 
 // sortedKeys lists the set indexes of keep, ascending.
@@ -249,11 +205,11 @@ func runSpans(lines []string, collapse bool) (start, end []int) {
 // line range, and its last line. Original line numbers are kept throughout.
 func Render(lines []string, keep []int, collapse bool, o Options) (preview string, firstGap [2]int) {
 	start, end := runSpans(lines, collapse)
-	return render(lines, keep, start, end, o)
+	return render(lines, keep, start, end, o, nil)
 }
 
 // render is Render over precomputed run spans, so candidates share them.
-func render(lines []string, keep []int, start, end []int, o Options) (preview string, firstGap [2]int) {
+func render(lines []string, keep []int, start, end []int, o Options, notes map[int]string) (preview string, firstGap [2]int) {
 	o = o.norm()
 	var groups [][2]int
 	last := -1 // keep is ascending, so start[k] never goes back: one compare replaces a set
@@ -280,6 +236,11 @@ func render(lines []string, keep []int, start, end []int, o Options) (preview st
 			}
 		}
 		emit(fmtLine(s+1, clip(lines[s], o.LineBytes)))
+		if note, ok := notes[s]; ok { // a warning that repeats elsewhere: its own count and range
+			emit(note)
+			prev = s
+			continue
+		}
 		if e > s {
 			emit(fmtMarker(e-s+1, s+1, e+1))
 			emit(fmtLine(e+1, clip(lines[e], o.LineBytes)))

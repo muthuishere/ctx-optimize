@@ -32,6 +32,13 @@ output); after compression 526 bytes, artifact holds all 20,000 lines. A failing
 (full 108,894), artifact 20,000 lines, `read-lines` line 10000 ok; 3,000 lines with longer text, exit 1: 24,181 → 1,927 bytes (full 85,893),
 artifact 3,000 lines, `read-lines` line 1500 ok. Byte counts after compression include the artifact path, so they vary with the store location.
 
+**What the preview keeps (ADR 53).** Up to 100 lines (`ctx-optimize config compress.max_lines N`, default 100; the set is audited), each verbatim with its
+original line number: start 3, middle 3, end 3; every error with 3 lines before and 4 after, extended over a following stack trace (max 20 lines per
+block); warnings (warn, deprecated, `[WARN]`, `level=warn`, `*Warning`, logcat `W/`, rust `warning[E…]`, `path:line: warning`) with 1 line after, identical
+warnings collapsed to one line plus `xN identical, lines A-B`; verdict lines; then the rarest remaining lines (numbers, hex and timestamps
+normalized). Over budget, whole error blocks go in first-and-last first, never split. A result is replaced only when the preview is smaller than it, so
+a short output (about 100 lines or fewer of short lines) passes through whole.
+
 So on Claude Code the saving applies to large *successful* Bash output; on Devin to every large exec output that finished
 with an exit code (a result with `success: false`, an `error`, or no `Exit code: N` trailer passes through). The overflow
 file is only read from the hook's own `$TMPDIR`; if Devin's temp directory differs, large output passes through uncompressed. A 5,000-line failing build log still reaches the

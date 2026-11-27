@@ -762,7 +762,17 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	// compress.* are numeric tuning knobs for `compress` (ADR 2026-11-26),
 	// global only; they live beside the enumerated keys but are not enumerated.
 	if len(f.args) >= 1 && strings.HasPrefix(f.args[0], "compress.") {
-		return configCompress(f.args, gcfg, storeRoot, stdout)
+		file := filepath.Join(storeRoot, "config.json")
+		before := audit.FileHash(file)
+		if err := configCompress(f.args, gcfg, storeRoot, stdout); err != nil {
+			return err
+		}
+		if len(f.args) >= 2 { // a set: every mutation door logs (ADR 53 decision 1)
+			audit.Append(storeRoot, audit.Line{Actor: "cli",
+				Action: "config.set " + f.args[0] + "=" + f.args[1], Target: file,
+				BeforeHash: before, AfterHash: audit.FileHash(file)})
+		}
+		return nil
 	}
 	switch len(f.args) {
 	case 0: // list

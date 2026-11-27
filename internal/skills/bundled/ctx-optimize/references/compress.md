@@ -19,7 +19,7 @@ Read specific lines: ctx-optimize read-lines /home/me/ctxoptimize/artifacts/3f9a
   whole file. `read-lines` reads only ctx-optimize artifacts.
 - `ctx-optimize` commands (including `code run`) are never compressed. A small output is never compressed.
 - By hand: `cmd 2>&1 | ctx-optimize compress --command "cmd" --exit-code $?`. Tune: `ctx-optimize config
-  compress.lines 40` (also `compress.bytes`, `compress.line_bytes`, `compress.keep_days`).
+  compress.lines 40` (also `compress.bytes`, `compress.line_bytes`, `compress.max_lines`, `compress.keep_days`).
 - Automatic, opt-in, Claude Code only: `ctx-optimize install --claude --compress` (and `--session-check`).
   A failing command (non-zero exit) is delivered by the host in full: its result cannot be replaced.
   Devin runs the hook but ignores replacement, so it is not installed there.
