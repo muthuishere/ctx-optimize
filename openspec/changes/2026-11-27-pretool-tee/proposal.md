@@ -11,6 +11,8 @@ Independent review NO-GO: `permissionDecision: allow` auto-approves every Bash c
 ## Decision
 No command rewriting. Captured real payload (Claude Code, 2026-11-27): for spilled output `tool_response` carries `persistedOutputPath` and `persistedOutputSize` (Claude's own full copy). PostToolUse reads that file and compresses from the full text when: the path resolves (symlinks evaluated) inside the session's project directory (dir of `transcript_path`), it is a regular file, its size equals `persistedOutputSize`, and it is at most 64 MB. Otherwise the old behaviour is kept. `hook pre-tool` stays a no-op.
 
+Review (independent): GO. Applied its findings: stderr appended when the spill lacks it; read bounded with LimitReader and exact size; path must contain a tool-results/ segment; non-UTF-8 spill falls back to the head.
+
 ## Limits
 Only successful commands (PostToolUseFailure output cannot be replaced, unchanged). Depends on an undocumented payload field: if Claude Code drops it, we fall back to the head silently (no worse than before). Devin unaffected.
 

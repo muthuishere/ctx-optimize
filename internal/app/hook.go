@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
@@ -98,6 +99,12 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	// stdout and saves the whole output to persistedOutputPath. Compress from
 	// that full text so read-lines can reach every line.
 	if full, ok := persistedFull(p.ToolResponse, p.TranscriptPath); ok && len(full) > len(text) {
+		if se != "" && !strings.Contains(full, se) { // keep stderr if the spill holds stdout only
+			if !strings.HasSuffix(full, "\n") {
+				full += "\n"
+			}
+			full += se
+		}
 		text = full
 	}
 	opts, keep := compressOptions(f, root)
@@ -137,15 +144,22 @@ func persistedFull(resp map[string]any, transcript string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if rel, err := filepath.Rel(proj, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, err := filepath.Rel(proj, real)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
+		!strings.Contains(filepath.ToSlash(rel), "tool-results/") {
 		return "", false
 	}
 	st, err := os.Stat(real)
 	if err != nil || !st.Mode().IsRegular() || st.Size() != int64(size) {
 		return "", false
 	}
-	b, err := os.ReadFile(real)
+	fh, err := os.Open(real)
 	if err != nil {
+		return "", false
+	}
+	defer fh.Close()
+	b, err := io.ReadAll(io.LimitReader(fh, int64(size)+1))
+	if err != nil || int64(len(b)) != int64(size) || !utf8.Valid(b) {
 		return "", false
 	}
 	return string(b), true
