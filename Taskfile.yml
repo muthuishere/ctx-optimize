@@ -111,6 +111,11 @@ tasks:
     cmds:
       - ./bin/ctx-optimize install --skills
 
+  e2e:
+    desc: "ADR 48 real-agent e2e inside a klark session (KLARK_SESSION, default ctx-optimize0test) (dev-only, ~$0.01 haiku session; not part of ci)"
+    cmds:
+      - sh e2e/aos/run.sh
+
   golden:
     desc: Golden acceptance suite — hermetic fixtures always; real corpora when CTX_OPTIMIZE_GOLDEN_CORPORA points at pinned shallow clones (linux v6.9, Newtonsoft.Json 13.0.3)
     cmds:
