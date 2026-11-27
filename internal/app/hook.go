@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
@@ -64,7 +65,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		ToolInput struct {
 			Command string `json:"command"`
 		} `json:"tool_input"`
-		ToolResponse map[string]any `json:"tool_response"`
+		ToolResponse   map[string]any `json:"tool_response"`
+		TranscriptPath string         `json:"transcript_path"`
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolName != "Bash" || p.ToolResponse == nil {
@@ -93,6 +95,18 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if err != nil {
 		return
 	}
+	// Issue #36: for large output Claude Code passes only a ~30 KB head in
+	// stdout and saves the whole output to persistedOutputPath. Compress from
+	// that full text so read-lines can reach every line.
+	if full, ok := persistedFull(p.ToolResponse, p.TranscriptPath); ok && len(full) > len(text) {
+		if se != "" && !strings.Contains(full, se) { // keep stderr if the spill holds stdout only
+			if !strings.HasSuffix(full, "\n") {
+				full += "\n"
+			}
+			full += se
+		}
+		text = full
+	}
 	opts, keep := compressOptions(f, root)
 	zero := 0 // PostToolUse only fires for a command that succeeded
 	out, changed, _ := compress.Process(root, compress.Input{Command: p.ToolInput.Command, Text: text, ExitCode: &zero}, opts, keep)
@@ -106,6 +120,49 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	resp["stdout"], resp["stderr"] = out, ""
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
+}
+
+// maxPersisted bounds what the hook will read back from the host's spill file.
+const maxPersisted = 64 << 20
+
+// persistedFull reads Claude Code's own saved copy of a large tool output
+// (verified 2.1.x payload: tool_response.persistedOutputPath + persistedOutputSize).
+// It only reads a regular file inside the session's project directory (the
+// directory holding transcript_path), whose size matches the reported size
+// and is within maxPersisted. Anything else: not used.
+func persistedFull(resp map[string]any, transcript string) (string, bool) {
+	p, _ := resp["persistedOutputPath"].(string)
+	size, _ := resp["persistedOutputSize"].(float64)
+	if p == "" || transcript == "" || size <= 0 || size > maxPersisted {
+		return "", false
+	}
+	proj, err := filepath.EvalSymlinks(filepath.Dir(transcript))
+	if err != nil {
+		return "", false
+	}
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(proj, real)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
+		!strings.Contains(filepath.ToSlash(rel), "tool-results/") {
+		return "", false
+	}
+	st, err := os.Stat(real)
+	if err != nil || !st.Mode().IsRegular() || st.Size() != int64(size) {
+		return "", false
+	}
+	fh, err := os.Open(real)
+	if err != nil {
+		return "", false
+	}
+	defer fh.Close()
+	b, err := io.ReadAll(io.LimitReader(fh, int64(size)+1))
+	if err != nil || int64(len(b)) != int64(size) || !utf8.Valid(b) {
+		return "", false
+	}
+	return string(b), true
 }
 
 // hookSessionStart checks one thing without any model call: a repo that
