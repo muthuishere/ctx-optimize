@@ -88,7 +88,7 @@ func TestPostToolPassesThroughEverythingElse(t *testing.T) {
 		"ctx-optimize pipeline": claudeBashPayload("cd r && ctx-optimize query x | cat", big, "", nil),
 		"interrupted":           claudeBashPayload("sleep 9", big, "", map[string]any{"interrupted": true}),
 		"image":                 claudeBashPayload("cat x.png", big, "", map[string]any{"isImage": true}),
-		"other tool":            `{"tool_name":"Read","tool_input":{},"tool_response":{"file":{"content":"` + strings.Repeat("x\\n", 900) + `"}}}`,
+		"unknown tool":          `{"tool_name":"WebSearch","tool_input":{},"tool_response":{"results":"` + strings.Repeat("x\\n", 900) + `"}}`,
 		"not json":              "{{{",
 		"empty":                 "",
 		"missing response":      `{"tool_name":"Bash"}`,

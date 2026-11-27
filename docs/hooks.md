@@ -3,14 +3,15 @@
 `ctx-optimize install` keeps doing exactly what it did. Two extras are opt-in:
 
 ```
-ctx-optimize install --claude --compress        # PostToolUse: compress large successful Bash results
-ctx-optimize install --devin --compress         # PostToolUse on Devin's exec tool (successful and failing commands)
+ctx-optimize install --claude --compress        # PostToolUse (matcher *): compress any large tool result
+ctx-optimize install --devin --compress         # PostToolUse (matcher *) on Devin: exec (successful and failing commands) and every other tool
 ctx-optimize install --claude --session-check   # SessionStart: one line, only if this repo needs `up`
 ctx-optimize uninstall                          # removes these and everything else we installed
 ```
 
-Claude hooks merge into `~/.claude/settings.json`, the Devin hook into `~/.config/devin/config.json` (matcher `exec`; your other settings and hooks are untouched, a file we cannot parse is
-left alone) and are idempotent. The hooks call `ctx-optimize hook post-tool` / `hook session-start`; the logic is the
+Claude hooks merge into `~/.claude/settings.json`, the Devin hook into `~/.config/devin/config.json` (matcher `*` on both hosts, ADR 54; your other settings and hooks are untouched, a file we cannot parse is
+left alone) and are idempotent. An older install scoped to `Bash` / `exec` is **migrated** to the single `*` entry on the next
+`install` (our hook leaves the old group, any hook of yours in that group stays). The hooks call `ctx-optimize hook post-tool` / `hook session-start`; the logic is the
 same deterministic code as `ctx-optimize compress` ([cli.md](cli.md#compress-and-read-lines--shrink-a-large-output-keep-every-byte-recoverable)).
 No model is involved.
 
@@ -24,7 +25,8 @@ Tested against real hosts on 2026-11-26. Re-verify on a new major version of eit
 | Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | **Compressed**: Devin still fires `PostToolUse` with `success: true` and `error: null`, and the only sign of failure is the trailing `Exit code: N` in `output`; that code is kept as `exit status: N`. A `success: false` or non-null `error` result (the tool call itself failed) passes through |
 | Large output | full text read from Claude's `persistedOutputPath` | full text read from Devin's `overflow_path` (only a regular, non-empty file under `$TMPDIR/devin-overflows-*`, owned by you, ≤ 64 MB, UTF-8) |
 | What `install --compress` does | installs the hook | installs the hook (`--devin`) |
-| Other tools (Grep, MCP) | not touched: only `Bash` is matched for output | not touched: only `exec` is matched for output |
+| Other tools | **Compressed by size** (ADR 54): `Read`, `Grep`, `Glob`, `WebFetch` replaced in the tool's own object shape (a plain string is ignored for Grep, so the shape is mirrored; Glob/Grep file lists are replaced as the whole array); MCP tools via `updatedMCPToolOutput` | **Compressed by size**: every tool's `{success, output, error}` via `updatedToolOutput` |
+| Tools with no verified shape (WebSearch, Task, …) | pass through unchanged, recorded as `unknown-shape` | edit/write and the like are small and pass through |
 | Image reads (ADR 55, see below) | PreToolUse `updatedInput` on `Read` | PreToolUse `updatedInput` on the read tools |
 
 Measured on Devin 3000.15.14 ($0): `seq 1 20000` — Devin would have shown 43,160 bytes (a 26 KB view of a 108,894-byte
@@ -45,6 +47,39 @@ with an exit code (a result with `success: false`, an `error`, or no `Exit code:
 file is only read from the hook's own `$TMPDIR`; if Devin's temp directory differs, large output passes through uncompressed. A 5,000-line failing build log still reaches the
 model whole; use `ctx-optimize compress` yourself (`cmd 2>&1 | ctx-optimize compress --exit-code $?`) when you want that
 shrunk. We do not replace prompts you attach directly; the one thing intercepted before a tool runs is an image read (below).
+
+## Compress every big tool result (ADR 54)
+
+The trigger is the **size of the result, not the tool**: the same thresholds (`compress.lines` 25, `compress.bytes` 8 KB) and the same 100-line budget.
+Size is measured on the FULL result:
+
+- Claude `Bash`: `persistedOutputPath`. Claude `mcp__*` over about 25k tokens: Claude has already swapped the result for a 1.6 KB pointer string, so the
+  hook reads the saved file the pointer names (only inside the session's `tool-results`, at most 64 MB, UTF-8) and sizes that.
+- Devin, every tool: `overflow_path` when present (same vetting as before). **Devin's copy can be partial** (spike: 8.36 of 10.0 MB); the preview says
+  "Saved by Devin, may be partial." because the hook cannot detect it. A Devin bug report is filed separately.
+- Otherwise the payload itself.
+
+**JSON-aware preview.** When the result is one valid JSON object or array on at most three lines (minified API output, an MCP payload), the preview is the key
+outline to depth 3 with types, array lengths, and the first 3 items of each top-level array, then `Original` (exact bytes) and **`Pretty copy`**
+(`<sha>.pretty.json`, 2-space indent, keys in original order, every value byte preserved) with its `read-lines` command. This is what makes the middle of a
+10 MB one-line JSON reachable: neither host's own Read can (Claude returns empty past line 1, Devin says "beyond end of file (3 lines)"). Multi-line (already
+pretty-printed), NDJSON, JSON with a header line, truncated or invalid JSON keep the line preview: the outline only fires for one whole document. No model, stdlib only, deterministic.
+
+**Saved outputs** live in `<store>/artifacts` (default `~/ctxoptimize/artifacts`), never in a repo, content-addressed and written once, kept
+`compress.keep_days` (7), and capped in total by `compress.max_store_mb` (default 1024; oldest first, an original and its pretty copy together, never a file touched in the last minute; one
+result larger than the whole cap is not stored and passes through). `ctx-optimize status` shows the count, the bytes and the folder.
+
+**Still not covered (verified limits):** Claude `Read` over about 25k tokens fails before the hook runs; `WebFetch` already returns a small summary;
+Claude `WebSearch`/`Task` and Devin edit/write were not tested and pass through; Devin's re-send on resume or compaction was not verified (Claude stores
+the replaced text, so a resume keeps the saving). A `Read`/`Grep` of one of our own artifacts is never compressed again.
+
+**Known limit: Devin runs both hook files.** Devin reads Claude-format hooks (`~/.claude/settings.json`, a repo's `.claude/settings.json`) as well as its own
+`config.json` (verified 2026-11-27: both fired, in parallel, each receiving the ORIGINAL result, not chained). With `install --claude --compress` and
+`install --devin --compress` both done, a Devin tool call therefore runs the hook twice: the replacement and the saved file are identical (the second write
+is a no-op), but the session stats get two rows and the CPU is paid twice. Install the hook on one of them if that matters.
+
+**Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (`TestSmallResultPassThroughCPUPin` guards a 2 ms ceiling on the in-process work, CPU time not wall time; measured about 0.15 ms. Process start is about 4 ms CPU
+on this machine and outside that test; the whole real hook call measured about 5 ms CPU per small result); the rest of a hook call is process start. Big results take longer by design (below).
 
 ## Never in the way
 

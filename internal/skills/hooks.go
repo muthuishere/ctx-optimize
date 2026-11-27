@@ -186,23 +186,23 @@ func InstallDevinHooks() (string, bool, error) {
 	return p, c1 || c2, err
 }
 
-// InstallDevinPostTool registers the compression hook for Devin's exec tool
-// (verified devin 3000.15.14 honours updatedToolOutput) in Devin's config.json.
+// InstallDevinPostTool registers the catch-all compression hook (matcher "*",
+// ADR 54; devin 3000.15.14 honours updatedToolOutput) in Devin's config.json.
 func InstallDevinPostTool() (string, bool, error) {
 	p, err := DevinConfigPath()
 	if err != nil {
 		return "", false, err
 	}
-	return installEventHook(p, "PostToolUse", "exec", PostToolCommand, 30)
+	return installCatchAllPostTool(p)
 }
 
-// InstallClaudePostTool registers the compression hook for Bash results.
+// InstallClaudePostTool registers the catch-all compression hook (matcher "*").
 func InstallClaudePostTool() (string, bool, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", false, err
 	}
-	return installEventHook(filepath.Join(home, ".claude", "settings.json"), "PostToolUse", "Bash", PostToolCommand, 30)
+	return installCatchAllPostTool(filepath.Join(home, ".claude", "settings.json"))
 }
 
 // InstallClaudeSessionStart registers the once-per-session capability check.

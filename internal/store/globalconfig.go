@@ -85,6 +85,7 @@ type CompressConfig struct {
 	MaxLines     int            `json:"max_lines,omitempty"`      // preview budget in lines (default 100, ADR 53)
 	KeepDays     int            `json:"keep_days,omitempty"`      // artifacts older than this are removed on write (default 7)
 	ImageMaxEdge int            `json:"image_max_edge,omitempty"` // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
+	MaxStoreMB   int            `json:"max_store_mb,omitempty"`   // artifact directory cap, oldest removed first (default 1024, ADR 54)
 	Smart        *CompressSmart `json:"smart,omitempty"`          // smart preview opt-outs (ADR 51); absent or true = on
 }
 

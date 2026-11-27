@@ -8,6 +8,15 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — compress every big tool result (ADR 54)
+- One catch-all `PostToolUse` hook (matcher `*`) on Claude Code and Devin replaces the Bash/exec-only entries; `install --claude|--devin --compress` migrates an old entry (the user's own hooks in the same group stay) and `uninstall` removes it. The trigger is size, not the tool.
+- Claude `Read`, `Grep`, `Glob`, `WebFetch` are replaced in their own object shape, MCP results via `updatedMCPToolOutput` (a >25k-token result is sized from the saved file Claude's pointer names), Devin tools via `{success, output, error}`. An unknown shape passes through and is recorded as `unknown-shape`.
+- JSON-aware preview for a one-line JSON document: outline to depth 3, array lengths, first 3 items per top-level array, and a pretty sidecar so `read-lines` reaches the middle of a 10 MB one-line JSON.
+- A preview built from Devin's overflow file says "Saved by Devin, may be partial." (spike: 8.36 of 10.0 MB).
+- New `compress.max_store_mb` (default 1024): oldest saved outputs go first; `status` shows their count, bytes and folder.
+- The JSON outline fires for one whole JSON document on at most three lines; NDJSON, header-plus-JSON and pretty-printed JSON keep the line preview.
+- Perf: a small pass-through result costs about 5 ms CPU for the whole hook call (4 ms of it process start); an in-process CPU test guards a 2 ms ceiling on the work itself.
+
 ## [Unreleased] — smaller images for the model (ADR 55)
 - `ctx-optimize image shrink <file> [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default `compress.image_max_edge`, 1024). A file already that small, a GIF/WebP, a corrupt or missing file is printed back unchanged. PNG stays PNG; JPEG is re-encoded at quality 85. The copy is content-addressed (`<store>/artifacts/images/<sha>-<edge>.png|jpg`), kept `compress.keep_days` (default 7).
 - `hook pre-tool` (no longer a no-op) rewrites `updatedInput` of an image read (Claude `Read`, Devin read tools) to that copy, so the model is sent fewer image tokens (1920x1080: about 2,691 → 777). The user's file is never touched, nothing is auto-approved, every failure passes the original through. Installed by `install --claude|--devin --compress`; `uninstall` removes it.

@@ -250,7 +250,7 @@ Line numbers are the original's; `...` marks omitted lines; `exit status` appear
 only reads artifacts. Output of `ctx-optimize` commands (`--command`), a result that already points at an
 artifact, a preview that would not be smaller, or any storage failure is returned unchanged. A line over 400 bytes
 is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize config compress.lines 40`
-(also `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (preview budget, default 100), `compress.keep_days`; 0 = default); `--lines/--bytes/--line-bytes/--max-lines`
+(also `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (preview budget, default 100), `compress.keep_days`, `compress.max_store_mb` (total size cap of saved outputs, default 1024); 0 = default); `--lines/--bytes/--line-bytes/--max-lines`
 override per call. `--json` prints `{text, changed, artifact}`.
 
 ### `image shrink` — a smaller copy of a screenshot for the model

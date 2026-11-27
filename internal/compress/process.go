@@ -13,6 +13,7 @@ type Input struct {
 	Command  string // the command or tool invocation that produced Text, if known
 	Text     string // the exact output
 	ExitCode *int   // the command's real exit status, if known
+	Note     string // one line the preview carries before "Original:" (e.g. a host's copy may be partial)
 }
 
 // BypassCommand reports whether a command is ctx-optimize's own (including
@@ -63,16 +64,50 @@ func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
 	case !Eligible(in.Text, o):
 		return pass("below-threshold")
 	}
-	lines := Lines(in.Text)
+	o = o.norm()
+	if int64(len(in.Text)) > int64(o.MaxStoreMB)<<20 { // one result larger than the whole cap is never stored
+		return pass("over-cap")
+	}
 	path := PathFor(storeRoot, in.Text) // known before writing: size the answer first
+	// A whole JSON document on one line: outline + pretty sidecar (ADR 54 s5).
+	if doc, ok := jsonCandidate(in.Text); ok {
+		if outline, pretty, ok := jsonPreview(doc, o.LineBytes); ok {
+			pp := PrettyPathFor(storeRoot, in.Text)
+			out := jsonAnswer(outline, in, path, pp, strings.Count(pretty, "\n"))
+			if len(out) < len(in.Text) && int64(len(in.Text)+len(pretty)) <= int64(o.MaxStoreMB)<<20 {
+				if _, err := SaveSidecar(storeRoot, in.Text, pretty, keepDays, o.MaxStoreMB); err != nil {
+					return pass("save-failed")
+				}
+				return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
+			}
+		}
+	}
+	lines := Lines(in.Text)
 	out, ok := bestPreview(lines, in, o, path)
 	if !ok { // no saving: do not pretend, and do not write an artifact for it
 		return pass("no-saving")
 	}
-	if _, err := Save(storeRoot, in.Text, keepDays); err != nil {
+	if _, err := SaveSidecar(storeRoot, in.Text, "", keepDays, o.MaxStoreMB); err != nil {
 		return pass("save-failed")
 	}
 	return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
+}
+
+// jsonAnswer is the JSON-aware replacement: outline, then where the exact
+// bytes (Original) and the line-addressable pretty copy live.
+func jsonAnswer(outline string, in Input, path, pretty string, prettyLines int) string {
+	var b strings.Builder
+	b.WriteString(outline)
+	if in.ExitCode != nil {
+		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+	}
+	if in.Note != "" {
+		b.WriteString(in.Note + "\n")
+	}
+	fmt.Fprintf(&b, "\nOriginal (exact bytes, one line): %s\n", path)
+	fmt.Fprintf(&b, "Pretty copy (%d lines, one value per line, same key order): %s\n", prettyLines, pretty)
+	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from 1 --to 100\n", pretty)
+	return b.String()
 }
 
 // bestPreview builds the budgeted preview (ADR 53) for the detected shape,
@@ -88,6 +123,9 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		b.WriteString(preview)
 		if in.ExitCode != nil {
 			fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+		}
+		if in.Note != "" {
+			b.WriteString(in.Note + "\n")
 		}
 		fmt.Fprintf(&b, "\nOriginal: %s\n", path)
 		fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
