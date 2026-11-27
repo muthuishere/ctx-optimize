@@ -12,7 +12,7 @@ import (
 
 // Payload shapes below are the ones captured from real hosts: Claude Code
 // 2.1.332 (Bash tool_response {stdout, stderr, interrupted, isImage, ...}) and
-// Devin 2026.8.18 (tool "exec", tool_response {success, output, error}).
+// Devin 3000.15.14 (tool "exec", tool_response {success, output, error}; see hook_devin_test.go).
 
 func claudeBashPayload(cmd, stdout, stderr string, extra map[string]any) string {
 	resp := map[string]any{"stdout": stdout, "stderr": stderr, "interrupted": false, "isImage": false, "noOutputExpected": false}
@@ -82,9 +82,6 @@ func TestPostToolCompressesClaudeBashResult(t *testing.T) {
 func TestPostToolPassesThroughEverythingElse(t *testing.T) {
 	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
 	big := manyLines(600)
-	devin, _ := json.Marshal(map[string]any{"hook_event_name": "PostToolUse", "tool_name": "exec",
-		"tool_input":    map[string]any{"command": "make"},
-		"tool_response": map[string]any{"success": true, "output": big + "\nExit code: 0", "error": nil}})
 	cases := map[string]string{
 		"small output":          claudeBashPayload("ls", "a\nb\n", "", nil),
 		"ctx-optimize command":  claudeBashPayload("ctx-optimize code run - --json", big, "", nil),
@@ -92,7 +89,6 @@ func TestPostToolPassesThroughEverythingElse(t *testing.T) {
 		"interrupted":           claudeBashPayload("sleep 9", big, "", map[string]any{"interrupted": true}),
 		"image":                 claudeBashPayload("cat x.png", big, "", map[string]any{"isImage": true}),
 		"other tool":            `{"tool_name":"Read","tool_input":{},"tool_response":{"file":{"content":"` + strings.Repeat("x\\n", 900) + `"}}}`,
-		"devin exec":            string(devin),
 		"not json":              "{{{",
 		"empty":                 "",
 		"missing response":      `{"tool_name":"Bash"}`,

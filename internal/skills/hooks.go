@@ -143,11 +143,10 @@ func dropOurs(entries []any, marker string) []any {
 	return kept
 }
 
-// Opt-in lifecycle hooks (issue #26, ADR 40). Only Claude Code is wired:
-// verified against Claude Code 2.1.332, a PostToolUse hook can REPLACE a
-// successful Bash result with `updatedToolOutput`; Devin 2026.8.18 runs the same
-// hook format but ignores replacement (verified), so nothing is installed for it
-// that would claim to save tokens.
+// Opt-in lifecycle hooks (issue #26, ADR 40). Verified against Claude Code
+// 2.1.332, a PostToolUse hook can REPLACE a successful Bash result with
+// `updatedToolOutput`; Devin ignored replacement up to 2026.8.18 and honours it
+// from 3000.15.14 (tool "exec", spike #51), so both are wired.
 const (
 	PostToolCommand     = "ctx-optimize hook post-tool"
 	SessionStartCommand = "ctx-optimize hook session-start"
@@ -185,6 +184,16 @@ func InstallDevinHooks() (string, bool, error) {
 	}
 	_, c2, err := installEventHook(p, "UserPromptSubmit", "", PointerCommand, 10)
 	return p, c1 || c2, err
+}
+
+// InstallDevinPostTool registers the compression hook for Devin's exec tool
+// (verified devin 3000.15.14 honours updatedToolOutput) in Devin's config.json.
+func InstallDevinPostTool() (string, bool, error) {
+	p, err := DevinConfigPath()
+	if err != nil {
+		return "", false, err
+	}
+	return installEventHook(p, "PostToolUse", "exec", PostToolCommand, 30)
 }
 
 // InstallClaudePostTool registers the compression hook for Bash results.

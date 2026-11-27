@@ -50,11 +50,44 @@ func TestInstallOptInLifecycleAndUninstall(t *testing.T) {
 	}
 }
 
-func TestInstallCompressRefusesDevinWithReason(t *testing.T) {
-	lines := installLifecycle("devin", true, false)
-	if len(lines) != 1 || !strings.Contains(lines[0], "ignores result replacement") {
-		t.Fatalf("devin must be told why nothing was installed: %v", lines)
+func TestInstallCompressWiresDevinExecHook(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("HOME", t.TempDir())
+	cp := filepath.Join(xdg, "devin", "config.json")
+	os.MkdirAll(filepath.Dir(cp), 0o755)
+	os.WriteFile(cp, []byte(`{"theme_mode":"dark","hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}]}}`), 0o600)
+	for i := 0; i < 2; i++ {
+		lines := installLifecycle("devin", true, false)
+		if len(lines) != 1 || !strings.Contains(lines[0], "compress (PostToolUse, exec)") || strings.Contains(lines[0], "skipped") {
+			t.Fatalf("devin compress hook not installed: %v", lines)
+		}
 	}
+	b, _ := os.ReadFile(cp)
+	s := string(b)
+	if strings.Count(s, "ctx-optimize hook post-tool") != 1 || !strings.Contains(s, `"matcher": "exec"`) || !strings.Contains(s, `"mine"`) || !strings.Contains(s, `"theme_mode": "dark"`) {
+		t.Fatalf("idempotent merge into devin config failed:\n%s", s)
+	}
+	if st, _ := os.Stat(cp); st.Mode().Perm() != 0o600 {
+		t.Fatal("mode must be kept")
+	}
+	if rc, _, errb := runWithStdin(t, "", "uninstall"); rc != 0 {
+		t.Fatalf("uninstall rc=%d %s", rc, errb)
+	}
+	b, _ = os.ReadFile(cp)
+	if strings.Contains(string(b), "ctx-optimize") || !strings.Contains(string(b), `"mine"`) {
+		t.Fatalf("uninstall must remove ours and keep the rest:\n%s", b)
+	}
+	os.WriteFile(cp, []byte("{not json"), 0o600)
+	if lines := installLifecycle("devin", true, false); !strings.Contains(lines[0], "skipped") {
+		t.Fatalf("an unparsable devin config must not be touched: %v", lines)
+	}
+	if b, _ := os.ReadFile(cp); string(b) != "{not json" {
+		t.Fatal("unparsable config was rewritten")
+	}
+}
+
+func TestInstallLifecycleUnsupportedHosts(t *testing.T) {
 	if got := installLifecycle("codex", true, false); !strings.Contains(got[0], "not supported") {
 		t.Fatalf("unsupported hosts get an explicit no: %v", got)
 	}

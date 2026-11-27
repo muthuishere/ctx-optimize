@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -56,9 +58,8 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 // PostToolUseFailure event, whose output cannot be replaced), tool_response is
 // {stdout, stderr, interrupted, isImage}, and hookSpecificOutput.updatedToolOutput
 // carrying that same object shape replaces what the model sees. Any other
-// tool, or Devin's differently shaped payload (tool "exec", which ignores
-// replacement), passes through untouched so no saving is ever claimed that did
-// not happen.
+// tool passes through untouched so no saving is ever claimed that did not
+// happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	var p struct {
 		ToolName  string `json:"tool_name"`
@@ -69,7 +70,14 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		TranscriptPath string         `json:"transcript_path"`
 	}
 	raw, err := io.ReadAll(stdin)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolName != "Bash" || p.ToolResponse == nil {
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolResponse == nil {
+		return
+	}
+	if p.ToolName == "exec" {
+		hookPostToolDevin(args, stdout, p.ToolInput.Command, p.ToolResponse)
+		return
+	}
+	if p.ToolName != "Bash" {
 		return
 	}
 	so, ok1 := p.ToolResponse["stdout"].(string)
@@ -165,6 +173,110 @@ func persistedFull(resp map[string]any, transcript string) (string, bool) {
 	return string(b), true
 }
 
+// Devin's exec output (verified devin 3000.15.14): "Output from command in
+// shell <id>:\n<body>\n\nExit code: N". For large output the header names
+// overflow_path and the body is a numbered <file-view> preview; the overflow
+// file holds the raw body.
+var (
+	devinHeadRE = regexp.MustCompile(`\AOutput from command in shell [0-9A-Za-z_-]+:\n`)
+	devinExitRE = regexp.MustCompile(`\n\nExit code: (-?[0-9]+)\z`)
+)
+
+// hookPostToolDevin answers Devin's PostToolUse for tool "exec" (verified
+// devin 3000.15.14: hookSpecificOutput.updatedToolOutput in the response's own
+// {success, output, error} shape replaces what the model sees; the hook fires
+// for failing commands too, so the real exit code is kept). Anything not
+// matching the verified shape passes through untouched.
+func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map[string]any) {
+	output, ok := resp["output"].(string)
+	success, ok2 := resp["success"].(bool)
+	if !ok || !ok2 || !success {
+		return
+	}
+	if e, present := resp["error"]; present && e != nil {
+		if s, _ := e.(string); s != "" {
+			return
+		}
+	}
+	m := devinExitRE.FindStringSubmatchIndex(output)
+	if m == nil {
+		return
+	}
+	code, err := strconv.Atoi(output[m[2]:m[3]])
+	if err != nil {
+		return
+	}
+	var text string
+	if op, _ := resp["overflow_path"].(string); op != "" {
+		full, ok := devinOverflowFull(op)
+		if !ok {
+			return // a preview we cannot recover in full is left as Devin gave it
+		}
+		text = full
+	} else {
+		h := devinHeadRE.FindStringIndex(output)
+		if h == nil {
+			return
+		}
+		text = output[h[1]:m[0]]
+	}
+	f := parseFlags(args)
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return
+	}
+	opts, keep := compressOptions(f, root)
+	out, changed, _ := compress.Process(root, compress.Input{Command: command, Text: text, ExitCode: &code}, opts, keep)
+	if !changed || len(out) >= len(output) {
+		return
+	}
+	repl := map[string]any{}
+	for k, v := range resp {
+		repl[k] = v
+	}
+	delete(repl, "overflow_path")
+	repl["output"] = out
+	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PostToolUse", "updatedToolOutput": repl}})
+}
+
+// devinOverflowFull reads Devin's full copy of a large exec output. It only
+// reads a regular file (symlinks evaluated) inside a devin-overflows-*
+// directory directly under os.TempDir(), at most maxPersisted bytes, valid
+// UTF-8. Anything else: not used.
+func devinOverflowFull(p string) (string, bool) {
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return "", false
+	}
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(tmp, real)
+	if err != nil {
+		return "", false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) < 2 || !strings.HasPrefix(parts[0], "devin-overflows-") {
+		return "", false
+	}
+	st, err := os.Stat(real)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxPersisted {
+		return "", false
+	}
+	fh, err := os.Open(real)
+	if err != nil {
+		return "", false
+	}
+	defer fh.Close()
+	b, err := io.ReadAll(io.LimitReader(fh, maxPersisted+1))
+	if err != nil || len(b) > maxPersisted || len(b) == 0 || !utf8.Valid(b) {
+		return "", false
+	}
+	return string(b), true
+}
+
 // hookSessionStart checks one thing without any model call: a repo that
 // commits a .ctxoptimize config but has no local store here (a fresh clone).
 // Everything else is silent, so there is no repeated verbose instruction.
@@ -207,7 +319,8 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 	case "devin":
 		if compressOn {
-			out = append(out, "compress: not installed — Devin 2026.8.18 runs PostToolUse hooks but ignores result replacement, so it would save no tokens")
+			p, changed, err := skills.InstallDevinPostTool()
+			out = append(out, lifecycleNote("compress (PostToolUse, exec)", p, changed, err))
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — devin reads the Claude SessionStart hook from ~/.claude/settings.json natively when installed for claude")
