@@ -3,7 +3,10 @@
 // every read-lines recovery appends ONE numbers-only line to
 // <store root>/compress.ndjson. Never content: the command is recorded as its
 // first real word only, sanitized, so a secret in the environment or an argument
-// never reaches the file. No network, no LLM, fail-silent on write.
+// never reaches the file. The command is recorded by name only when it is on a
+// fixed known-tools list; any other plain word is recorded as "other", and a
+// word containing '/' or any risky character is refused (""). No network, no
+// LLM, fail-silent on write.
 package compressstats
 
 import (

@@ -6,8 +6,11 @@ Builds on: 2026-11-26-recoverable-compression, 2026-11-26-lifecycle-hooks, 2026-
 ## Decision
 1. Every compress/passthrough decision the PostToolUse hooks make (Claude `Bash`, Devin `exec`) appends ONE numbers-only
    line to `<store root>/compress.ndjson`: ts, kind=decision, host claude|devin, session (payload `session_id`, sanitized,
-   empty when absent), tool, command HEAD only (first real word, basename, charset-whitelisted, <=32 chars; leading
-   `VAR=value` assignments and wrappers are skipped so a secret in the environment is never recorded), lines in, bytes
+   empty when absent), tool, command name only, from a fixed known-tools list (go, npm, make, git, ... see
+   `knownTools` in stats.go); any other plain word is recorded as `other`. A word containing `/` is refused, so a path
+   or a credential-bearing word is never recorded; refused commands (quotes, backslashes, redirection, `#`, `!`, control
+   bytes, `()`/`{}`, `:`/`@`, flags without `=`) record an empty command. Assignments with `=` are skipped only when their
+   name is a valid identifier, lines in, bytes
    in (full text the tool produced), bytes shown (what the host showed the model before our hook: the host preview when it
    spilled), bytes out, outcome compressed|passthrough, reason, artifact id (basename, not the path), spilled flag.
    Never content. Saved bytes = shown - out, so a host spill is counted against what the model really saw.

@@ -8,6 +8,11 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — session stats: per-session compression numbers (ADR 2026-11-27-session-stats)
+- Every Claude `Bash` and Devin `exec` compress/passthrough decision appends one numbers-only line to `<store>/compress.ndjson` (bytes shown/out, outcome, reason, artifact id, session id). `read-lines` records recoveries. No content is ever stored.
+- Command names are recorded only from a fixed known-tools list; any other plain word is recorded as `other`; refused or unsafe commands (quotes, `/`, backslashes, redirection, control bytes, credentials) record nothing by name.
+- `ctx-optimize usage --compress [--json] [--session ID]` prints the totals; `/api/usage` carries a `compress` block and the dashboard shows a panel. Estimated tokens are bytes/4, not a tokenizer count.
+
 ## [Unreleased] — `delegate verify` for Node and Python (ADR 47)
 - criteria `language` (go|node|python, auto-detected from the baseline): `node --test` and stdlib `unittest` with parent-supplied reporters, same canary/replay/frozen/skip checks as Go.
 

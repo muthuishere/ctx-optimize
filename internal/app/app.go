@@ -3752,12 +3752,12 @@ commands:
                               "..." between omitted regions. ctx-optimize's own
                               commands (--command) always pass through unchanged
   read-lines <artifact> --from N [--to M]
+                              exact original lines (with their numbers) of a
+                              compressed output; never recompressed
   usage --compress [--json] [--session ID]
                               compression numbers: bytes shown/out/saved, est
                               tokens (bytes/4), recoveries, passthrough reasons,
                               top commands, per-session rows (compress.ndjson)
-                              exact original lines (with their numbers) of a
-                              compressed output; never recompressed
   hook post-tool|session-start|user-prompt|pre-tool
                               thin host adapter for lifecycle hooks, run by the host,
                               not by you: post-tool compresses a large successful Bash
