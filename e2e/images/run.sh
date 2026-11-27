@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Image-interception e2e (dev-only spike; not in task ci). Same pattern as e2e/aos/run.sh:
+# everything runs inside the klark session KLARK_SESSION (default ctx-optimize0test),
+# one throwaway workspace per case, real INTERACTIVE agents (Claude haiku, Devin free plan).
+# Per case: logging hook on UserPromptSubmit/PreToolUse/PostToolUse/PostToolUseFailure(Claude)/Stop/SessionStart,
+# then the final dims the host stored (Claude transcript IHDR / Devin sessions.db) and whether the
+# original file came back byte-for-byte (sha256 + mtime). Never stores base64.
+# Needs: klark, claude, devin, magick, osascript, python3. Cost: ~24 sessions, haiku ~0.003 USD each, Devin free.
+# Usage: bash e2e/images/run.sh               (whole matrix)
+#        CASES='claude-tool-.*' bash e2e/images/run.sh   (regex over host-arrival-tech)
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-img.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
+KS=${KLARK_SESSION:-ctx-optimize0test}; CASES=${CASES:-.*}
+OUT="$REPO/e2e/results/images-$(date +%Y-%m-%d)-$$"; RES="$OUT.ndjson"; mkdir -p "$(dirname "$OUT")"; : > "$RES"
+k() { klark --session "$KS" "$@"; }
+log() { printf '%s\n' "$*"; }
+
+# --- clipboard: aos clipboard is text-only (copy/paste/history), so PNG goes through osascript «class PNGf»
+CLIP="$WORK/clip"; mkdir -p "$CLIP"
+osascript -e 'write (the clipboard as «class PNGf») to (open for access POSIX file "'"$CLIP/orig.png"'" with write permission)' >/dev/null 2>&1
+pbpaste > "$CLIP/orig.txt" 2>/dev/null
+restore_clip() {
+  if [ -s "$CLIP/orig.png" ]; then osascript -e 'set the clipboard to (read (POSIX file "'"$CLIP/orig.png"'") as «class PNGf»)' >/dev/null 2>&1
+  else pbcopy < "$CLIP/orig.txt"; fi
+}
+set_clip_png() { osascript -e 'set the clipboard to (read (POSIX file "'"$1"'") as «class PNGf»)'; }
+WSLIST=""
+cleanup() { restore_clip; for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; }
+trap cleanup EXIT
+log "work dir: $WORK"
+
+# --- hook configs (one hook script, every event; Devin has no PostToolUseFailure event)
+HOOK="python3 $HERE/hook.py"
+python3 - "$WORK" "$HOOK" <<'PY'
+import json, sys
+w, h = sys.argv[1:3]
+def cfg(events): return {e: [{"matcher": "", "hooks": [{"type": "command", "command": h, "timeout": 10}]}] for e in events}
+ev = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionStart"]
+json.dump({"hooks": cfg(ev + ["PostToolUseFailure"])}, open(w + "/claude-settings.json", "w"))
+json.dump({"hooks": cfg(ev), "version": 1, "skip_workspace_trust": True}, open(w + "/devin-cfg.json", "w"))
+PY
+
+new_pane() { # $1 cwd $2 label, rest = --env args; sets global NP (a subshell would lose WSLIST)
+  local cwd=$1 label=$2; shift 2
+  NP=$(k workspace create --cwd "$cwd" --label "$label" --no-focus "$@" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
+  WSLIST="$WSLIST ${NP%%:*}"
+}
+start_agent() { # $1 pane $2 host $3 session-id-or-cfgcopy
+  local P=$1
+  if [ "$2" = claude ]; then
+    # not 'agent start': it drops the agent when a one-time dialog blocks startup; detection happens once the UI is up
+    k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --session-id $3" >/dev/null 2>&1; sleep 4
+  else
+    k agent start a --kind devin --pane "$P" -- --config "$3" --permission-mode dangerous >/dev/null 2>&1
+  fi
+  sleep 3
+  local i scr
+  for i in 1 2 3 4; do # one-time dialogs (option 1 is "No, exit", so Down+Enter): folder trust, Bypass Permissions accept
+    scr=$(k agent read "$P" --lines 40 2>/dev/null)
+    if echo "$scr" | grep -q "Yes, I accept"; then k agent send-keys "$P" Down >/dev/null; sleep 1; k agent send-keys "$P" Enter >/dev/null; sleep 4
+    elif echo "$scr" | grep -qi "trust this folder\|trust the files"; then k agent send-keys "$P" Down >/dev/null; sleep 1; k agent send-keys "$P" Enter >/dev/null; sleep 4
+    else break; fi
+  done
+  k agent wait "$P" --until idle --timeout 60000 >/dev/null 2>&1
+}
+kprompt() { # agent detection can lag right after start: retry on agent_not_found
+  local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done
+}
+fsig() { echo "$(shasum -a 256 "$1" | cut -c1-16)/$(stat -f %m "$1")"; }
+wait_event() { # $1 evfile $2 regex $3 secs
+  local i; for i in $(seq 1 "$3"); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 1; done; return 1
+}
+
+run_case() { # host arrival tech
+  local host=$1 arrival=$2 tech=$3 name="$1-$2-$3"
+  echo "$name" | grep -Eq -e "$CASES" || return 0
+  local dir="$WORK/cases/$name" ev="$WORK/ev/$name" mode=$tech subst sid cfg key
+  mkdir -p "$dir" "$ev"; (cd "$dir" && git init -q 2>/dev/null)
+  local sz=1920x1080; [ "$tech" = base_small ] && sz=800x400
+  magick -size $sz xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$RANDOM" "$dir/img.png"
+  magick "$dir/img.png" -resize 50% "$WORK/half-$name.png"; echo "not an image" > "$WORK/garbage.txt"
+  case $tech in base|base_small|clip_resize) mode=none;; esac
+  subst="$WORK/half-$name.png"; [ "$tech" = swap_fail ] && { subst="$WORK/garbage.txt"; mode=swap; }
+  sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$WORK/devin-cfg.json" "$cfg"
+  key=$sid; [ "$host" = devin ] && key=$cfg
+  local before; before=$(fsig "$dir/img.png")
+  local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=$mode" --env "IMG_SUBST=$subst" --env "IMG_HOST=$host"; P=$NP
+  [ -n "$P" ] || { log "SKIP $name (no pane)"; return; }
+  start_agent "$P" "$host" "$key"
+  local prompt
+  case $arrival in
+    tool)   prompt="Use your read tool on $dir/img.png and reply with the text in it, briefly.";;
+    atpath) prompt="What text is in @$dir/img.png ? Reply briefly.";;
+    paste)  prompt="What text is in the pasted image? Reply briefly."
+            if [ "$tech" = clip_resize ]; then set_clip_png "$WORK/half-$name.png"; else set_clip_png "$dir/img.png"; fi
+            k pane send-keys "$P" ctrl+v >/dev/null; sleep 2;;
+  esac
+  local leftover=n/a
+  if [ "$tech" = swap_kill ]; then
+    kprompt "$P" "$prompt"
+    wait_event "$ev/swapped.flag" 1 90
+    pkill -9 -f "$key" 2>/dev/null; sleep 2
+    [ "$(fsig "$dir/img.png")" = "$before" ] && leftover=no || leftover=YES
+    # sweep: next session of the same host; its SessionStart restores any leftover backup
+    if [ "$host" = claude ]; then start_agent "$P" claude "$(uuidgen | tr A-Z a-z)"; else start_agent "$P" devin "$key"; fi; sleep 2
+  else
+    kprompt "$P" "$prompt" --wait --timeout 150000
+    wait_event "$ev/events.ndjson" '"ev": "Stop"' 30
+  fi
+  local after; after=$(fsig "$dir/img.png")
+  if [ "$host" = claude ]; then DIMS=$(python3 "$HERE/dims.py" claude "$sid"); else DIMS=$(python3 "$HERE/dims.py" devin "$dir"); fi
+  k agent prompt "$P" /exit >/dev/null 2>&1; sleep 2
+  ORIG=$(magick identify -format "%wx%h" "$WORK/cases/$name/img.png") HOST=$host ARR=$arrival TECH=$tech BEFORE=$before AFTER=$after LEFT=$leftover DIMS="$DIMS" EVF="$ev/events.ndjson" python3 - >> "$RES" <<'PY'
+import json, os
+evs = []
+if os.path.exists(os.environ["EVF"]):
+    for l in open(os.environ["EVF"]):
+        j = json.loads(l); evs.append(j["ev"] + ("(" + "+".join(j["actions"]) + ")" if j["actions"] else ""))
+b, a = os.environ["BEFORE"], os.environ["AFTER"]
+print(json.dumps({"host": os.environ["HOST"], "arrival": os.environ["ARR"], "tech": os.environ["TECH"], "orig": os.environ["ORIG"], "dims": json.loads(os.environ["DIMS"] or "[]"),
+  "restored": ("yes" if a == b else "NO") + ("" if os.environ["LEFT"] == "n/a" else " (left dirty after kill: " + os.environ["LEFT"] + ")"), "events": evs}))
+PY
+  log "done $name"
+}
+
+for host in claude devin; do
+  for t in base base_small pre_subst post_text pre_deny swap swap_fail swap_kill; do run_case $host tool $t; done
+  for t in base base_small ups_swap pre_subst; do run_case $host atpath $t; done
+  for t in base base_small clip_resize; do run_case $host paste $t; done
+done
+python3 "$HERE/matrix.py" "$RES" | tee "$OUT.md"
+log "results: $OUT.md (ndjson: $RES)"
