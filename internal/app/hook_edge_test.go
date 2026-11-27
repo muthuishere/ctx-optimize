@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,16 +26,17 @@ func TestPostToolThresholdBoundary(t *testing.T) {
 	cases := []struct {
 		name     string
 		body     string
+		size     int
 		compress bool
 	}{
-		{"25 lines", fixedLines(25, 100), false},
-		{"26 lines", fixedLines(26, 100), true},
-		{"8192 bytes", fixedLines(8, 1024), false},
-		{"8193 bytes", fixedLines(8, 1024) + "y", true},
+		{"25 lines", fixedLines(25, 100), 2500, false},
+		{"26 lines", fixedLines(26, 100), 2600, true},
+		{"8192 bytes", fixedLines(8, 1024), 8192, false},
+		{"8193 bytes", fixedLines(8, 1024) + "y", 8193, true},
 	}
 	for _, c := range cases {
-		if len(c.body) != 2500 && len(c.body) != 2600 && len(c.body) != 8192 && len(c.body) != 8193 {
-			t.Fatalf("%s: fixture is %d bytes", c.name, len(c.body))
+		if len(c.body) != c.size {
+			t.Fatalf("%s: fixture is %d bytes, want %d", c.name, len(c.body), c.size)
 		}
 		claude := runHook(t, claudeBashPayload("make", c.body, "", nil), "post-tool")
 		devin := runHook(t, devinPayload("make", devinWrap(c.body, "0"), nil), "post-tool")
@@ -78,14 +80,26 @@ func TestPostToolDevinOverflowOver64MBIgnored(t *testing.T) {
 	if out := runHook(t, devinPayload("make", devinOverflowView(of), map[string]any{"overflow_path": of}), "post-tool"); out != "" {
 		t.Fatal("an overflow file over 64 MB must leave Devin's result untouched")
 	}
-	if _, ok := devinOverflowFull(of); ok {
+	// Refused before reading: a read would allocate at least 64 MB.
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, ok := devinOverflowFull(of)
+	runtime.ReadMemStats(&after)
+	if ok {
 		t.Fatal("devinOverflowFull accepted a file over maxPersisted")
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Fatalf("the oversized file was read (%d bytes allocated); the size check must come first", n)
 	}
 }
 
 func TestPostToolDevinEmptyOverflowIgnored(t *testing.T) {
 	of := filepath.Join(devinOverflowFixture(t), "empty.txt")
 	os.WriteFile(of, nil, 0o644)
+	if _, ok := devinOverflowFull(of); ok {
+		t.Fatal("devinOverflowFull accepted an empty file")
+	}
 	if out := runHook(t, devinPayload("make", devinOverflowView(of), map[string]any{"overflow_path": of}), "post-tool"); out != "" {
 		t.Fatal("an empty overflow file must leave Devin's result untouched")
 	}
@@ -132,6 +146,7 @@ func TestPostToolPersistedOver64MBAndEmptyFallBack(t *testing.T) {
 		"over 64 MB":            {big, maxPersisted + 1},
 		"over 64 MB, size lies": {big, 1000},
 		"empty":                 {empty, 0},
+		"empty, size lies":      {empty, 1},
 	} {
 		if _, ok := persistedFull(map[string]any{"persistedOutputPath": c.path, "persistedOutputSize": float64(c.size)}, transcript); ok {
 			t.Errorf("%s: spill file accepted", name)

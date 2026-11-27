@@ -76,16 +76,22 @@ func TestUninstallCompressDropsOurGroupKeepsTheirs(t *testing.T) {
 	home, xdg := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", xdg)
+	claude := filepath.Join(home, ".claude", "settings.json")
 	devin := filepath.Join(xdg, "devin", "config.json")
-	os.MkdirAll(filepath.Dir(devin), 0o755)
-	os.WriteFile(devin, []byte(`{"hooks":{"PostToolUse":[{"matcher":"exec","hooks":[{"type":"command","command":"mine"}]}]}}`), 0o600)
+	for p, matcher := range map[string]string{claude: "Bash", devin: "exec"} {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(`{"hooks":{"PostToolUse":[{"matcher":"`+matcher+`","hooks":[{"type":"command","command":"mine"}]}]}}`), 0o600)
+	}
+	InstallClaudePostTool()
 	InstallDevinPostTool()
 	if _, err := RemoveHooks(); err != nil {
 		t.Fatal(err)
 	}
-	m := noEmptyHooks(t, devin)
-	groups := m["hooks"].(map[string]any)["PostToolUse"].([]any)
-	if len(groups) != 1 || !strings.Contains(mustJSON(t, groups), "mine") {
-		t.Fatalf("want only the user's group, got %s", mustJSON(t, groups))
+	for _, p := range []string{claude, devin} {
+		m := noEmptyHooks(t, p)
+		groups := m["hooks"].(map[string]any)["PostToolUse"].([]any)
+		if len(groups) != 1 || !strings.Contains(mustJSON(t, groups), "mine") {
+			t.Fatalf("%s: want only the user's group, got %s", p, mustJSON(t, groups))
+		}
 	}
 }
