@@ -88,6 +88,8 @@ detects (Claude Code, Codex, Copilot, Devin):
 ctx-optimize install
 ```
 
+`ctxo` is the short form: every command works as `ctxo <verb>` (same binary). npm installs it with the package; for a release binary or `go install`, `ctx-optimize install` creates it beside the binary (a symlink on macOS/Linux, `ctxo.cmd` on Windows).
+
 Later, one command updates the whole tool:
 
 ```sh

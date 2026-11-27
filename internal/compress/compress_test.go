@@ -324,3 +324,21 @@ func TestReadLinesHintIsAlwaysPrinted(t *testing.T) {
 		t.Fatalf("hint missing %q in:\n%s", want, out)
 	}
 }
+
+// ADR 2026-11-27-ctxo-alias: the short alias is ours too.
+func TestBypassCtxoAlias(t *testing.T) {
+	for _, c := range []string{
+		"ctxo query foo", "/usr/local/bin/ctxo card X", "cd repo && ctxo code run -", "FOO=1 ctxo read-lines /x --from 1",
+		"cat f | ctxo search x", "time ctxo hubs", "echo $(ctxo path a b)", "ctxo.exe version", "ctxo.cmd version",
+		`C:\tools\ctxo.cmd query x`, "env ctxo hubs", "echo hi\nctxo card X", "ctxo",
+	} {
+		if !BypassCommand(c) {
+			t.Errorf("must bypass: %q", c)
+		}
+	}
+	for _, c := range []string{"npx ctxo query x", "npx -y ctxo q", "echo ctxo", "cat ctxo.md", "ctxofoo run", "mctxo run", "grep ctxo-x file"} {
+		if BypassCommand(c) {
+			t.Errorf("must NOT bypass: %q", c)
+		}
+	}
+}

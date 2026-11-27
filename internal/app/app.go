@@ -3214,6 +3214,7 @@ func cmdLanguages(args []string, stdout io.Writer) error {
 // hook API; everyone else's trigger is the repo pointer `init` writes.
 func cmdInstall(args []string, stdout io.Writer) error {
 	recordSeenClients() // ADR 46: explicit install handles every detected client
+	ensureShortAlias(stdout)
 	f := parseFlags(args)
 	plats := []string{}
 	for _, p := range []string{"claude", "codex", "copilot", "devin"} {

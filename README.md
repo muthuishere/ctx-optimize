@@ -153,6 +153,8 @@ ctx-optimize install     # skills + hooks for every agent CLI it detects
 ctx-optimize update      # binary + skills + hooks; network only when YOU run it
 ```
 
+`ctxo` is the short form: every command works as `ctxo <verb>` (same binary). npm installs it with the package; for a release binary or `go install`, `ctx-optimize install` creates it beside the binary (a symlink on macOS/Linux, `ctxo.cmd` on Windows).
+
 ## Quick start
 
 ```sh

@@ -23,9 +23,11 @@ func BypassCommand(cmd string) bool {
 	return ctxCmdRE.MatchString(cmd)
 }
 
-// A command word (start, or after ; & | ( ` or $( ) that is ctx-optimize,
+// A command word (start, or after ; & | ( ` or $( ) that is ctx-optimize or
+// its short alias ctxo (ADR 2026-11-27-ctxo-alias; never via npx — no npm
+// package named ctxo is ours),
 // optionally path-qualified or run through npx/env wrappers.
-var ctxCmdRE = regexp.MustCompile("(?:^|[;&|\n(`]|\\$\\()\\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*(?:env\\s+|command\\s+|exec\\s+|sudo\\s+|time\\s+|npx\\s+(?:-y\\s+|--yes\\s+)?(?:@[\\w.-]+/)?)*)(?:\\S*/)?ctx-optimize(?:\\.exe)?(?:\\s|$|[;&|)])")
+var ctxCmdRE = regexp.MustCompile("(?:^|[;&|\n(`]|\\$\\()\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*(?:(?:env|command|exec|sudo|time)\\s+)*(?:(?:npx\\s+(?:-y\\s+|--yes\\s+)?(?:@[\\w.-]+/)?|\\S*[/\\\\])?ctx-optimize|(?:\\S*[/\\\\])?ctxo)(?:\\.exe|\\.cmd)?(?:\\s|$|[;&|)])")
 
 // Process returns the text to hand the model: the original, unchanged, unless
 // compression applies and succeeds. changed reports whether it was replaced.
