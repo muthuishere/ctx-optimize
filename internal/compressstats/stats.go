@@ -56,21 +56,40 @@ var (
 )
 
 // CommandHead is the first real word of a command, basename only, charset
-// whitelisted and capped: `TOKEN=x env -i make test` gives "make". Any token
-// carrying a quote, '=' or '$' is skipped whole (an env assignment, or a piece
-// of a quoted value), so a secret never survives as a fragment; wrappers and
-// options are skipped too.
+// whitelisted and capped: `TOKEN=x env -i make test` gives "make". Rules, all
+// conservative: a token with a quote, '=' or '$' is skipped whole; a token
+// right after one ending in a backslash (an escaped space) is skipped; a flag
+// is skipped only directly after a wrapper (env, sudo, ...), because an
+// unknown flag may take a value (`--password hunter2 make` gives "", never
+// "hunter2"). Anything uncertain gives "", never a guess.
 func CommandHead(cmd string) string {
 	for _, seg := range segmentRE.Split(cmd, -1) {
-		if f := strings.Fields(seg); len(f) == 0 || f[0] == "cd" { // a cd segment names no command
+		toks := strings.Fields(seg)
+		if len(toks) == 0 || toks[0] == "cd" { // a cd segment names no command
 			continue
 		}
-		for _, tok := range strings.Fields(seg) {
-			if strings.ContainsAny(tok, "\"'=$") || strings.HasPrefix(tok, "-") {
+		prev := ""
+		afterWrapper := false
+		for _, tok := range toks {
+			if strings.HasSuffix(prev, "\\") { // continuation of an escaped-space value
+				prev = tok
+				afterWrapper = false
 				continue
+			}
+			prev = tok
+			if strings.ContainsAny(tok, "\"'=$") {
+				afterWrapper = false
+				continue
+			}
+			if strings.HasPrefix(tok, "-") {
+				if afterWrapper {
+					continue
+				}
+				return ""
 			}
 			base := tok[strings.LastIndexAny(tok, "/\\")+1:]
 			if wrappers[base] {
+				afterWrapper = true
 				continue
 			}
 			base = safeRE.ReplaceAllString(base, "")

@@ -45,6 +45,16 @@ func TestCommandHeadNeverLeaksQuotedValues(t *testing.T) {
 			t.Errorf("CommandHead(%q) = %q, want make (no value fragment)", in, got)
 		}
 	}
+	for in, want := range map[string]string{
+		`TOKEN=sk\ live make test`:  "make",
+		`--password hunter2 make`:   "",
+		`env -i FOO=1 go test`:      "go",
+		`sudo -n apt-get install x`: "apt-get",
+	} {
+		if got := CommandHead(in); got != want {
+			t.Errorf("CommandHead(%q) = %q, want %q", in, got, want)
+		}
+	}
 	if got := CommandHead("/usr/bin/env -i FOO=1 go test"); got != "go" {
 		t.Errorf("full-path wrapper not skipped: %q", got)
 	}
