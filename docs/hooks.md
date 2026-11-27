@@ -21,8 +21,8 @@ Tested against real hosts on 2026-11-26. Re-verify on a new major version of eit
 | | Claude Code 2.1.332 | Devin 3000.15.14 |
 |---|---|---|
 | Replace a Bash/exec result | **Yes, successful commands**, via `hookSpecificOutput.updatedToolOutput` in the tool's own response shape | **Yes**, same field, in Devin's `{success, output, error}` shape (Devin 2026.8.18 ignored it) |
-| Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | **Compressed**; the real exit code (Devin's trailing `Exit code: N`) is kept as `exit status: N` |
-| Large output | full text read from Claude's `persistedOutputPath` | full text read from Devin's `overflow_path` (only a regular file under `$TMPDIR/devin-overflows-*`, ≤ 64 MB, UTF-8) |
+| Failing command (non-zero exit) | Delivered in full: the host fires `PostToolUseFailure`, whose output cannot be replaced | **Compressed**: Devin still fires `PostToolUse` with `success: true` and `error: null`, and the only sign of failure is the trailing `Exit code: N` in `output`; that code is kept as `exit status: N`. A `success: false` or non-null `error` result (the tool call itself failed) passes through |
+| Large output | full text read from Claude's `persistedOutputPath` | full text read from Devin's `overflow_path` (only a regular, non-empty file under `$TMPDIR/devin-overflows-*`, owned by you, ≤ 64 MB, UTF-8) |
 | What `install --compress` does | installs the hook | installs the hook (`--devin`) |
 | Other tools (Read, Grep, MCP) | not touched: only `Bash` is matched | not touched: only `exec` is matched |
 
