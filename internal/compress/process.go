@@ -75,9 +75,9 @@ func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
 	return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
 }
 
-// bestPreview builds the smart preview for the detected shape and the generic
-// ADR 39 preview, and returns the smaller one when it is smaller than the
-// input. A smart preview is therefore never larger than the generic one.
+// bestPreview builds the budgeted preview (ADR 53) for the detected shape,
+// with and without run collapsing, and returns the smaller one when it is
+// smaller than the input.
 func bestPreview(lines []string, in Input, o Options, path string) (string, bool) {
 	o = o.norm()
 	build := func(preview string, gap [2]int) string {
@@ -93,24 +93,22 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
 		return b.String()
 	}
-	// Classify every line once; all candidates below reuse it, the generic
-	// selection and the run spans.
+	// Classify every line once; both renderings share it and the run spans.
 	s := newScan(lines)
-	var plainStart, plainEnd, start, end []int // nil spans = no collapsing
+	keep, notes := s.budgetKeep(s.classify(o.Off), o.MaxLines, !o.Off.Collapse)
+	var start, end []int // nil spans = no collapsing
+	var cands []string
 	if !o.Off.Collapse {
 		start, end = runSpans(lines, true)
+		pc, gc := render(lines, keep, start, end, o, notes)
+		// a collapsed run prints its first and last line: it may only be a
+		// candidate while the preview stays within the line budget (ADR 53)
+		if contentLines(pc) <= o.MaxLines {
+			cands = append(cands, build(pc, gc))
+		}
 	}
-	genericKeep := s.selectKeep()
-	var cands []string
-	if shape := s.classify(o.Off); shape != ShapeGeneric {
-		p, g := render(lines, s.smartKeep(shape), start, end, o)
-		cands = append(cands, build(p, g))
-	}
-	p, g := render(lines, genericKeep, start, end, o)
-	cands = append(cands, build(p, g))
-	// the plain ADR 39 preview is always a candidate, so collapsing can never make the output larger than ADR 39
-	p, g = render(lines, genericKeep, plainStart, plainEnd, o)
-	cands = append(cands, build(p, g))
+	pp, gp := render(lines, keep, nil, nil, o, notes)
+	cands = append(cands, build(pp, gp))
 	best := ""
 	for _, c := range cands {
 		if len(c) < len(in.Text) && (best == "" || len(c) < len(best)) {
@@ -118,6 +116,22 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		}
 	}
 	return best, best != ""
+}
+
+// contentLines counts the preview lines that show original text ("N | …").
+func contentLines(preview string) int {
+	n := 0
+	for len(preview) > 0 {
+		if c := preview[0]; c >= '0' && c <= '9' {
+			n++
+		}
+		i := strings.IndexByte(preview, '\n')
+		if i < 0 {
+			break
+		}
+		preview = preview[i+1:]
+	}
+	return n
 }
 
 // isText is false for binary output (a NUL byte, or not valid UTF-8): line

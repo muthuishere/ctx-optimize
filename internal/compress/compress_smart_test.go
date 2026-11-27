@@ -80,21 +80,36 @@ func TestFixtureShapesAreDetected(t *testing.T) {
 	}
 }
 
-func TestSmartPreviewKeepsEveryDiagnosticLine(t *testing.T) {
+// Under the 100-line budget (ADR 53) every error line survives while the
+// errors fit, and the first and last error always do.
+func TestSmartPreviewKeepsErrorLines(t *testing.T) {
 	for name := range fixtureShape {
-		text := loadFixture(t, name)
-		lines := Lines(text)
+		lines := Lines(loadFixture(t, name))
 		shape := Classify(lines, Off{})
-		if shape == ShapeGeneric {
-			continue
-		}
-		// The smart candidate itself, not the chosen output: the ADR 39 fallback
-		// may legitimately win on size (see the ADR 51 table).
 		out, _ := Render(lines, SmartKeep(lines, shape), true, Options{})
 		shown, runs := survey(t, lines, out)
+		if len(shown) > DefaultMaxLines {
+			t.Errorf("%s: %d lines shown, budget %d", name, len(shown), DefaultMaxLines)
+		}
+		var errs []int
 		for k, l := range lines {
-			if (diagRE.MatchString(l) || compileRE.MatchString(l)) && !survives(k+1, shown, runs) {
-				t.Errorf("%s: diagnostic line %d lost: %q", name, k+1, l)
+			if diagFlags(l)&fErr != 0 {
+				errs = append(errs, k+1)
+			}
+		}
+		if len(errs) == 0 {
+			continue
+		}
+		for _, k := range []int{errs[0], errs[len(errs)-1]} {
+			if !survives(k, shown, runs) {
+				t.Errorf("%s: error line %d lost: %q", name, k, lines[k-1])
+			}
+		}
+		if len(errs) <= 10 {
+			for _, k := range errs {
+				if !survives(k, shown, runs) {
+					t.Errorf("%s: error line %d lost: %q", name, k, lines[k-1])
+				}
 			}
 		}
 	}
@@ -159,7 +174,7 @@ func TestFixtureReport(t *testing.T) {
 		diags, kept := 0, 0
 		shown, runs := survey(t, lines, out)
 		for k, l := range lines {
-			if diagRE.MatchString(l) || compileRE.MatchString(l) {
+			if diagFlags(l)&(fErr|fWarn|fSummary) != 0 || compileRE.MatchString(l) {
 				diags++
 				if survives(k+1, shown, runs) {
 					kept++

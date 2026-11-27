@@ -8,6 +8,12 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased] — error context and a 100-line preview budget (ADR 53)
+- The preview is filled to a line budget (`ctx-optimize config compress.max_lines N`, default 100, audited) instead of the 40-diagnostic cap: start/middle/end 3, each error with 3 lines before and 4 after (extended over stack traces, max 20 per block), warnings with 1 line after (identical ones collapsed to `xN identical, lines A-B`), verdict lines, then the rarest remaining lines (IDF over normalized tokens). Over budget, whole error blocks go in first and last first, never split.
+- Warning detection covers warn/warning(s), `[WARN]`, `level=warn`, `severity: warning`, `npm WARN`, `deprecated`, `*Warning` classes, logcat `W/`, rust `warning[E…]` and compiler `path:line: warning`.
+- A result is replaced only when the preview is smaller than the input (no longer "smaller than the generic preview"); the ADR 51 shapes use the same rules. Short outputs of up to about 100 short lines now pass through whole.
+- The per-line classifier is a hand-written word scanner instead of regexps: 900k unique log lines 5.7 s → 1.2 s CPU, 500k cycling lines 0.62 s → 0.055 s, 1M identical lines unchanged (8-10 ms).
+
 ## [Unreleased] — session stats: per-session compression numbers (ADR 2026-11-27-session-stats)
 - Every Claude `Bash` and Devin `exec` compress/passthrough decision appends one numbers-only line to `<store>/compress.ndjson` (bytes shown/out, outcome, reason, artifact id, session id). `read-lines` records recoveries. No content is ever stored.
 - Command names are recorded only from a fixed known-tools list; any other plain word is recorded as `other`; refused or unsafe commands (quotes, `/`, backslashes, redirection, control bytes, credentials) record nothing by name.

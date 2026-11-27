@@ -11,7 +11,6 @@ package compress
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -21,7 +20,6 @@ const (
 	DefaultBytes     = 8192 // ...unless they are longer than this (long lines)
 	DefaultLineBytes = 400  // a preview line longer than this is clipped
 	DefaultKeepDays  = 7    // artifacts older than this are removed on write
-	maxDiagnostics   = 40   // beyond this only the first/last half are kept
 )
 
 // Options tunes compression. The zero value means the defaults.
@@ -29,6 +27,7 @@ type Options struct {
 	Lines     int
 	Bytes     int
 	LineBytes int
+	MaxLines  int // preview budget in lines (default 100, ADR 53)
 	Off       Off // smart-preview opt-outs (ADR 51); zero = all on
 }
 
@@ -39,16 +38,14 @@ func (o Options) norm() Options {
 	if o.Bytes <= 0 {
 		o.Bytes = DefaultBytes
 	}
+	if o.MaxLines <= 0 {
+		o.MaxLines = DefaultMaxLines
+	}
 	if o.LineBytes <= 0 {
 		o.LineBytes = DefaultLineBytes
 	}
 	return o
 }
-
-// diagnostic lines: failures, warnings, exceptions and the success/failure
-// verdicts a build or test run prints. Matching is on whole words so "terror"
-// or "errorless" do not count.
-var diagRE = regexp.MustCompile(`(?i)\b(error|errors|err|fatal|panic|panicked|exception|traceback|failed|failure|failures|fail|warn|warning|warnings|denied|refused|timeout|timed out|segfault|aborted|assertion|passed|succeeded|successful|success)\b`)
 
 // Lines splits text into lines without losing the distinction between a
 // trailing newline and none: "a\nb\n" is two lines, "a\nb" is two lines.
@@ -69,51 +66,13 @@ func Eligible(text string, o Options) bool {
 	return len(Lines(text)) > o.Lines
 }
 
-// Select returns the 0-based indexes of the lines kept in the preview,
-// ascending and deduplicated: first three, middle three, last three, and the
-// diagnostic lines.
-func Select(lines []string) []int { return newScan(lines).selectKeep() }
-
-func (s *scan) selectKeep() []int {
-	lines := s.lines
-	n := len(lines)
-	keep := make([]bool, n)
-	add := func(i int) {
-		if i >= 0 && i < n {
-			keep[i] = true
-		}
-	}
-	for i := 0; i < 3; i++ {
-		add(i)
-		add(n - 1 - i)
-	}
-	mid := (n - 3) / 2
-	for i := 0; i < 3; i++ {
-		add(mid + i)
-	}
-	var diag []int
-	for i := range lines {
-		if s.flags[i]&fDiag != 0 {
-			diag = append(diag, i)
-		}
-	}
-	if len(diag) > maxDiagnostics { // keep the first and last halves: the cause and the verdict
-		h := maxDiagnostics / 2
-		diag = append(append([]int{}, diag[:h]...), diag[len(diag)-h:]...)
-	}
-	for _, i := range diag {
-		add(i)
-	}
-	return sortedKeys(keep)
-}
-
 // Preview renders the selected lines as "N | text" with original 1-based line
 // numbers and "..." where lines were omitted. A line longer than o.LineBytes
 // is clipped (at a rune boundary) and marked with an ellipsis; the exact line
 // is always recoverable through the artifact.
 func Preview(lines []string, o Options) (preview string, firstGap [2]int) {
 	o = o.norm()
-	sel := Select(lines)
+	sel, _ := newScan(lines).budgetKeep(ShapeGeneric, o.MaxLines, true)
 	var b strings.Builder
 	prev := -1
 	for _, i := range sel {
