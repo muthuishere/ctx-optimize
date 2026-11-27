@@ -120,7 +120,6 @@ func TestPostToolDevinOverflowGuards(t *testing.T) {
 	os.WriteFile(bad, []byte("ok\n\xff\xfe\n"+full), 0o644)
 	sub := filepath.Join(od, "adir")
 	os.MkdirAll(sub, 0o755)
-	view := devinWrap(strings.Repeat("preview line\n", 3000), "0")
 	for name, p := range map[string]string{
 		"outside tmp":     outside,
 		"not devin dir":   wrongDir,
@@ -130,9 +129,24 @@ func TestPostToolDevinOverflowGuards(t *testing.T) {
 		"missing":         filepath.Join(od, "nope.txt"),
 		"dotdot":          filepath.Join(od, "..", "..", "other", "content.txt"),
 	} {
+		view := "Output from command in shell x. The full terminal output is being written live to " + p +
+			"; read it. Preview:\n" + strings.Repeat("preview line\n", 3000) + "\n\nExit code: 0"
 		if out := runHook(t, devinPayload("make", view, map[string]any{"overflow_path": p}), "post-tool"); out != "" {
 			t.Errorf("%s: must pass through untouched, got %q", name, out[:min(len(out), 120)])
 		}
+	}
+}
+
+func TestPostToolDevinOverflowNeedsDevinHeader(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	of := filepath.Join(tmp, "devin-overflows-501", "s", "content.txt")
+	os.MkdirAll(filepath.Dir(of), 0o755)
+	os.WriteFile(of, []byte(manyLines(5000)), 0o644)
+	// overflow_path present but the output does not name it: unexpected shape.
+	if out := runHook(t, devinPayload("make", devinWrap(manyLines(3000), "0"), map[string]any{"overflow_path": of}), "post-tool"); out != "" {
+		t.Fatal("an overflow_path the output does not name must pass through")
 	}
 }
 
@@ -148,6 +162,7 @@ func TestPostToolDevinPassesThrough(t *testing.T) {
 		"no header":        devinPayload("make", big+"\n\nExit code: 0", nil),
 		"success false":    `{"tool_name":"exec","tool_input":{"command":"make"},"tool_response":{"success":false,"output":` + mustJSON(devinWrap(big, "0")) + `,"error":"boom"}}`,
 		"error set":        devinPayload("make", devinWrap(big, "0"), map[string]any{"error": "x"}),
+		"error object":     devinPayload("make", devinWrap(big, "0"), map[string]any{"error": map[string]any{"code": 1}}),
 		"output not text":  `{"tool_name":"exec","tool_input":{"command":"make"},"tool_response":{"success":true,"output":5}}`,
 		"bash-shaped exec": `{"tool_name":"exec","tool_input":{"command":"make"},"tool_response":{"stdout":"x"}}`,
 	}

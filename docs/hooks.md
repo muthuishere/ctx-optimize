@@ -30,7 +30,9 @@ Measured on Devin 3000.15.14 ($0): `seq 1 20000` — Devin would have shown 43,1
 output); after compression 526 bytes, artifact holds all 20,000 lines. A failing 3,000-line loop (exit 1): 27,066 → 615 bytes,
 `exit status: 1` kept.
 
-So on Claude Code the saving applies to large *successful* Bash output; on Devin to every large exec output. A 5,000-line failing build log still reaches the
+So on Claude Code the saving applies to large *successful* Bash output; on Devin to every large exec output that finished
+with an exit code (a result with `success: false`, an `error`, or no `Exit code: N` trailer passes through). The overflow
+file is only read from the hook's own `$TMPDIR`; if Devin's temp directory differs, large output passes through uncompressed. A 5,000-line failing build log still reaches the
 model whole; use `ctx-optimize compress` yourself (`cmd 2>&1 | ctx-optimize compress --exit-code $?`) when you want that
 shrunk. We do not intercept before the model and do not replace prompts you attach directly.
 

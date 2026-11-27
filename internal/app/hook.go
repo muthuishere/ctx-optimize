@@ -193,10 +193,8 @@ func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map
 	if !ok || !ok2 || !success {
 		return
 	}
-	if e, present := resp["error"]; present && e != nil {
-		if s, _ := e.(string); s != "" {
-			return
-		}
+	if resp["error"] != nil {
+		return
 	}
 	m := devinExitRE.FindStringSubmatchIndex(output)
 	if m == nil {
@@ -207,7 +205,12 @@ func hookPostToolDevin(args []string, stdout io.Writer, command string, resp map
 		return
 	}
 	var text string
+	// A command still running has no exit trailer (checked above), so the
+	// live-written overflow file is only read once Devin reports it finished.
 	if op, _ := resp["overflow_path"].(string); op != "" {
+		if !strings.HasPrefix(output, "Output from command in shell ") || !strings.Contains(output, op) {
+			return
+		}
 		full, ok := devinOverflowFull(op)
 		if !ok {
 			return // a preview we cannot recover in full is left as Devin gave it
@@ -261,7 +264,7 @@ func devinOverflowFull(p string) (string, bool) {
 	if len(parts) < 2 || !strings.HasPrefix(parts[0], "devin-overflows-") {
 		return "", false
 	}
-	st, err := os.Stat(real)
+	st, err := os.Lstat(real)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxPersisted {
 		return "", false
 	}
@@ -270,6 +273,11 @@ func devinOverflowFull(p string) (string, bool) {
 		return "", false
 	}
 	defer fh.Close()
+	// Check the opened handle is the file that was vetted: a directory in the
+	// path swapped for a symlink between the check and the open is refused.
+	if fst, err := fh.Stat(); err != nil || !os.SameFile(st, fst) || !fst.Mode().IsRegular() {
+		return "", false
+	}
 	b, err := io.ReadAll(io.LimitReader(fh, maxPersisted+1))
 	if err != nil || len(b) > maxPersisted || len(b) == 0 || !utf8.Valid(b) {
 		return "", false
