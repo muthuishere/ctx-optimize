@@ -28,7 +28,9 @@ Tested against real hosts on 2026-11-26. Re-verify on a new major version of eit
 
 Measured on Devin 3000.15.14 ($0): `seq 1 20000` — Devin would have shown 43,160 bytes (a 26 KB view of a 108,894-byte
 output); after compression 526 bytes, artifact holds all 20,000 lines. A failing 3,000-line loop (exit 1): 27,066 → 615 bytes,
-`exit status: 1` kept.
+`exit status: 1` kept. Re-run 2026-11-27 (fresh worktree build, hook stdin/stdout captured on disk): `seq 1 20000` 43,154 → 576 bytes
+(full 108,894), artifact 20,000 lines, `read-lines` line 10000 ok; 3,000 lines with longer text, exit 1: 24,181 → 1,927 bytes (full 85,893),
+artifact 3,000 lines, `read-lines` line 1500 ok. Byte counts after compression include the artifact path, so they vary with the store location.
 
 So on Claude Code the saving applies to large *successful* Bash output; on Devin to every large exec output that finished
 with an exit code (a result with `success: false`, an `error`, or no `Exit code: N` trailer passes through). The overflow

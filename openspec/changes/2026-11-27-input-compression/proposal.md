@@ -56,3 +56,9 @@ Real e2e (temp `--config`, fresh worktree binary, temp store):
 |---|---|---|---|---|
 | `seq 1 20000` | 43,160 B (view of 108,894 B) | 526 B | 20,000 lines; read-lines 10000 ok | quoted `Original:` + `exit status: 0` |
 | 3,000-line loop, exit 1 | 27,066 B | 615 B | 3,000 lines; read-lines 1700 ok | quoted `Original:` + `exit status: 1` |
+
+Re-run 2026-11-27 (second worker, hook stdin/stdout tee'd to disk, temp `--config` with only the PostToolUse hook):
+| scenario | Devin would show | after | full (overflow_path) | artifact | read-lines |
+|---|---|---|---|---|---|
+| `seq 1 20000` | 43,154 B | 576 B | 108,894 B | 20,000 lines | line 10000 ok |
+| 3,000 lines "build line N failed check", exit 1 | 24,181 B | 1,927 B | 85,893 B | 3,000 lines | line 1500 ok |
