@@ -78,6 +78,9 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 	}
 	p, g := Render(lines, GenericKeep(lines), collapse, o)
 	cands = append(cands, build(p, g))
+	// the plain ADR 39 preview is always a candidate, so collapsing can never make the output larger than ADR 39
+	p, g = Render(lines, GenericKeep(lines), false, o)
+	cands = append(cands, build(p, g))
 	best := ""
 	for _, c := range cands {
 		if len(c) < len(in.Text) && (best == "" || len(c) < len(best)) {

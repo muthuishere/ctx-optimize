@@ -31,7 +31,7 @@ var (
 	// compiler and linter diagnostics: path:line[:col]: error|warning|note, or path(line,col): error
 	compileRE = regexp.MustCompile(`(?i)^[^\s:(][^:(]*(:\d+(:\d+)?:|\(\d+(,\d+)?\):)\s*(fatal error|error|warning|note)\b`)
 	// listing-like lines: ls -l, git log, grep -rn, find
-	listRE = regexp.MustCompile(`^(commit [0-9a-f]{7,40}$|[-dlbcps][-rwxsStT]{9}[ @+.]|[^:\s]*[./][^:\s]*:\d+:|\.{0,2}/?\S*$)`)
+	listRE = regexp.MustCompile(`^(commit [0-9a-f]{7,40}$|[-dlbcps][-rwxsStT]{9}[ @+.]|[^:\s]*[./][^:\s]*:\d+:|[^\s]*[./][^\s]*$)`)
 )
 
 // Classify picks the shape of lines. Order: test run, diagnostics, listing,

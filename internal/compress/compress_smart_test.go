@@ -1,6 +1,7 @@
 package compress
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -166,5 +167,23 @@ func TestFixtureReport(t *testing.T) {
 			}
 		}
 		t.Logf("%s | %s | %d | %d | %d | %d/%d (changed=%t)", name, Classify(lines, Off{}), len(text), len(out), diags, kept, diags, changed)
+	}
+}
+
+// Collapsing must never make the preview larger than the ADR 39 one (review finding).
+func TestCollapseNeverLargerThanADR39(t *testing.T) {
+	var ls []string
+	for i := 0; i < 3; i++ {
+		ls = append(ls, "same line")
+	}
+	for i := 0; i < 60; i++ {
+		ls = append(ls, fmt.Sprintf("unique line %d", i))
+	}
+	text := strings.Join(ls, "\n") + "\n"
+	allOff := Off{TestRun: true, Diagnostics: true, Listing: true, Collapse: true}
+	on, _, _ := Process(t.TempDir(), Input{Text: text}, Options{}, 7)
+	off, _, _ := Process(t.TempDir(), Input{Text: text}, Options{Off: allOff}, 7)
+	if len(on) > len(off) {
+		t.Fatalf("smart output %d bytes > ADR 39 output %d bytes", len(on), len(off))
 	}
 }
