@@ -16,7 +16,19 @@ L1 Command wrapper (Devin + Claude, all exits): `ctx-optimize run -- <cmd>` runs
 L2 Read/search compression: `ctx-optimize read <file> [--lines a:b]` and `ctx-optimize grep` that return outline/preview + hint for big files instead of the whole file, using the existing graph (card/outline) for code. Skill steers Devin to it; Claude additionally via PostToolUse on Read where replacement works (spike).
 L3 Agent-input compression: `ctx-optimize compress --file <paste>` / a UserPromptSubmit hook that detects a large pasted block, saves it as an artifact and replaces it with a preview + hint (spike per host: can UserPromptSubmit rewrite the prompt, or only add context?).
 L4 Subagent offload (no LLM in our binary): the host's own subagent (Devin subagent / Claude Task) or the external `delegate` worker reads the full artifact and returns a short answer; our part is the artifact + a fixed instruction. Optional judge: jevx (installed globally) as a companion-side, user-configured check "is this preview enough?", downgrade-only, same rule as ToolNexus: never in the main binary.
-L5 History (later, Claude only): a local proxy via ANTHROPIC_BASE_URL that swaps old large tool_result blocks for their previews, deterministic so the prompt cache prefix stays byte-stable (#35). Devin's model endpoint is not ours to proxy. Needs its own ADR: it is a network-serving component.
+
+## Session lifecycle (no proxy; everything scoped to one agent session, built on ADR 39 compress/read-lines)
+| hook | Devin | Claude Code | what we do |
+|---|---|---|---|
+| SessionStart | yes | yes | record session id; one fixed line: "large output comes back as a preview + read-lines" (fixed text, cache-safe) |
+| UserPromptSubmit | yes | yes | big pasted block -> artifact + preview, if the host lets the hook rewrite the prompt (spike); else a pointer only |
+| PreToolUse | spike | yes | Devin: wrap simple noisy commands with `ctx-optimize run --` (only if no auto-approve side effect); Claude: nothing (PostToolUse already works) |
+| PostToolUse | ignored | yes | Claude: existing compress + #36 full-output fix; extend matcher to Read/Grep/MCP if replacement works there (spike) |
+| PostToolUseFailure | ? | yes (not replaceable) | failing output: only via the PreToolUse wrapper |
+| PreCompact / PostCompaction | yes | yes | keep the pointer alive (exists for Devin, ADR 42) |
+| SessionEnd | spike | yes | write that session's numbers (events, bytes in/out, recoveries) to the analytics log; drop the session's tee/temp files |
+
+Every hook fails open (a hook error never fails the tool call) and every number is per session, so the e2e harness and the dashboard can show "this session: N KB in, M KB to the model".
 
 ## How we show it
 - e2e harness gets a `compress` matrix per host: same task list (noisy build, failing test log, big file read, big grep, pasted log), measured with and without each lane: bytes the model received (from the host transcript/our artifact log), turns, task verified (delegate verify where code changes), wall time.
@@ -28,9 +40,9 @@ L5 History (later, Claude only): a local proxy via ANTHROPIC_BASE_URL that swaps
 2. L1 `ctx-optimize run` + Devin delivery, harness matrix, analytics record.
 3. L2 read/grep for Devin.
 4. Same lanes on Claude Code (plus Read replacement spike).
-5. L3 paste compression; L4 subagent/jevx; L5 proxy ADR last.
+5. L3 paste compression; L4 subagent/jevx.
 
 ## Open questions for the owner
 1. OK to add `ctx-optimize run` / `read` / `grep` verbs to the main binary (deterministic, no network)?
 2. jevx as an optional companion-side judge: install globally and wire like ToolNexus?
-3. L5 proxy: worth an ADR now or after L1-L3 numbers?
+3. (dropped) no history proxy: per-session hooks only (owner, 2026-11-27).
