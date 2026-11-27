@@ -1,18 +1,18 @@
-# ADR 49 — PreToolUse tee so compression keeps the full Bash output (issue #36)
+# ADR 49 — keep the full Bash output for compression (issue #36)
 
 Status: SPIKE (CEO-directed 2026-11-27), local branch spike/36-pretool-tee, pending independent review and owner sign-off.
 
 ## Problem
 Claude Code hands PostToolUse only a ~30 KB head of large Bash output; the compress artifact was that head, so read-lines could not reach the middle (e2e: 20,000 lines -> 603-line artifact).
 
-## Decision
-`hook pre-tool` (Claude Code PreToolUse, matcher Bash) rewrites the command to
-`{ <cmd>\n} > <store>/artifacts/tee-<tool_use_id>.txt 2>&1; __ctxo_s=$?; cat <file>; (exit $__ctxo_s)`
-(brace group: cwd and env changes persist; exit status kept; file pre-created 0600). PostToolUse finds the file by tool_use_id, uses it when it is at least as long as the payload text, removes it, and compresses from the full text. Bypass rules judge the unwrapped command.
-Skipped (passed through untouched): non-Bash tools, run_in_background, our own commands, commands containing exit/exec/logout (they could leave the shell before the output is printed back), empty commands, unsafe tool_use_ids (sanitized to [A-Za-z0-9_-]).
+## Rejected: PreToolUse tee rewrite (first spike, 730cc8b)
+Independent review NO-GO: `permissionDecision: allow` auto-approves every Bash command (and dropping it breaks users' prefix permission rules on the rewritten text); `set -e`, zsh `return`, `kill $$`, timeouts and Ctrl-C lose all output; live streaming lost; tee files leak on failed commands; trailing backslash breaks bash.
 
-## Costs and limits
-Output is no longer streamed while the command runs (printed at the end). stdout and stderr are merged (Claude already merges them for the model). A failing command (PostToolUseFailure) leaves its tee file until artifact pruning. Interactive stdin is unchanged. Devin has no equivalent hook.
+## Decision
+No command rewriting. Captured real payload (Claude Code, 2026-11-27): for spilled output `tool_response` carries `persistedOutputPath` and `persistedOutputSize` (Claude's own full copy). PostToolUse reads that file and compresses from the full text when: the path resolves (symlinks evaluated) inside the session's project directory (dir of `transcript_path`), it is a regular file, its size equals `persistedOutputSize`, and it is at most 64 MB. Otherwise the old behaviour is kept. `hook pre-tool` stays a no-op.
+
+## Limits
+Only successful commands (PostToolUseFailure output cannot be replaced, unchanged). Depends on an undocumented payload field: if Claude Code drops it, we fall back to the head silently (no worse than before). Devin unaffected.
 
 ## Evidence
-Unit: hook_tee_test.go (bash/zsh/sh keep output, cwd and exit status; full artifact; tee removed; pass-through cases). E2E (aos + klark, haiku, ~$0.01): 20,000-line output -> 1.0 MB artifact with 20,000 lines, read-lines 10000-10001 exact; the model saw its original command text.
+Unit: hook_persisted_test.go (full artifact from the spill file; outside path, symlink escaping the project dir and size mismatch are ignored). E2E (aos + klark, haiku, ~$0.01): PostToolUse only, 20,000-line output -> artifact with 20,000 lines.

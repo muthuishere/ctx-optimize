@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
@@ -27,8 +26,7 @@ import (
 //	hook post-compaction  Devin: record that the context was compacted (flag file)
 //	hook pointer          Devin: on the next prompt after a compaction, inject the
 //	                      fixed pointer ONCE and clear the flag (ADR 42)
-//	hook pre-tool      Claude Code: tee a Bash command's full output to an
-//	                   artifact before the host truncates it (issue #36)
+//	hook pre-tool      extension point, deliberately does nothing
 func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	defer func() { _ = recover() }() // fail open: a panic is a pass-through, never a host error
 	if len(args) == 0 {
@@ -47,7 +45,7 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	case "pointer":
 		hookPointer(stdout)
 	case "pre-tool":
-		hookPreTool(rest, stdout, stdin)
+		_, _ = io.Copy(io.Discard, stdin) // reserved: no interception is promised or implemented
 	}
 	return nil
 }
@@ -66,8 +64,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		ToolInput struct {
 			Command string `json:"command"`
 		} `json:"tool_input"`
-		ToolResponse map[string]any `json:"tool_response"`
-		ToolUseID    string         `json:"tool_use_id"`
+		ToolResponse   map[string]any `json:"tool_response"`
+		TranscriptPath string         `json:"transcript_path"`
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolName != "Bash" || p.ToolResponse == nil {
@@ -96,16 +94,11 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if err != nil {
 		return
 	}
-	p.ToolInput.Command = unwrapTee(p.ToolInput.Command)
-	// Issue #36: the PreToolUse rewrite saved the FULL output; Claude Code's
-	// payload may hold only its head. Prefer the full text, then drop the file.
-	if tp := teePath(root, p.ToolUseID); tp != "" {
-		if full, err := os.ReadFile(tp); err == nil {
-			_ = os.Remove(tp)
-			if len(full) >= len(text) {
-				text = string(full)
-			}
-		}
+	// Issue #36: for large output Claude Code passes only a ~30 KB head in
+	// stdout and saves the whole output to persistedOutputPath. Compress from
+	// that full text so read-lines can reach every line.
+	if full, ok := persistedFull(p.ToolResponse, p.TranscriptPath); ok && len(full) > len(text) {
+		text = full
 	}
 	opts, keep := compressOptions(f, root)
 	zero := 0 // PostToolUse only fires for a command that succeeded
@@ -122,81 +115,40 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		"hookEventName": "PostToolUse", "updatedToolOutput": resp}})
 }
 
-// teePath is where the PreToolUse rewrite writes one call's full output; the
-// PostToolUse side finds it by the same tool_use_id.
-func teePath(root, id string) string {
-	clean := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
-			return r
-		}
-		return -1
-	}, id)
-	if clean == "" || len(clean) > 128 {
-		return ""
-	}
-	return filepath.Join(compress.Dir(root), "tee-"+clean+".txt")
-}
+// maxPersisted bounds what the hook will read back from the host's spill file.
+const maxPersisted = 64 << 20
 
-// teeSkip lists commands the rewrite must not touch: our own (never
-// compressed), background runs, and anything that may exit the shell before
-// the saved output is printed back.
-var teeExitRE = regexp.MustCompile(`(^|[^A-Za-z0-9_])(exit|exec|logout)([^A-Za-z0-9_]|$)`)
-
-// hookPreTool (issue #36) answers Claude Code's PreToolUse for Bash. Claude
-// Code hands PostToolUse only the head of a large output, so the full text is
-// captured here: the command is rewritten to write its combined output to an
-// artifact file (0600) and then print it, keeping the exit status and the
-// shell's working directory (a brace group, not a subshell). Anything unusual
-// passes through unchanged.
-func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
-	var p struct {
-		ToolName  string         `json:"tool_name"`
-		ToolUseID string         `json:"tool_use_id"`
-		ToolInput map[string]any `json:"tool_input"`
+// persistedFull reads Claude Code's own saved copy of a large tool output
+// (verified 2.1.x payload: tool_response.persistedOutputPath + persistedOutputSize).
+// It only reads a regular file inside the session's project directory (the
+// directory holding transcript_path), whose size matches the reported size
+// and is within maxPersisted. Anything else: not used.
+func persistedFull(resp map[string]any, transcript string) (string, bool) {
+	p, _ := resp["persistedOutputPath"].(string)
+	size, _ := resp["persistedOutputSize"].(float64)
+	if p == "" || transcript == "" || size <= 0 || size > maxPersisted {
+		return "", false
 	}
-	raw, err := io.ReadAll(stdin)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolName != "Bash" || p.ToolInput == nil {
-		return
-	}
-	cmd, _ := p.ToolInput["command"].(string)
-	if bg, _ := p.ToolInput["run_in_background"].(bool); bg || strings.TrimSpace(cmd) == "" ||
-		compress.BypassCommand(cmd) || teeExitRE.MatchString(cmd) || strings.Contains(cmd, "__ctxo_s") {
-		return
-	}
-	f := parseFlags(args)
-	root, err := store.Root(f.strs["store"])
+	proj, err := filepath.EvalSymlinks(filepath.Dir(transcript))
 	if err != nil {
-		return
+		return "", false
 	}
-	tp := teePath(root, p.ToolUseID)
-	if tp == "" || os.MkdirAll(filepath.Dir(tp), 0o700) != nil {
-		return
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", false
 	}
-	if fh, err := os.OpenFile(tp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err != nil {
-		return
-	} else {
-		fh.Close()
+	if rel, err := filepath.Rel(proj, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
 	}
-	q := "'" + strings.ReplaceAll(tp, "'", "'\\''") + "'"
-	in := map[string]any{}
-	for k, v := range p.ToolInput {
-		in[k] = v
+	st, err := os.Stat(real)
+	if err != nil || !st.Mode().IsRegular() || st.Size() != int64(size) {
+		return "", false
 	}
-	in["command"] = "{ " + cmd + "\n} > " + q + " 2>&1; __ctxo_s=$?; cat " + q + "; (exit $__ctxo_s)"
-	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": in}})
-}
-
-// unwrapTee returns the user's command from a PreToolUse rewrite (so bypass
-// and artifact-read rules judge the real command), or cmd unchanged.
-func unwrapTee(cmd string) string {
-	if !strings.HasPrefix(cmd, "{ ") || !strings.Contains(cmd, "__ctxo_s=$?") {
-		return cmd
+	b, err := os.ReadFile(real)
+	if err != nil {
+		return "", false
 	}
-	if i := strings.LastIndex(cmd, "\n} > "); i > 2 {
-		return cmd[2:i]
-	}
-	return cmd
+	return string(b), true
 }
 
 // hookSessionStart checks one thing without any model call: a repo that
