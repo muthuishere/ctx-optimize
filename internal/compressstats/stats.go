@@ -56,40 +56,42 @@ var (
 )
 
 // CommandHead is the first real word of a command, basename only, charset
-// whitelisted and capped: `TOKEN=x env -i make test` gives "make". Rules, all
-// conservative: a token with a quote, '=' or '$' is skipped whole; a token
-// right after one ending in a backslash (an escaped space) is skipped; a flag
-// is skipped only directly after a wrapper (env, sudo, ...), because an
-// unknown flag may take a value (`--password hunter2 make` gives "", never
-// "hunter2"). Anything uncertain gives "", never a guess.
+// whitelisted and capped: `TOKEN=x env -i make test` gives "make". It is
+// deliberately conservative: any quote anywhere, any token with ':' or '@'
+// (URLs and user:pass@host), and any flag without '=' (its value may be the
+// next word) returns "" instead of guessing. Env assignments and wrappers are
+// skipped; a token right after one ending in a backslash is an escaped-space
+// continuation and is skipped too.
 func CommandHead(cmd string) string {
+	if strings.ContainsAny(cmd, "'\"`") {
+		return ""
+	}
 	for _, seg := range segmentRE.Split(cmd, -1) {
 		toks := strings.Fields(seg)
 		if len(toks) == 0 || toks[0] == "cd" { // a cd segment names no command
 			continue
 		}
 		prev := ""
-		afterWrapper := false
 		for _, tok := range toks {
-			if strings.HasSuffix(prev, "\\") { // continuation of an escaped-space value
-				prev = tok
-				afterWrapper = false
+			cont := strings.HasSuffix(prev, "\\")
+			prev = tok
+			if cont {
 				continue
 			}
-			prev = tok
-			if strings.ContainsAny(tok, "\"'=$") {
-				afterWrapper = false
-				continue
+			if strings.ContainsAny(tok, ":@") {
+				return ""
 			}
 			if strings.HasPrefix(tok, "-") {
-				if afterWrapper {
+				if strings.Contains(tok, "=") {
 					continue
 				}
-				return ""
+				return "" // a flag's value may be the next word: never guess
+			}
+			if strings.ContainsAny(tok, "=$\\") {
+				continue // env assignment
 			}
 			base := tok[strings.LastIndexAny(tok, "/\\")+1:]
 			if wrappers[base] {
-				afterWrapper = true
 				continue
 			}
 			base = safeRE.ReplaceAllString(base, "")
