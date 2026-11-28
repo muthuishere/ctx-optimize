@@ -32,6 +32,10 @@ exit status: 1
 - "Saved by Devin, may be partial": Devin's own copy of a very large result was cut short by Devin; the preview
   cannot tell. Re-run the command to a file if the missing part matters.
 
+## Switching it off
+
+`ctx-optimize config input_compression off` (tool-result hook), `config image_compression off` (image shrink hook), `config output_delegation off` (`delegate run`), `config all off` (master; wins over the three). Add `--project` for this repo only (project wins over global); absent = on; values on|off. Hooks stay installed and pass through, recording reason `disabled`. `compress`, `image shrink`, `read-lines` still work when typed.
+
 ## Screenshots and images (ADR 55)
 
 - A large PNG/JPEG you read is shrunk for you when the hook is installed (`install --claude --compress`): the read is redirected to a
