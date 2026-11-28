@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
+	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
@@ -22,11 +23,15 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	var p struct {
-		ToolName  string         `json:"tool_name"`
-		ToolInput map[string]any `json:"tool_input"`
-		Cwd       string         `json:"cwd"`
+		ToolName   string         `json:"tool_name"`
+		ToolInput  map[string]any `json:"tool_input"`
+		Cwd        string         `json:"cwd"`
+		Transcript string         `json:"transcript_path"`
 	}
 	if json.Unmarshal(raw, &p) != nil || p.ToolInput == nil || !isImageReadTool(p.ToolName) {
+		return
+	}
+	if devinRunsItsOwn(args, p.Transcript, "PreToolUse", skills.DevinPreToolCommand) {
 		return
 	}
 	key, path := "", ""

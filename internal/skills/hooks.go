@@ -193,7 +193,7 @@ func InstallDevinPostTool() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return installCatchAllPostTool(p)
+	return installCatchAllPostTool(p, DevinPostToolCommand)
 }
 
 // InstallClaudePostTool registers the catch-all compression hook (matcher "*").
@@ -202,7 +202,7 @@ func InstallClaudePostTool() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return installCatchAllPostTool(filepath.Join(home, ".claude", "settings.json"))
+	return installCatchAllPostTool(filepath.Join(home, ".claude", "settings.json"), PostToolCommand)
 }
 
 // InstallClaudeSessionStart registers the once-per-session capability check.
