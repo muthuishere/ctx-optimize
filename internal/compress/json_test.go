@@ -92,13 +92,13 @@ func TestJSONPreviewTopLevelArrayAndFallbacks(t *testing.T) {
 	if _, err := os.Stat(PrettyPathFor(root2, bad)); err == nil || strings.Contains(d.Out, "JSON object") {
 		t.Fatalf("invalid JSON must use the generic preview: %.200s", d.Out)
 	}
-	// already pretty-printed (many lines): the line preview, not the outline
+	// already pretty-printed (many lines): the outline at original lines, no sidecar
 	pretty := new(bytes.Buffer)
 	json.Indent(pretty, []byte(oneLineJSON(500)), "", "  ")
 	root3 := t.TempDir()
 	d = Decide(root3, Input{Text: pretty.String()}, Options{}, 0)
-	if !d.Changed || strings.Contains(d.Out, "JSON object") || !strings.Contains(d.Out, "Original: ") {
-		t.Fatalf("multi-line JSON: %.200s", d.Out)
+	if _, err := os.Stat(PrettyPathFor(root3, pretty.String())); !d.Changed || !strings.Contains(d.Out, "L3 items: array[500]") || err == nil {
+		t.Fatalf("multi-line JSON: %.300s", d.Out)
 	}
 }
 

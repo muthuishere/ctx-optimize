@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -35,6 +36,39 @@ func jsonCandidate(text string) (string, bool) {
 	return t, true
 }
 
+// jsonWhole reports whether text, on more than three lines, is one whole JSON
+// object/array (pretty-printed API output, kubectl -o json). It returns the
+// trimmed document and the byte offset where it starts in text.
+func jsonWhole(text string) (doc string, lead int, ok bool) {
+	t := strings.TrimLeft(text, " \t\r\n")
+	lead = len(text) - len(t)
+	t = strings.TrimRight(t, " \t\r\n")
+	if len(t) < 2 || (t[0] != '{' && t[0] != '[') {
+		return "", 0, false
+	}
+	if last := t[len(t)-1]; last != '}' && last != ']' {
+		return "", 0, false
+	}
+	if !json.Valid([]byte(t)) {
+		return "", 0, false
+	}
+	return t, lead, true
+}
+
+// lineIndex maps a byte offset of text to its 1-based line number.
+func lineIndex(text string) func(off int) int {
+	var nl []int
+	for i := 0; ; {
+		k := strings.IndexByte(text[i:], '\n')
+		if k < 0 {
+			break
+		}
+		nl = append(nl, i+k)
+		i += k + 1
+	}
+	return func(off int) int { return sort.SearchInts(nl, off) + 1 }
+}
+
 func rawKind(r json.RawMessage) string {
 	r = bytes.TrimSpace(r)
 	if len(r) == 0 {
@@ -57,6 +91,13 @@ func rawKind(r json.RawMessage) string {
 
 // objectFields lists an object's (key, raw value) pairs in document order.
 func objectFields(r json.RawMessage) (keys []string, vals []json.RawMessage) {
+	keys, vals, _, _ = objectFieldsAt(r)
+	return
+}
+
+// objectFieldsAt is objectFields with byte offsets into r: where each key
+// ends (its closing quote) and where each value starts.
+func objectFieldsAt(r json.RawMessage) (keys []string, vals []json.RawMessage, keyEnd, valStart []int) {
 	dec := json.NewDecoder(bytes.NewReader(r))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return
@@ -66,18 +107,28 @@ func objectFields(r json.RawMessage) (keys []string, vals []json.RawMessage) {
 		if err != nil {
 			return
 		}
+		ke := int(dec.InputOffset()) - 1
 		var v json.RawMessage
 		if dec.Decode(&v) != nil {
 			return
 		}
 		keys = append(keys, fmt.Sprint(kt))
 		vals = append(vals, v)
+		keyEnd = append(keyEnd, ke)
+		valStart = append(valStart, int(dec.InputOffset())-len(v))
 	}
 	return
 }
 
 // arrayItems returns an array's element count and its first n elements.
 func arrayItems(r json.RawMessage, n int) (count int, first []json.RawMessage) {
+	count, first, _ = arrayItemsAt(r, n)
+	return
+}
+
+// arrayItemsAt is arrayItems with the byte offset in r where each of the
+// first n elements starts.
+func arrayItemsAt(r json.RawMessage, n int) (count int, first []json.RawMessage, starts []int) {
 	dec := json.NewDecoder(bytes.NewReader(r))
 	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
 		return
@@ -89,6 +140,7 @@ func arrayItems(r json.RawMessage, n int) (count int, first []json.RawMessage) {
 		}
 		if count < n {
 			first = append(first, v)
+			starts = append(starts, int(dec.InputOffset())-len(v))
 		}
 		count++
 	}
@@ -138,7 +190,28 @@ func jsonPreview(doc string, lineBytes int) (outline, pretty string, ok bool) {
 	if err := json.Indent(&pb, []byte(doc), "", "  "); err != nil {
 		return "", "", false
 	}
-	pretty = pb.String() + "\n"
+	return jsonOutline(doc, lineBytes, nil), pb.String() + "\n", true
+}
+
+// jsonOutline renders the outline. With lineOf (a byte offset of doc → line in
+// the original), every entry carries the original line where its key starts
+// and every sample its line span, so read-lines on the original reaches it.
+func jsonOutline(doc string, lineBytes int, lineOf func(int) int) string {
+	at := func(off int) string {
+		if lineOf == nil {
+			return ""
+		}
+		return fmt.Sprintf("L%d ", lineOf(off))
+	}
+	span := func(s, e int) string {
+		if lineOf == nil {
+			return ""
+		}
+		if a, b := lineOf(s), lineOf(e); a != b {
+			return fmt.Sprintf("L%d-L%d ", a, b)
+		}
+		return fmt.Sprintf("L%d ", lineOf(s))
+	}
 	root := json.RawMessage(doc)
 	var lines []string
 	add := func(s string) {
@@ -148,24 +221,26 @@ func jsonPreview(doc string, lineBytes int) (outline, pretty string, ok bool) {
 			lines = append(lines, "  …")
 		}
 	}
-	var walk func(path string, r json.RawMessage, depth int)
-	walk = func(path string, r json.RawMessage, depth int) {
-		add("  " + path + ": " + summary(r))
+	// walk: r starts at absolute offset base; its key ends at keyAt.
+	var walk func(path string, r json.RawMessage, depth, keyAt, base int)
+	walk = func(path string, r json.RawMessage, depth, keyAt, base int) {
+		add("  " + at(keyAt) + path + ": " + summary(r))
 		if depth >= jsonDepth || rawKind(r) != "object" {
 			return
 		}
-		keys, vals := objectFields(r)
+		keys, vals, ke, vs := objectFieldsAt(r)
 		for i, k := range keys {
-			walk(path+"."+k, vals[i], depth+1)
+			walk(path+"."+k, vals[i], depth+1, base+ke[i], base+vs[i])
 		}
 	}
 	var samples []string
-	sample := func(label string, arr json.RawMessage) {
-		_, first := arrayItems(arr, jsonItems)
+	sample := func(label string, arr json.RawMessage, base int) {
+		_, first, starts := arrayItemsAt(arr, jsonItems)
 		for i, it := range first {
 			var cb bytes.Buffer
 			_ = json.Compact(&cb, it)
-			samples = append(samples, fmt.Sprintf("  %s[%d] %s", label, i, clip(cb.String(), lineBytes)))
+			s := base + starts[i]
+			samples = append(samples, fmt.Sprintf("  %s[%d] %s%s", label, i, span(s, s+len(it)-1), clip(cb.String(), lineBytes)))
 		}
 	}
 	var head string
@@ -173,31 +248,35 @@ func jsonPreview(doc string, lineBytes int) (outline, pretty string, ok bool) {
 	case "array":
 		n, _ := arrayItems(root, 0)
 		head = fmt.Sprintf("JSON array, %d items, %d bytes", n, len(doc))
-		add("  [] : " + summary(root))
+		add("  " + at(0) + "[] : " + summary(root))
 		if n > 0 {
-			_, first := arrayItems(root, 1)
+			_, first, st := arrayItemsAt(root, 1)
 			if rawKind(first[0]) == "object" {
-				keys, vals := objectFields(first[0])
+				keys, vals, ke, vs := objectFieldsAt(first[0])
 				for i, k := range keys {
-					walk("[]."+k, vals[i], 2)
+					walk("[]."+k, vals[i], 2, st[0]+ke[i], st[0]+vs[i])
 				}
 			}
 		}
-		sample("", root)
+		sample("", root, 0)
 	default:
-		keys, vals := objectFields(root)
+		keys, vals, ke, vs := objectFieldsAt(root)
 		head = fmt.Sprintf("JSON object, %d keys, %d bytes", len(keys), len(doc))
 		arrs := 0
 		for i, k := range keys {
-			walk(k, vals[i], 1)
+			walk(k, vals[i], 1, ke[i], vs[i])
 			if rawKind(vals[i]) == "array" && arrs < jsonMaxArrs {
 				arrs++
-				sample(k, vals[i])
+				sample(k, vals[i], vs[i])
 			}
 		}
 	}
 	var b strings.Builder
-	b.WriteString(head + " (outline to depth 3; sample = first 3 items of each top-level array)\n")
+	how := ""
+	if lineOf != nil {
+		how = "; Lnn = line in the original"
+	}
+	b.WriteString(head + " (outline to depth 3; sample = first 3 items of each top-level array" + how + ")\n")
 	for _, l := range lines {
 		b.WriteString(l + "\n")
 	}
@@ -207,5 +286,5 @@ func jsonPreview(doc string, lineBytes int) (outline, pretty string, ok bool) {
 			b.WriteString(s + "\n")
 		}
 	}
-	return b.String(), pretty, true
+	return b.String()
 }
