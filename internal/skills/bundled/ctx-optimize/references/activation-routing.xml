@@ -37,7 +37,7 @@
     </route>
 
     <route id="read-lines" group="answer">
-      <when>a tool result ends with `Original: <path>` (a compressed preview), you need the exact lines it omitted, a bigger compress threshold, or the opt-in hooks</when>
+      <when>a tool result starts with `Original: <path>` (a compressed preview), you need the exact lines it omitted, a bigger compress threshold, or the opt-in hooks</when>
       <goal>Recover exact original lines, with their numbers, from the saved artifact instead of re-running the command or reading the whole file.</goal>
       <cmd>ctx-optimize read-lines &lt;path&gt; --from N --to M  (also: compress [--command C] [--exit-code N] | install --claude --compress --session-check | config compress.lines N)</cmd>
       <note>No model. read-lines reads only ctx-optimize artifacts and never recompresses. ctx-optimize's own output is never compressed. Claude Code only for the automatic hook; Devin ignores result replacement. Guide: references/compress.md.</note>

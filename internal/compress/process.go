@@ -13,8 +13,18 @@ type Input struct {
 	Command  string // the command or tool invocation that produced Text, if known
 	Text     string // the exact output
 	ExitCode *int   // the command's real exit status, if known
-	Note     string // one line the preview carries before "Original:" (e.g. a host's copy may be partial)
+	Note     string // one line the preview carries in its head, after the pointer and exit status (e.g. a host's copy may be partial)
+	// HeadBytes > 0: the host will show the model only about this many bytes
+	// of the answer (Claude Code re-saves a Bash result whose original passed
+	// its 30,000-char limit and shows the first ~2 KB). A line preview then
+	// shrinks its line budget until the whole answer fits (ADR 2026-11-28-hint-first).
+	HeadBytes int
 }
+
+// ClaudeSpillHead is the budget for a Claude Bash result the host spilled:
+// measured 2026-11-28 (Claude Code 2.1.332), the model sees at most ~1,980
+// bytes cut at a line end; 1,800 leaves room for a long artifact path.
+const ClaudeSpillHead = 1800
 
 // BypassCommand reports whether a command is ctx-optimize's own (including
 // `code run`, queries and `read-lines`): its output is never compressed, no
@@ -127,32 +137,39 @@ func previewAnswer(preview string, in Input, path string, from, to int) string {
 	// was huge and shows the model only the first ~2 KB of what the hook
 	// returned (seen live, 2026-11-28), so a trailing pointer can be cut off.
 	var b strings.Builder
-	fmt.Fprintf(&b, "Original: %s\n", path)
-	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, from, to)
+	writePointer(&b, in, path, from, to)
+	b.WriteString(preview)
+	return b.String()
+}
+
+// writePointer writes the head every line preview starts with (ADR
+// 2026-11-28-hint-first): where the original lives, the read-lines command,
+// then the exit status and the host note, all before any numbered line.
+func writePointer(b *strings.Builder, in Input, path string, from, to int) {
+	fmt.Fprintf(b, "Original: %s\n", path)
+	fmt.Fprintf(b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, from, to)
 	if in.ExitCode != nil {
-		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+		fmt.Fprintf(b, "exit status: %d\n", *in.ExitCode)
 	}
 	if in.Note != "" {
 		b.WriteString(in.Note + "\n")
 	}
-	b.WriteString(preview)
-	return b.String()
 }
 
 // jsonAnswer is the JSON-aware replacement: outline, then where the exact
 // bytes (Original) and the line-addressable pretty copy live.
 func jsonAnswer(outline string, in Input, path, pretty string, prettyLines int) string {
-	var b strings.Builder
-	b.WriteString(outline)
+	var b strings.Builder // pointer first (ADR 2026-11-28-hint-first)
+	fmt.Fprintf(&b, "Original (exact bytes, one line): %s\n", path)
+	fmt.Fprintf(&b, "Pretty copy (%d lines, one value per line, same key order): %s\n", prettyLines, pretty)
+	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from 1 --to 100\n", pretty)
 	if in.ExitCode != nil {
 		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
 	}
 	if in.Note != "" {
 		b.WriteString(in.Note + "\n")
 	}
-	fmt.Fprintf(&b, "\nOriginal (exact bytes, one line): %s\n", path)
-	fmt.Fprintf(&b, "Pretty copy (%d lines, one value per line, same key order): %s\n", prettyLines, pretty)
-	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from 1 --to 100\n", pretty)
+	b.WriteString(outline)
 	return b.String()
 }
 
@@ -166,15 +183,8 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 			gap = [2]int{1, len(lines)}
 		}
 		var b strings.Builder
+		writePointer(&b, in, path, gap[0], gap[1])
 		b.WriteString(preview)
-		if in.ExitCode != nil {
-			fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
-		}
-		if in.Note != "" {
-			b.WriteString(in.Note + "\n")
-		}
-		fmt.Fprintf(&b, "\nOriginal: %s\n", path)
-		fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, gap[0], gap[1])
 		return b.String()
 	}
 	// Classify every line once; both renderings share it and the run spans.
@@ -193,6 +203,14 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 	}
 	pp, gp := render(lines, keep, nil, nil, o, notes)
 	cands = append(cands, build(pp, gp))
+	if in.HeadBytes > 0 && o.MaxLines > 3 && shortest(cands) > in.HeadBytes {
+		// The host shows only the head: fewer lines (errors keep priority in
+		// budgetKeep) and shorter clips until the whole answer is visible.
+		t := o
+		t.MaxLines = max(3, o.MaxLines/2)
+		t.LineBytes = min(o.LineBytes, 160)
+		return bestPreview(lines, in, t, path)
+	}
 	best := ""
 	for _, c := range cands {
 		if len(c) < len(in.Text) && (best == "" || len(c) < len(best)) {
@@ -200,6 +218,16 @@ func bestPreview(lines []string, in Input, o Options, path string) (string, bool
 		}
 	}
 	return best, best != ""
+}
+
+func shortest(cs []string) int {
+	n := -1
+	for _, c := range cs {
+		if n < 0 || len(c) < n {
+			n = len(c)
+		}
+	}
+	return n
 }
 
 // contentLines counts the preview lines that show original text ("N | …").

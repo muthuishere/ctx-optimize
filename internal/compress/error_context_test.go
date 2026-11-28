@@ -68,8 +68,12 @@ func check(t *testing.T, name, text string, o Options) (out string, shown map[in
 		}
 	}
 	var body []string
-	for _, l := range strings.Split(out, "\n") {
-		if l == "" || strings.HasPrefix(l, "exit status") {
+	all := strings.Split(out, "\n")
+	for len(all) > 0 && (strings.HasPrefix(all[0], "Original: ") || strings.HasPrefix(all[0], "Read specific lines: ") || strings.HasPrefix(all[0], "exit status")) {
+		all = all[1:] // the pointer head (ADR 2026-11-28-hint-first)
+	}
+	for _, l := range all {
+		if l == "" {
 			break
 		}
 		body = append(body, l)
@@ -392,7 +396,7 @@ func TestWarningNoteCoversItsRunWithoutBogusGap(t *testing.T) {
 	if !strings.Contains(out, "x50 identical, lines 31-80") {
 		t.Errorf("missing note:\n%s", out)
 	}
-	if strings.HasSuffix(strings.SplitN(out, "\n\nOriginal", 2)[0], "...") && strings.Contains(out, "80 | warning: dup") {
+	if strings.HasSuffix(strings.TrimSuffix(out, "\n"), "\n...") && strings.Contains(out, "80 | warning: dup") {
 		t.Errorf("bogus trailing gap after the note:\n%s", out)
 	}
 }
