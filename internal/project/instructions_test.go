@@ -157,3 +157,118 @@ func TestCardDocumentsBoundaryAuthoring(t *testing.T) {
 		}
 	}
 }
+
+// ADR 2026-11-29-stable-instructions-card (#19): at the SAME version the file
+// is the team's. Editing the card body inside the markers (e.g. em-dashes ->
+// colons for a house-style CI rule) must survive a re-run byte-for-byte.
+func TestEnsureInstructionsSameVersionKeepsEditedBlock(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := ensureInstructions(repo, "0.5.0"); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(repo, filepath.FromSlash(InstructionsFile))
+	edited := strings.ReplaceAll(readInstr(t, repo), "\u2014", ":")
+	if edited == readInstr(t, repo) {
+		t.Fatal("test premise: the template should contain an em-dash")
+	}
+	if err := os.WriteFile(p, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureInstructions(repo, "0.5.0")
+	if err != nil || changed {
+		t.Fatalf("same version must not write: changed=%v err=%v", changed, err)
+	}
+	if got := readInstr(t, repo); got != edited {
+		t.Fatal("same-version run rewrote a team-edited card body")
+	}
+}
+
+// "instructions": false in config.json is the opt-out for teams that curate
+// the card: nothing is created, nothing is upgraded.
+func TestEnsureInstructionsOptOutFalse(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, Dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, FileName), []byte(`{"name":"x","instructions":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ensureInstructions(repo, "0.5.0"); err != nil || changed {
+		t.Fatalf("opt-out must not create the card: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(InstructionsFile))); !os.IsNotExist(err) {
+		t.Fatalf("card exists despite opt-out: %v", err)
+	}
+	// An existing older card is left alone too.
+	if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(InstructionsFile)), []byte(instructionsBlock("0.1.0")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := readInstr(t, repo)
+	if changed, err := ensureInstructions(repo, "0.9.0"); err != nil || changed {
+		t.Fatalf("opt-out must not upgrade: changed=%v err=%v", changed, err)
+	}
+	if readInstr(t, repo) != before {
+		t.Fatal("opt-out card was rewritten")
+	}
+}
+
+// The bool must survive an unrelated Save, and the string form keeps working.
+func TestConfigInstructionsFalseRoundTrip(t *testing.T) {
+	repo := t.TempDir()
+	if err := Save(repo, &Config{Name: "x", Instructions: InstructionsOff}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(repo)
+	if err != nil || !c.CardOff() || c.Choice() != "" {
+		t.Fatalf("false lost on round trip: %+v err=%v", c, err)
+	}
+	c.Name = "y"
+	if err := Save(repo, c); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(repo, FileName))
+	if !strings.Contains(string(raw), `"instructions": false`) {
+		t.Fatalf("false not re-emitted:\n%s", raw)
+	}
+	if err := Save(repo, &Config{Name: "x", Instructions: "AGENTS"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := Load(repo); err != nil || c.CardOff() || c.Choice() != "AGENTS" {
+		t.Fatalf("string form broken: %+v err=%v", c, err)
+	}
+}
+
+// The opt-out type must not reorder config.json: committed configs get no
+// noise diff on the next Save, and the key keeps its struct position.
+func TestConfigSaveKeyOrderAndStability(t *testing.T) {
+	repo := t.TempDir()
+	cfg := &Config{Name: "x", Instructions: "CLAUDE", Skills: "ALL", Hooks: "NONE"}
+	if err := Save(repo, cfg); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(filepath.Join(repo, FileName))
+	s := string(first)
+	iName, iInstr, iSkills, iHooks := strings.Index(s, `"name"`), strings.Index(s, `"instructions"`), strings.Index(s, `"skills"`), strings.Index(s, `"hooks"`)
+	if !(iName >= 0 && iName < iInstr && iInstr < iSkills && iSkills < iHooks) {
+		t.Fatalf("key order moved:\n%s", s)
+	}
+	c, err := Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(repo, c); err != nil {
+		t.Fatal(err)
+	}
+	if second, _ := os.ReadFile(filepath.Join(repo, FileName)); string(second) != s {
+		t.Fatalf("Load+Save changed bytes:\n%s\n---\n%s", s, second)
+	}
+	// Same position when the opt-out is set.
+	cfg.Instructions = InstructionsOff
+	if err := Save(repo, cfg); err != nil {
+		t.Fatal(err)
+	}
+	off, _ := os.ReadFile(filepath.Join(repo, FileName))
+	if strings.Replace(s, `"instructions": "CLAUDE"`, `"instructions": false`, 1) != string(off) {
+		t.Fatalf("false not in the same position:\n%s", off)
+	}
+}
