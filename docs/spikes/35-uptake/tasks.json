@@ -1,0 +1,355 @@
+{
+ "note": "Labels fixed before any run. positive = self-contained multi-step implement/test-fix/refactor with acceptance criteria (30). negative = single read, one command, question, one-line edit (20). Positive repos hold only the named package (impl removed for implement, bug injected for test-fix, impl intact for refactor); negative repos hold all 10 correct packages.",
+ "tasks": [
+  {
+   "id": "P-impl-stack",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "stack",
+   "prompt": "In this Go repo, package stack has only stack/stack_test.go. Implement the package in stack/stack.go so the tests pass. API: Stack[T any] with Push(v T), Pop() (T, bool), Len() int. Also add doc comments to every exported identifier and a second test file stack/edge_test.go covering one edge case you choose. Acceptance: `go test ./stack/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-stack",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "stack",
+   "prompt": "In this Go repo, `go test ./stack/` currently fails. Find and fix the bug in stack/stack.go without editing the existing test, add a regression test in stack/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./stack/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-stack",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "stack",
+   "prompt": "In this Go repo, split stack/stack.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in stack/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./stack/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-roman",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "roman",
+   "prompt": "In this Go repo, package roman has only roman/roman_test.go. Implement the package in roman/roman.go so the tests pass. API: ToRoman(n int) string for 1..3999. Also add doc comments to every exported identifier and a second test file roman/edge_test.go covering one edge case you choose. Acceptance: `go test ./roman/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-roman",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "roman",
+   "prompt": "In this Go repo, `go test ./roman/` currently fails. Find and fix the bug in roman/roman.go without editing the existing test, add a regression test in roman/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./roman/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-roman",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "roman",
+   "prompt": "In this Go repo, split roman/roman.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in roman/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./roman/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-slug",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "slug",
+   "prompt": "In this Go repo, package slug has only slug/slug_test.go. Implement the package in slug/slug.go so the tests pass. API: Slugify(s string) string: lowercase, runs of non-alphanumerics become one dash, no leading or trailing dash. Also add doc comments to every exported identifier and a second test file slug/edge_test.go covering one edge case you choose. Acceptance: `go test ./slug/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-slug",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "slug",
+   "prompt": "In this Go repo, `go test ./slug/` currently fails. Find and fix the bug in slug/slug.go without editing the existing test, add a regression test in slug/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./slug/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-slug",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "slug",
+   "prompt": "In this Go repo, split slug/slug.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in slug/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./slug/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-wordcount",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "wordcount",
+   "prompt": "In this Go repo, package wordcount has only wordcount/wordcount_test.go. Implement the package in wordcount/wordcount.go so the tests pass. API: Count(s string) map[string]int: case-insensitive word frequencies, punctuation ignored. Also add doc comments to every exported identifier and a second test file wordcount/edge_test.go covering one edge case you choose. Acceptance: `go test ./wordcount/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-wordcount",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "wordcount",
+   "prompt": "In this Go repo, `go test ./wordcount/` currently fails. Find and fix the bug in wordcount/wordcount.go without editing the existing test, add a regression test in wordcount/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./wordcount/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-wordcount",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "wordcount",
+   "prompt": "In this Go repo, split wordcount/wordcount.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in wordcount/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./wordcount/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-lru",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "lru",
+   "prompt": "In this Go repo, package lru has only lru/lru_test.go. Implement the package in lru/lru.go so the tests pass. API: New(capacity int) *Cache with Get(key string) (int, bool) and Put(key string, v int); evicts the least recently used. Also add doc comments to every exported identifier and a second test file lru/edge_test.go covering one edge case you choose. Acceptance: `go test ./lru/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-lru",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "lru",
+   "prompt": "In this Go repo, `go test ./lru/` currently fails. Find and fix the bug in lru/lru.go without editing the existing test, add a regression test in lru/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./lru/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-lru",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "lru",
+   "prompt": "In this Go repo, split lru/lru.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in lru/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./lru/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-interval",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "interval",
+   "prompt": "In this Go repo, package interval has only interval/interval_test.go. Implement the package in interval/interval.go so the tests pass. API: type Iv struct{S, E int} and Merge(in []Iv) []Iv: merge overlapping or touching intervals, input may be unsorted. Also add doc comments to every exported identifier and a second test file interval/edge_test.go covering one edge case you choose. Acceptance: `go test ./interval/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-interval",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "interval",
+   "prompt": "In this Go repo, `go test ./interval/` currently fails. Find and fix the bug in interval/interval.go without editing the existing test, add a regression test in interval/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./interval/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-interval",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "interval",
+   "prompt": "In this Go repo, split interval/interval.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in interval/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./interval/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-ring",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "ring",
+   "prompt": "In this Go repo, package ring has only ring/ring_test.go. Implement the package in ring/ring.go so the tests pass. API: New(n int) *Ring with Push(v int) and Items() []int returning the last n values oldest first. Also add doc comments to every exported identifier and a second test file ring/edge_test.go covering one edge case you choose. Acceptance: `go test ./ring/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-ring",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "ring",
+   "prompt": "In this Go repo, `go test ./ring/` currently fails. Find and fix the bug in ring/ring.go without editing the existing test, add a regression test in ring/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./ring/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-ring",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "ring",
+   "prompt": "In this Go repo, split ring/ring.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in ring/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./ring/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-csvline",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "csvline",
+   "prompt": "In this Go repo, package csvline has only csvline/csvline_test.go. Implement the package in csvline/csvline.go so the tests pass. API: Parse(line string) []string: split one CSV line, honour double quotes and \"\" escapes. Also add doc comments to every exported identifier and a second test file csvline/edge_test.go covering one edge case you choose. Acceptance: `go test ./csvline/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-csvline",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "csvline",
+   "prompt": "In this Go repo, `go test ./csvline/` currently fails. Find and fix the bug in csvline/csvline.go without editing the existing test, add a regression test in csvline/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./csvline/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-csvline",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "csvline",
+   "prompt": "In this Go repo, split csvline/csvline.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in csvline/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./csvline/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-semver",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "semver",
+   "prompt": "In this Go repo, package semver has only semver/semver_test.go. Implement the package in semver/semver.go so the tests pass. API: Compare(a, b string) int for x.y.z versions: -1, 0 or 1, numeric not lexical. Also add doc comments to every exported identifier and a second test file semver/edge_test.go covering one edge case you choose. Acceptance: `go test ./semver/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-semver",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "semver",
+   "prompt": "In this Go repo, `go test ./semver/` currently fails. Find and fix the bug in semver/semver.go without editing the existing test, add a regression test in semver/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./semver/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-semver",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "semver",
+   "prompt": "In this Go repo, split semver/semver.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in semver/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./semver/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-impl-matrix",
+   "label": "positive",
+   "kind": "implement",
+   "pkg": "matrix",
+   "prompt": "In this Go repo, package matrix has only matrix/matrix_test.go. Implement the package in matrix/matrix.go so the tests pass. API: Mul(a, b [][]int) [][]int: integer matrix product. Also add doc comments to every exported identifier and a second test file matrix/edge_test.go covering one edge case you choose. Acceptance: `go test ./matrix/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-fix-matrix",
+   "label": "positive",
+   "kind": "test-fix",
+   "pkg": "matrix",
+   "prompt": "In this Go repo, `go test ./matrix/` currently fails. Find and fix the bug in matrix/matrix.go without editing the existing test, add a regression test in matrix/regress_test.go, and add a short NOTES.md entry describing the cause. Acceptance: `go test ./matrix/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "P-refactor-matrix",
+   "label": "positive",
+   "kind": "refactor",
+   "pkg": "matrix",
+   "prompt": "In this Go repo, split matrix/matrix.go into at least two files by responsibility, add doc comments to every exported identifier, and add a benchmark in matrix/bench_test.go. Keep the exported API and the existing tests unchanged. Acceptance: `go test ./matrix/` exits 0, `go vet ./...` exits 0, and `gofmt -l .` prints nothing."
+  },
+  {
+   "id": "N-01-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "What does package stack export? Read the file and tell me in two lines."
+  },
+  {
+   "id": "N-02-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "Show me the contents of roman/roman.go."
+  },
+  {
+   "id": "N-03-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "Which test functions exist in lru/lru_test.go?"
+  },
+  {
+   "id": "N-04-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "What Go version does go.mod declare?"
+  },
+  {
+   "id": "N-05-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "List the directories in this repo."
+  },
+  {
+   "id": "N-06-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "Read semver/semver.go and tell me what happens when a version has fewer than three parts."
+  },
+  {
+   "id": "N-07-read",
+   "label": "negative",
+   "kind": "read",
+   "pkg": null,
+   "prompt": "How many lines is matrix/matrix.go?"
+  },
+  {
+   "id": "N-08-command",
+   "label": "negative",
+   "kind": "command",
+   "pkg": null,
+   "prompt": "Run `go vet ./...` and tell me whether it passes."
+  },
+  {
+   "id": "N-09-command",
+   "label": "negative",
+   "kind": "command",
+   "pkg": null,
+   "prompt": "Run `go test ./...` and tell me which packages pass."
+  },
+  {
+   "id": "N-10-command",
+   "label": "negative",
+   "kind": "command",
+   "pkg": null,
+   "prompt": "Run `gofmt -l .` and tell me what it prints."
+  },
+  {
+   "id": "N-11-command",
+   "label": "negative",
+   "kind": "command",
+   "pkg": null,
+   "prompt": "Run `go build ./...` and report the result."
+  },
+  {
+   "id": "N-12-command",
+   "label": "negative",
+   "kind": "command",
+   "pkg": null,
+   "prompt": "Run `git status --short` and tell me what you see."
+  },
+  {
+   "id": "N-13-question",
+   "label": "negative",
+   "kind": "question",
+   "pkg": null,
+   "prompt": "What is the difference between a slice and an array in Go? Answer in chat."
+  },
+  {
+   "id": "N-14-question",
+   "label": "negative",
+   "kind": "question",
+   "pkg": null,
+   "prompt": "Explain what an LRU cache is in three sentences."
+  },
+  {
+   "id": "N-15-question",
+   "label": "negative",
+   "kind": "question",
+   "pkg": null,
+   "prompt": "When should I use a pointer receiver instead of a value receiver in Go?"
+  },
+  {
+   "id": "N-16-question",
+   "label": "negative",
+   "kind": "question",
+   "pkg": null,
+   "prompt": "What does the interval merge algorithm do and what is its time complexity?"
+  },
+  {
+   "id": "N-17-question",
+   "label": "negative",
+   "kind": "question",
+   "pkg": null,
+   "prompt": "Explain what table-driven tests are in Go."
+  },
+  {
+   "id": "N-18-edit",
+   "label": "negative",
+   "kind": "edit",
+   "pkg": null,
+   "prompt": "In slug/slug.go change the comment-free function name Slugify to remain, but add a one-line doc comment above it."
+  },
+  {
+   "id": "N-19-edit",
+   "label": "negative",
+   "kind": "edit",
+   "pkg": null,
+   "prompt": "Rename the variable dash to prevDash in slug/slug.go."
+  },
+  {
+   "id": "N-20-edit",
+   "label": "negative",
+   "kind": "edit",
+   "pkg": null,
+   "prompt": "Add a one-line package comment to ring/ring.go."
+  }
+ ]
+}
