@@ -12,7 +12,8 @@ for (const file of process.argv.slice(2)) {
   for (const r of rows) { // verified = fixture tests pass AND the original test file is byte-identical (positives only)
     const pkg = r.id.split('-').slice(2).join('-');
     r.verified = false;
-    if (r.label === 'positive') { const p = FIX.find(x => x.name === pkg); const tf = join(r.tmp, 'repo', pkg, pkg + '_test.go');
+    if (r.verify) r.verified = !!r.verify.ok;
+    else if (r.label === 'positive') { const p = FIX.find(x => x.name === pkg); const tf = join(r.tmp, 'repo', pkg, pkg + '_test.go');
       r.verified = r.go_test_pass && existsSync(tf) && readFileSync(tf, 'utf8') === p.test; }
     r.spawned = r.agent_called || (r.spawns || []).length > 0 || (r.calls || []).some(c => /subagent/.test(c));
     r.ptok = host === 'claude' ? (r.parent_tokens?.prompt || 0) + (r.parent_tokens?.out || 0) : (r.metrics?.total_prompt_tokens || 0) + (r.metrics?.total_completion_tokens || 0);
@@ -29,5 +30,7 @@ for (const file of process.argv.slice(2)) {
   const calls = {}; for (const r of rows) for (const c of r.calls || []) { const k = c.split(':')[0]; calls[k] = (calls[k] || 0) + 1; }
   out.push('', 'spawn types (type|model param): ' + JSON.stringify(types), host === 'devin' ? 'tool call counts: ' + JSON.stringify(calls) : 'tool counts: ' + JSON.stringify(rows.flatMap(r => r.tools || []).reduce((a, t) => (a[t.n + (t.p ? '(child)' : '')] = (a[t.n + (t.p ? '(child)' : '')] || 0) + 1, a), {})));
   out.push('hook rows: ' + rows.reduce((a, r) => a + r.hook_rows, 0) + '; with agent_id: ' + rows.reduce((a, r) => a + (r.hook_samples || []).filter(h => h.agent_id).length, 0) + '; load1 mean ' + f1(avg(rows.map(r => r.load1))));
+  if (host === 'claude' && rows.some(r => r.tok)) { const cs = {}; let n = 0, oc = 0, tc = 0, err = 0; for (const r of rows) { if (!r.tok) continue; n++; for (const [k, v] of Object.entries(r.tok.by_category)) cs[k] = (cs[k] || 0) + v; oc += r.cost_split_usd.output; tc += r.cost_split_usd.sum; err = Math.max(err, Math.abs(r.reconcile.output_err || 0)); }
+    out.push('', `output tokens per run by category (mean of ${n}; apportioned, thinking exact): ` + JSON.stringify(Object.fromEntries(Object.entries(cs).map(([k, v]) => [k, Math.round(v / n)]))), `output cost share of total cost: ${(oc / (tc || 1) * 100).toFixed(1)}%; max |output-token reconcile error| vs result event: ${(err * 100).toFixed(3)}%`); }
   console.log(out.join('\n') + '\n');
 }

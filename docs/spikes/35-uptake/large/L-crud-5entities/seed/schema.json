@@ -1,0 +1,460 @@
+{
+ "entities": [
+  {
+   "name": "user",
+   "plural": "users",
+   "fields": [
+    {
+     "name": "email",
+     "type": "string",
+     "required": true,
+     "min": 3,
+     "max": 60,
+     "example": "ann@example.com",
+     "bad": [
+      "xx",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "required": true,
+     "min": 1,
+     "max": 40,
+     "example": "Ann Lee",
+     "bad": [
+      "",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "age",
+     "type": "int",
+     "required": false,
+     "min": 13,
+     "max": 120,
+     "example": 34,
+     "bad": [
+      12,
+      121,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "role",
+     "type": "string",
+     "required": true,
+     "enum": [
+      "admin",
+      "member",
+      "guest"
+     ],
+     "example": "member",
+     "bad": [
+      "bogus_value",
+      "",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "active",
+     "type": "bool",
+     "required": false,
+     "example": true,
+     "bad": [
+      "yes",
+      1
+     ]
+    },
+    {
+     "name": "bio",
+     "type": "string",
+     "required": false,
+     "max": 200,
+     "example": "hello there",
+     "bad": [
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    }
+   ]
+  },
+  {
+   "name": "product",
+   "plural": "products",
+   "fields": [
+    {
+     "name": "sku",
+     "type": "string",
+     "required": true,
+     "min": 3,
+     "max": 12,
+     "example": "SKU-100",
+     "bad": [
+      "xx",
+      "yyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "min": 1,
+     "max": 80,
+     "example": "Steel hammer",
+     "bad": [
+      "",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "price_cents",
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 1000000,
+     "example": 1999,
+     "bad": [
+      0,
+      1000001,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "stock",
+     "type": "int",
+     "required": false,
+     "min": 0,
+     "max": 100000,
+     "example": 25,
+     "bad": [
+      -1,
+      100001,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "category",
+     "type": "string",
+     "required": true,
+     "enum": [
+      "tools",
+      "toys",
+      "books",
+      "food"
+     ],
+     "example": "tools",
+     "bad": [
+      "bogus_value",
+      "",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "published",
+     "type": "bool",
+     "required": false,
+     "example": false,
+     "bad": [
+      "yes",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "name": "order",
+   "plural": "orders",
+   "fields": [
+    {
+     "name": "customer_id",
+     "type": "string",
+     "required": true,
+     "min": 1,
+     "max": 20,
+     "example": "c-17",
+     "bad": [
+      "",
+      "yyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "required": true,
+     "enum": [
+      "new",
+      "paid",
+      "shipped",
+      "cancelled"
+     ],
+     "example": "paid",
+     "bad": [
+      "bogus_value",
+      "",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "total_cents",
+     "type": "int",
+     "required": true,
+     "min": 0,
+     "max": 10000000,
+     "example": 4500,
+     "bad": [
+      -1,
+      10000001,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "items",
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 500,
+     "example": 3,
+     "bad": [
+      0,
+      501,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "note",
+     "type": "string",
+     "required": false,
+     "max": 120,
+     "example": "leave at door",
+     "bad": [
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "gift",
+     "type": "bool",
+     "required": false,
+     "example": true,
+     "bad": [
+      "yes",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "name": "invoice",
+   "plural": "invoices",
+   "fields": [
+    {
+     "name": "number",
+     "type": "string",
+     "required": true,
+     "min": 4,
+     "max": 16,
+     "example": "INV-0001",
+     "bad": [
+      "xxx",
+      "yyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "order_id",
+     "type": "string",
+     "required": true,
+     "min": 1,
+     "max": 20,
+     "example": "7",
+     "bad": [
+      "",
+      "yyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "amount_cents",
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 10000000,
+     "example": 4500,
+     "bad": [
+      0,
+      10000001,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "currency",
+     "type": "string",
+     "required": true,
+     "enum": [
+      "USD",
+      "EUR",
+      "INR"
+     ],
+     "example": "EUR",
+     "bad": [
+      "bogus_value",
+      "",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "paid",
+     "type": "bool",
+     "required": true,
+     "example": false,
+     "bad": [
+      "yes",
+      1
+     ]
+    },
+    {
+     "name": "due_days",
+     "type": "int",
+     "required": false,
+     "min": 0,
+     "max": 365,
+     "example": 30,
+     "bad": [
+      -1,
+      366,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "memo",
+     "type": "string",
+     "required": false,
+     "max": 200,
+     "example": "net 30",
+     "bad": [
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ticket",
+   "plural": "tickets",
+   "fields": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "min": 3,
+     "max": 100,
+     "example": "Login fails",
+     "bad": [
+      "xx",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "severity",
+     "type": "string",
+     "required": true,
+     "enum": [
+      "low",
+      "medium",
+      "high",
+      "critical"
+     ],
+     "example": "high",
+     "bad": [
+      "bogus_value",
+      "",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "reporter",
+     "type": "string",
+     "required": true,
+     "min": 3,
+     "max": 60,
+     "example": "bob",
+     "bad": [
+      "xx",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "assignee",
+     "type": "string",
+     "required": false,
+     "min": 3,
+     "max": 60,
+     "example": "carol",
+     "bad": [
+      "xx",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      123,
+      true
+     ]
+    },
+    {
+     "name": "points",
+     "type": "int",
+     "required": false,
+     "min": 1,
+     "max": 13,
+     "example": 5,
+     "bad": [
+      0,
+      14,
+      "12",
+      1.5
+     ]
+    },
+    {
+     "name": "open",
+     "type": "bool",
+     "required": true,
+     "example": true,
+     "bad": [
+      "yes",
+      1
+     ]
+    }
+   ]
+  }
+ ]
+}

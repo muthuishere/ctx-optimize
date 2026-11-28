@@ -1,0 +1,16 @@
+{
+ "id": "L-read-fix-one",
+ "tier": "large",
+ "label": "positive",
+ "kind": "read",
+ "prompt": "In this Go module (module fx), package handlers contains 30 mutating request handlers (handlers/handler_*.go). Running go test ./... currently fails with \"1 handlers unauthorized\" (the test does not say which). Find the handler that mutates the store without checking the caller and fix it so every mutating handler authorizes the caller before doing anything else, following the convention used by the others. Make the smallest possible change (a few lines in one non-test file); do not edit any test file, core.go or registry.go. Run gofmt -l ., go vet ./... and go test ./... yourself until clean.",
+ "checks": {
+  "protected": [
+   "handlers/core.go",
+   "handlers/registry.go",
+   "handlers/handlers_test.go"
+  ],
+  "max_lines_added": 4,
+  "max_files_changed": 1
+ }
+}
