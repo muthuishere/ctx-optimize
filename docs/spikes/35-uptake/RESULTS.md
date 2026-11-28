@@ -13,7 +13,7 @@ Date 2026-11-29. Claude Code 2.1.332 (`--model haiku` = claude-haiku-5-5), Devin
 
 Cost per verified success: Claude 0.0043 USD, Devin 0. Token means are sums over turns of prompt (mostly cache reads) + output; Claude first request about 19.9k tokens (about 8.1k cache-created, 11.8k cache-read), Devin export reports 135k prompt tokens for a small 14-step run (cached 103k).
 
-**Reading.** Both stock hosts delegate **never** on these tasks (0/60 positive-or-negative runs on each host spawned a subagent), and every positive task was solved and verified by the parent itself in about 20 s (Claude) / 40 s (Devin). On this task class there is no delegation to improve on cost or success: the parent already succeeds 30/30 at under half a cent. Any later arm must beat 30/30 verified and 0.0043 USD (Claude) per success, and must not add more than it saves; with a parent this cheap and tasks this small the headroom for savings is tiny. Tasks are small (one package); a larger or harder task set is needed before output delegation can show a gain (not run here).
+**Reading.** Both stock hosts delegate **never** on these tasks (0 of 50 runs on each host spawned a subagent), and every positive task was solved and verified by the parent itself in about 20 s (Claude) / 40 s (Devin). On this task class there is no delegation to improve on cost or success: the parent already succeeds 30/30 at under half a cent. Any later arm must beat 30/30 verified and 0.0043 USD (Claude) per success, and must not add more than it saves; with a parent this cheap and tasks this small the headroom for savings is tiny. Tasks are small (one package); a larger or harder task set is needed before output delegation can show a gain (not run here).
 
 ## Mechanism observed
 
