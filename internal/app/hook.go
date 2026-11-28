@@ -16,6 +16,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/compressstats"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
 // cmdHook is the thin host-facing entry for lifecycle hooks (ADR 40): the host
@@ -122,6 +123,7 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		ToolInput      map[string]any  `json:"tool_input"`
 		ToolResponse   json.RawMessage `json:"tool_response"`
 		TranscriptPath string          `json:"transcript_path"`
+		Cwd            string          `json:"cwd"`
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
@@ -131,6 +133,17 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	command, _ := p.ToolInput["command"].(string)
+	if !hookSwitchOn(args, switches.InputCompression, p.Cwd) {
+		// Switched off (config input_compression/all): leave the result untouched.
+		host := "claude"
+		if p.ToolName == "exec" {
+			host = "devin"
+		}
+		rec := newHookRec(args, host, p.SessionID, p.ToolName, command)
+		rec.ev.Reason = "disabled"
+		rec.flush()
+		return
+	}
 	var resp map[string]any
 	_ = json.Unmarshal(p.ToolResponse, &resp) // a string or array response (Claude MCP) leaves resp nil
 	if p.ToolName == "exec" && resp != nil {

@@ -45,6 +45,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/sources"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 	metrics "github.com/muthuishere/ctx-optimize/internal/usage"
 	"github.com/muthuishere/ctx-optimize/internal/version"
 	"github.com/muthuishere/ctx-optimize/internal/wiki"
@@ -811,6 +812,9 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && switches.IsKey(f.args[0]) {
+		return configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+	}
 	switch len(f.args) {
 	case 0: // list
 		for _, name := range keyNames {
@@ -821,6 +825,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 				fmt.Fprintf(stdout, "%s = %s  (%s)\n", name, v, src)
 			}
 		}
+		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
@@ -829,7 +834,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	case 1, 2:
 		k, ok := keys[f.args[0]]
 		if !ok {
-			return fmt.Errorf("unknown config key %q — keys: %s", f.args[0], strings.Join(keyNames, ", "))
+			return fmt.Errorf("unknown config key %q — keys: %s, %s", f.args[0], strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
 		}
 		if len(f.args) == 1 {
 			v, _ := effective(k)
@@ -877,7 +882,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s = %s\n", f.args[0], v)
 		return nil
 	}
-	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s", strings.Join(keyNames, ", "))
+	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s, %s", strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
 }
 
 // cmdAdd is both the built-in producer runner (`add <path>`) and the
@@ -1541,8 +1546,26 @@ func cmdStatus(args []string, stdout io.Writer) error {
 			st["images"] = map[string]any{"files": imgFiles, "bytes": imgBytes, "dir": imgshrink.Dir(root)}
 		}
 	}
+	// Switches (config input_compression|image_compression|output_delegation|all):
+	// shown only when something is off, so a default store reads as before.
+	swLine, swOff := "", map[string]string{}
+	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
+		st2 := switches.Load(root, repoPath)
+		for _, k := range switches.Keys {
+			if r := st2.Effective(k); !r.On {
+				swOff[k] = "off (" + r.Source + ")"
+				swLine += " " + k + "=off"
+			}
+		}
+	}
+	if len(swOff) > 0 {
+		st["switches_off"] = swOff
+	}
 	if f.bools["json"] {
 		return emit(stdout, st)
+	}
+	if swLine != "" {
+		defer fmt.Fprintf(stdout, "switches:%s  (ctx-optimize config)\n", swLine)
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
 	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall))
@@ -3668,6 +3691,10 @@ commands:
                               hooks CLAUDE|AGENTS|ALL|NONE — platform hook
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
+                              input_compression|image_compression|
+                              output_delegation|all on|off — switches (absent
+                              = on; all=off wins; hooks stay installed and
+                              pass through; delegate run refuses)
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

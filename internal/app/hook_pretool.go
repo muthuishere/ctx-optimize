@@ -12,6 +12,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
 // hookPreTool answers PreToolUse for an agent reading an image file (Claude
@@ -37,6 +38,9 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	if devinRunsItsOwn(args, p.Transcript, "PreToolUse", skills.DevinPreToolCommand) {
 		return
+	}
+	if !hookSwitchOn(args, switches.ImageCompression, p.Cwd) {
+		return // config image_compression/all is off: the image goes through as-is
 	}
 	key, path := "", ""
 	for _, k := range []string{"file_path", "path"} {

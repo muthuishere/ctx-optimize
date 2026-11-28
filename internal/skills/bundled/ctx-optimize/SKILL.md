@@ -266,6 +266,10 @@ routing to grep is the correct behaviour, not a fallback you should apologise fo
 - `path`/`explain`/`affected` accept id, exact label, or fuzzy name; if
   resolution surprises you, show the resolved node id you actually used.
 
+## Switches — turn compression, image shrink, delegation off/on
+
+`ctx-optimize config <key> on|off` (global) or `... --project` (this repo, committable); project wins; absent = on. Keys: `input_compression` (tool-result compression hook), `image_compression` (image shrink hook), `output_delegation` (`delegate run`), `all` (master: `all off` beats the other three; `all on` does not touch them). "Disable everything" = `ctx-optimize config all off`. Off = hooks stay installed but pass through (reason `disabled` in compress.ndjson); `delegate run` refuses. Explicit verbs (`compress`, `image shrink`, `read-lines`) still work. `ctx-optimize config` lists each key's effective value and source.
+
 ## Deep guides
 
 - `./references/compress.md` — `compress` / `read-lines`: a result starting with `Original: <path>` is a compressed preview; recover exact lines with `ctx-optimize read-lines <path> --from N --to M`; opt-in hooks

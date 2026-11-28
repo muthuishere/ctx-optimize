@@ -32,6 +32,13 @@ type GlobalConfig struct {
 	// zero value means the built-in defaults.
 	Compress *CompressConfig `json:"compress,omitempty"`
 
+	// On/off switches (ADR 2026-11-29-config-switches): "on" | "off", absent =
+	// on. all=off wins over the three feature keys.
+	InputCompression string `json:"input_compression,omitempty"`
+	ImageCompression string `json:"image_compression,omitempty"`
+	OutputDelegation string `json:"output_delegation,omitempty"`
+	All              string `json:"all,omitempty"`
+
 	// Legacy v0.2.6 shape ({"agents":{"type":...}}) — read-only alias,
 	// never written back.
 	LegacyAgents *struct {

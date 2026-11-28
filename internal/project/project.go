@@ -191,6 +191,13 @@ type Config struct {
 	// justify, and it yields a wiki that is both incomplete and still large.
 	// Whether a per-file wiki is wanted is the repo's call, not ours (#9).
 	Wiki *bool `json:"wiki,omitempty"`
+
+	// On/off switches (ADR 2026-11-29-config-switches): "on" | "off", absent
+	// = inherit global (default on). Placed last so old files stay identical.
+	InputCompression string `json:"input_compression,omitempty"`
+	ImageCompression string `json:"image_compression,omitempty"`
+	OutputDelegation string `json:"output_delegation,omitempty"`
+	All              string `json:"all,omitempty"`
 }
 
 // InstructionsChoice is the "instructions" config key: the pointer-file
