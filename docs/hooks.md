@@ -35,6 +35,13 @@ output); after compression 526 bytes, artifact holds all 20,000 lines. A failing
 (full 108,894), artifact 20,000 lines, `read-lines` line 10000 ok; 3,000 lines with longer text, exit 1: 24,181 → 1,927 bytes (full 85,893),
 artifact 3,000 lines, `read-lines` line 1500 ok. Byte counts after compression include the artifact path, so they vary with the store location.
 
+**Claude's Grep, Glob and WebFetch are off by default.** Claude Code 2.1.332 does not offer the model Grep, Glob or WebFetch unless you ask
+(its headless `init` tool list holds `Read` but not Grep, Glob or WebFetch; search goes through `Bash`). Neither `CLAUDE_CODE_USE_NATIVE_FILE_SEARCH` nor
+`CLAUDE_CODE_REPL` changes that. `--tools Bash,Read,Grep,Glob,WebFetch` turns all three on, and `--allowedTools Grep,Glob` turns on Grep and Glob.
+Live run on 2026-11-28 (haiku, real installed hook, `e2e/compress/run.sh` case `claude-tools`): Grep 201,785 → 1,279 bytes, Glob (1,200 names)
+6,399 → 1,009, Read (1,500 lines) 67,305 → 1,036. The model reported each preview's `Original:` file name back, and that name exists only in the
+compressed result. WebFetch reached the hook as `below-threshold` (Claude's 14-byte summary) and passed through.
+
 **What the preview keeps (ADR 53).** Up to 100 lines (`ctx-optimize config compress.max_lines N`, default 100; the set is audited), each verbatim with its
 original line number: start 3, middle 3, end 3; every error with 3 lines before and 4 after, extended over a following stack trace (max 20 lines per
 block); warnings (warn, deprecated, `[WARN]`, `level=warn`, `*Warning`, logcat `W/`, rust `warning[E…]`, `path:line: warning`) with 1 line after, identical

@@ -9,7 +9,7 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-cmp.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}
+KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude claude-tools devin"}
 BIN="$WORK/bin/ctx-optimize"; OUT="$REPO/e2e/results/compress-$(date +%Y-%m-%d)-$$.md"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 pass=0; fail=0
@@ -34,6 +34,13 @@ python3 - "$FX/src/data.log" <<'PY'
 import sys
 open(sys.argv[1], "w").write("".join("NEEDLE-%d match line from the fixture log with padding padding padding padding padding padding\n" % i for i in range(1, 2001)))
 PY
+# claude-tools fixtures: a 1,500-line file for Read, 1,200 long file names for Glob
+python3 - "$FX/src" <<'PY'
+import os, sys
+open(os.path.join(sys.argv[1], "big.txt"), "w").write("".join("READROW-%d some text in the read fixture padding padding padding padding\n" % i for i in range(1, 1501)))
+d = os.path.join(sys.argv[1], "globfx"); os.makedirs(d)
+for i in range(1, 1201): open(os.path.join(d, "globbed-file-with-a-rather-long-name-number-%04d.txt" % i), "w").close()
+PY
 cat > "$WORK/mcp.json" <<EOF
 {"mcpServers": {"e2ebig": {"command": "python3", "args": ["$HERE/mcp_server.py"]}}}
 EOF
@@ -47,7 +54,10 @@ PY
 
 start_agent() { # $1 pane $2 host
   local P=$1
-  if [ "$2" = claude ]; then
+  if [ "$2" = claude-tools ]; then
+    # Claude 2.1.332 offers no Grep/Glob/WebFetch by default (search goes through Bash); --tools turns them on
+    k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --strict-mcp-config --tools Bash,Read,Grep,Glob,WebFetch --session-id $(uuidgen | tr A-Z a-z)" >/dev/null 2>&1; sleep 5
+  elif [ "$2" = claude ]; then
     k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --mcp-config $WORK/mcp.json --strict-mcp-config --session-id $(uuidgen | tr A-Z a-z)" >/dev/null 2>&1; sleep 5
   else
     k agent start a --kind devin --pane "$P" -- --config "$WORK/devin-cfg.json" --permission-mode dangerous >/dev/null 2>&1
@@ -71,6 +81,31 @@ for host in $HOSTS; do
   NP=$(k workspace create --cwd "$FX" --label "cmp-$host" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { no "$host: no pane"; continue; }
   start_agent "$NP" "$host"
+  if [ "$host" = claude-tools ]; then
+    kprompt "$NP" "Do these in order, no commentary, never use Bash: 1) Grep tool, pattern NEEDLE- in src/data.log, output_mode content, head_limit 0; 2) Glob tool, pattern src/globfx/*.txt; 3) Read tool on src/big.txt; 4) WebFetch https://example.com asking for the page title. After each of 1-3, if the result has a line starting with 'Original:', note only the last path part (the file name) of that line. Finally reply with one line per tool, as TOOL=<name> FILE=<file name or NONE>, then DONE." --wait --timeout 240000
+    k agent read "$NP" --lines 120 > "$WORK/claude-tools-screen.txt" 2>/dev/null
+    k agent prompt "$NP" /exit >/dev/null 2>&1; sleep 2
+    S="$ST/compress.ndjson"
+    for t in Grep Glob Read; do
+      n=$(python3 -c 'import json,sys,os
+p=sys.argv[1]; print(sum(1 for l in (open(p) if os.path.exists(p) else []) if (e:=json.loads(l)).get("kind")=="decision" and e.get("outcome")=="compressed" and e.get("tool")==sys.argv[2] and e.get("host")=="claude"))' "$S" "$t")
+      [ "$n" -ge 1 ] && ok "claude-tools: $t result compressed live ($n stats row)" || no "claude-tools: $t compressed=$n"
+    done
+    # the marker: an artifact path that exists ONLY in the compressed preview, reported back by the model
+    m=0; for a in "$ST"/artifacts/*; do [ -f "$a" ] && grep -qF "$(basename "$a")" "$WORK/claude-tools-screen.txt" && m=$((m+1)); done
+    [ "$m" -ge 3 ] && ok "claude-tools: model reported $m artifact path(s) from the compressed previews" || no "claude-tools: model reported no Original: path"
+    grep -q '"tool":"WebFetch"' "$S" 2>/dev/null && log "- INFO claude-tools: WebFetch decided ($(grep '"tool":"WebFetch"' "$S" | grep -o '"outcome":"[a-z-]*"' | head -1)); its result is Claude's own short summary" || log "- INFO claude-tools: WebFetch never reached the hook"
+    python3 - "$S" >> "$OUT" <<'PY'
+import json, sys, os
+if os.path.exists(sys.argv[1]):
+    print("\n| tool | outcome | reason | bytes in | bytes out |\n|---|---|---|---|---|")
+    for l in open(sys.argv[1]):
+        e = json.loads(l)
+        if e.get("kind") == "decision": print("| %s | %s | %s | %s | %s |" % (e["tool"], e["outcome"], e.get("reason", ""), e.get("bytes_in", 0), e.get("bytes_out", 0)))
+PY
+    k workspace close "${NP%%:*}" >/dev/null 2>&1
+    continue
+  fi
   GREP="the Grep tool (if it is deferred, load it with ToolSearch first; do not use Bash)"; [ "$host" = devin ] && GREP="your grep tool"
   TN="the MCP tool mid_text from server e2ebig"; [ "$host" = devin ] && TN="the tool mcp__e2ebig__mid_text (call it directly; do not list MCP servers)"
   kprompt "$NP" "Do these in order, no commentary: 1) call $TN; 2) call huge_text (same server); 3) call big_json (same server); 4) use $GREP with pattern NEEDLE- on src/data.log showing matching lines (content mode). Then reply only DONE." --wait --timeout 240000
