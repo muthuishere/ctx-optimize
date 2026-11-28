@@ -3,9 +3,12 @@ package app
 import (
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/muthuishere/ctx-optimize/internal/compress"
+	"github.com/muthuishere/ctx-optimize/internal/compressstats"
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
@@ -27,6 +30,7 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		ToolInput  map[string]any `json:"tool_input"`
 		Cwd        string         `json:"cwd"`
 		Transcript string         `json:"transcript_path"`
+		SessionID  string         `json:"session_id"`
 	}
 	if json.Unmarshal(raw, &p) != nil || p.ToolInput == nil || !isImageReadTool(p.ToolName) {
 		return
@@ -41,7 +45,11 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 			break
 		}
 	}
-	if key == "" || !imgshrink.IsImagePath(path) {
+	if key == "" || !(imgshrink.IsImagePath(path) || unsupportedImagePath(path)) {
+		return
+	}
+	if unsupportedImagePath(path) {
+		recordImage(args, p.SessionID, p.Transcript, imageStat{reason: "unsupported"})
 		return
 	}
 	if strings.HasPrefix(path, "~/") {
@@ -60,9 +68,15 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	edge, keep := imageOptions(root, 0)
 	res := imgshrink.Shrink(root, path, edge, keep)
+	st := imageStat{reason: imgshrink.StatReason(res), fromW: res.FromW, fromH: res.FromH, toW: res.ToW, toH: res.ToH, bytesIn: res.BytesIn, bytesOut: res.BytesOut}
 	if !res.Changed {
+		st.toW, st.toH = res.FromW, res.FromH
+		recordImage(args, p.SessionID, p.Transcript, st)
 		return
 	}
+	recordImage(args, p.SessionID, p.Transcript, st)
+	// The cap counts the copy just made with everything else, oldest first.
+	compress.Enforce(root, keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
 	updated := map[string]any{}
 	for k, v := range p.ToolInput {
 		updated[k] = v
@@ -74,6 +88,51 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		"hookEventName": "PreToolUse",
 		"updatedInput":  updated,
 	}})
+}
+
+// unsupportedImagePath is an image type we deliberately pass through unchanged.
+func unsupportedImagePath(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif":
+		return true
+	}
+	return false
+}
+
+// imageStat is one image decision's numbers (ADR 2026-11-28-image-status).
+type imageStat struct {
+	reason                 string
+	fromW, fromH, toW, toH int
+	bytesIn, bytesOut      int
+}
+
+// recordImage appends one numbers-only "image" event to compress.ndjson. It
+// never touches stdout and never creates a store; the host is devin when the
+// hook is the flagged Devin entry or Devin runs the Claude one.
+func recordImage(args []string, session, transcript string, s imageStat) {
+	f := parseFlags(args)
+	root, err := store.Root(f.strs["store"])
+	if err != nil {
+		return
+	}
+	host := "claude"
+	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
+		host = "devin"
+	}
+	_, keep := compressOptions(f, root)
+	compressstats.Record(root, keep, compressstats.Event{Kind: "image", Host: host,
+		Session: compressstats.SessionID(session), Reason: s.reason,
+		FromW: s.fromW, FromH: s.fromH, ToW: s.toW, ToH: s.toH,
+		TokensBefore: imgshrink.EstTokens(s.fromW, s.fromH), TokensAfter: imgshrink.EstTokens(s.toW, s.toH),
+		BytesIn: s.bytesIn, BytesOut: s.bytesOut})
+}
+
+// storeCapMB is compress.max_store_mb (0 = the default).
+func storeCapMB(root string) int {
+	if g, err := store.LoadGlobalConfig(root); err == nil && g.Compress != nil {
+		return g.Compress.MaxStoreMB
+	}
+	return 0
 }
 
 // isImageReadTool matches the file-reading tools of the supported hosts.

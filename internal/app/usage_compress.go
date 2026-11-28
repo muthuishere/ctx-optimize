@@ -51,6 +51,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 	fmt.Fprintf(w, "compression · %s · %s\n", scope, s.File)
 	if s.Decisions == 0 && s.Recoveries == 0 {
 		fmt.Fprintln(w, "no compression decisions recorded yet")
+		printImageSummary(w, s.Images)
 		return
 	}
 	fmt.Fprintf(w, "decisions %d (compressed %d, passthrough %d) · recoveries %d\n",
@@ -72,6 +73,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 			fmt.Fprintf(w, "  %-20s %4d decisions  saved %s\n", c.Command, c.Count, human(c.BytesSaved))
 		}
 	}
+	printImageSummary(w, s.Images)
 	if s.Session == "" && len(s.Sessions) > 0 {
 		fmt.Fprintln(w, "sessions:")
 		for _, r := range s.Sessions {
@@ -82,6 +84,23 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 			fmt.Fprintf(w, "  %-24s %-6s %4d decisions  saved %s  recoveries %d\n",
 				id, r.Host, r.Decisions, human(r.BytesSaved), r.Recoveries)
 		}
+	}
+}
+
+// printImageSummary shows the image-read decisions (ADR 2026-11-28-image-status).
+func printImageSummary(w io.Writer, im *compressstats.ImageSummary) {
+	if im == nil {
+		return
+	}
+	var parts []string
+	for r, n := range im.Reasons {
+		parts = append(parts, fmt.Sprintf("%s %d", r, n))
+	}
+	sort.Strings(parts)
+	fmt.Fprintf(w, "images %d (%s) · est tokens %d -> %d · saved ~%d (ceil(w/28)*ceil(h/28), an estimate)\n",
+		im.Count, strings.Join(parts, ", "), im.TokensBefore, im.TokensAfter, im.TokensSaved)
+	for _, r := range im.Recent {
+		fmt.Fprintf(w, "  %-6s %-9s %9s -> %-9s tokens %d -> %d\n", r.Host, r.Reason, r.From, r.To, r.TokensBefore, r.TokensAfter)
 	}
 }
 

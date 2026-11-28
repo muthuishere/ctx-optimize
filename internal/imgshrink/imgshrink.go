@@ -33,6 +33,47 @@ const (
 // Dir is where shrunk copies live under a store root.
 func Dir(storeRoot string) string { return filepath.Join(storeRoot, "artifacts", "images") }
 
+// EstTokens is the image token estimate of the Anthropic vision docs:
+// ceil(w/28) x ceil(h/28). An estimate, not a tokenizer count.
+func EstTokens(w, h int) int {
+	if w <= 0 || h <= 0 {
+		return 0
+	}
+	return ((w + 27) / 28) * ((h + 27) / 28)
+}
+
+// StatReason folds a Result into the four reasons the stats record.
+func StatReason(r Result) string {
+	switch {
+	case r.Changed:
+		return "shrunk"
+	case r.Reason == "under-edge":
+		return "small"
+	case r.Reason == "unsupported":
+		return "unsupported"
+	}
+	return "error"
+}
+
+// Usage is the shrunk-copy count and bytes under a store root; nothing is
+// created when the folder is missing.
+func Usage(storeRoot string) (files int, bytes int64) {
+	entries, err := os.ReadDir(Dir(storeRoot))
+	if err != nil {
+		return 0, 0
+	}
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".tmp-") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			files++
+			bytes += info.Size()
+		}
+	}
+	return files, bytes
+}
+
 // IsImagePath reports whether the extension is one we can shrink.
 func IsImagePath(p string) bool {
 	switch strings.ToLower(filepath.Ext(p)) {

@@ -104,6 +104,7 @@ func isArtifactName(n string) bool {
 // ones until the directory fits maxMB. Files named in protect stay. Errors are
 // ignored: cleanup must never fail a tool result.
 func prune(dir string, keepDays, maxMB int, protect []string) {
+	imgDir := filepath.Join(dir, "images") // ADR 55 shrunk copies count against the same cap (rule 8)
 	if keepDays <= 0 {
 		keepDays = DefaultKeepDays
 	}
@@ -136,6 +137,24 @@ func prune(dir string, keepDays, maxMB int, protect []string) {
 		}
 		live = append(live, fe{e.Name(), info.Size(), info.ModTime()})
 		total += info.Size()
+	}
+	if ies, err := os.ReadDir(imgDir); err == nil {
+		for _, e := range ies {
+			if e.IsDir() || strings.HasPrefix(e.Name(), ".tmp-") {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			name := "images/" + e.Name()
+			if info.ModTime().Before(cutoff) {
+				_ = os.Remove(filepath.Join(dir, name))
+				continue
+			}
+			live = append(live, fe{name, info.Size(), info.ModTime()})
+			total += info.Size()
+		}
 	}
 	limit := int64(maxMB) << 20
 	if total <= limit {
@@ -194,6 +213,13 @@ func prune(dir string, keepDays, maxMB int, protect []string) {
 			}
 		}
 	}
+}
+
+// Enforce applies the age and size caps to the whole artifact directory,
+// shrunk image copies included. protect names files that stay ("images/<file>"
+// for a copy). Anything touched in the last minute stays too.
+func Enforce(storeRoot string, keepDays, maxMB int, protect ...string) {
+	prune(Dir(storeRoot), keepDays, maxMB, protect)
 }
 
 // Usage is the artifact directory's file count and total bytes (ctx-optimize

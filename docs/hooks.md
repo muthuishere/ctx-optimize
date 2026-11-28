@@ -113,6 +113,7 @@ ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
   bytes). Ask the agent to read the file instead of @-mentioning it. Shrinking the clipboard before paste is a klark feature, which can
   call `ctx-optimize image shrink <png>`.
 - By hand: `ctx-optimize image shrink shot.png [--edge 800]` prints the path to read.
+- Copies count against `compress.max_store_mb` with the saved outputs (oldest first, never anything under a minute old), `status` lists them (count, bytes, folder), and each read adds one numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens ceil(w/28)*ceil(h/28), reason shrunk/small/unsupported/error), shown by `usage --compress` and the dashboard. There is no purge verb. The Claude entry's matcher is `Read|read`, so Devin shrinks with only the Claude hooks installed (an old `Read` entry is upgraded by `install`).
 - Copies older than `compress.keep_days` (default 7) are removed when a new one is written.
 
 ## Extension points
