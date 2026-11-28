@@ -57,7 +57,7 @@ func ensureInstructions(repo, ver string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if cfg.NoCard {
+	if cfg.CardOff() {
 		return false, nil // "instructions": false — the team curates the card
 	}
 	p := filepath.Join(repo, filepath.FromSlash(InstructionsFile))

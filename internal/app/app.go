@@ -400,7 +400,10 @@ func cmdUp(args []string, stdout io.Writer) error {
 		}
 		// `--instructions NONE` = this run touches no agent-instruction file,
 		// the card included.
-		skipCard := strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(parseFlags(args).strs["instructions"]), ".md"), "NONE")
+		skipCard, err := effectiveInstructionsNone(parseFlags(args), sc.cfg)
+		if err != nil {
+			return err
+		}
 		changed := false
 		if !skipCard {
 			if changed, err = project.EnsureInstructions(sc.rootDir); err != nil {
@@ -416,6 +419,27 @@ func cmdUp(args []string, stdout io.Writer) error {
 	// rule (--sources=always|never), plus the reconcile report. A repo with
 	// no sources declared adds zero cost here.
 	return upSources(args, stdout)
+}
+
+// effectiveInstructionsNone resolves the instructions choice the way init
+// does (flag, else project config, else global) and reports whether it is NONE.
+func effectiveInstructionsNone(f *flags, cfg *project.Config) (bool, error) {
+	norm := func(v string) string { return strings.TrimSuffix(strings.ToUpper(strings.TrimSpace(v)), ".MD") }
+	if v, ok := f.strs["instructions"]; ok {
+		return norm(v) == "NONE", nil
+	}
+	if cfg != nil && cfg.Choice() != "" {
+		return norm(cfg.Choice()) == "NONE", nil
+	}
+	storeRoot, err := store.Root(f.strs["store"])
+	if err != nil {
+		return false, err
+	}
+	gcfg, err := store.LoadGlobalConfig(storeRoot)
+	if err != nil {
+		return false, err
+	}
+	return norm(gcfg.Instructions) == "NONE", nil
 }
 
 func upCore(args []string, stdout io.Writer) error {
@@ -646,7 +670,7 @@ func cmdInit(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	instr := cfg.Instructions
+	instr := cfg.Choice()
 	if instr == "" {
 		instr = gcfg.Instructions
 	}
@@ -660,8 +684,8 @@ func cmdInit(args []string, stdout io.Writer) error {
 			return fmt.Errorf("--instructions %q: want CLAUDE, AGENTS, ALL, or NONE (agents.md/claude.md accepted)", v)
 		}
 		instr = norm
-		if cfg.Instructions != norm {
-			cfg.Instructions = norm
+		if cfg.Choice() != norm {
+			cfg.Instructions = project.InstructionsChoice(norm)
 			if err := project.Save(path, cfg); err != nil {
 				return err
 			}
@@ -746,7 +770,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	keys := map[string]key{
 		"instructions": {
 			validate: func(v string) error { _, err := project.PointerTargets(v); return err },
-			glob:     &gcfg.Instructions, proj: &pcfg.Instructions,
+			glob:     &gcfg.Instructions, proj: (*string)(&pcfg.Instructions),
 		},
 		"skills": {
 			validate: func(v string) error { _, err := skills.SkillTargets(v); return err },

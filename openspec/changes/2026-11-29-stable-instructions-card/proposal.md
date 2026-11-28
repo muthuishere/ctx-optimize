@@ -31,17 +31,21 @@ hit the same path.
    marker. Equal or older stamp: no read-modify-write at all, file byte-identical. (A template change shipped
    without a version bump is not picked up by an already-stamped file; releases bump the version, and a hash
    in the marker to detect it would be new machinery for no demonstrated need.)
-2. `up --instructions NONE` skips the card (flag value case-insensitive, `.md` suffix tolerated). Other values do
-   not affect the card. `up` does not persist the flag (init does, unchanged).
+2. `up` skips the card when the EFFECTIVE instructions choice is NONE, resolved as init resolves the pointer
+   choice: `--instructions` flag, else project config, else global setting (case-insensitive, `.md` tolerated).
+   Other values do not affect the card. `up` does not persist the flag (init does, unchanged).
 3. `"instructions": false` in `.ctxoptimize/config.json` is the team opt-out: `EnsureInstructions` neither
    creates nor upgrades the card (also covers init/Scaffold). The key already carries the pointer-file string
-   (CLAUDE|AGENTS|ALL|NONE), so `Config` gets a custom (Un)MarshalJSON: bool false sets `NoCard`, a string keeps
-   its meaning, `true` = default, and an unrelated `Save` re-emits `false`.
+   (CLAUDE|AGENTS|ALL|NONE), so the field becomes its own type `InstructionsChoice` with its own
+   (Un)MarshalJSON (string or `false`; `true` = default). It is NOT a whole-Config marshaller: that moved the
+   key to the end of config.json (a noise diff on every team's next Save). The key keeps its struct position;
+   `TestConfigSaveKeyOrderAndStability` pins order and Load+Save byte-identity.
 
-Out of scope, noted: `init --instructions NONE` and the `up` bootstrap lane still scaffold the card on a fresh
-repo (use `"instructions": false` there); the machine-global `instructions` setting and a project-level
-`"instructions": "NONE"` string do not suppress the card (they govern CLAUDE.md/AGENTS.md pointers; changing
-that would silently stop refresh for existing NONE repos).
+Out of scope, noted (gap): `init --instructions NONE` and the `up` bootstrap lane still scaffold the card on a
+fresh repo (use `"instructions": false` there).
+
+Dev builds (`vX-N-gsha`) are never strictly newer than the same base version, so a template change reaches
+existing cards only at a version bump.
 
 ## The issue's second ask (not done): drop em-dashes from the template
 

@@ -215,11 +215,11 @@ func TestEnsureInstructionsOptOutFalse(t *testing.T) {
 // The bool must survive an unrelated Save, and the string form keeps working.
 func TestConfigInstructionsFalseRoundTrip(t *testing.T) {
 	repo := t.TempDir()
-	if err := Save(repo, &Config{Name: "x", NoCard: true}); err != nil {
+	if err := Save(repo, &Config{Name: "x", Instructions: InstructionsOff}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := Load(repo)
-	if err != nil || !c.NoCard || c.Instructions != "" {
+	if err != nil || !c.CardOff() || c.Choice() != "" {
 		t.Fatalf("false lost on round trip: %+v err=%v", c, err)
 	}
 	c.Name = "y"
@@ -233,7 +233,42 @@ func TestConfigInstructionsFalseRoundTrip(t *testing.T) {
 	if err := Save(repo, &Config{Name: "x", Instructions: "AGENTS"}); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := Load(repo); err != nil || c.NoCard || c.Instructions != "AGENTS" {
+	if c, err := Load(repo); err != nil || c.CardOff() || c.Choice() != "AGENTS" {
 		t.Fatalf("string form broken: %+v err=%v", c, err)
+	}
+}
+
+// The opt-out type must not reorder config.json: committed configs get no
+// noise diff on the next Save, and the key keeps its struct position.
+func TestConfigSaveKeyOrderAndStability(t *testing.T) {
+	repo := t.TempDir()
+	cfg := &Config{Name: "x", Instructions: "CLAUDE", Skills: "ALL", Hooks: "NONE"}
+	if err := Save(repo, cfg); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(filepath.Join(repo, FileName))
+	s := string(first)
+	iName, iInstr, iSkills, iHooks := strings.Index(s, `"name"`), strings.Index(s, `"instructions"`), strings.Index(s, `"skills"`), strings.Index(s, `"hooks"`)
+	if !(iName >= 0 && iName < iInstr && iInstr < iSkills && iSkills < iHooks) {
+		t.Fatalf("key order moved:\n%s", s)
+	}
+	c, err := Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(repo, c); err != nil {
+		t.Fatal(err)
+	}
+	if second, _ := os.ReadFile(filepath.Join(repo, FileName)); string(second) != s {
+		t.Fatalf("Load+Save changed bytes:\n%s\n---\n%s", s, second)
+	}
+	// Same position when the opt-out is set.
+	cfg.Instructions = InstructionsOff
+	if err := Save(repo, cfg); err != nil {
+		t.Fatal(err)
+	}
+	off, _ := os.ReadFile(filepath.Join(repo, FileName))
+	if strings.Replace(s, `"instructions": "CLAUDE"`, `"instructions": false`, 1) != string(off) {
+		t.Fatalf("false not in the same position:\n%s", off)
 	}
 }

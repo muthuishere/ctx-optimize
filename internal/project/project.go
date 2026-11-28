@@ -161,14 +161,9 @@ type Config struct {
 	// Per-project overrides of the machine-global settings (set via
 	// `config <key> <value> --project`); empty means "inherit global".
 	// Committable, so a team can pin a repo's behavior.
-	Instructions string `json:"instructions,omitempty"` // CLAUDE|AGENTS|ALL|NONE
-	// NoCard is `"instructions": false` in config.json: the team curates
-	// .ctxoptimize/instructions.md itself, so the tool never creates or
-	// refreshes it (ADR 2026-11-29-stable-instructions-card). It shares the
-	// JSON key with Instructions; see UnmarshalJSON/MarshalJSON below.
-	NoCard bool   `json:"-"`
-	Skills string `json:"skills,omitempty"` // CLAUDE|AGENTS|ALL
-	Hooks  string `json:"hooks,omitempty"`  // CLAUDE|AGENTS|ALL|NONE
+	Instructions InstructionsChoice `json:"instructions,omitempty"` // CLAUDE|AGENTS|ALL|NONE, or false (no card)
+	Skills       string             `json:"skills,omitempty"`       // CLAUDE|AGENTS|ALL
+	Hooks        string             `json:"hooks,omitempty"`        // CLAUDE|AGENTS|ALL|NONE
 
 	// Autosync gates lazy code re-sync on a read verb (ADR
 	// 2026-07-24-lazy-autosync, lever 3): "off" (default) | "lazy" | "block"
@@ -198,50 +193,50 @@ type Config struct {
 	Wiki *bool `json:"wiki,omitempty"`
 }
 
-// configAlias drops Config's methods so (Un)MarshalJSON can delegate to the
-// default struct codec without recursing.
-type configAlias Config
+// InstructionsChoice is the "instructions" config key: the pointer-file
+// choice (CLAUDE|AGENTS|ALL|NONE) as a string, or `false`, the team opt-out
+// for the committed card. Its own codec keeps the key where it sits in
+// config.json (no whole-Config marshaller to reorder the file). The opt-out is
+// held as an internal sentinel string so the field stays string-shaped.
+type InstructionsChoice string
 
-// UnmarshalJSON lets the "instructions" key be either the pointer-file choice
-// (a string) or `false` (the card opt-out). `true` means "default".
-func (c *Config) UnmarshalJSON(b []byte) error {
-	aux := struct {
-		*configAlias
-		Instructions json.RawMessage `json:"instructions"`
-	}{configAlias: (*configAlias)(c)}
-	if err := json.Unmarshal(b, &aux); err != nil {
-		return err
-	}
-	c.Instructions, c.NoCard = "", false
-	raw := strings.TrimSpace(string(aux.Instructions))
-	switch raw {
-	case "", "null", "true":
+// InstructionsOff is the in-memory form of `"instructions": false`.
+const InstructionsOff InstructionsChoice = "\x00false"
+
+func (c *InstructionsChoice) UnmarshalJSON(b []byte) error {
+	switch s := strings.TrimSpace(string(b)); s {
+	case "null", "true":
+		*c = ""
 		return nil
 	case "false":
-		c.NoCard = true
+		*c = InstructionsOff
 		return nil
 	}
-	if err := json.Unmarshal(aux.Instructions, &c.Instructions); err != nil {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
 		return fmt.Errorf("instructions: want a string (CLAUDE|AGENTS|ALL|NONE) or false: %w", err)
 	}
+	*c = InstructionsChoice(s)
 	return nil
 }
 
-// MarshalJSON re-emits `"instructions": false` so an unrelated Save never
-// drops the opt-out.
-func (c Config) MarshalJSON() ([]byte, error) {
-	aux := struct {
-		configAlias
-		Instructions any `json:"instructions,omitempty"`
-	}{configAlias: configAlias(c)}
-	switch {
-	case c.NoCard:
-		aux.Instructions = false
-	case c.Instructions != "":
-		aux.Instructions = c.Instructions
+func (c InstructionsChoice) MarshalJSON() ([]byte, error) {
+	if c == InstructionsOff {
+		return []byte("false"), nil
 	}
-	return json.Marshal(aux)
+	return json.Marshal(string(c))
 }
+
+// Choice returns the pointer-file choice, "" when unset or opted out.
+func (c *Config) Choice() string {
+	if c.Instructions == InstructionsOff {
+		return ""
+	}
+	return string(c.Instructions)
+}
+
+// CardOff reports `"instructions": false`: the team curates the card.
+func (c *Config) CardOff() bool { return c.Instructions == InstructionsOff }
 
 // WikiEnabled reports whether a gather should generate the wiki. Absent means
 // DISABLED: the wiki is an opt-in artifact built by the `wiki` verb.
