@@ -95,3 +95,38 @@ func TestUpSkipsCardWhenProjectOrGlobalChoiceIsNone(t *testing.T) {
 		})
 	}
 }
+
+// `config instructions false --project` sets the opt-out; no output ever
+// carries the in-memory sentinel (NUL); any valid string clears it.
+func TestConfigInstructionsFalseOptOut(t *testing.T) {
+	repo := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	writeRepoAt(t, repo, map[string]string{".ctxoptimize/config.json": `{"name":"card"}`})
+	noNUL := func(s string) {
+		t.Helper()
+		if strings.ContainsRune(s, 0) {
+			t.Fatalf("NUL in output: %q", s)
+		}
+	}
+	out, _ := runCLI(t, 0, "config", "instructions", "false", "--project", "--path", repo)
+	noNUL(out)
+	raw, _ := os.ReadFile(filepath.Join(repo, ".ctxoptimize", "config.json"))
+	if !strings.Contains(string(raw), `"instructions": false`) {
+		t.Fatalf("opt-out not saved:\n%s", raw)
+	}
+	for _, args := range [][]string{{"config", "--path", repo}, {"config", "instructions", "--path", repo}} {
+		out, _ := runCLI(t, 0, args...)
+		noNUL(out)
+		if !strings.Contains(out, "false") {
+			t.Fatalf("%v should show false:\n%s", args, out)
+		}
+	}
+	if _, errOut := runCLI(t, 1, "config", "instructions", "false"); strings.ContainsRune(errOut, 0) {
+		t.Fatal("NUL in error")
+	}
+	runCLI(t, 0, "config", "instructions", "agents", "--project", "--path", repo)
+	raw, _ = os.ReadFile(filepath.Join(repo, ".ctxoptimize", "config.json"))
+	if !strings.Contains(string(raw), `"instructions": "AGENTS"`) {
+		t.Fatalf("string did not clear the opt-out:\n%s", raw)
+	}
+}
