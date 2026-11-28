@@ -190,7 +190,7 @@ func TestEnsureInstructionsOptOutFalse(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, Dir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, Dir, FileName), []byte(`{"name":"x","instructions":false}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, FileName), []byte(`{"name":"x","instructions":false}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := ensureInstructions(repo, "0.5.0"); err != nil || changed {
@@ -226,7 +226,7 @@ func TestConfigInstructionsFalseRoundTrip(t *testing.T) {
 	if err := Save(repo, c); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(repo, Dir, FileName))
+	raw, _ := os.ReadFile(filepath.Join(repo, FileName))
 	if !strings.Contains(string(raw), `"instructions": false`) {
 		t.Fatalf("false not re-emitted:\n%s", raw)
 	}

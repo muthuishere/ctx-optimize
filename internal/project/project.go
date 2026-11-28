@@ -162,8 +162,13 @@ type Config struct {
 	// `config <key> <value> --project`); empty means "inherit global".
 	// Committable, so a team can pin a repo's behavior.
 	Instructions string `json:"instructions,omitempty"` // CLAUDE|AGENTS|ALL|NONE
-	Skills       string `json:"skills,omitempty"`       // CLAUDE|AGENTS|ALL
-	Hooks        string `json:"hooks,omitempty"`        // CLAUDE|AGENTS|ALL|NONE
+	// NoCard is `"instructions": false` in config.json: the team curates
+	// .ctxoptimize/instructions.md itself, so the tool never creates or
+	// refreshes it (ADR 2026-11-29-stable-instructions-card). It shares the
+	// JSON key with Instructions; see UnmarshalJSON/MarshalJSON below.
+	NoCard bool   `json:"-"`
+	Skills string `json:"skills,omitempty"` // CLAUDE|AGENTS|ALL
+	Hooks  string `json:"hooks,omitempty"`  // CLAUDE|AGENTS|ALL|NONE
 
 	// Autosync gates lazy code re-sync on a read verb (ADR
 	// 2026-07-24-lazy-autosync, lever 3): "off" (default) | "lazy" | "block"
@@ -191,6 +196,51 @@ type Config struct {
 	// justify, and it yields a wiki that is both incomplete and still large.
 	// Whether a per-file wiki is wanted is the repo's call, not ours (#9).
 	Wiki *bool `json:"wiki,omitempty"`
+}
+
+// configAlias drops Config's methods so (Un)MarshalJSON can delegate to the
+// default struct codec without recursing.
+type configAlias Config
+
+// UnmarshalJSON lets the "instructions" key be either the pointer-file choice
+// (a string) or `false` (the card opt-out). `true` means "default".
+func (c *Config) UnmarshalJSON(b []byte) error {
+	aux := struct {
+		*configAlias
+		Instructions json.RawMessage `json:"instructions"`
+	}{configAlias: (*configAlias)(c)}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	c.Instructions, c.NoCard = "", false
+	raw := strings.TrimSpace(string(aux.Instructions))
+	switch raw {
+	case "", "null", "true":
+		return nil
+	case "false":
+		c.NoCard = true
+		return nil
+	}
+	if err := json.Unmarshal(aux.Instructions, &c.Instructions); err != nil {
+		return fmt.Errorf("instructions: want a string (CLAUDE|AGENTS|ALL|NONE) or false: %w", err)
+	}
+	return nil
+}
+
+// MarshalJSON re-emits `"instructions": false` so an unrelated Save never
+// drops the opt-out.
+func (c Config) MarshalJSON() ([]byte, error) {
+	aux := struct {
+		configAlias
+		Instructions any `json:"instructions,omitempty"`
+	}{configAlias: configAlias(c)}
+	switch {
+	case c.NoCard:
+		aux.Instructions = false
+	case c.Instructions != "":
+		aux.Instructions = c.Instructions
+	}
+	return json.Marshal(aux)
 }
 
 // WikiEnabled reports whether a gather should generate the wiki. Absent means

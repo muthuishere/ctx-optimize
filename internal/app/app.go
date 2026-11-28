@@ -398,9 +398,14 @@ func cmdUp(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "scaffolded %d missing template file(s) in %s/ — commit them: %s\n",
 				len(created), project.Dir, strings.Join(created, ", "))
 		}
-		changed, err := project.EnsureInstructions(sc.rootDir)
-		if err != nil {
-			return err
+		// `--instructions NONE` = this run touches no agent-instruction file,
+		// the card included.
+		skipCard := strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(parseFlags(args).strs["instructions"]), ".md"), "NONE")
+		changed := false
+		if !skipCard {
+			if changed, err = project.EnsureInstructions(sc.rootDir); err != nil {
+				return err
+			}
 		}
 		if changed {
 			fmt.Fprintf(stdout, "%s refreshed — commit it (teammates' agents read it)\n", project.InstructionsFile)

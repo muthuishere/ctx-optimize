@@ -4,8 +4,11 @@
 // the CLAUDE.md/AGENTS.md pointer blocks stay a one-liner and reference this
 // file as the deep doc. The card lives inside a MANAGED BLOCK whose begin
 // marker carries the writing binary's version stamp; refresh rewrites only
-// the block and only UPGRADES (M5) — an older binary never downgrades a
-// newer committed file, and user text outside the markers is never touched.
+// the block and only UPGRADES (M5) — a binary rewrites only a strictly older
+// stamp: same version leaves the file byte-identical (a team's edits inside
+// the block survive, #19), an older binary never downgrades, and user text
+// outside the markers is never touched. `"instructions": false` in
+// config.json opts the repo out entirely.
 // One person upgrades + commits, the whole team's agents upgrade.
 package project
 
@@ -50,6 +53,13 @@ func EnsureInstructions(repo string) (bool, error) {
 }
 
 func ensureInstructions(repo, ver string) (bool, error) {
+	cfg, err := Load(repo)
+	if err != nil {
+		return false, err
+	}
+	if cfg.NoCard {
+		return false, nil // "instructions": false — the team curates the card
+	}
 	p := filepath.Join(repo, filepath.FromSlash(InstructionsFile))
 	block := instructionsBlock(ver)
 	data, err := os.ReadFile(p)
@@ -75,8 +85,11 @@ func ensureInstructions(repo, ver string) (bool, error) {
 		return false, fmt.Errorf("%s: malformed instructions markers", InstructionsFile)
 	}
 	fileVer := s[i+len(instrBeginPrefix) : i+rel]
-	if newerVersion(fileVer, ver) {
-		return false, nil // upgrade-only: an older binary never rewrites a newer file's block
+	if !newerVersion(ver, fileVer) {
+		// Upgrade-only: rewrite ONLY when this binary is strictly newer than
+		// the stamp. Same version = the file is the team's (edits inside the
+		// block survive); an older binary never downgrades (#19).
+		return false, nil
 	}
 	out := s[:i] + strings.TrimSuffix(block, "\n") + s[j+len(instrEnd):]
 	if out == s {
