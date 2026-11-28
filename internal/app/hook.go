@@ -127,6 +127,9 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
 		return
 	}
+	if devinRunsItsOwn(args, p.TranscriptPath, "PostToolUse", skills.DevinPostToolCommand) {
+		return
+	}
 	command, _ := p.ToolInput["command"].(string)
 	var resp map[string]any
 	_ = json.Unmarshal(p.ToolResponse, &resp) // a string or array response (Claude MCP) leaves resp nil

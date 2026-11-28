@@ -13,7 +13,7 @@ import (
 // install scoped to Bash (Claude) or exec (Devin) is migrated: our hook leaves
 // that group, anything else in the group stays, and a single "*" entry is
 // added. Already exactly right: no write, changed=false.
-func installCatchAllPostTool(p string) (string, bool, error) {
+func installCatchAllPostTool(p, command string) (string, bool, error) {
 	settings := map[string]any{}
 	if data, err := os.ReadFile(p); err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -34,7 +34,8 @@ func installCatchAllPostTool(p string) (string, bool, error) {
 		for _, h := range inner {
 			if b, _ := json.Marshal(h); strings.Contains(string(b), PostToolCommand) {
 				ours++
-				if m, _ := g["matcher"].(string); m == "*" && len(inner) == 1 {
+				hm, _ := h.(map[string]any)
+				if m, _ := g["matcher"].(string); m == "*" && len(inner) == 1 && hm["command"] == command {
 					catchAll++
 				}
 			}
@@ -46,7 +47,7 @@ func installCatchAllPostTool(p string) (string, bool, error) {
 	kept := dropOurs(entries, PostToolCommand)
 	hooks["PostToolUse"] = append(kept, map[string]any{
 		"matcher": "*",
-		"hooks":   []any{map[string]any{"type": "command", "command": PostToolCommand, "timeout": 30}},
+		"hooks":   []any{map[string]any{"type": "command", "command": command, "timeout": 30}},
 	})
 	settings["hooks"] = hooks
 	out, err := marshalSettings(settings)

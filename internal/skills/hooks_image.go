@@ -28,5 +28,5 @@ func InstallDevinPreToolImage() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return installEventHook(p, "PreToolUse", "read", PreToolCommand, 15)
+	return installEventHookExact(p, "PreToolUse", "read", PreToolCommand, DevinPreToolCommand, 15)
 }
