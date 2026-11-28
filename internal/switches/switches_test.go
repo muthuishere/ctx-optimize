@@ -78,3 +78,28 @@ func TestNormalize(t *testing.T) {
 		t.Error("maybe must fail")
 	}
 }
+
+func TestHandEditedValuesNormalizeAndGarbageIsUnset(t *testing.T) {
+	g := t.TempDir()
+	put(t, filepath.Join(g, "config.json"), `{"all":"true","input_compression":"ON","image_compression":"Off","output_delegation":true}`)
+	s := Load(g, "")
+	if !s.Effective(InputCompression).On || !s.Effective(OutputDelegation).On {
+		t.Error("true/ON must read as on, not off")
+	}
+	if s.Effective(ImageCompression).On {
+		t.Error("Off must read as off")
+	}
+	put(t, filepath.Join(g, "config.json"), `{"all":false}`)
+	if s := Load(g, ""); s.Effective(InputCompression).On {
+		t.Error("boolean false must read as off")
+	}
+	// garbage and wrong types are ignored for that key only
+	put(t, filepath.Join(g, "config.json"), `{"all":"banana","input_compression":7,"image_compression":null,"output_delegation":"off","instructions":"ALL"}`)
+	s = Load(g, "")
+	if !s.Effective(InputCompression).On || !s.Effective(ImageCompression).On {
+		t.Error("garbage must be unset (on)")
+	}
+	if s.Effective(OutputDelegation).On {
+		t.Error("a valid sibling key must survive a garbage key")
+	}
+}

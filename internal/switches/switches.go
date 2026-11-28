@@ -67,11 +67,29 @@ func (v Values) Get(key string) string {
 	return ""
 }
 
-type file struct {
-	InputCompression string `json:"input_compression"`
-	ImageCompression string `json:"image_compression"`
-	OutputDelegation string `json:"output_delegation"`
-	All              string `json:"all"`
+// raw keeps each value undecoded so one bad key cannot make the file unreadable.
+type raw map[string]json.RawMessage
+
+// norm reads one key: strings through Normalize, JSON booleans as on/off,
+// anything else (garbage, numbers, null) is unset.
+func (r raw) norm(key string) string {
+	b, ok := r[key]
+	if !ok {
+		return ""
+	}
+	var str string
+	if json.Unmarshal(b, &str) == nil {
+		v, _ := Normalize(str)
+		return v
+	}
+	var bv bool
+	if json.Unmarshal(b, &bv) == nil {
+		if bv {
+			return "on"
+		}
+		return "off"
+	}
+	return ""
 }
 
 func readFile(path string) (Values, bool) {
@@ -79,11 +97,12 @@ func readFile(path string) (Values, bool) {
 	if err != nil {
 		return Values{}, false
 	}
-	var f file
-	if json.Unmarshal(data, &f) != nil {
+	var r raw
+	if json.Unmarshal(data, &r) != nil {
 		return Values{}, false // unreadable config never disables anything
 	}
-	return Values(f), true
+	return Values{InputCompression: r.norm(InputCompression), ImageCompression: r.norm(ImageCompression),
+		OutputDelegation: r.norm(OutputDelegation), All: r.norm(All)}, true
 }
 
 // State is the resolved view: per key the raw winning value and its source.

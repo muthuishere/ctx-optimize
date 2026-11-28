@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,5 +140,78 @@ func TestDelegateSwitchOffRefusesWithoutDialing(t *testing.T) {
 		if !strings.Contains(out.String(), "switched off") {
 			t.Fatalf("status: %q", out.String())
 		}
+	}
+}
+
+func withCwd(payload, cwd string) string {
+	var m map[string]any
+	json.Unmarshal([]byte(payload), &m)
+	m["cwd"] = cwd
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func disabledRows(t *testing.T, root string) []map[string]any {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(root, "compress.ndjson"))
+	var rows []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(l), &m) == nil && m["reason"] == "disabled" {
+			rows = append(rows, m)
+		}
+	}
+	return rows
+}
+
+func TestPostToolSwitchOffCoversEveryShape(t *testing.T) {
+	big := manyLines(900)
+	cases := []struct {
+		name, host, tool string
+		payload          string
+	}{
+		{"claude bash", "claude", "Bash", claudeBashPayload("go build ./...", big, "", nil)},
+		{"claude read", "claude", "Read", toolPayload("Read", map[string]any{"file_path": "/x/a.txt"}, map[string]any{"type": "text", "file": map[string]any{"filePath": "/x/a.txt", "content": big, "numLines": 900, "startLine": 1, "totalLines": 900}}, nil)},
+		{"claude grep", "claude", "Grep", toolPayload("Grep", map[string]any{"pattern": "x"}, map[string]any{"mode": "content", "content": big, "numLines": 900, "numFiles": 1}, nil)},
+		{"claude mcp", "claude", "mcp", toolPayload("mcp__srv__fetch", map[string]any{}, big, nil)},
+		{"devin exec", "devin", "exec", devinPayload("go build ./...", devinWrap(big, "0"), nil)},
+		{"devin mcp", "devin", "mcp", toolPayload("mcp__srv__fetch", map[string]any{}, map[string]any{"success": true, "output": big, "error": nil}, nil)},
+	}
+	for _, c := range cases {
+		for _, key := range []string{"input_compression", "all"} {
+			root := t.TempDir()
+			t.Setenv("CTX_OPTIMIZE_STORE", root)
+			cwd := t.TempDir()
+			os.MkdirAll(filepath.Join(cwd, ".ctxoptimize"), 0o755)
+			os.WriteFile(filepath.Join(cwd, ".ctxoptimize", "config.json"), []byte(`{"`+key+`":"off"}`), 0o644)
+			if out := runHook(t, withCwd(c.payload, cwd), "post-tool"); out != "" {
+				t.Fatalf("%s/%s: not a pass-through: %.200q", c.name, key, out)
+			}
+			rows := disabledRows(t, root)
+			if len(rows) != 1 || rows[0]["host"] != c.host || rows[0]["tool"] != c.tool || rows[0]["outcome"] != "passthrough" {
+				t.Fatalf("%s/%s: want one disabled %s/%s row, got %v", c.name, key, c.host, c.tool, rows)
+			}
+			// control: the same payload with the switch on does compress.
+			os.WriteFile(filepath.Join(cwd, ".ctxoptimize", "config.json"), []byte(`{}`), 0o644)
+			if out := runHook(t, withCwd(c.payload, cwd), "post-tool"); out == "" {
+				t.Fatalf("%s: control payload did not compress when on (test is vacuous)", c.name)
+			}
+		}
+	}
+}
+
+func TestSwitchHonouredFromParentDirOfCwd(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte(`{"input_compression":"off"}`), 0o644)
+	sub := filepath.Join(repo, "pkg", "deep")
+	os.MkdirAll(sub, 0o755)
+	if out := runHook(t, switchPayload(sub), "post-tool"); out != "" {
+		t.Fatalf("parent project config ignored: %.200q", out)
+	}
+	if len(disabledRows(t, root)) != 1 {
+		t.Fatal("no disabled row")
 	}
 }

@@ -133,19 +133,14 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	command, _ := p.ToolInput["command"].(string)
-	if !hookSwitchOn(args, switches.InputCompression, p.Cwd) {
-		// Switched off (config input_compression/all): leave the result untouched.
-		host := "claude"
-		if p.ToolName == "exec" {
-			host = "devin"
-		}
-		rec := newHookRec(args, host, p.SessionID, p.ToolName, command)
-		rec.ev.Reason = "disabled"
-		rec.flush()
-		return
-	}
 	var resp map[string]any
 	_ = json.Unmarshal(p.ToolResponse, &resp) // a string or array response (Claude MCP) leaves resp nil
+	if !hookSwitchOn(args, switches.InputCompression, p.Cwd) {
+		// Switched off (config input_compression/all): leave the result untouched,
+		// labelled exactly as the live paths label their rows.
+		recordDisabled(args, p.SessionID, p.ToolName, command, resp)
+		return
+	}
 	if p.ToolName == "exec" && resp != nil {
 		hookPostToolDevin(args, stdout, p.SessionID, command, resp)
 		return

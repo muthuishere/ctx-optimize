@@ -96,6 +96,27 @@ func configSwitch(f *flags, storeRoot string, gc *store.GlobalConfig, sc *scope,
 	return nil
 }
 
+// recordDisabled writes the one passthrough row for a switched-off post-tool
+// call, with the same host/tool/command labels the live path would have used.
+func recordDisabled(args []string, session, tool, command string, resp map[string]any) {
+	host, label, cmd := "claude", tool, command
+	switch {
+	case tool == "exec" && resp != nil:
+		host = "devin"
+	case tool == "Bash" && resp != nil:
+	default: // hookPostToolOther's detection and labelling
+		if _, ok := resp["success"].(bool); ok {
+			if _, ok := resp["output"].(string); ok {
+				host = "devin"
+			}
+		}
+		label, cmd = statsTool(tool), ""
+	}
+	rec := newHookRec(args, host, session, label, cmd)
+	rec.ev.Reason = "disabled"
+	rec.flush()
+}
+
 // hookSwitchOn answers, for a hook, whether feature key is on from cwd. Two
 // small JSON reads, no process. A store root that cannot be resolved never
 // disables anything.
