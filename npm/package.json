@@ -2,6 +2,23 @@
   "name": "@muthuishere/ctx-optimize",
   "version": "0.1.0",
   "description": "Gather a codebase (and its world) into one local knowledge store an AI agent answers from — deterministic, no LLM API, no DB.",
+  "keywords": [
+    "code-graph",
+    "knowledge-graph",
+    "coding-agent",
+    "ai-agent",
+    "claude-code",
+    "code-search",
+    "static-analysis",
+    "tree-sitter",
+    "codebase-context",
+    "developer-tools",
+    "cli",
+    "code-intelligence",
+    "llm-tools",
+    "repo-analysis",
+    "golang"
+  ],
   "bin": {
     "ctx-optimize": "bin/ctx-optimize.js",
     "ctxo": "bin/ctx-optimize.js",
