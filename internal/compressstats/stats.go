@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,6 +47,38 @@ type Event struct {
 	Reason     string    `json:"reason,omitempty"`
 	Artifact   string    `json:"artifact,omitempty"` // artifact id (basename), never the path
 	Spilled    bool      `json:"spilled,omitempty"`  // the host spilled the output and showed a preview
+
+	// Kind "image" (ADR 2026-11-28-image-status): numbers of one image read.
+	// Reason is shrunk | small | unsupported | error. Tokens are the vision
+	// estimate ceil(w/28)*ceil(h/28), not a tokenizer count.
+	FromW        int `json:"from_w,omitempty"`
+	FromH        int `json:"from_h,omitempty"`
+	ToW          int `json:"to_w,omitempty"`
+	ToH          int `json:"to_h,omitempty"`
+	TokensBefore int `json:"tokens_before,omitempty"`
+	TokensAfter  int `json:"tokens_after,omitempty"`
+}
+
+// ImageRow is one image decision as shown by usage --compress.
+type ImageRow struct {
+	TS           string `json:"ts"`
+	Host         string `json:"host,omitempty"`
+	Session      string `json:"session,omitempty"`
+	From         string `json:"from"`
+	To           string `json:"to"`
+	TokensBefore int    `json:"tokens_before"`
+	TokensAfter  int    `json:"tokens_after"`
+	Reason       string `json:"reason"`
+}
+
+// ImageSummary totals the image decisions. Tokens are estimates.
+type ImageSummary struct {
+	Count        int            `json:"count"`
+	Reasons      map[string]int `json:"reasons"`
+	TokensBefore int            `json:"tokens_before"`
+	TokensAfter  int            `json:"tokens_after"`
+	TokensSaved  int            `json:"tokens_saved"`
+	Recent       []ImageRow     `json:"recent"`
 }
 
 // Path is the ndjson file under a store root.
@@ -258,8 +291,16 @@ type Summary struct {
 	Sessions       []SessionRow   `json:"sessions"`
 	FirstEvent     string         `json:"first_event,omitempty"`
 	LastEvent      string         `json:"last_event,omitempty"`
+	Images         *ImageSummary  `json:"images,omitempty"`
 	Session        string         `json:"session_filter,omitempty"`
 	File           string         `json:"file"`
+}
+
+func dims(w, h int) string {
+	if w <= 0 || h <= 0 {
+		return ""
+	}
+	return strconv.Itoa(w) + "x" + strconv.Itoa(h)
 }
 
 // Summarize folds compress.ndjson into totals. A missing file is zero totals;
@@ -349,6 +390,23 @@ func Summarize(root, session string) (*Summary, error) {
 				c.Count++
 				c.BytesSaved += saved
 			}
+		case "image":
+			if session != "" && e.Session != session {
+				continue
+			}
+			if sum.Images == nil {
+				sum.Images = &ImageSummary{Reasons: map[string]int{}}
+			}
+			im := sum.Images
+			im.Count++
+			im.Reasons[e.Reason]++
+			im.TokensBefore += e.TokensBefore
+			im.TokensAfter += e.TokensAfter
+			im.Recent = append(im.Recent, ImageRow{TS: e.TS.Format(time.RFC3339), Host: e.Host, Session: e.Session,
+				From: dims(e.FromW, e.FromH), To: dims(e.ToW, e.ToH), TokensBefore: e.TokensBefore, TokensAfter: e.TokensAfter, Reason: e.Reason})
+			if len(im.Recent) > 10 {
+				im.Recent = im.Recent[len(im.Recent)-10:]
+			}
 		case "recovery":
 			owners := artSess[e.Artifact]
 			if session != "" {
@@ -372,6 +430,9 @@ func Summarize(root, session string) (*Summary, error) {
 		sum.Ratio = float64(sum.BytesOut) / float64(sum.BytesShown)
 	}
 	sum.EstTokensSaved = sum.BytesSaved / 4
+	if sum.Images != nil {
+		sum.Images.TokensSaved = sum.Images.TokensBefore - sum.Images.TokensAfter
+	}
 	for _, c := range cmds {
 		sum.TopCommands = append(sum.TopCommands, *c)
 	}

@@ -55,6 +55,14 @@ export interface CompressStats {
   est_tokens_saved: number
   passthrough_reasons: Record<string, number>
   top_commands: { command: string; count: number; bytes_saved: number }[]
+  images?: {
+    count: number
+    reasons: Record<string, number>
+    tokens_before: number
+    tokens_after: number
+    tokens_saved: number
+    recent: { host?: string; from: string; to: string; tokens_before: number; tokens_after: number; reason: string }[]
+  }
 }
 
 export interface Usage {

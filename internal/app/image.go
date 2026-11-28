@@ -3,8 +3,10 @@ package app
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 
+	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
@@ -33,6 +35,9 @@ func cmdImage(args []string, stdout io.Writer) error {
 	}
 	edge, keep := imageOptions(root, edge)
 	res := imgshrink.Shrink(root, f.args[1], edge, keep)
+	if res.Changed {
+		compress.Enforce(root, keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
+	}
 	if f.bools["json"] || f.strs["json"] != "" {
 		writeHookJSON(stdout, map[string]any{"path": res.Path, "changed": res.Changed, "reason": res.Reason,
 			"from": fmt.Sprintf("%dx%d", res.FromW, res.FromH), "to": fmt.Sprintf("%dx%d", res.ToW, res.ToH),

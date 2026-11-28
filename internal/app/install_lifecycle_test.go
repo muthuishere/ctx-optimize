@@ -41,7 +41,7 @@ func TestInstallOptInLifecycleAndUninstall(t *testing.T) {
 	if strings.Count(string(b), "ctx-optimize hook post-tool") != 1 || strings.Count(string(b), "ctx-optimize hook session-start") != 1 || !strings.Contains(string(b), `"theme": "dark"`) {
 		t.Fatalf("idempotent merge failed:\n%s", b)
 	}
-	if strings.Count(string(b), "ctx-optimize hook pre-tool") != 1 || !strings.Contains(string(b), `"matcher": "Read"`) {
+	if strings.Count(string(b), "ctx-optimize hook pre-tool") != 1 || !strings.Contains(string(b), `"matcher": "Read|read"`) {
 		t.Fatalf("image hook must be installed once on Read:\n%s", b)
 	}
 	if rc, _, errb := runWithStdin(t, "", "uninstall"); rc != 0 {

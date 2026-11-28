@@ -36,6 +36,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/freshness"
 	"github.com/muthuishere/ctx-optimize/internal/grammar"
 	"github.com/muthuishere/ctx-optimize/internal/graphfilter"
+	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/project"
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
@@ -1490,6 +1491,12 @@ func cmdStatus(args []string, stdout io.Writer) error {
 			st["artifacts"] = map[string]any{"files": artFiles, "bytes": artBytes, "dir": compress.Dir(root)}
 		}
 	}
+	imgFiles, imgBytes := 0, int64(0)
+	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
+		if imgFiles, imgBytes = imgshrink.Usage(root); imgFiles > 0 {
+			st["images"] = map[string]any{"files": imgFiles, "bytes": imgBytes, "dir": imgshrink.Dir(root)}
+		}
+	}
 	if f.bools["json"] {
 		return emit(stdout, st)
 	}
@@ -1511,6 +1518,10 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	if artFiles > 0 {
 		root, _ := store.Root(f.strs["store"])
 		fmt.Fprintf(stdout, "saved outputs: %d files, %.1f MB in %s\n", artFiles, float64(artBytes)/(1<<20), compress.Dir(root))
+	}
+	if imgFiles > 0 {
+		root, _ := store.Root(f.strs["store"])
+		fmt.Fprintf(stdout, "shrunk images: %d files, %.1f MB in %s (count against compress.max_store_mb)\n", imgFiles, float64(imgBytes)/(1<<20), imgshrink.Dir(root))
 	}
 	return nil
 }

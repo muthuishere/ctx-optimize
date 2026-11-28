@@ -17,6 +17,10 @@ embeddings, no MCP, no network except your configured remote.**
 - The JSON outline fires for one whole JSON document on at most three lines; NDJSON, header-plus-JSON and pretty-printed JSON keep the line preview.
 - Perf: a small pass-through result costs about 5 ms CPU for the whole hook call (4 ms of it process start); an in-process CPU test guards a 2 ms ceiling on the work itself.
 
+## [Unreleased] — image copies in status, the cap and stats (2026-11-28-image-status)
+- Shrunk image copies are listed by `status`, count against `compress.max_store_mb` (oldest first, nothing under a minute old) and each image read adds a numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens, reason), shown in `usage --compress` and the dashboard. No purge verb exists, so none was added.
+- The Claude image hook matcher is now `Read|read`: Devin shrinks with only the Claude hooks installed. `install` upgrades an older entry.
+
 ## [Unreleased] — smaller images for the model (ADR 55)
 - `ctx-optimize image shrink <file> [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default `compress.image_max_edge`, 1024). A file already that small, a GIF/WebP, a corrupt or missing file is printed back unchanged. PNG stays PNG; JPEG is re-encoded at quality 85. The copy is content-addressed (`<store>/artifacts/images/<sha>-<edge>.png|jpg`), kept `compress.keep_days` (default 7).
 - `hook pre-tool` (no longer a no-op) rewrites `updatedInput` of an image read (Claude `Read`, Devin read tools) to that copy, so the model is sent fewer image tokens (1920x1080: about 2,691 → 777). The user's file is never touched, nothing is auto-approved, every failure passes the original through. Installed by `install --claude|--devin --compress`; `uninstall` removes it.
