@@ -4,20 +4,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 const [CLAUDE, DEVIN, PUB, PRIV] = process.argv.slice(2);
-// USD per token, from the Claude pricing docs page (about-claude/pricing), fetched 2026-11-29. [input, cache write 5m, cache read, output].
-// Haiku 5.5 uses the <=100k-prompt tier. <synthetic> = no billing.
-const M = 1e-6;
-const PRICE = {
-  'claude-fable-5-2': [8, 10, 0.2, 40], 'claude-fable-5-1': [10, 12.5, 0.25, 50], 'claude-fable-5': [10, 12.5, 1, 50],
-  'claude-opus-5-5': [4, 5, 0.2, 20], 'claude-opus-5': [5, 6.25, 0.5, 25], 'claude-opus-4-8': [5, 6.25, 0.5, 25], 'claude-opus-4-6': [5, 6.25, 0.5, 25],
-  'claude-sonnet-5-5': [2, 2.5, 0.1, 10], 'claude-sonnet-5': [2, 2.5, 0.2, 10], 'claude-sonnet-4-6': [3, 3.75, 0.3, 15],
-  'claude-haiku-5-5': [0.1, 0.125, 0.01, 0.5],
-};
-const HAIKU = PRICE['claude-haiku-5-5'];
-const pr = m => (PRICE[m] || [0, 0, 0, 0]).map(x => x * M);
+import { price, PRICE as TPRICE, heredocKind } from './tokens.mjs';
+// Prices: tokens.mjs (Claude pricing docs page, fetched 2026-11-29). pr() = [input, 5m cache write, cache read, output] per token; 1h write via price()[2].
+const PRICE = TPRICE;
+const pr = m => { const p = price(m); return [p[0], p[1], p[3], p[4]]; };
+const HAIKU_OUT = price('claude-haiku-5-5')[4];
+const CPT = { text: 2.8, write: 2.25, tool: 2.4 }; // chars per output token, measured on single-block messages of the real history
 const pct = (a, p) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const dist = a => ({ n: a.length, p50: pct(a, .5), p90: pct(a, .9), p99: pct(a, .99), max: a.reduce((x, y) => y > x ? y : x, 0), mean: a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0 });
-const CATS = ['write_new', 'edit', 'notebook_edit', 'bash_heredoc_write', 'bash_other', 'subagent_prompt', 'thinking', 'text', 'other_tool'];
+const CATS = ['write_new', 'edit', 'notebook_edit', 'bash_heredoc_write', 'bash_interpreter_stdin', 'bash_message_heredoc', 'bash_other', 'subagent_prompt', 'thinking', 'text', 'other_tool'];
+const SINCE = process.argv[6] || ''; const toolTok = {}; const gseen = new Set(); let dupIds = 0, mismatch = 0, mismatchN = 0;
 const lines = s => s ? s.split('\n').length : 0;
 const ext = p => { const m = /\.([A-Za-z0-9]+)$/.exec(p || ''); return m ? m[1].toLowerCase() : ''; };
 function ftype(p, size) {
@@ -30,7 +26,6 @@ function ftype(p, size) {
   return e ? 'code' : 'other';
 }
 function weekOf(ts) { const d = new Date(ts); if (isNaN(d)) return 'unknown'; const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); const day = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - day); return t.toISOString().slice(0, 10); }
-const isHeredocWrite = c => /<<-?\s*['"]?\w+['"]?/.test(c) && /(cat\s*>|tee\s|>\s*\S+)/.test(c) || /(cat|printf|echo)\b[^|\n]*>>?\s*\S+/.test(c) && c.length > 400;
 
 // ---------- Claude ----------
 const files = execSync(`find -L ${JSON.stringify(CLAUDE)} -name '*.jsonl'`, { maxBuffer: 1 << 30 }).toString().trim().split('\n');
@@ -48,40 +43,43 @@ for (const f of files) {
     if (!r) { r = { id: m.id, sid: j.sessionId || f, proj, model: m.model, side: !!j.isSidechain, ts: j.timestamp, u: {}, blocks: [], seen: new Set(), idx: order.length }; byId.set(m.id, r); order.push(r); }
     const u = m.usage || {};
     for (const k of ['output_tokens', 'input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']) r.u[k] = Math.max(r.u[k] || 0, u[k] || 0);
+    if (u.cache_creation) { r.u.w5 = Math.max(r.u.w5 || 0, u.cache_creation.ephemeral_5m_input_tokens || 0); r.u.w1 = Math.max(r.u.w1 || 0, u.cache_creation.ephemeral_1h_input_tokens || 0); }
     for (const c of m.content || []) { const key = c.id || (c.type + ':' + (c.text || c.thinking || '').length + ':' + (c.signature || '').length); if (r.seen.has(key)) continue; r.seen.add(key); r.blocks.push(c); }
   }
   // per-file ordered list gives "later requests" for re-read estimate
   const n = order.length;
   order.forEach((r, i) => {
-    const out = r.u.output_tokens || 0; if (!r.model || r.model === '<synthetic>') return;
+    const out = r.u.output_tokens || 0; if (!r.model || r.model === '<synthetic>') return; if (gseen.has(r.id)) { dupIds++; return; } gseen.add(r.id);
     const cats = Object.fromEntries(CATS.map(c => [c, 0])); const sz = []; let tot = 0; const writes = [];
     for (const c of r.blocks) {
-      let cat, size, info = null;
-      if (c.type === 'thinking') { cat = 'thinking'; size = (c.thinking || '').length || Math.round((c.signature || '').length * .5); }
-      else if (c.type === 'redacted_thinking') { cat = 'thinking'; size = Math.round((c.data || '').length * .5); }
-      else if (c.type === 'text') { cat = 'text'; size = (c.text || '').length; }
+      let cat, size, info = null, toolName = null;
+      if (c.type === 'thinking') { cat = 'thinking'; size = (c.thinking || '').length ? c.thinking.length / 3.0 : (c.signature || '').length / 6.5; }
+      else if (c.type === 'redacted_thinking') { cat = 'thinking'; size = (c.data || '').length / 6.5; }
+      else if (c.type === 'text') { cat = 'text'; size = (c.text || '').length / CPT.text; }
       else if (c.type === 'tool_use') {
-        const inp = c.input || {}; size = JSON.stringify(inp).length + (c.name || '').length;
-        if (c.name === 'Write') { cat = 'write_new'; info = { kind: 'write', path: inp.file_path, body: inp.content || '' }; }
-        else if (c.name === 'Edit') { cat = 'edit'; info = { kind: 'edit', path: inp.file_path, body: inp.new_string || '' }; }
-        else if (c.name === 'MultiEdit') { cat = 'edit'; info = { kind: 'edit', path: inp.file_path, body: (inp.edits || []).map(e => e.new_string || '').join('\n') }; }
+        const inp = c.input || {}; size = (JSON.stringify(inp).length) / CPT.tool + 8; toolName = c.name;
+        if (c.name === 'Write') { cat = 'write_new'; size = size - 8; size = JSON.stringify(inp).length / CPT.write + 8; info = { kind: 'write', path: inp.file_path, body: inp.content || '' }; }
+        else if (c.name === 'Edit') { cat = 'edit'; size = JSON.stringify(inp).length / CPT.write + 8; info = { kind: 'edit', path: inp.file_path, body: inp.new_string || '' }; }
+        else if (c.name === 'MultiEdit') { cat = 'edit'; size = JSON.stringify(inp).length / CPT.write + 8; info = { kind: 'edit', path: inp.file_path, body: (inp.edits || []).map(e => e.new_string || '').join('\n') }; }
         else if (c.name === 'NotebookEdit') cat = 'notebook_edit';
-        else if (c.name === 'Bash') { const cmd = inp.command || ''; if (isHeredocWrite(cmd)) { cat = 'bash_heredoc_write'; info = { kind: 'bash', path: '', body: cmd }; } else cat = 'bash_other'; }
+        else if (c.name === 'Bash') { const cmd = inp.command || ''; const hk = heredocKind(cmd); if (hk === 'file') { cat = 'bash_heredoc_write'; size = JSON.stringify(inp).length / CPT.write + 8; info = { kind: 'bash', path: '', body: cmd }; } else if (hk === 'interpreter') cat = 'bash_interpreter_stdin'; else if (hk === 'message') cat = 'bash_message_heredoc'; else cat = 'bash_other'; }
         else if (c.name === 'Agent' || c.name === 'Task') cat = 'subagent_prompt';
         else cat = 'other_tool';
       } else { cat = 'other_tool'; size = JSON.stringify(c).length; }
-      sz.push({ cat, size: size || 0, info }); tot += size || 0;
+      sz.push({ cat, size: size || 0, info, toolName }); tot += size || 0;
     }
-    if (tot > 0) for (const s of sz) { const tk = out * s.size / tot; cats[s.cat] += tk; if (s.info) writes.push({ kind: s.info.kind, lines: lines(s.info.body), bytes: s.info.body.length, type: s.info.kind === 'bash' ? 'bash' : ftype(s.info.path, s.info.body.length), tok: tk, later: n - i - 1, path: s.info.path || '' }); }
+    if (tot > 0 && out >= 50) { mismatchN++; const rt = out / tot; if (rt > 3 || rt < 1 / 3) mismatch++; }
+    if (tot > 0) for (const s of sz) { const tk = out * s.size / tot; cats[s.cat] += tk; if (s.cat === 'other_tool' || s.cat === 'bash_other') toolTok[s.toolName || s.cat] = (toolTok[s.toolName || s.cat] || 0) + tk; if (s.info) writes.push({ kind: s.info.kind, lines: lines(s.info.body), bytes: s.info.body.length, type: s.info.kind === 'bash' ? 'bash' : ftype(s.info.path, s.info.body.length), tok: tk, later: n - i - 1, path: s.info.path || '' }); }
     else if (out) cats.other_tool += out;
     const sid = r.sid;
-    msgs.push({ sid, proj, model: r.model, side: r.side, ts: r.ts, out, inp: r.u.input_tokens || 0, cw: r.u.cache_creation_input_tokens || 0, cr: r.u.cache_read_input_tokens || 0, cats, writes, nwr: writes.filter(w => w.kind !== 'bash').length, fileKey: f });
+    msgs.push({ sid, proj, model: r.model, side: r.side, ts: r.ts, out, inp: r.u.input_tokens || 0, cw5: r.u.w5 ?? (r.u.cache_creation_input_tokens || 0), cw1: r.u.w1 || 0, cr: r.u.cache_read_input_tokens || 0, cats, writes, nwr: writes.filter(w => w.kind !== 'bash').length, fileKey: f });
   });
   fileFirst.set(f, firstPrompt);
   if (order.length) for (const r of order) { const s = sessions.get(r.sid) || { proj, first: firstPrompt, n: 0 }; s.n++; if (firstPrompt && !s.first) s.first = firstPrompt; sessions.set(r.sid, s); }
 }
-function cost(m) { const p = pr(m.model); return { in: m.inp * p[0], cw: m.cw * p[1], cr: m.cr * p[2], out: m.out * p[3] }; }
-const A = { host: 'claude', price_table_usd_per_mtok: Object.fromEntries(Object.entries(PRICE)), messages: msgs.length, sessions: sessions.size, files: files.length };
+if (SINCE) { let k = 0; for (const m of msgs) if (m.ts >= SINCE) msgs[k++] = m; msgs.length = k; }
+function cost(m) { const p = pr(m.model), p1 = price(m.model)[2]; return { in: m.inp * p[0], cw: m.cw5 * p[1] + m.cw1 * p1, cr: m.cr * p[2], out: m.out * p[3] }; }
+const A = { host: 'claude', window_since: SINCE || 'all history', duplicate_message_ids_dropped_across_files: dupIds, messages_whose_estimated_block_tokens_differ_from_logged_output_by_over_3x: +(mismatch / (mismatchN || 1)).toFixed(4), price_table_usd_per_mtok_input_w5m_w1h_read_output: Object.fromEntries(Object.entries(PRICE)), messages: msgs.length, sessions: sessions.size, files: files.length };
 // (a) distributions
 const byModel = {}; for (const m of msgs) (byModel[m.model] ||= []).push(m);
 A.a_per_message_output = { all: dist(msgs.map(m => m.out)), by_model: Object.fromEntries(Object.entries(byModel).map(([k, v]) => [k, dist(v.map(m => m.out))])), main_thread: dist(msgs.filter(m => !m.side).map(m => m.out)), sidechain: dist(msgs.filter(m => m.side).map(m => m.out)) };
@@ -131,12 +129,21 @@ A.e_sidechain = { all_msgs_share: +(msgs.filter(m => m.side).length / msgs.lengt
   write_edit_out_tokens_sidechain_share: +(W.filter(w => w.side).reduce((a, w) => a + w.tok, 0) / (W.reduce((a, w) => a + w.tok, 0) || 1)).toFixed(4) };
 // (f) upper bound
 const first = msgs.map(m => m.ts).filter(Boolean).sort()[0], last = msgs.map(m => m.ts).filter(Boolean).sort().at(-1); const weeks = Math.max(1, (new Date(last) - new Date(first)) / 6048e5);
+A.other_tool_and_bash_other_top_by_output_tokens = Object.entries(toolTok).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => [k, Math.round(v)]);
 A.history = { first_day: first?.slice(0, 10), last_day: last?.slice(0, 10), weeks: +weeks.toFixed(1) };
 A.f_upper_bound = {};
 for (const N of [50, 100, 200]) { let outSaved = 0, reread = 0, cwSaved = 0, nCalls = 0, toks = 0;
-  for (const m of msgs) { const p = pr(m.model); if (!p[3]) continue; for (const w of m.writes) { if (w.kind === 'bash' || w.lines <= N) continue; nCalls++; toks += w.tok; outSaved += w.tok * (p[3] - HAIKU[3] * M); cwSaved += w.tok * p[1]; reread += w.tok * w.later * p[2]; } }
+  for (const m of msgs) { const p = pr(m.model); if (!p[3]) continue; for (const w of m.writes) { if (w.lines <= N) continue; nCalls++; toks += w.tok; outSaved += w.tok * (p[3] - HAIKU_OUT); cwSaved += w.tok * p[1]; reread += w.tok * w.later * p[2]; } }
   A.f_upper_bound['lines_gt_' + N] = { calls: nCalls, out_tokens: Math.round(toks), output_cost_moved_total_usd: +outSaved.toFixed(2), reread_input_cost_total_usd: +reread.toFixed(2), first_write_cache_creation_usd: +cwSaved.toFixed(2), per_week_output_cost_moved_usd: +(outSaved / weeks).toFixed(2), per_week_reread_input_usd: +((reread + cwSaved) / weeks).toFixed(2), upper_bound_share_of_total_cost: +((outSaved + reread + cwSaved) / totalCost).toFixed(4),
     note: 'reread = tokens x later assistant requests in the same transcript x cache-read price of the parent model; an UPPER bound (ignores compaction, which drops them, and ignores that a delegating parent still holds a summary)' }; }
+// multi-file / large-file writing (owner focus): a run = transcript file; multi-file = >=3 distinct files written by Write/Edit in that run
+const runFiles = new Map(); for (const m of msgs) for (const w of m.writes) if (w.kind !== 'bash') { const x = runFiles.get(m.fileKey) || new Set(); x.add(w.path); runFiles.set(m.fileKey, x); }
+const multi = new Set([...runFiles].filter(([, v]) => v.size >= 3).map(([k]) => k));
+let wAll = 0, wMulti = 0, wLarge = 0, wMultiCost = 0, wAllCost = 0, rrMulti = 0, nMultiCalls = 0, wBash = 0;
+for (const m of msgs) { const p = pr(m.model), p1 = price(m.model)[2]; for (const w of m.writes) { wAll += w.tok; wAllCost += w.tok * p[3]; if (w.kind === 'bash') wBash += w.tok; if (w.lines >= 100) wLarge += w.tok; if (multi.has(m.fileKey)) { wMulti += w.tok; wMultiCost += w.tok * p[3]; rrMulti += w.tok * (p[1] + w.later * p[2]); nMultiCalls++; } } }
+const totOut = msgs.reduce((a, m) => a + m.out, 0) || 1;
+A.g_writing_focus = { note: 'write tokens = Write + Edit + heredoc-to-file output tokens (apportioned)', all_write_tokens: Math.round(wAll), write_share_of_output_tokens: +(wAll / totOut).toFixed(4), write_output_cost_usd: +wAllCost.toFixed(2), write_output_cost_share_of_output_cost: +(wAllCost / C.out).toFixed(4), write_output_cost_share_of_total_cost: +(wAllCost / totalCost).toFixed(4), heredoc_file_write_share_of_write_tokens: +(wBash / wAll).toFixed(4), large_file_writes_ge_100_lines_share_of_write_tokens: +(wLarge / wAll).toFixed(4),
+  multi_file_runs: { runs_with_ge3_files: multi.size, of_runs_with_writes: runFiles.size, share_of_write_tokens: +(wMulti / wAll).toFixed(4), share_of_all_output_tokens: +(wMulti / totOut).toFixed(4), output_cost_usd: +wMultiCost.toFixed(2), share_of_total_cost: +(wMultiCost / totalCost).toFixed(4), reread_plus_first_write_input_usd_upper_bound: +rrMulti.toFixed(2), delegate_all_to_haiku_saves_output_usd: +(wMultiCost - (wMulti * HAIKU_OUT)).toFixed(2) } };
 // weekly series
 const wk = {}; for (const m of msgs) { const w = weekOf(m.ts); const o = wk[w] ||= { out: 0, big_ge_4000: 0, write_edit: 0 }; o.out += m.out; if (m.out >= 4000) o.big_ge_4000++; o.write_edit += m.cats.write_new + m.cats.edit + m.cats.bash_heredoc_write; }
 A.weekly = Object.fromEntries(Object.entries(wk).sort().map(([k, v]) => [k, { out_tokens: Math.round(v.out), msgs_ge_4000: v.big_ge_4000, writing_share: +(v.write_edit / (v.out || 1)).toFixed(3) }]));
@@ -152,7 +159,7 @@ for (const r of rows) { const out = r.out || 0; const cats = Object.fromEntries(
   let tcs = []; try { tcs = typeof r.tcs === 'string' ? JSON.parse(r.tcs) : (r.tcs || []); } catch {}
   for (const c of tcs || []) { const a = c.arguments || {}; const size = JSON.stringify(a).length + (c.name || '').length; let cat = 'other_tool', info = null;
     if (c.name === 'write') { cat = 'write_new'; info = { kind: 'write', path: a.file_path || a.path, body: a.content || '' }; } else if (c.name === 'edit') { cat = 'edit'; info = { kind: 'edit', path: a.file_path || a.path, body: a.new_string || a.new_str || a.replacement || JSON.stringify(a) }; }
-    else if (c.name === 'exec') { const cmd = a.command || a.cmd || ''; if (isHeredocWrite(String(cmd))) { cat = 'bash_heredoc_write'; info = { kind: 'bash', path: '', body: String(cmd) }; } else cat = 'bash_other'; }
+    else if (c.name === 'exec') { const cmd = a.command || a.cmd || ''; if (heredocKind(String(cmd)) === 'file') { cat = 'bash_heredoc_write'; info = { kind: 'bash', path: '', body: String(cmd) }; } else cat = 'bash_other'; }
     else if (c.name === 'run_subagent') cat = 'subagent_prompt';
     sz.push({ cat, size, info }); tot += size; }
   if (tot > 0) for (const s of sz) { const tk = out * s.size / tot; cats[s.cat] += tk; if (s.info) writes.push({ kind: s.info.kind, lines: lines(s.info.body), bytes: s.info.body.length, type: s.info.kind === 'bash' ? 'bash' : ftype(s.info.path, s.info.body.length), tok: tk }); } else if (out) cats.other_tool += out;

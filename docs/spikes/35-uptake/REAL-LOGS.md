@@ -1,96 +1,92 @@
 # Real-history output-token profile (Claude Code + Devin), 2026-11-29
 
-Read-only mining of the owner's own session history. **Aggregates only**: no prompts, paths, file contents or project names are in this file. The per-run detail lives in the gitignored `marketing/evidence/` dir. Script: `real-logs.mjs <claude-projects-dir> <devin sessions.db> <out.json> [private.json]` (contains no data; re-runnable).
+Read-only mining of the owner's own session history. **Aggregates only**: no prompts, paths, file contents or project names. Per-run detail is in the gitignored `marketing/evidence/`. Script: `real-logs.mjs <claude-projects-dir> <devin sessions.db> <out.json> [private.json] [since-date]` (no data inside; re-runnable).
 
-## Method and caveats
-- Claude: every `*.jsonl` under the projects dir, including `subagents/` transcripts (4598 files, 227,158 assistant messages, 2,050 session ids, 2026-08-10 to 2026-11-28 = 15.8 weeks). A message is logged once per content block, so rows are de-duplicated by message id; per-message usage = max over its rows (streamed rows carry partial `output_tokens`; about 3% of multi-row messages differ, so tokens are a slight undercount at worst). `<synthetic>` messages dropped.
-- **Category split = apportioned by serialized size of each block** (thinking text, text, tool_use name+JSON input). Thinking blocks with no text use 0.5 x the signature length. This is an estimate, not a measurement: the API gives one output total per message. Bash is "heredoc/file write" when the command has a heredoc or a redirect-to-file with a long body (heuristic), else "bash other" (ordinary commands).
-- Unit "run" = one transcript file = a main-thread session or one subagent run. Sidechain = `isSidechain` (subagent).
-- Prices: the Claude pricing docs page (about-claude/pricing), fetched 2026-11-29, USD per MTok [input, 5m cache write, cache read, output]: fable-5-2 [8,10,0.2,40]; fable-5-1 [10,12.5,0.25,50]; fable-5 [10,12.5,1,50]; opus-5-5 [4,5,0.2,20]; opus-5 [5,6.25,0.5,25]; opus-4-8 [5,6.25,0.5,25]; opus-4-6 [5,6.25,0.5,25]; sonnet-5-5 [2,2.5,0.1,10]; sonnet-5 [2,2.5,0.2,10]; sonnet-4-6 [3,3.75,0.3,15]; haiku-5-5 [0.1,0.125,0.01,0.5]. Haiku 5.5 uses the <=100k-prompt tier. All cache creation is priced at the 5m rate (1h writes would cost more). Costs are API-list equivalents, not what was billed to a subscription.
-- Devin: `sessions.db` `message_nodes` (assistant rows, `metadata.metrics.output_tokens`, tool_calls, thinking). The Devin models are free, so no USD; Devin's own sessions are tiny next to Claude (556,040 output tokens in total vs 182,392,112).
+## Method, and what can and cannot be trusted
+- **Window.** Claude Code keeps transcripts 30 days by default (`cleanupPeriodDays` is not set here), and the file dates confirm it: of 4,592 files only about 150 were last written before 2026-10-26, nearly all the rest in the last 4 weeks. Older weeks hold only sessions that were later resumed, so **there is no trend to read from the weekly series** (an earlier draft called it "output got big in November"; that was retention, not behaviour). Headline numbers below use the dense window **2026-11-02 to 2026-11-28 (3.8 weeks, 199,480 assistant messages)**; the all-history run (223,761 messages, from 2026-08-10) gives the same shares within about 2 points.
+- Messages are de-duplicated by message id (a message is logged once per content block) **globally across files** (3,517 repeated ids from resumed/forked sessions dropped; per-file dedupe alone would overcount by 1.6%). Per-message usage = max over its rows.
+- **Category split is apportioned.** The API gives one output total per message. Each block is weighted by size / calibrated chars-per-token (text 2.8, Write/Edit JSON 2.25, other tool input 2.4 + 8 tokens overhead; measured on 18,711 single-text and 474 single-Write messages), thinking at text/3.0 or signature/6.5, then scaled to the logged total. Check: only 0.9% of messages (>=50 tokens) have a block estimate more than 3x off the logged total. Thinking is a weaker estimate here than in the new harness runs (where it is exact).
+- **Bash split.** heredoc-to-file (`cat > f <<EOF`, tee, long redirects) = a file write; heredoc into an interpreter (python/node stdin) and commit/PR message bodies are reported separately; other Bash = commands. Interpreter stdin often writes files too (and so do `REPL` script calls), which this split cannot see, so file writing is a **lower bound**.
+- **Prices** (USD per MTok: input, 5m cache write, 1h cache write, cache read, output) from the Claude pricing docs page, fetched 2026-11-29: haiku-5-5 0.1/0.125/0.2/0.01/0.5; sonnet-5-5 2/2.5/4/0.1/10; sonnet-5 2/2.5/4/0.2/10; sonnet-4-6 3/3.75/6/0.3/15; opus-5-5 4/5/8/0.2/20; opus-5 5/6.25/10/0.5/25; opus-4-8 5/6.25/10/0.5/25; fable-5-2 8/10/16/0.2/40; fable-5-1 10/12.5/20/0.25/50; fable-5 10/12.5/20/1/50. Haiku 5.5 is the <=100k-prompt tier. Cache creation uses the transcript's own 5m/1h split. These are list-price equivalents, not what a subscription billed.
+- Unit "run" = one transcript file (a main session or one subagent run). Sidechain = `isSidechain`.
+- Devin: `sessions.db` `message_nodes` (per-message `metrics.output_tokens`, tool_calls, thinking). Free models, no USD. Devin is tiny next to Claude (565,326 output tokens vs 161,546,731).
 
-## a. Output tokens per message and per run
+## a. Output tokens per message and per run (dense window)
 | host / model | messages | p50 | p90 | p99 | max |
 |---|---|---|---|---|---|
-| Claude all | 227,158 | 394 | 1,725 | 6,778 | 128,000 |
-| Claude main thread | 95,910 | 412 | 1,341 | 4,501 | 21,734 |
-| Claude subagent (sidechain) | 131,248 | 379 | 2,070 | 8,118 | 128,000 |
-| Claude sonnet-5-5 | 30,203 | 379 | 2,145 | 8,334 | 37,332 |
-| Claude opus-5-5 | 177,257 | 385 | 1,594 | 5,697 | 128,000 |
-| Claude haiku-5-5 | 1,977 | 374 | 1,400 | 7,808 | 13,802 |
-| Claude fable-5-2 | 5,088 | 620 | 4,924 | 19,324 | 74,736 |
-| Claude opus-5 | 5,002 | 424 | 1,461 | 5,894 | 16,227 |
-| Claude opus-4-8 | 3,989 | 719 | 3,211 | 7,952 | 15,643 |
-| Claude fable-5-1 | 3,120 | 484 | 1,901 | 9,134 | 34,767 |
-| Devin all | 2,977 | 109 | 500 | 909 | 2,452 |
+| Claude all | 199,480 | 393 | 1,755 | 6,855 | 74,736 |
+| Claude main thread | 79,247 | 413 | 1,351 | 4,508 | 21,734 |
+| Claude subagent | 120,233 | 379 | 2,081 | 8,060 | 74,736 |
+| Claude sonnet-5-5 | 28,900 | 381 | 2,171 | 8,482 | 37,332 |
+| Claude opus-5-5 | 159,310 | 386 | 1,608 | 5,700 | 44,331 |
+| Claude haiku-5-5 | 1,971 | 372 | 1,344 | 7,418 | 13,802 |
+| Claude fable-5-2 | 5,015 | 627 | 4,882 | 19,044 | 74,736 |
+| Claude opus-4-8 | 3,955 | 718 | 3,233 | 7,952 | 15,643 |
+| Devin all (all history) | 3,039 | 109 | 494 | 909 | 2,452 |
 | Devin swe-1-6-slow | 1,203 | 108 | 605 | 825 | 1,772 |
-| Devin swe-2-flash-medium | 1,772 | 110 | 323 | 972 | 2,452 |
+| Devin swe-2-flash-medium | 1,834 | 110 | 323 | 968 | 2,452 |
 
-Per session id (all its transcripts): Claude p50 224, p90 27,433, p99 2,393,136, max 10,749,139 output tokens. Devin per session: p50 908, p90 3,260, max 35,522.
+Per session id: Claude p50 241, p90 44,762, p99 2,904,240, max 10,752,136 output tokens; by dominant model, sonnet-5-5 sessions p50 205 vs opus-5-5 4,963. Devin per session: p50 928, p90 3,076, max 35,522.
 
-Concentration: messages of at least 2,000 output tokens are 18,640 (8.2% of messages) and carry 43.2% of all output tokens; at least 4,000: 6,493 messages, 24.9%; at least 8,000: 1,539, 10.2%.
+Concentration: messages of at least 2,000 output tokens carry 43.8% of all output tokens; at least 4,000 (5,821 messages) 25.2%; at least 8,000 (1,384) 10.3%. A typical message is small (p50 393); the volume is in a thin tail.
 
-**When it got big.** Weekly output tokens (Claude): 09-28: 3.2M (109 msgs >=4k, writing 35.4%); 10-05: 4.0M (124 msgs >=4k, writing 33.9%); 10-12: 1.5M (50 msgs >=4k, writing 38.0%); 10-19: 2.9M (51 msgs >=4k, writing 34.0%); 10-26: 6.4M (249 msgs >=4k, writing 40.9%); 11-02: 26.6M (1008 msgs >=4k, writing 47.4%); 11-09: 40.7M (1803 msgs >=4k, writing 45.7%); 11-16: 59.1M (2155 msgs >=4k, writing 38.7%); 11-23: 36.0M (877 msgs >=4k, writing 29.8%). Before the week of 09-28 it never exceeded ~1M/week; from 11-02 it is 26-59M/week. The jump is volume (many more subagent runs), and the share of output spent on writing files (Write/Edit/heredoc) rose from about 0.30 to about 0.45.
+## b. The top 1% of messages by output (1,995 messages, each >= 6,855 tokens, 13.1% of all output)
+write_new 50.0%, edit 0.4%, bash_heredoc_write 26.5%, bash_interpreter_stdin 2.9%, bash_other 0.7%, subagent_prompt 1.0%, thinking 15.3%, text 0.6%, other_tool 2.7%. **File writing (Write 50.0% + heredoc-to-file 26.5% + Edit) is about 76.8% of the top 1%**; thinking 15.3%. Devin top 1% (31 messages >= 909 tokens): write_new 44.3%, edit 1.0%, bash_heredoc_write 0.0%, bash_interpreter_stdin 0.0%, bash_other 0.0%, subagent_prompt 0.0%, thinking 40.9%, text 10.1%, other_tool 3.6%.
 
-## b. The top 1% of Claude messages by output tokens (2,272 messages, each >= 6,778 tokens; they hold 13.2% of all output)
-Category share of their output tokens (apportioned): write_new 47.8%, edit 0.4%, bash_heredoc_write 27.1%, bash_other 0.8%, subagent_prompt 1.0%, thinking 18.2%, text 2.7%, other_tool 2.0%. For messages >= 4,000 tokens (6,493): write_new 40.1%, edit 0.5%, bash_heredoc_write 30.3%, bash_other 1.4%, subagent_prompt 1.6%, thinking 20.3%, text 3.3%, other_tool 2.6%. So **file writing (Write + heredoc) is about 75% of the top 1%** and thinking about 18%. Devin's top 1% (30 messages >= 909 tokens): write_new 45.3%, edit 1.1%, thinking 40.8%, text 9.2%, other_tool 3.7%.
+## c. All output by category, with cost shares (Claude, dense window)
+Total 161,546,731 output tokens; list-price cost **$16,931**: output $3,158 (18.6%), cache read $8,317 (49.1%), cache write $5,453 (32.2%), fresh input $2. **Output is under a fifth of the bill; cache read + write is about 80%.**
 
-## c. All output tokens by category, and cost shares (Claude, whole history)
-Total 182,392,112 output tokens. API-list cost of the whole history: **$18,908** = output $3,683 (19.5%), cache read $9,640 (51.0%), cache write $5,582 (29.5%), fresh input $3. **Output is about one fifth of the bill; cache read + write is about 80%.**
-
-| category | output tokens | share of output tokens | output cost | share of output cost | share of TOTAL cost |
+| category | output tokens | share of output | output cost | share of output cost | share of TOTAL cost |
 |---|---|---|---|---|---|
-| write_new | 27,228,746 | 14.9% | $581 | 15.8% | 3.1% |
-| edit | 3,150,019 | 1.7% | $65 | 1.8% | 0.3% |
-| bash_heredoc_write | 41,492,640 | 22.8% | $803 | 21.8% | 4.3% |
-| bash_other | 28,271,591 | 15.5% | $571 | 15.5% | 3.0% |
-| subagent_prompt | 2,940,996 | 1.6% | $68 | 1.8% | 0.4% |
-| thinking | 53,625,409 | 29.4% | $1,077 | 29.2% | 5.7% |
-| text | 16,599,760 | 9.1% | $339 | 9.2% | 1.8% |
-| other_tool | 9,082,951 | 5.0% | $178 | 4.8% | 0.9% |
+| write_new | 25,359,595 | 15.7% | $530 | 16.8% | 3.1% |
+| edit | 3,125,622 | 1.9% | $64 | 2.0% | 0.4% |
+| bash_heredoc_write | 23,251,335 | 14.4% | $432 | 13.7% | 2.5% |
+| bash_interpreter_stdin | 16,572,063 | 10.3% | $310 | 9.8% | 1.8% |
+| bash_other | 25,766,898 | 16.0% | $504 | 15.9% | 3.0% |
+| subagent_prompt | 2,650,158 | 1.6% | $60 | 1.9% | 0.4% |
+| thinking | 41,701,995 | 25.8% | $812 | 25.7% | 4.8% |
+| text | 13,844,869 | 8.6% | $275 | 8.7% | 1.6% |
+| other_tool | 9,091,546 | 5.6% | $169 | 5.4% | 1.0% |
 
-Writing files by Write/Edit/heredoc = 39.4% of output tokens and 7.7% of total cost (output side only). **Thinking is the largest single category (29.4%) and bigger than Write alone**, but writing in all its forms is bigger together. Devin output: write_new 12.3%, edit 1.2%, bash_heredoc_write 1.6%, bash_other 6.8%, subagent_prompt 0.0%, thinking 56.1%, text 13.8%, other_tool 8.2% (thinking dominates; Devin writes are small).
+Largest tool inputs inside bash_other/other_tool by apportioned output tokens: Bash 28,706,358; SendMessage 4,400,949; REPL 3,057,360; other_tool 680,849; Read 572,139; WebFetch 354,801; Monitor 239,292; WebSearch 146,385 (`Bash` = commands, `SendMessage` = messages to other agents, `REPL` = script calls, which can contain file writes).
+Devin (all history): write_new 12.3%, edit 1.3%, bash_heredoc_write 1.5%, bash_interpreter_stdin 0.0%, bash_other 6.9%, subagent_prompt 0.0%, thinking 56.1%, text 13.6%, other_tool 8.3%; thinking dominates there and Devin's writes are small.
 
-## d. Write/Edit shape
-15,779 Write+Edit calls (9,116 Write, 6,663 Edit/MultiEdit). Write size: p50 84 lines / 4,005 B, p90 345 lines, p99 874, max 2,318. Edit new-text size: p50 5 lines, p90 27, p99 91. Files per writing message: p50 1, p90 2, p99 5, max 25 (agents write one file per turn; parallel multi-file turns are rare).
-File types (calls / output tokens): code 8,942 / 16,147,604; test 3,157 / 8,373,783; docs 3,206 / 5,075,034; config 275 / 234,818; data 9 / 23,749; markup_style 93 / 292,015; other 97 / 231,762. Devin: 317 write+edit calls, Write p50 14 lines, p99 62.
+## d. Writing, focused (dense window; owner: multi-file and large-file writing)
+- All file writing (Write + Edit + heredoc-to-file): **32.0% of output tokens, 32.5% of output cost, 6.1% of TOTAL cost** ($1,026). 44.9% of those tokens go through Bash heredocs, not Write.
+- Large single writes (>= 100 lines) are 65.0% of write tokens.
+- **Multi-file runs** (a run that writes >= 3 distinct files; 642 of 1100 runs that write at all): 66.1% of write tokens = 21.2% of all output tokens = 4.2% of total cost.
+- Write sizes: Write p50 84 lines (4,034 B), p90 355, p99 890; Edit new text p50 5 lines, p90 27. Files per writing message: p50 1, p99 5: **agents write one file per turn**, so multi-file work is many sequential turns, each re-sending everything before it. File types (calls / output tokens): code 8,227 / 15,173,451; test 3,047 / 8,167,023; docs 2,919 / 4,531,768; config 231 / 191,963; data 3 / 3,475; markup_style 60 / 181,043; other 96 / 236,493. Devin: 323 write+edit calls, Write p50 14 lines, p99 62.
 
-Shapes of write-heavy runs (rules on paths: tests = most written lines in test files; docs = most in docs; scaffold = >=6 new files across >=6 paths; migration = >=25 edits over >=10 files with edits > 2x new files; bash_heredoc_only = writing only via Bash heredocs, files unknown):
+Shapes of runs that write (rules: tests = most written lines in test files; docs = most in docs; scaffold = >=6 new files across >=6 paths; migration = >=25 edits over >=10 files with edits > 2x new files; bash_heredoc_only = writes only through heredocs):
 
 | shape | runs | write output tokens | lines p50 / p90 | files p50 / p90 |
 |---|---|---|---|---|
-| scaffold_many_files [subagent run] | 268 | 18,243,461 | 2,155 / 5,049 | 14 / 41 |
-| bash_heredoc_only [subagent run] | 1073 | 15,622,191 | 0 / 0 | 0 / 0 |
-| scaffold_many_files [main thread] | 45 | 9,341,152 | 1,936 / 4,803 | 14 / 36 |
-| few_new_files [subagent run] | 259 | 7,527,197 | 522 / 1,698 | 2 / 5 |
-| tests [subagent run] | 218 | 7,078,738 | 405 / 2,045 | 2 / 11 |
-| docs [main thread] | 75 | 4,752,372 | 115 / 891 | 2 / 19 |
-| docs [subagent run] | 161 | 3,593,373 | 152 / 948 | 1 / 7 |
-| migration_or_refactor_edits [subagent run] | 42 | 2,673,543 | 2,115 / 4,116 | 25 / 37 |
-| bash_heredoc_only [main thread] | 128 | 1,098,978 | 0 / 0 | 0 / 0 |
-| few_new_files [main thread] | 83 | 750,327 | 12 / 502 | 1 / 5 |
-| implement_then_iterate [subagent run] | 18 | 451,070 | 521 / 1,975 | 8 / 13 |
-| edit_only_small [subagent run] | 26 | 268,137 | 15 / 55 | 1 / 4 |
-| migration_or_refactor_edits [main thread] | 2 | 164,901 | 3,021 / 3,021 | 26 / 26 |
-| edit_only_small [main thread] | 4 | 110,133 | 28 / 200 | 3 / 5 |
-| implement_then_iterate [main thread] | 3 | 101,328 | 428 / 654 | 3 / 7 |
-| tests [main thread] | 14 | 94,492 | 67 / 356 | 2 / 5 |
-
-Top 10% of runs by writing (242 runs): median 12 files and 2,366 lines written; writing is a median 55.2% of those runs' output.
+| scaffold_many_files [subagent run] | 240 | 15,596,844 | 2,209 / 5,181 | 15 / 43 |
+| bash_heredoc_only [subagent run] | 763 | 10,298,575 | 0 / 0 | 0 / 0 |
+| few_new_files [subagent run] | 236 | 5,640,940 | 582 / 1,798 | 2 / 5 |
+| tests [subagent run] | 209 | 5,164,778 | 410 / 2,058 | 3 / 11 |
+| scaffold_many_files [main thread] | 29 | 4,238,334 | 2,446 / 6,069 | 19 / 38 |
+| docs [main thread] | 72 | 3,711,263 | 147 / 891 | 3 / 19 |
+| docs [subagent run] | 130 | 2,718,855 | 148 / 1,389 | 1 / 7 |
+| migration_or_refactor_edits [subagent run] | 40 | 2,479,677 | 1,928 / 4,505 | 25 / 39 |
+| bash_heredoc_only [main thread] | 105 | 565,377 | 0 / 0 | 0 / 0 |
+| few_new_files [main thread] | 80 | 537,355 | 12 / 498 | 1 / 5 |
 
 ## e. Already inside a subagent?
-57.8% of messages and 65.1% of output tokens are sidechain. **86.0% of the top-1% messages and 87.5% of Write/Edit output tokens are already inside subagents** (the owner already delegates; the big output is produced by workers, not the main thread). Top-1% by model: opus-5-5 (sidechain) 1030; sonnet-5-5 (sidechain) 497; fable-5-2 (sidechain) 338; opus-5-5 (main) 131; opus-4-8 (main) 67; sonnet-5-5 (main) 45; fable-5-1 (sidechain) 41; opus-5 (sidechain) 36. The workers are mostly the expensive models themselves (opus-5-5 and fable), with sonnet-5-5 second; haiku-5-5 is 10+19 of the top 1%.
+60.3% of messages and 67.3% of output tokens are sidechain. **87.0% of the top-1% messages and 88.9% of Write/Edit output tokens are already inside subagents.** Top-1% by model and thread: opus-5-5 (sidechain) 917; sonnet-5-5 (sidechain) 487; fable-5-2 (sidechain) 326; opus-5-5 (main) 99; opus-4-8 (main) 66; sonnet-5-5 (main) 42; fable-5-2 (main) 34. The workers that do the big writes are mostly opus-5-5 and fable, then sonnet-5-5; haiku-5-5 is 23 of 1995. **So the real saving is the price gap between the worker model and a cheap one, not main-thread vs subagent.**
 
-## f. Upper bound: Write/Edit calls above N lines produced by haiku-5-5 instead
-Over the 15.8-week history (activity is back-loaded; the last 4 weeks run about 3.5x the average). Heredoc writes are NOT included (their line counts are not measurable), so this under-counts. "Moved" = (own output price - haiku output price) x tokens; "re-read" = tokens x later requests in the same transcript x cache-read price of the original model, plus its one cache write; an upper bound (ignores compaction and the summary a delegating parent would still carry).
+## f. Upper bound: Write/Edit/heredoc-file writes above N lines produced by haiku-5-5 instead (dense window, 3.8 weeks)
+"Output moved" = (own output price - haiku output price) x tokens. "Re-read" = tokens x later requests in the same transcript x the original model's cache-read price, plus the one cache write; an UPPER bound (ignores compaction, and a delegating parent still carries a summary plus the worker's result).
 
-| N | calls | output tokens | output cost moved | re-read + first cache write | per week (avg) output / re-read | share of total cost |
+| N | calls | output tokens | output cost moved | re-read + first cache write | per week: output / re-read | share of total cost |
 |---|---|---|---|---|---|---|
-| >50 lines | 6,270 | 25,340,846 | $531 | $842 | $33.64 / $53.33 | 7.3% |
-| >100 lines | 4,058 | 21,306,067 | $448 | $676 | $28.4 / $42.86 | 5.9% |
-| >200 lines | 1,986 | 14,866,404 | $315 | $411 | $19.98 / $26.04 | 3.8% |
+| >50 lines | 9,963 | 40,118,704 | $776 | $1,132 | $202 / $295 | 11.3% |
+| >100 lines | 6,449 | 33,485,721 | $648 | $859 | $169 / $224 | 8.9% |
+| >200 lines | 3,283 | 23,527,446 | $463 | $507 | $121 / $132 | 5.7% |
 
-## What this means for the large task tier
-- Big output is **file writing, mostly one file per call**, in **subagent runs that scaffold 6-40 files / 2,000+ lines** (p50 2,155 lines, 14 files), then **test files** (p50 about 400 lines per run), **docs**, and **many-file migration edits** (25 files). A large share is written through Bash heredocs, which the Write-only view misses.
-- Thinking is the second big category (about 29% of Claude output overall), so tasks must also record it.
-- The tier built in `tasks.json` therefore mirrors these shapes at a smaller scale (500 to 1,500 lines per task) for cost reasons; the real heavy runs are 2-4x bigger.
+All multi-file runs: delegating every write to haiku would move $693 of output cost (of $711) plus up to $1,714 of re-read/cache-write input.
+
+## Consequences for the large task tier
+- Big output = **file writing**: scaffolds of 6-40 files and 2,000+ lines in subagent runs, test files (about 400 lines per run), docs, and 25-file edit migrations; often through heredocs. Agents write one file per turn.
+- The tier in `tasks.json` mirrors those shapes at a smaller scale (500 to 1,500 lines per task) to keep the spend inside the cap; the real heavy runs are 2-4x larger.
+- Thinking stays on the big model and is reported as its own category, not as a delegation target.
