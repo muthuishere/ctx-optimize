@@ -82,7 +82,26 @@ func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
 			}
 		}
 	}
+	// A whole pretty-printed JSON value: the same outline, each entry at its
+	// line in the original (no sidecar needed: the original is line-addressable).
+	if doc, lead, ok := jsonWhole(in.Text); ok {
+		lineOf := lineIndex(in.Text)
+		outline := jsonOutline(doc, o.LineBytes, func(off int) int { return lineOf(lead + off) })
+		if out := previewAnswer(outline, in, path, 1, min(o.MaxLines, len(Lines(in.Text)))); len(out) < len(in.Text) {
+			return saved(storeRoot, in, path, out, keepDays, o)
+		}
+	}
 	lines := Lines(in.Text)
+	// NDJSON: key union, both ends, every error-ish record with its line.
+	if preview, firstErr, ok := ndjsonPreview(lines, o.LineBytes, o.MaxLines); ok {
+		from := 1
+		if firstErr > 0 {
+			from = firstErr
+		}
+		if out := previewAnswer(preview, in, path, from, min(from+o.MaxLines-1, len(lines))); len(out) < len(in.Text) {
+			return saved(storeRoot, in, path, out, keepDays, o)
+		}
+	}
 	out, ok := bestPreview(lines, in, o, path)
 	if !ok { // no saving: do not pretend, and do not write an artifact for it
 		return pass("no-saving")
@@ -91,6 +110,33 @@ func Decide(storeRoot string, in Input, o Options, keepDays int) Outcome {
 		return pass("save-failed")
 	}
 	return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
+}
+
+// saved writes the original and returns the compressed outcome.
+func saved(storeRoot string, in Input, path, out string, keepDays int, o Options) Outcome {
+	if _, err := SaveSidecar(storeRoot, in.Text, "", keepDays, o.MaxStoreMB); err != nil {
+		return Outcome{Out: in.Text, Reason: "save-failed"}
+	}
+	return Outcome{Out: out, Changed: true, Artifact: filepath.ToSlash(path), Reason: "compressed"}
+}
+
+// previewAnswer closes a structured preview (multi-line JSON, NDJSON) whose
+// line numbers are the original's: where it lives and how to read a range.
+func previewAnswer(preview string, in Input, path string, from, to int) string {
+	// The pointer goes FIRST: Claude Code persists a tool result whose original
+	// was huge and shows the model only the first ~2 KB of what the hook
+	// returned (seen live, 2026-11-28), so a trailing pointer can be cut off.
+	var b strings.Builder
+	fmt.Fprintf(&b, "Original: %s\n", path)
+	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, from, to)
+	if in.ExitCode != nil {
+		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
+	}
+	if in.Note != "" {
+		b.WriteString(in.Note + "\n")
+	}
+	b.WriteString(preview)
+	return b.String()
 }
 
 // jsonAnswer is the JSON-aware replacement: outline, then where the exact
