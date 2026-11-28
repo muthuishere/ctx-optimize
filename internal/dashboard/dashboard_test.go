@@ -717,3 +717,19 @@ func TestSetupEndpoint(t *testing.T) {
 		t.Fatalf("routes axis missing core recognizer list: %s", body)
 	}
 }
+
+// The card opt-out sentinel is in-memory only: it must never reach the setup JSON.
+func TestSetupNeverLeaksOptOutSentinel(t *testing.T) {
+	srv, root := testServer(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(root, "no-machine-packs"))
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte(`{"name":"x","instructions":false}`), 0o644)
+	body := string(get(t, srv.URL+"/api/setup?path="+url.QueryEscape(repo), 200))
+	if strings.ContainsRune(body, 0) || strings.Contains(body, "\\u0000") {
+		t.Fatalf("sentinel leaked into setup JSON: %q", body)
+	}
+	if !strings.Contains(body, `"instructions":false`) {
+		t.Fatalf("project config should show plain false: %s", body)
+	}
+}

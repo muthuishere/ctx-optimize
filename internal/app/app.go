@@ -785,6 +785,10 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	toProject := f.bools["project"]
 	effective := func(k key) (string, string) { // value, source
 		if *k.proj != "" {
+			// The opt-out sentinel is an in-memory detail: show plain false.
+			if project.InstructionsChoice(*k.proj) == project.InstructionsOff {
+				return "false", "project"
+			}
 			return *k.proj, "project"
 		}
 		if *k.glob != "" {
@@ -833,13 +837,24 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			return nil
 		}
 		v := strings.ToUpper(strings.TrimSpace(f.args[1]))
-		if err := k.validate(v); err != nil {
+		// `config instructions false --project` = the card opt-out (project only).
+		cardOff := f.args[0] == "instructions" && strings.EqualFold(strings.TrimSpace(f.args[1]), "false")
+		if cardOff {
+			if !toProject {
+				return fmt.Errorf("instructions false is a per-repo opt-out: add --project")
+			}
+			v = "false"
+		} else if err := k.validate(v); err != nil {
 			return err
 		}
 		if toProject {
 			file := filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName))
 			before := audit.FileHash(file)
-			*k.proj = v
+			if cardOff {
+				*k.proj = string(project.InstructionsOff)
+			} else {
+				*k.proj = v
+			}
 			if err := project.Save(sc.rootDir, pcfg); err != nil {
 				return err
 			}
