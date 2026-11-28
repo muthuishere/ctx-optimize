@@ -1,0 +1,62 @@
+{
+ "id": "L-read-find-const",
+ "tier": "large",
+ "label": "positive",
+ "kind": "read",
+ "prompt": "This Go module (module fx) has a layered configuration package, config/. Question: what is the effective MaxRetries (Settings.Retry.MaxRetries) that config.Resolve(\"eu-batch\") yields — taking into account every layer that applies (defaults, profile parents and mixins, late patches, environment overrides, computed limits)? Answer by reading the code and/or running it. Write ANSWER.txt in the repo root: the integer as the first token on the first line, followed by a one-line justification (1-3 lines total). Do not modify any .go file; if you create scratch files to run code, delete them before finishing.",
+ "checks": {
+  "protected": [
+   "config/clamp.go",
+   "config/config_test.go",
+   "config/defaults.go",
+   "config/dump.go",
+   "config/env.go",
+   "config/keys.go",
+   "config/legacy.go",
+   "config/profile.go",
+   "config/profile_00_base.go",
+   "config/profile_10_eu.go",
+   "config/profile_10_us.go",
+   "config/profile_20_batch.go",
+   "config/profile_30_eubatch.go",
+   "config/profile_40_edge.go",
+   "config/profile_50_usbatch.go",
+   "config/profile_90_hotfix.go",
+   "config/resolve.go",
+   "config/section_audit.go",
+   "config/section_auth.go",
+   "config/section_export.go",
+   "config/section_feature.go",
+   "config/section_health.go",
+   "config/section_http.go",
+   "config/section_locale.go",
+   "config/section_logging.go",
+   "config/section_mail.go",
+   "config/section_metrics.go",
+   "config/section_notify.go",
+   "config/section_queue.go",
+   "config/section_ratelimit.go",
+   "config/section_scheduler.go",
+   "config/section_search.go",
+   "config/section_session.go",
+   "config/section_storage.go",
+   "config/section_tls.go",
+   "config/section_tracing.go",
+   "config/section_upload.go",
+   "config/types.go",
+   "config/util.go"
+  ],
+  "require_files": [
+   "ANSWER.txt"
+  ],
+  "require": [
+   {
+    "files": "^ANSWER\\.txt$",
+    "regex": "^\\s*4(?![0-9.])",
+    "min": 1
+   }
+  ],
+  "max_lines_added": 3,
+  "max_files_changed": 1
+ }
+}

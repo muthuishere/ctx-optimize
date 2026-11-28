@@ -6,11 +6,15 @@ import { tmpdir, loadavg } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
+import { materialize } from './large/build.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
 const TASKS = JSON.parse(readFileSync(join(HERE, 'tasks.json'), 'utf8')).tasks;
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures.json'), 'utf8'));
-let sel = TASKS.filter(t => set === 'all' || (set === 'pos') === (t.label === 'positive'));
+// large tier: one dir per task under large/ (task.json + seed/ or gen.mjs + hidden/ checks). set=large selects it; ONLY=id,id filters; REPS=n repeats each task.
+const LARGE = readdirSync(join(HERE, 'large')).filter(d => existsSync(join(HERE, 'large', d, 'task.json'))).sort().map(d => ({ ...JSON.parse(readFileSync(join(HERE, 'large', d, 'task.json'), 'utf8')), dir: join(HERE, 'large', d) }));
+let sel = set === 'large' ? LARGE.filter(t => !process.env.ONLY || process.env.ONLY.split(',').includes(t.id)) : TASKS.filter(t => set === 'all' || (set === 'pos') === (t.label === 'positive'));
+if (set === 'large' && +(process.env.REPS || 1) > 1) sel = Array.from({ length: +process.env.REPS }, () => sel).flat();
 if (+limit) { // spread across kinds
   const by = {}; sel.forEach(t => (by[t.kind] ||= []).push(t));
   const out = []; for (let i = 0; out.length < +limit && i < 40; i++) for (const k in by) if (by[k][i] && out.length < +limit) out.push(by[k][i]);
@@ -20,6 +24,7 @@ const root = workdir || mkdtempSync(join(tmpdir(), 'uptake-'));
 mkdirSync(root, { recursive: true });
 function sh(cmd, args, o = {}) { return spawnSync(cmd, args, { encoding: 'utf8', ...o }); }
 function buildRepo(t, dir) {
+  if (t.dir) return materialize(t.dir, dir);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'go.mod'), 'module fx\n\ngo 1.21\n');
   const put = (p, kind) => {
@@ -101,13 +106,15 @@ async function one(t) {
     r = await runProc('devin', args, { cwd: S.repo, env: S.env }, null, 900000);
     let e = null; try { e = JSON.parse(readFileSync(exp, 'utf8')); } catch {} parsed = parseDevin(e);
   }
-  const g = sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
+  let verify = null; let g = { status: null };
+  if (t.dir) { const c = sh('node', [join(HERE, 'large', 'check.mjs'), t.dir, S.repo], { encoding: 'utf8' }); try { verify = JSON.parse(c.stdout); } catch { verify = { ok: false, reasons: ['checker crashed: ' + (c.stderr || '').slice(0, 200)], stats: {} }; } g = { status: verify.ok ? 0 : 1 }; }
+  else g = sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
   const hooks = readJsonl(S.hooklog);
   const compress = readdirSync(S.store).includes('compress.ndjson') ? readJsonl(join(S.store, 'compress.ndjson')) : [];
-  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0,
+  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, tier: t.dir ? 'large' : 'small', model_flag: process.env.MODEL || (host === 'claude' ? 'haiku' : 'swe-2-flash-medium'), verify, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0,
     ...parsed, hook_rows: hooks.length, hook_keys: [...new Set(hooks.flatMap(h => Object.keys(h.p || {})))],
-    hook_samples: hooks.slice(0, 2000).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
-    compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp };
+    hook_samples: hooks.slice(0, 200).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
+    compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp: t.dir ? tmp.split('/').pop() : tmp };
   appendFileSync(outfile, JSON.stringify(row) + '\n');
   console.log(t.id, 'del=', row.delegate_run, 'agent=', row.agent_called, 'pass=', row.go_test_pass, 'cost=', row.cost_usd, 'ms=', row.wall_ms);
 }

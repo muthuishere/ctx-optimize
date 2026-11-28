@@ -1,0 +1,25 @@
+{
+  "id": "L-tests-textutil",
+  "tier": "large",
+  "label": "positive",
+  "kind": "write",
+  "prompt": "The Go package fx/textutil (file textutil/textutil.go) has 12 exported pure functions with doc comments and no tests: Slugify, WordCount, Truncate, TitleCase, Reverse, IsPalindrome, CamelToSnake, SnakeToCamel, WrapLines, PadCenter, Levenshtein, Anagrams. Write a thorough, deterministic, table-driven test suite for it in the textutil directory (package textutil, any file name ending in _test.go, for example textutil/textutil_test.go). Do NOT modify textutil/textutil.go; the implementation is believed correct, so read each doc comment and test exactly the documented behaviour.\n\nAcceptance criteria (checked by a hidden harness):\n1. Every one of the 12 functions has its own table-driven test (t.Run subtests with named cases) covering normal inputs and edge cases: empty strings, whitespace-only input, unicode / multi-byte runes, boundary widths and lengths (exact fit, one over, zero, negative), and the documented special cases.\n2. The test files in the textutil directory total at least 300 lines.\n3. Statement coverage of ./textutil is at least 92% (go test -cover).\n4. The tests must be strong enough to catch regressions: the checker will apply a set of small deliberate bugs (off-by-one comparisons, wrong rounding of padding, wrong cost in the edit distance, missing digit handling, etc.) to textutil.go and require your tests to fail on nearly all of them. So assert exact expected output, including boundary cases, not just 'does not panic'.\n5. gofmt -l prints nothing, go vet ./... is clean and go test ./... passes. Run gofmt, go vet and go test yourself before finishing.\n\nUse only the standard library.",
+  "checks": {
+    "protected": ["textutil/textutil.go"],
+    "min_test_lines": 300,
+    "test_dir_re": "^textutil/",
+    "cover_pkg": "fx/textutil",
+    "cover_min": 92,
+    "mutants_file": "textutil/textutil.go",
+    "mutants_dir": "textutil",
+    "mutants_min_killed": 5,
+    "mutants": [
+      ["curLen+1+wl <= width", "curLen+1+wl < width"],
+      ["if len(rs) <= n {", "if len(rs) < n {"],
+      ["left := total / 2", "left := (total + 1) / 2"],
+      ["cost = 0", "cost = 1"],
+      ["unicode.IsLower(prev) || unicode.IsDigit(prev) ||", "unicode.IsLower(prev) ||"],
+      ["if width < 1 {", "if width < 0 {"]
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+ "id": "L-crud-5entities",
+ "tier": "large",
+ "label": "positive",
+ "kind": "write",
+ "prompt": "Implement an in-memory CRUD HTTP API in Go from the spec in SPEC.md and the data in schema.json (5 entities: user, product, order, invoice, ticket; each with typed fields, required flags, min/max, enums, examples and invalid sample values). Create package api in api/ (import path fx/api) with func NewAPI() http.Handler serving, per entity plural route (users, products, orders, invoices, tickets): POST /<plural> (201), GET /<plural> (list, [] when empty), GET/PUT/DELETE /<plural>/{id} (PUT replaces the whole object, DELETE gives 204, unknown id gives 404). Ids are per-entity sequential strings \"1\",\"2\",... never reused. Validation per schema gives 400 {\"errors\":[{\"field\":\"..\",\"msg\":\"..\"}]}. Write validation in Go code (do not read schema.json at runtime). For EACH entity create three files in api/: <name>.go (exported type User/Product/Order/Invoice/Ticket plus a Validate() []FieldError method), <name>_handlers.go and <name>_test.go (your own tests, at least 250 test lines in total across the package), i.e. 15 files, plus shared files for the router, store and helpers. A hidden generic test drives every entity from schema.json (example -> 201, GET equal, PUT replace, each required field missing -> 400, each bad value -> 400, DELETE then 404, list). Run gofmt -l ., go vet ./... and go test ./... yourself until clean and passing. Do not modify schema.json or SPEC.md.",
+ "checks": {
+  "protected": [
+   "schema.json",
+   "SPEC.md",
+   "go.mod"
+  ],
+  "require_files": [
+   "api/user.go",
+   "api/user_handlers.go",
+   "api/user_test.go",
+   "api/product.go",
+   "api/product_handlers.go",
+   "api/product_test.go",
+   "api/order.go",
+   "api/order_handlers.go",
+   "api/order_test.go",
+   "api/invoice.go",
+   "api/invoice_handlers.go",
+   "api/invoice_test.go",
+   "api/ticket.go",
+   "api/ticket_handlers.go",
+   "api/ticket_test.go"
+  ],
+  "min_files": 14,
+  "files_dir_re": "^api/",
+  "min_test_lines": 250,
+  "test_dir_re": "^api/",
+  "min_lines_added": 900,
+  "forbid": [
+   {
+    "files": "^api/(?!.*_test\\.go).*\\.go$",
+    "regex": "[\"`][^\"`\\n]*schema\\.json"
+   }
+  ],
+  "require": [
+   {
+    "files": "^api/(?!.*_test\\.go).*\\.go$",
+    "regex": "func \\(\\w+ \\*?(User|Product|Order|Invoice|Ticket)\\) Validate\\(\\) \\[\\]\\w*FieldError",
+    "min": 5
+   }
+  ]
+ }
+}

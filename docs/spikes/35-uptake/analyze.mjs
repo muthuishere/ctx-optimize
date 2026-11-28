@@ -12,7 +12,8 @@ for (const file of process.argv.slice(2)) {
   for (const r of rows) { // verified = fixture tests pass AND the original test file is byte-identical (positives only)
     const pkg = r.id.split('-').slice(2).join('-');
     r.verified = false;
-    if (r.label === 'positive') { const p = FIX.find(x => x.name === pkg); const tf = join(r.tmp, 'repo', pkg, pkg + '_test.go');
+    if (r.verify) r.verified = !!r.verify.ok;
+    else if (r.label === 'positive') { const p = FIX.find(x => x.name === pkg); const tf = join(r.tmp, 'repo', pkg, pkg + '_test.go');
       r.verified = r.go_test_pass && existsSync(tf) && readFileSync(tf, 'utf8') === p.test; }
     r.spawned = r.agent_called || (r.spawns || []).length > 0 || (r.calls || []).some(c => /subagent/.test(c));
     r.ptok = host === 'claude' ? (r.parent_tokens?.prompt || 0) + (r.parent_tokens?.out || 0) : (r.metrics?.total_prompt_tokens || 0) + (r.metrics?.total_completion_tokens || 0);
