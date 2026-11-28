@@ -9,7 +9,7 @@ export const PRICE = {
   'claude-opus-5-5': [4, 5, 8, 0.2, 20], 'claude-opus-5': [5, 6.25, 10, 0.5, 25], 'claude-opus-4-8': [5, 6.25, 10, 0.5, 25],
   'claude-fable-5-2': [8, 10, 16, 0.2, 40], 'claude-fable-5-1': [10, 12.5, 20, 0.25, 50], 'claude-fable-5': [10, 12.5, 20, 1, 50],
 };
-export const price = m => (PRICE[m] || [0, 0, 0, 0, 0]).map(x => x * 1e-6);
+export const price = (m, promptTokens = 0) => (m === 'claude-haiku-5-5' && promptTokens > 100000 ? [0.5, 0.625, 1, 0.05, 2.5] : (PRICE[m] || [0, 0, 0, 0, 0])).map(x => x * 1e-6); // haiku 5.5 has a >100k-prompt tier
 // chars per output token measured on 18k single-text and 474 single-Write messages of real history (median 2.8 and 2.25)
 const CPT = { text: 2.8, write: 2.25, tool: 2.4 };
 export const CATS = ['write_new', 'edit', 'bash_heredoc_write', 'bash_other', 'subagent_prompt', 'thinking', 'text', 'other_tool'];
@@ -49,7 +49,7 @@ export function parseClaudeStream(out) {
   for (const m of order) {
     const u = m.final || m.snap || {}; const outT = u.output_tokens || 0, th = u.output_tokens_details?.thinking_tokens || 0;
     const cc = u.iterations?.[0]?.cache_creation || {}; const cw5 = cc.ephemeral_5m_input_tokens ?? (cc.ephemeral_1h_input_tokens === undefined ? u.cache_creation_input_tokens || 0 : 0), cw1 = cc.ephemeral_1h_input_tokens || 0;
-    const p = price(m.model); const inT = u.input_tokens || 0, cr = u.cache_read_input_tokens || 0;
+    const inT = u.input_tokens || 0, cr = u.cache_read_input_tokens || 0; const p = price(m.model, inT + cw5 + cw1 + cr);
     const c = { out: outT * p[4], in: inT * p[0], cw: cw5 * p[1] + cw1 * p[2], cr: cr * p[3] };
     for (const k in cost) cost[k] += c[k]; total.out += outT; total.think += th; total.in += inT; total.cw5 += cw5; total.cw1 += cw1; total.cr += cr;
     // non-thinking tokens are apportioned over text/tool_use blocks by calibrated size/chars-per-token weights; thinking is exact

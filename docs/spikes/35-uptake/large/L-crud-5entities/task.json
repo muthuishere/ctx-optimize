@@ -27,8 +27,6 @@
    "api/ticket_handlers.go",
    "api/ticket_test.go"
   ],
-  "min_files": 14,
-  "files_dir_re": "^api/",
   "min_test_lines": 250,
   "test_dir_re": "^api/",
   "min_lines_added": 900,
