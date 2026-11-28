@@ -1,0 +1,22 @@
+{
+  "$comment": "arch-explain artifact v0. Boxes and edges are STORE FACTS; title/functional/why are MODEL WORDS. Every box carries its own verify state.",
+  "slug": "query-answer-flow",
+  "question": "how is a query answered",
+  "repo": "ctx-optimize",
+  "generated": "2026-10-01",
+  "store_commit": "bdc44b4",
+  "boxes": [
+    {
+      "id": "internal/query/query.go::RunIndexed",
+      "functional": "MODEL WORDS — what this does for a human",
+      "code": "internal/query",
+      "evidence": ["internal/query/query.go L197-L199"],
+      "verify": "ok | drifted | missing-node",
+      "verified_at": "2026-10-01T00:00:00Z"
+    }
+  ],
+  "edges": [
+    {"from": "box-id", "to": "box-id", "relation": "calls", "count": 6, "confidence": "EXTRACTED"}
+  ],
+  "unverified": ["any claim the store could not source — rendered dashed, never silently"]
+}
