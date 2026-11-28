@@ -186,7 +186,11 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	rec.setIn(text, shown, spilled)
 	opts, keep := compressOptions(parseFlags(args), root)
 	zero := 0 // PostToolUse only fires for a command that succeeded
-	d := compress.Decide(root, compress.Input{Command: command, Text: text, ExitCode: &zero}, opts, keep)
+	in := compress.Input{Command: command, Text: text, ExitCode: &zero}
+	if spilled { // Claude will show the model only the head of our answer
+		in.HeadBytes = compress.ClaudeSpillHead
+	}
+	d := compress.Decide(root, in, opts, keep)
 	rec.setOut(d, d.Out)
 	if !d.Changed {
 		return

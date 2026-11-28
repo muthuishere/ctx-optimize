@@ -123,7 +123,7 @@ nothing for any other tool.
 ## Global instructions
 
 `install` already writes the one short always-on rule to `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`; it now also tells the
-agent that a result ending in `Original: <path>` is a preview and to recover lines with `read-lines`. The portable skill stays
+agent that a result starting with `Original: <path>` is a preview and to recover lines with `read-lines`. The portable skill stays
 one skill; the detail is in its `references/compress.md`, read on demand.
 
 ## Plugin / git distribution

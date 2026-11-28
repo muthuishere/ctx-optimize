@@ -1,15 +1,16 @@
 # compress / read-lines — recoverable compression of large tool output
 
 No model. When a tool result is large, ctx-optimize can replace it with a preview and save the exact original.
-You will recognise one by its last lines:
+You will recognise one by its first lines (the pointer comes first, so a host that shows only the start of a
+result still shows it):
 
 ```
-998 | Tests passed: 98
-1000 | Build failed
-exit status: 1
-
 Original: /home/me/ctxoptimize/artifacts/3f9a0c7e12b4d5a6.txt
 Read specific lines: ctx-optimize read-lines /home/me/ctxoptimize/artifacts/3f9a0c7e12b4d5a6.txt --from 4 --to 24
+exit status: 1
+1 | Building...
+...
+1000 | Build failed
 ```
 
 - The preview is verbatim lines with their ORIGINAL numbers: first three, middle three, last three and every
