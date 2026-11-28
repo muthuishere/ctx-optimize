@@ -157,3 +157,83 @@ func TestCardDocumentsBoundaryAuthoring(t *testing.T) {
 		}
 	}
 }
+
+// ADR 2026-11-29-stable-instructions-card (#19): at the SAME version the file
+// is the team's. Editing the card body inside the markers (e.g. em-dashes ->
+// colons for a house-style CI rule) must survive a re-run byte-for-byte.
+func TestEnsureInstructionsSameVersionKeepsEditedBlock(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := ensureInstructions(repo, "0.5.0"); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(repo, filepath.FromSlash(InstructionsFile))
+	edited := strings.ReplaceAll(readInstr(t, repo), "\u2014", ":")
+	if edited == readInstr(t, repo) {
+		t.Fatal("test premise: the template should contain an em-dash")
+	}
+	if err := os.WriteFile(p, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureInstructions(repo, "0.5.0")
+	if err != nil || changed {
+		t.Fatalf("same version must not write: changed=%v err=%v", changed, err)
+	}
+	if got := readInstr(t, repo); got != edited {
+		t.Fatal("same-version run rewrote a team-edited card body")
+	}
+}
+
+// "instructions": false in config.json is the opt-out for teams that curate
+// the card: nothing is created, nothing is upgraded.
+func TestEnsureInstructionsOptOutFalse(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, Dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, Dir, FileName), []byte(`{"name":"x","instructions":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ensureInstructions(repo, "0.5.0"); err != nil || changed {
+		t.Fatalf("opt-out must not create the card: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(InstructionsFile))); !os.IsNotExist(err) {
+		t.Fatalf("card exists despite opt-out: %v", err)
+	}
+	// An existing older card is left alone too.
+	if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(InstructionsFile)), []byte(instructionsBlock("0.1.0")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := readInstr(t, repo)
+	if changed, err := ensureInstructions(repo, "0.9.0"); err != nil || changed {
+		t.Fatalf("opt-out must not upgrade: changed=%v err=%v", changed, err)
+	}
+	if readInstr(t, repo) != before {
+		t.Fatal("opt-out card was rewritten")
+	}
+}
+
+// The bool must survive an unrelated Save, and the string form keeps working.
+func TestConfigInstructionsFalseRoundTrip(t *testing.T) {
+	repo := t.TempDir()
+	if err := Save(repo, &Config{Name: "x", NoCard: true}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(repo)
+	if err != nil || !c.NoCard || c.Instructions != "" {
+		t.Fatalf("false lost on round trip: %+v err=%v", c, err)
+	}
+	c.Name = "y"
+	if err := Save(repo, c); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(repo, Dir, FileName))
+	if !strings.Contains(string(raw), `"instructions": false`) {
+		t.Fatalf("false not re-emitted:\n%s", raw)
+	}
+	if err := Save(repo, &Config{Name: "x", Instructions: "AGENTS"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := Load(repo); err != nil || c.NoCard || c.Instructions != "AGENTS" {
+		t.Fatalf("string form broken: %+v err=%v", c, err)
+	}
+}
