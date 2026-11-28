@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, ex
 import { tmpdir, loadavg } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
 const TASKS = JSON.parse(readFileSync(join(HERE, 'tasks.json'), 'utf8')).tasks;
@@ -75,44 +76,12 @@ function runProc(cmd, args, o, input, ms) {
   });
 }
 const readJsonl = f => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
-function parseClaude(out) {
-  const ev = out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  const init = ev.find(e => e.type === 'system' && e.subtype === 'init') || {};
-  const tools = [], msgs = new Map(); let result = {};
-  for (const e of ev) {
-    if (e.type === 'assistant') {
-      const id = e.message.id; const m = msgs.get(id) || { parent: e.parent_tool_use_id || null, usage: null, model: e.message.model };
-      m.usage = e.message.usage || m.usage; m.model = e.message.model || m.model; msgs.set(id, m);
-      for (const c of e.message.content || []) if (c.type === 'tool_use') tools.push({ id: c.id, name: c.name, input: c.input, parent: e.parent_tool_use_id || null });
-    }
-    if (e.type === 'user' && Array.isArray(e.message?.content)) for (const c of e.message.content) if (c.type === 'tool_result') { const t = tools.find(x => x.id === c.tool_use_id); if (t) { t.error = !!c.is_error; t.bytes = JSON.stringify(c.content ?? '').length; } }
-    if (e.type === 'result') result = e;
-  }
-  const u = x => (x?.input_tokens || 0) + (x?.cache_creation_input_tokens || 0) + (x?.cache_read_input_tokens || 0);
-  const par = [...msgs.values()].filter(m => !m.parent);
-  const first = par[0]?.usage || {};
-  const sub = tools.some(t => t.parent);
-  const byModel = {}; for (const m of msgs.values()) { const k = (m.parent ? 'child:' : 'parent:') + m.model; const b = byModel[k] ||= { prompt: 0, out: 0, msgs: 0 }; b.prompt += u(m.usage); b.out += m.usage?.output_tokens || 0; b.msgs++; }
-  const isDel = t => /delegate run/.test(JSON.stringify(t.input)) && t.name === 'Bash';
-  return {
-    model: init.model, init_tools: (init.tools || []).length, init_agents: init.agents, init_skills: init.skills, init_mcp: init.mcp_servers,
-    first_req: { total: u(first), fresh: first.input_tokens || 0, cache_create: first.cache_creation_input_tokens || 0, cache_read: first.cache_read_input_tokens || 0 },
-    parent_tokens: { prompt: par.reduce((a, m) => a + u(m.usage), 0), out: par.reduce((a, m) => a + (m.usage?.output_tokens || 0), 0), turns: par.length },
-    cost_usd: result.total_cost_usd ?? null, duration_ms: result.duration_ms ?? null, num_turns: result.num_turns ?? null, stop: result.subtype,
-    tools: tools.map(t => ({ n: t.name, p: t.parent ? 1 : 0, e: t.error ? 1 : 0, a: t.name === 'Agent' || t.name === 'Task' ? t.input?.subagent_type : undefined })),
-    agent_called: tools.some(t => (t.name === 'Agent' || t.name === 'Task') && /ctx-worker/.test(t.input?.subagent_type || '')),
-    skill_called: tools.some(t => t.name === 'Skill'),
-    delegate_run: tools.some(isDel), delegate_run_in_child: tools.some(t => isDel(t) && t.parent), delegate_verify: tools.some(t => t.name === 'Bash' && /delegate verify/.test(JSON.stringify(t.input))),
-    subagent_used: sub, by_model: byModel,
-    spawns: tools.filter(t => t.name === 'Agent' || t.name === 'Task').map(t => ({ type: t.input?.subagent_type, model: t.input?.model, bytes_back: t.bytes, prompt_chars: (t.input?.prompt || '').length })),
-  };
-}
 function parseDevin(exp) {
   if (!exp) return { export: false };
   const steps = exp.steps || [], text = JSON.stringify(steps);
   const calls = []; for (const s of steps) for (const c of s.tool_calls || []) calls.push({ n: c.function_name || c.name, a: JSON.stringify(c.arguments || c.args || {}).slice(0, 400), step: s.step_id });
   const sys = steps.filter(s => s.source === 'system').map(s => (s.message || '').length);
-  return { model: exp.agent?.model_name, tool_def_count: (exp.agent?.tool_definitions || []).length, tool_def_chars: JSON.stringify(exp.agent?.tool_definitions || []).length, system_msg_chars: sys,
+  return { ...parseDevinTokens(exp), model: exp.agent?.model_name, tool_def_count: (exp.agent?.tool_definitions || []).length, tool_def_chars: JSON.stringify(exp.agent?.tool_definitions || []).length, system_msg_chars: sys,
     metrics: exp.final_metrics, calls: calls.map(c => c.n + ':' + (/subagent|run_subagent/.test(c.n || '') ? c.a : '')), 
     agent_called: calls.some(c => /subagent/.test(c.n || '') && /ctx-worker/.test(c.a)),
     skill_called: calls.some(c => /skill/i.test(c.n || '')),
@@ -122,7 +91,8 @@ async function one(t) {
   const tmp = mkdtempSync(join(root, t.id + '-')); const S = setup(t, tmp); const load = loadavg()[0];
   let r, parsed;
   if (host === 'claude') {
-    const args = ['-p', '--model', 'haiku', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', '15', '--max-budget-usd', '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose'];
+    // MODEL / MAXTURNS / BUDGET env override the defaults (haiku, 15, 0.30). --include-partial-messages is REQUIRED for correct output-token counts (see tokens.mjs).
+    const args = ['-p', '--model', process.env.MODEL || 'haiku', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', process.env.MAXTURNS || '15', '--max-budget-usd', process.env.BUDGET || '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     r = await runProc('claude', args, { cwd: S.repo, env: S.env }, t.prompt, 900000);
     writeFileSync(join(tmp, 'stream.jsonl'), r.out); parsed = parseClaude(r.out);
   } else {
