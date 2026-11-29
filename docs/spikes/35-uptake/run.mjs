@@ -2,7 +2,7 @@
 // Every run: fresh temp repo/store/config; hooks logged via hookwrap.sh. Auth only comes from the host's own login.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, copyFileSync, cpSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir, loadavg } from 'node:os';
+import { tmpdir, loadavg, homedir, userInfo } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -105,8 +105,8 @@ function setupKit(t, tmp, repo, store, hooklog, env, hookwrap) {
     const cd = join(tmp, 'cfg'); env.CLAUDE_CONFIG_DIR = cd; settingSources = 'user';
     put(join(cd, 'CLAUDE.md'), rule + '\n'); put(join(cd, 'agents/ctx-worker.md'), agentSrc);
     put(join(cd, 'settings.json'), JSON.stringify({ hooks })); put(join(cd, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }));
-    const svc = 'Claude Code-credentials-' + createHash('sha256').update(process.env.HOST_CLAUDE_CONFIG_DIR || '/Users/muthuishere/.claude-cys').digest('hex').slice(0, 8);
-    const k = sh('security', ['find-generic-password', '-s', svc, '-a', process.env.USER || 'muthuishere', '-w']);
+    const svc = 'Claude Code-credentials-' + createHash('sha256').update(process.env.HOST_CLAUDE_CONFIG_DIR || join(homedir(), '.claude')).digest('hex').slice(0, 8);
+    const k = sh('security', ['find-generic-password', '-s', svc, '-a', process.env.USER || userInfo().username, '-w']);
     try { env.CLAUDE_CODE_OAUTH_TOKEN = JSON.parse(k.stdout).claudeAiOauth.accessToken; } catch { throw new Error('cannot read host OAuth token for G1'); }
   } else if (host === 'claude') {
     put(join(repo, '.claude/settings.json'), JSON.stringify({ hooks }));
