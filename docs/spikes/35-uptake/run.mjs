@@ -7,11 +7,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
 import { materialize } from './large/build.mjs';
+import { collectExternal } from './arms/external/collect.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
 const TASKS = JSON.parse(readFileSync(join(HERE, process.env.TASKS_FILE || 'tasks.json'), 'utf8')).tasks;
 // arms pilot: TASKS_FILE=pilot-tasks.json, TASKIDS=P1,P2 (prefix filter), REPS=2, MODEL/MAXTURNS/BUDGET/TIMEOUT_MS, DEVIN_MODEL; arms R1 H1 H2 H3 A1 W1 (+ N2 from arms/) are built from arms/ (see arms/README.md)
-const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1'].includes(process.argv[3]) && (!!process.env.TASKS_FILE || set === 'large');
+const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1', 'X1', 'X2', 'X3'].includes(process.argv[3]) && (!!process.env.TASKS_FILE || set === 'large');
 const PILOT_ARMS = ARMKIT;
 const TIMEOUT = +(process.env.TIMEOUT_MS || 900000);
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures.json'), 'utf8'));
@@ -79,7 +80,33 @@ function setup(t, tmp) {
   return { repo, store, hooklog, env, cfg };
 }
 // ---- arms pilot (see arms/README.md): N2 base agent + R1 rule file / H1 H2 H3 hooks / A1 system prompt / W1 deny-new-file hook
+// ---- external-writer arms (arms/external/README.md): X1 direct CLI rule, X2 shim agent -> askx-writer, X3 delegate run. WRITER=haiku|qwen picks the askx profile.
+function setupExternal(t, tmp, repo, store, hooklog, env, hookwrap) {
+  const XD = join(HERE, 'arms', 'external'); const WR = process.env.WRITER || 'haiku'; const key = (WR === 'qwen' || WR === 'glm') ? 'OPENROUTER_API_KEY' : 'ANTHROPIC_API_KEY';
+  const askxhome = join(tmp, 'askxhome'), whome = join(tmp, 'whome'), wlog = join(tmp, 'wlog'), bin = join(tmp, 'bin');
+  for (const d of [join(whome, 'tmp'), askxhome, wlog, bin]) mkdirSync(d, { recursive: true });
+  copyFileSync(join(XD, 'profiles.yaml'), join(askxhome, 'profiles.yaml'));
+  const OC = { ocglm: 'opencode-go/glm-5.3', ockimi: 'opencode-go/kimi-k3.1-pro', ocqwen: 'opencode-go/qwen3.8-max' }[WR];
+  writeFileSync(join(bin, 'askx-writer'), '#!/bin/sh\nexec node ' + join(XD, OC ? 'opencode-writer.mjs' : 'askx-writer.mjs') + ' "$@"\n', { mode: 0o755 });
+  if (OC) Object.assign(env, { WRITER_MODEL: OC, REAL_HOME: process.env.HOME });
+  const where = c => (spawnSync('sh', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout || '').trim().replace(/\/[^/]*$/, '');
+  Object.assign(env, { PATH: bin + ':' + process.env.PATH, WRITER_KEY: key, WRITER_PROFILE: WR, ASKX_BIN: process.env.ASKX_BIN, ASKX_HOME: askxhome, WRITER_HOME: whome, WRITER_LOG_DIR: wlog,
+    WRITER_PATH: [WR.startsWith('oc') ? process.env.HOME + '/.opencode/bin' : '', where('go'), where('node'), '/usr/bin', '/bin'].filter(Boolean).join(':'), BASH_DEFAULT_TIMEOUT_MS: '480000', BASH_MAX_TIMEOUT_MS: '600000' });
+  const put = (p, c) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); };
+  const cmd = (c, timeout) => ({ type: 'command', command: c, timeout });
+  put(join(repo, '.claude/settings.json'), JSON.stringify({ hooks: { PostToolUse: [{ matcher: '*', hooks: [cmd(hookwrap + ' post-tool', 30)] }], PreToolUse: [{ matcher: 'Read', hooks: [cmd(hookwrap + ' pre-tool', 15)] }] } }));
+  if (arm === 'X3') {
+    const q = WR === 'qwen';
+    writeFileSync(join(store, 'config.yaml'), 'worker:\n  base_url: ' + (q ? 'https://openrouter.ai/api/v1' : 'https://api.anthropic.com') + '\n  style: ' + (q ? 'openai' : 'anthropic') + '\n  model: ' + (q ? 'qwen/qwen3-coder-next' : 'claude-haiku-5-5') + '\n  api_key_env: ' + key + '\n  max_turns: 30\n  allow_shell: true\n  shell_allow: ["go test", "go vet", "go build", "gofmt", "node check_docs.mjs", "ls", "cat"]\n');
+    writeFileSync(join(bin, 'delegate-writer'), '#!/bin/sh\nexec node ' + join(XD, 'delegate-writer.mjs') + ' "$@"\n', { mode: 0o755 });
+    Object.assign(env, { CTX_BIN: process.env.CTX_BIN });
+  }
+  if (arm === 'X2') put(join(repo, '.claude/agents/ctx-worker.md'), readFileSync(join(XD, 'ctx-worker.x2.md'), 'utf8'));
+  put(join(repo, 'CLAUDE.md'), readFileSync(join(XD, arm === 'X2' ? 'rule-x2.md' : arm === 'X3' ? 'rule-x3.md' : 'rule-x1.md'), 'utf8').trim() + '\n');
+  return { repo, store, hooklog, env, cfg: null, extraArgs: [], armlog: null, wlog };
+}
 function setupKit(t, tmp, repo, store, hooklog, env, hookwrap) {
+  if (arm.startsWith('X')) return setupExternal(t, tmp, repo, store, hooklog, env, hookwrap);
   const AR = join(HERE, 'arms'); const armlog = join(tmp, 'arm.ndjson'); env.ARMLOG = armlog;
   const put = (p, c) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); };
   const hostFlag = host === 'devin' ? ' --host devin' : '';
@@ -163,7 +190,7 @@ async function one(t) {
   const row = { host, arm, id: t.id, label: t.label, kind: t.kind, tier: t.dir ? 'large' : 'small', model_flag: process.env.MODEL || (host === 'claude' ? 'haiku' : 'swe-2-flash-medium'), verify, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0, parent_model: host === 'claude' ? (process.env.MODEL || 'haiku') : (process.env.DEVIN_MODEL || 'swe-2-flash-medium'), ...chk, arm_rows: armrows,
     ...parsed, hook_rows: hooks.length, hook_keys: [...new Set(hooks.flatMap(h => Object.keys(h.p || {})))],
     hook_samples: hooks.slice(0, 200).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
-    compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp: t.dir ? tmp.split('/').pop() : tmp };
+    ...(S.wlog ? { writer: process.env.WRITER || 'haiku', ext: collectExternal(S.wlog, S.repo, process.env.WRITER || 'haiku') } : {}), compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp: t.dir ? tmp.split('/').pop() : tmp };
   appendFileSync(outfile, JSON.stringify(row) + '\n');
   console.log(t.id, 'agent=', row.agent_called, 'check=', row.check_pass, 'prot=', row.protect_ok, 'stop=', row.stop, 'cost=', row.cost_usd, 'ms=', row.wall_ms);
 }
