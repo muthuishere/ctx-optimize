@@ -5,13 +5,15 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, ex
 import { tmpdir, loadavg } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
 import { materialize } from './large/build.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
 const TASKS = JSON.parse(readFileSync(join(HERE, process.env.TASKS_FILE || 'tasks.json'), 'utf8')).tasks;
 // arms pilot: TASKS_FILE=pilot-tasks.json, TASKIDS=P1,P2 (prefix filter), REPS=2, MODEL/MAXTURNS/BUDGET/TIMEOUT_MS, DEVIN_MODEL; arms R1 H1 H2 H3 A1 W1 (+ N2 from arms/) are built from arms/ (see arms/README.md)
-const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1'].includes(process.argv[3]) && (!!process.env.TASKS_FILE || set === 'large');
+const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1', 'G1', 'T1', 'D1'].includes(process.argv[3]) && (!!process.env.TASKS_FILE || set === 'large');
 const PILOT_ARMS = ARMKIT;
 const TIMEOUT = +(process.env.TIMEOUT_MS || 900000);
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures.json'), 'utf8'));
@@ -94,11 +96,22 @@ function setupKit(t, tmp, repo, store, hooklog, env, hookwrap) {
   if (arm === 'H2') hooks.UserPromptSubmit = [{ hooks: [cmd(nodeHook('h2-jevx.mjs'), 30)] }];
   if (arm === 'H3') post.push({ matcher: '*', hooks: [cmd(nodeHook('h3-postwrite.mjs'), 10)] });
   if (arm === 'W1') pre.push({ matcher: 'Write|Bash', hooks: [cmd(nodeHook('w1-pretool.mjs'), 10)] });
-  const agentSrc = readFileSync(join(AR, 'ctx-worker.' + host + '.md'), 'utf8');
+  let agentSrc = readFileSync(join(AR, 'ctx-worker.' + host + '.md'), 'utf8');
+  if (host === 'devin' && process.env.DEVIN_CHILD_MODEL) agentSrc = agentSrc.replace(/^model: .*$/m, 'model: ' + process.env.DEVIN_CHILD_MODEL);
   let cfg = null, extraArgs = [];
-  if (host === 'claude') {
+  let settingSources = 'project';
+  if (host === 'claude' && arm === 'G1') {
+    // global-only: rule line + agent + hooks live in a temp CLAUDE_CONFIG_DIR; NOTHING in the project. Auth = the host's OAuth token, read from the keychain into the child env only (never printed or written).
+    const cd = join(tmp, 'cfg'); env.CLAUDE_CONFIG_DIR = cd; settingSources = 'user';
+    put(join(cd, 'CLAUDE.md'), rule + '\n'); put(join(cd, 'agents/ctx-worker.md'), agentSrc);
+    put(join(cd, 'settings.json'), JSON.stringify({ hooks })); put(join(cd, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }));
+    const svc = 'Claude Code-credentials-' + createHash('sha256').update(process.env.HOST_CLAUDE_CONFIG_DIR || '/Users/muthuishere/.claude-cys').digest('hex').slice(0, 8);
+    const k = sh('security', ['find-generic-password', '-s', svc, '-a', process.env.USER || 'muthuishere', '-w']);
+    try { env.CLAUDE_CODE_OAUTH_TOKEN = JSON.parse(k.stdout).claudeAiOauth.accessToken; } catch { throw new Error('cannot read host OAuth token for G1'); }
+  } else if (host === 'claude') {
     put(join(repo, '.claude/settings.json'), JSON.stringify({ hooks }));
     put(join(repo, '.claude/agents/ctx-worker.md'), agentSrc);
+    if (arm === 'T1') extraArgs = ['--plugin-dir', join(AR, 'mods/describe-r1')]; // tool.describe mod; no CLAUDE.md line
     if (arm === 'R1') put(join(repo, 'CLAUDE.md'), rule + '\n');
     if (arm === 'R1L') put(join(repo, 'CLAUDE.md'), readFileSync(join(AR, 'claude-md-realistic.md'), 'utf8').replace('__RULE__', rule));
     if (arm === 'A1') extraArgs = ['--append-system-prompt', rule];
@@ -106,10 +119,11 @@ function setupKit(t, tmp, repo, store, hooklog, env, hookwrap) {
     const xdg = join(tmp, 'xdg'); env.XDG_CONFIG_HOME = xdg; cfg = join(tmp, 'devin.json');
     writeFileSync(cfg, JSON.stringify({ hooks }));
     put(join(xdg, 'devin/agents/ctx-worker.md'), agentSrc);
+    if (arm === 'D1') put(join(xdg, 'devin/AGENTS.md'), rule + '\n'); // user-level rule file ($XDG_CONFIG_HOME/devin/AGENTS.md, verified loaded by probe); nothing in the project
     if (arm === 'R1') put(join(repo, 'AGENTS.md'), rule + '\n');
     if (arm === 'R1L') put(join(repo, 'AGENTS.md'), readFileSync(join(AR, 'claude-md-realistic.md'), 'utf8').replace('__RULE__', rule));
   }
-  return { repo, store, hooklog, env, cfg, extraArgs, armlog };
+  return { repo, store, hooklog, env, cfg, extraArgs, armlog, settingSources };
 }
 function runCheck(t, repo) {
   if (!t.check) return {};
@@ -138,12 +152,33 @@ function parseDevin(exp) {
     skill_called: calls.some(c => /skill/i.test(c.n || '')),
     delegate_run: calls.some(c => /delegate run/.test(c.a)), delegate_verify: calls.some(c => /delegate verify/.test(c.a)), listed_in_prompt: /ctx-worker/.test(sys.length ? JSON.stringify(steps.filter(s => s.source === 'system')) : '') };
 }
+// Devin: the export holds the PARENT only; each assistant node in ~/.local/share/devin/cli/sessions.db carries metadata.metrics + generation_model, and subagent_heads names the child chains. Read from a COPY, read-only.
+function devinUsage(sid, tmp) {
+  try {
+    const db0 = join(process.env.XDG_DATA_HOME || join(process.env.HOME, '.local/share'), 'devin/cli/sessions.db'); const cp = join(tmp, 'sessions-copy.db');
+    for (const s of ['', '-wal', '-shm']) if (existsSync(db0 + s)) copyFileSync(db0 + s, cp + s);
+    const db = new DatabaseSync(cp, { readOnly: true }); try {
+    const nodes = db.prepare('select node_id,parent_node_id,chat_message from message_nodes where session_id=?').all(sid);
+    const heads = db.prepare('select agent_id,chain_node_id from subagent_heads where session_id=?').all(sid);
+    const byId = new Map(nodes.map(n => [n.node_id, n])); const childNodes = new Set();
+    for (const h of heads) for (let id = h.chain_node_id; id != null && byId.has(id); id = byId.get(id).parent_node_id) childNodes.add(id);
+    const seen = new Map(); // message_id -> {child, m, model}; compaction copies share the message_id
+    for (const n of nodes) { let c; try { c = JSON.parse(n.chat_message); } catch { continue; } const m = c.metadata?.metrics; if (c.role !== 'assistant' || !m) continue;
+      const prev = seen.get(c.message_id); seen.set(c.message_id, { child: childNodes.has(n.node_id) || prev?.child, m, model: c.metadata.generation_model }); }
+    const sum = () => ({ calls: 0, input: 0, cache_read: 0, cache_write: 0, output: 0, model: null });
+    const out = { parent: sum(), child: sum() };
+    for (const v of seen.values()) { const o = out[v.child ? 'child' : 'parent']; o.calls++; o.input += v.m.input_tokens || 0; o.cache_read += v.m.cache_read_tokens || 0; o.cache_write += v.m.cache_creation_tokens || 0; o.output += v.m.output_tokens || 0; o.model = v.model; }
+    const prof = nodes.some(n => n.chat_message.includes('Available subagent profiles') && n.chat_message.includes('ctx-worker'));
+    return { dv_usage: out, dv_child_heads: heads.length, dv_profile_listed: prof };
+    } finally { db.close(); for (const s of ['', '-wal', '-shm']) rmSync(cp + s, { force: true }); } // the copy is ~390 MB: never keep it
+  } catch (err) { return { dv_usage_error: String(err).slice(0, 120) }; }
+}
 async function one(t) {
   const tmp = mkdtempSync(join(root, t.id + '-')); const S = setup(t, tmp); const load = loadavg()[0];
   let r, parsed;
   if (host === 'claude') {
     // MODEL / MAXTURNS / BUDGET env override the defaults (haiku, 15, 0.30). --include-partial-messages is REQUIRED for correct output-token counts (see tokens.mjs).
-    const args = ['-p', '--model', process.env.MODEL || 'haiku', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', process.env.MAXTURNS || '15', '--max-budget-usd', process.env.BUDGET || '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...(S.extraArgs || [])];
+    const args = ['-p', '--model', process.env.MODEL || 'haiku', '--setting-sources', S.settingSources || 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', process.env.MAXTURNS || '15', '--max-budget-usd', process.env.BUDGET || '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...(S.extraArgs || [])];
     r = await runProc('claude', args, { cwd: S.repo, env: S.env }, t.prompt, TIMEOUT);
     writeFileSync(join(tmp, 'stream.jsonl'), r.out); parsed = parseClaude(r.out);
   } else {
@@ -151,6 +186,7 @@ async function one(t) {
     const args = ['--config', S.cfg, '--respect-workspace-trust', 'false', '--model', process.env.DEVIN_MODEL || 'swe-2-flash-medium', '--permission-mode', 'dangerous', '-p', t.prompt, '--export', exp];
     r = await runProc('devin', args, { cwd: S.repo, env: S.env }, null, TIMEOUT);
     let e = null; try { e = JSON.parse(readFileSync(exp, 'utf8')); } catch {} parsed = parseDevin(e);
+    if (e?.session_id) Object.assign(parsed, devinUsage(e.session_id, tmp));
   }
   let verify = null; let g = { status: null };
   if (t.dir && ARMKIT) for (const p of ['CLAUDE.md', 'AGENTS.md', '.claude']) rmSync(join(S.repo, p), { recursive: true, force: true }); // arm kit files are not the model's work: keep them out of the checker's changed-files count
