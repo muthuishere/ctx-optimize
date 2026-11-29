@@ -136,12 +136,14 @@ func (v *checkoutView) info() (top, common string, err error) {
 // to the top, slash form; an untracked directory ends in "/".
 func (v *checkoutView) statusPaths() ([]string, error) {
 	v.statOnce.Do(func() {
-		top, _, err := v.info()
-		if err != nil {
+		if _, _, err := v.info(); err != nil {
 			v.dirtyErr = err
 			return
 		}
-		out, err := runGit(top, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal")
+		// Only the part of the tree this verb gathers: a module-scope gather in a
+		// huge repo must not pay for a status of all of it (linux: ~1 s of CPU).
+		// Porcelain paths are root-relative whatever directory it runs from.
+		out, err := runGit(v.dir, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal", "--", ".")
 		if err != nil {
 			v.dirtyErr = err
 			return
