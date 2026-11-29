@@ -80,10 +80,11 @@ result larger than the whole cap is not stored and passes through). `ctx-optimiz
 Claude `WebSearch`/`Task` and Devin edit/write were not tested and pass through; Devin's re-send on resume or compaction was not verified (Claude stores
 the replaced text, so a resume keeps the saving). A `Read`/`Grep` of one of our own artifacts is never compressed again.
 
-**Known limit: Devin runs both hook files.** Devin reads Claude-format hooks (`~/.claude/settings.json`, a repo's `.claude/settings.json`) as well as its own
-`config.json` (verified 2026-11-27: both fired, in parallel, each receiving the ORIGINAL result, not chained). With `install --claude --compress` and
-`install --devin --compress` both done, a Devin tool call therefore runs the hook twice: the replacement and the saved file are identical (the second write
-is a no-op), but the session stats get two rows and the CPU is paid twice. Install the hook on one of them if that matters.
+**Devin runs both hook files, once each.** Devin reads Claude-format hooks (`~/.claude/settings.json`, a repo's `.claude/settings.json`) as well as its own
+`config.json` (verified 2026-11-27: both fired, in parallel, each receiving the ORIGINAL result). The entries `install --devin --compress` writes carry `--host devin`
+(`hook post-tool --host devin`, `hook pre-tool --host devin`; an older unflagged entry is migrated). A `post-tool` / `pre-tool` call without the flag that runs under Devin
+(`DEVIN_PROJECT_DIR` set and no `transcript_path` in the payload) exits silently, with no stats row, when Devin's config holds the flagged entry for that event. So with both
+installs done Devin makes one decision per call, and either install alone still works (ADR 2026-11-28-devin-double-hook). Edge: `devin --config <other>` is not covered.
 
 **Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (`TestSmallResultPassThroughCPUPin` guards a 2 ms ceiling on the in-process work, CPU time not wall time; measured about 0.15 ms. Process start is about 4 ms CPU
 on this machine and outside that test; the whole real hook call measured about 5 ms CPU per small result); the rest of a hook call is process start. Big results take longer by design (below).

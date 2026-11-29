@@ -11,6 +11,10 @@ The category’s number. Independent 2026-08 session bench: **nobody hit 60%**. 
 
 CodeGraph answers about **4× faster**: **0.86 s** against our **3.64 s** median on five kernel questions, measured side by side. ripgrep returns matching lines sooner still. They get the line (or a type name) sooner. We get the **symbol** — 4 of 5 useful top hits on that set, against CodeGraph’s 0. On gather we are ahead of those graphs (recorded together at 118 s vs 290 s vs 528 s, when our gather still built the markdown wiki; **61 s** on v0.15 alone; GitNexus did not finish). “Fastest code graph” is not a sentence we use.
 
+## Compression exists on two hosts
+
+Result replacement is verified on Claude Code and Devin CLI. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. We measured bytes saved per result, not whole-session cost. [Details](/ctx-optimize/compression/#limits).
+
 ## We do not replace grep
 
 Exact strings, comments, config **values** stay ripgrep. Locate questions: grep **47%**, us **42%**. The store is callers, blast, what this talks to.
