@@ -3845,6 +3845,11 @@ commands:
                               --delete   remove the wiki; the graph is untouched
                                          and this verb rebuilds it
   status                      store facts + freshness vs git HEAD  [--json]
+  store gc                    list the stores of linked worktrees whose checkout is
+                              gone (dry run); --yes deletes them, audited. Scans the
+                              whole store root; never touches a main store or a
+                              live worktree's. 'up' prints a one-line note when
+                              this repo has any
   store delete                delete THIS REPO's stores (the derived graph) — the
                               root store AND every module store, always the whole
                               repo, whichever dir you run it from. A sibling repo

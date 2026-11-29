@@ -343,6 +343,14 @@ A filter value that exists **nowhere** in the store is disclosed (`no node has k
 
 **Does.** Root + every module store. Prints the blast radius, then `[y/N]`. Off a TTY: no ask, no delete. `.ctxoptimize/` stays. Audited.
 
+### store gc
+
+**When.** Worktrees were removed and their stores are left behind.
+
+**Do.** `ctx-optimize store gc [--yes]`
+
+**Does.** Lists worktree stores whose checkout is gone (dry run); `--yes` deletes them. Never touches a main store or a live worktree's. Audited.
+
 ### log
 
 **When.** What mutated the store.
