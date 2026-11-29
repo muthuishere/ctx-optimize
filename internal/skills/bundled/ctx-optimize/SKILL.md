@@ -3,7 +3,10 @@ name: ctx-optimize
 description: >-
   Answers any code question from a prebuilt knowledge graph, cited
   file:line: find, callers, impact, architecture, onboarding, schemas,
-  boundaries. REQUIRED before grep/Read where .ctxoptimize exists.
+  boundaries. REQUIRED before grep/Read where .ctxoptimize exists. Also
+  turns tool-output and image compression on/off ("turn on compression",
+  "is compression on?", "stop shrinking images", "compress for this repo
+  only"): ctx-optimize config input-compress on|off.
 ---
 
 # ctx-optimize
@@ -266,9 +269,9 @@ routing to grep is the correct behaviour, not a fallback you should apologise fo
 - `path`/`explain`/`affected` accept id, exact label, or fuzzy name; if
   resolution surprises you, show the resolved node id you actually used.
 
-## Switches — turn compression, image shrink, delegation off/on
+## Compression on/off — "turn on compression", "is it on?", "this repo only"
 
-`ctx-optimize config <key> on|off` (global) or `... --project` (this repo, committable); project wins; absent = on. Keys: `input_compression` (tool-result compression hook), `image_compression` (image shrink hook), `output_delegation` (`delegate run`), `all` (master: `all off` beats the other three; `all on` does not touch them). "Disable everything" = `ctx-optimize config all off`. Off = hooks stay installed but pass through (reason `disabled` in compress.ndjson); `delegate run` refuses. Explicit verbs (`compress`, `image shrink`, `read-lines`) still work. `ctx-optimize config` lists each key's effective value and source.
+Off by default. ONE command turns it on and installs the hooks (Claude Code, Devin): `ctx-optimize config input-compress on` (text + image). Fine control: `input-compress text on|off` (tool results), `input-compress image on|off` (image shrink). `--project` = this repo only (committable), `--global` = machine-wide (the default). Check: `ctx-optimize config input-compress` (values + sources + every setting) or `ctx-optimize status` (`switches:` line while off). Off leaves hooks installed as pass-through. Results: `ctx-optimize usage --compress`. Detail: `./references/compress.md`.
 
 ## Deep guides
 

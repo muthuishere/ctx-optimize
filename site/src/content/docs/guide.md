@@ -52,7 +52,7 @@ Same store. A card is a directory, an arrow is real edges, plates are
 ## Shrink what your agent reads
 
 ```bash
-ctx-optimize install --claude --compress    # or --devin
+ctx-optimize config input-compress on      # off until you run this; installs the hooks for Claude Code and Devin
 ```
 
 A big tool result (a build log, a long file, a 10 MB JSON reply) is replaced by a preview of up to 100 lines before it enters the model's context. The full output is saved. The preview ends with the command that gets any range back:
@@ -61,7 +61,7 @@ A big tool result (a build log, a long file, a 10 MB JSON reply) is replaced by 
 ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 1000 --to 1002
 ```
 
-An image is shrunk to a long edge of 1024 before the agent reads it. Turn either off without uninstalling: `ctx-optimize config input_compression off`, `image_compression off`, or `all off [--project]`. See [compression, images and switches](/ctx-optimize/compression/).
+An image is shrunk to a long edge of 1024 before the agent reads it. Turn it off without uninstalling: `ctx-optimize config input-compress off`, or just one half with `input-compress text off` / `input-compress image off`; add `--project` for one repo. See [compression, images and switches](/ctx-optimize/compression/).
 
 > **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
 

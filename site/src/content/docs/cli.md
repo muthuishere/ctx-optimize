@@ -259,7 +259,7 @@ ctx-optimize add BILLING_DB_URL
 
 **Do.** `ctx-optimize status [--json]`
 
-**Does.** Counts, freshness vs HEAD, answers served. Names failed lanes if partial. Lists saved outputs and image copies (count, bytes, folder) once compression has run, and a `switches:` line when any switch is off. Freshness is judged for the checkout you run it in; a linked worktree has its own store (`<name>--wt-<id>`).
+**Does.** Counts, freshness vs HEAD, answers served. Names failed lanes if partial. Lists saved outputs and image copies (count, bytes, folder) once compression has run, and a `switches:` line while compression is off. Freshness is judged for the checkout you run it in; a linked worktree has its own store (`<name>--wt-<id>`).
 
 ### fresh
 
@@ -307,18 +307,21 @@ A filter value that exists **nowhere** in the store is disclosed (`no node has k
 
 **When.** Read or set a setting.
 
-**Do.** `ctx-optimize config` · `config <key>` · `config <key> <value> [--project]`
+**Do.** `ctx-optimize config` · `config <key>` · `config <key> <value> [--project|--global]`
 
 **Does.** Machine-global by default. `--project` writes `.ctxoptimize/config.json`. Project overrides global. [Settings](#global-config).
 
-**Switches.** `on|off`, absent means on. `input_compression` and `image_compression` turn the two hooks into pass-through; `all` is the master and wins. `config` with no arguments prints each effective value and its source. `output_delegation` also appears: experimental, off the documented path. [More](/ctx-optimize/compression/#switches).
+**Compression.** Off until you turn it on. One command sets the switch and installs the hooks for every host found (Claude Code, Devin); `--project` is this repo only, `--global` (the default) the machine. `off` keeps the hooks as pass-through. With no value, `input-compress` prints both switches and every setting with its default, range and source. [More](/ctx-optimize/compression/#switches).
 
 ```bash
-ctx-optimize config input_compression off
-ctx-optimize config all off --project
+ctx-optimize config input-compress on             # text and image
+ctx-optimize config input-compress text on        # tool results only
+ctx-optimize config input-compress image off --project
+ctx-optimize config input-compress                # everything, with sources
+ctx-optimize config input-compress max-lines 60   # a setting
 ```
 
-Tune compression: `compress.lines`, `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (100), `compress.keep_days` (7), `compress.max_store_mb` (1024), `compress.image_max_edge` (1024). 0 means default.
+Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
 
 ### remote
 
@@ -392,7 +395,7 @@ Tune compression: `compress.lines`, `compress.bytes`, `compress.line_bytes`, `co
 
 **Does.** Writes skill + hooks. `uninstall` removes what `install` wrote. Stores and committed pointers stay.
 
-`--compress` (Claude Code, Devin) adds the `PostToolUse` compression hook and the `PreToolUse` image hook. `--session-check` adds a `SessionStart` line that speaks only when the repo needs `up`. An older Bash-only entry is migrated. [Compression](/ctx-optimize/compression/).
+`--compress` (Claude Code, Devin) adds the `PostToolUse` compression hook and the `PreToolUse` image hook, and does not turn compression on: run `ctx-optimize config input-compress on` (which installs the same hooks by itself, so this is the manual path). `--session-check` adds a `SessionStart` line that speaks only when the repo needs `up`. An older Bash-only entry is migrated. [Compression](/ctx-optimize/compression/).
 
 ### hook
 
@@ -400,7 +403,7 @@ Tune compression: `compress.lines`, `compress.bytes`, `compress.line_bytes`, `co
 
 **Do.** `ctx-optimize hook post-tool|pre-tool|session-start|user-prompt`
 
-**Does.** `post-tool` compresses a large tool result. `pre-tool` shrinks an image the agent reads. `session-start` says so when a repo needs `up`. `user-prompt` is the per-prompt store pointer. With a switch off, `post-tool` and `pre-tool` pass through.
+**Does.** `post-tool` compresses a large tool result. `pre-tool` shrinks an image the agent reads. `session-start` says so when a repo needs `up`. `user-prompt` is the per-prompt store pointer. With the switch off (the default), `post-tool` and `pre-tool` pass through.
 
 ### compress
 

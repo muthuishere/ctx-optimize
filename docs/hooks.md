@@ -1,6 +1,11 @@
-# Lifecycle hooks (opt-in)
+# Lifecycle hooks (opt-in, off until switched on)
 
-`ctx-optimize install` keeps doing exactly what it did. Two extras are opt-in:
+Turn compression on with **one command**: `ctx-optimize config input-compress on` (`--project` for one repo). It sets the
+switches and installs the hooks below for every host found (Claude Code, Devin CLI); `off` leaves them installed as
+pass-through. Everything ships off: after a release nothing changes for a user until they run it.
+
+`ctx-optimize install` keeps doing exactly what it did. The same hooks can be installed by hand (the manual path; it does not
+flip the switch and prints `run: ctx-optimize config input-compress on`):
 
 ```
 ctx-optimize install --claude --compress        # PostToolUse (matcher *): compress any large tool result
@@ -42,7 +47,7 @@ Live run on 2026-11-28 (haiku, real installed hook, `e2e/compress/run.sh` case `
 6,399 → 1,009, Read (1,500 lines) 67,305 → 1,036. The model reported each preview's `Original:` file name back, and that name exists only in the
 compressed result. WebFetch reached the hook as `below-threshold` (Claude's 14-byte summary) and passed through.
 
-**What the preview keeps (ADR 53).** Up to 100 lines (`ctx-optimize config compress.max_lines N`, default 100; the set is audited), each verbatim with its
+**What the preview keeps (ADR 53).** Up to 100 lines (`ctx-optimize config input-compress max-lines N`, default 100; the set is audited), each verbatim with its
 original line number: start 3, middle 3, end 3; every error with 3 lines before and 4 after, extended over a following stack trace (max 20 lines per
 block); warnings (warn, deprecated, `[WARN]`, `level=warn`, `*Warning`, logcat `W/`, rust `warning[E…]`, `path:line: warning`) with 1 line after, identical
 warnings collapsed to one line plus `xN identical, lines A-B`; verdict lines; then the rarest remaining lines (numbers, hex and timestamps
@@ -57,7 +62,7 @@ shrunk. We do not replace prompts you attach directly; the one thing intercepted
 
 ## Compress every big tool result (ADR 54)
 
-The trigger is the **size of the result, not the tool**: the same thresholds (`compress.lines` 25, `compress.bytes` 8 KB) and the same 100-line budget.
+The trigger is the **size of the result, not the tool**: the same thresholds (`input-compress lines` 25, `input-compress bytes` 8 KB) and the same 100-line budget.
 Size is measured on the FULL result:
 
 - Claude `Bash`: `persistedOutputPath`. Claude `mcp__*` over about 25k tokens: Claude has already swapped the result for a 1.6 KB pointer string, so the
@@ -73,7 +78,7 @@ outline to depth 3 with types, array lengths, and the first 3 items of each top-
 pretty-printed), NDJSON, JSON with a header line, truncated or invalid JSON keep the line preview: the outline only fires for one whole document. No model, stdlib only, deterministic.
 
 **Saved outputs** live in `<store>/artifacts` (default `~/ctxoptimize/artifacts`), never in a repo, content-addressed and written once, kept
-`compress.keep_days` (7), and capped in total by `compress.max_store_mb` (default 1024; oldest first, an original and its pretty copy together, never a file touched in the last minute; one
+`input-compress keep-days` (7), and capped in total by `input-compress max-store-mb` (default 1024; oldest first, an original and its pretty copy together, never a file touched in the last minute; one
 result larger than the whole cap is not stored and passes through). `ctx-optimize status` shows the count, the bytes and the folder.
 
 **Still not covered (verified limits):** Claude `Read` over about 25k tokens fails before the hook runs; `WebFetch` already returns a small summary;
@@ -101,7 +106,7 @@ removed after 7 days).
 
 `install --claude --compress` / `--devin --compress` also install a PreToolUse hook (`ctx-optimize hook pre-tool`; Claude matcher
 `Read`, Devin `read`). When the agent reads a PNG or JPEG whose long edge is over
-`compress.image_max_edge` (default 1024; `ctx-optimize config compress.image_max_edge 1280`), the hook answers with
+`input-compress image-max-edge` (default 1024; `ctx-optimize config input-compress image-max-edge 1280`), the hook answers with
 `updatedInput` pointing at a resized copy in `<store>/artifacts/images/<sha>-<edge>.png`. Verified on Claude Code 2.1.332 and Devin
 3000.15.14: the host stores the copy's size, and the original file is byte-for-byte untouched. Tokens per image are about
 ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
@@ -114,8 +119,8 @@ ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
   bytes). Ask the agent to read the file instead of @-mentioning it. Shrinking the clipboard before paste is a klark feature, which can
   call `ctx-optimize image shrink <png>`.
 - By hand: `ctx-optimize image shrink shot.png [--edge 800]` prints the path to read.
-- Copies count against `compress.max_store_mb` with the saved outputs (oldest first, never anything under a minute old), `status` lists them (count, bytes, folder), and each read adds one numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens ceil(w/28)*ceil(h/28), reason shrunk/small/unsupported/error), shown by `usage --compress` and the dashboard. There is no purge verb. The Claude entry's matcher is `Read|read`, so Devin shrinks with only the Claude hooks installed (an old `Read` entry is upgraded by `install`).
-- Copies older than `compress.keep_days` (default 7) are removed when a new one is written.
+- Copies count against `input-compress max-store-mb` with the saved outputs (oldest first, never anything under a minute old), `status` lists them (count, bytes, folder), and each read adds one numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens ceil(w/28)*ceil(h/28), reason shrunk/small/unsupported/error), shown by `usage --compress` and the dashboard. There is no purge verb. The Claude entry's matcher is `Read|read`, so Devin shrinks with only the Claude hooks installed (an old `Read` entry is upgraded by `install`).
+- Copies older than `input-compress keep-days` (default 7) are removed when a new one is written.
 
 ## Extension points
 

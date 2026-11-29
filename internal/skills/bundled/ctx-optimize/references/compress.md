@@ -20,9 +20,9 @@ exit status: 1
   whole file. `read-lines` reads only ctx-optimize artifacts.
 - `ctx-optimize` commands (including `code run`) are never compressed. A small output is never compressed.
 - By hand: `cmd 2>&1 | ctx-optimize compress --command "cmd" --exit-code $?`. Tune: `ctx-optimize config
-  compress.lines 40` (also `compress.bytes`, `compress.line_bytes`, `compress.max_lines`, `compress.keep_days`,
-  `compress.max_store_mb` = total size cap of saved outputs, default 1024, oldest removed first).
-- Automatic, opt-in: `ctx-optimize install --claude --compress` / `--devin --compress` (and `--session-check`).
+  compress.lines 40` (also `input-compress bytes`, `input-compress line-bytes`, `input-compress max-lines`, `input-compress keep-days`,
+  `input-compress max-store-mb` = total size cap of saved outputs, default 1024, oldest removed first).
+- Automatic, opt-in, OFF until switched on: `ctx-optimize config input-compress on` installs the hooks (Claude Code, Devin) and turns it on (manual path: `install --claude --compress` / `--devin --compress`, then the same command).
   One catch-all hook: any tool's result (Bash, Read, Grep, Glob, WebFetch, MCP on Claude; every tool on Devin) is
   replaced when it is large, by size, not by tool. A tool the hook has no verified shape for passes through.
   A failing Claude command (non-zero exit) is delivered by the host in full: its result cannot be replaced.
@@ -32,14 +32,21 @@ exit status: 1
 - "Saved by Devin, may be partial": Devin's own copy of a very large result was cut short by Devin; the preview
   cannot tell. Re-run the command to a file if the missing part matters.
 
-## Switching it off
+## Switching it on and off
 
-`ctx-optimize config input_compression off` (tool-result hook), `config image_compression off` (image shrink hook), `config output_delegation off` (`delegate run`), `config all off` (master; wins over the three). Add `--project` for this repo only (project wins over global); absent = on; values on|off. Hooks stay installed and pass through, recording reason `disabled`. `compress`, `image shrink`, `read-lines` still work when typed.
+Everything is OFF until switched on. When the user says "turn on compression" / "is compression on?" / "compress for this repo only":
+
+- On, text + image, installs the hooks if missing: `ctx-optimize config input-compress on` (add `--project` for this repo only; `--global`, the default, for the machine).
+- One half: `config input-compress text on|off` (tool results), `config input-compress image on|off` (image shrink).
+- Look: `ctx-optimize config input-compress` prints both values with their source (default / global / project), every setting with its default and range, and the usage lines; `ctx-optimize status` has a `switches:` line while any is off.
+- Settings (global): `config input-compress max-lines 100`, also lines, bytes, line-bytes, keep-days, max-store-mb, image-max-edge; 0 = default.
+- Off leaves the hooks installed; they pass through and record reason `disabled`. `ctx-optimize uninstall` removes them. `compress`, `image shrink`, `read-lines`, `usage` still work when typed.
+- Project beats global; `all off` beats everything. Numbers: `ctx-optimize usage --compress`.
 
 ## Screenshots and images (ADR 55)
 
-- A large PNG/JPEG you read is shrunk for you when the hook is installed (`install --claude --compress`): the read is redirected to a
-  copy at most `compress.image_max_edge` (default 1024) px on the long edge, in `<store>/artifacts/images/`. The user's file is unchanged.
+- A large PNG/JPEG you read is shrunk for you when image compression is on (`config input-compress image on`): the read is redirected to a
+  copy at most `input-compress image-max-edge` (default 1024) px on the long edge, in `<store>/artifacts/images/`. The user's file is unchanged.
 - By hand: `ctx-optimize image shrink <file> [--edge N]` prints the path of the smaller copy (or the same path if it is already small).
   Read that path instead. For small text in a screenshot, raise the edge (`--edge 1568`) rather than reading the original.
 - `@file.png` mentions and pasted images are attached before any hook runs and are NOT shrunk: read the file with your read tool instead.
