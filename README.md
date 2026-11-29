@@ -313,6 +313,10 @@ Raw data and methodology: [`benchmarks/`](benchmarks/). Agent-level harness
 [`proof/agent/`](proof/agent/) — reproducible from a clean runner via
 [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml).
 
+## Worktrees
+
+Each linked git worktree has its own store, `~/ctxoptimize/<name>--wt-<id>` (`<name>` is the main checkout's store name, `<id>` git's worktree id), so a worktree on another commit never reads or overwrites the main checkout's graph, and `up`/`fresh` judge the tree you are in. The main checkout's store is never touched from a worktree. A worktree's first `up` is a full gather; reusing unchanged modules from the main store and cleaning up stores of removed worktrees are coming.
+
 ## More
 
 [CLI reference](docs/cli.md) · [monorepos](docs/monorepos.md) ·

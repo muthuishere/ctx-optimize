@@ -1,6 +1,6 @@
 # ADR draft: worktree-aware stores (issue #38, follow-ups #39 to #42)
 
-Status: DRAFT for discussion. No product code until the owner agrees.
+Status: DRAFT for discussion. No product code until the owner agrees. Implemented in #39: A1, A1b, A1c, A2.
 Date: 2026-11-29. Supersedes the "deferred" note on #38 if accepted.
 Evidence: `openspec/changes/2026-11-28-worktree-spike/spike.md` (rounds 1 and 2) and the 2026-11-29 measurements in section 6.
 
