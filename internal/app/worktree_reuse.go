@@ -530,7 +530,7 @@ func hasReuseSource(storeRoot, key, dir string) bool {
 
 // tryReuse seeds s from the best source store and records this checkout.
 // It returns true when s now holds a reused graph and a source record.
-func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []string, curHead string, curHeadUnix int64, curSig, scopeSig string, out io.Writer) bool {
+func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []string, curHead string, curHeadUnix int64, curSig, scopeSig string, adaptersSkipped bool, out io.Writer) bool {
 	if g == nil || g.view == nil || g.storeRoot == "" || s.HasGraph() || curHead == "" {
 		return false
 	}
@@ -580,6 +580,8 @@ func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []st
 			why = "ignore rules or packs differ"
 		case c.src.ScopeSig != scopeSig:
 			why = "module scope differs"
+		case c.src.AdaptersSkipped != adaptersSkipped:
+			why = "adapter scripts ran in one gather and not the other"
 		}
 		if why == "" && c.src.Head != curHead {
 			changed, derr := g.view.changedSince(c.src.Head)
@@ -606,7 +608,7 @@ func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []st
 		rec := freshness.Source{
 			Path: absBase, Head: curHead, HeadUnix: curHeadUnix, AddedUnix: time.Now().Unix(),
 			TreeSig: curSig, RulesSig: rules, InputsSig: inputs, ScopeSig: scopeSig,
-			Tool: toolSig(), Clean: true,
+			Tool: toolSig(), Clean: true, AdaptersSkipped: adaptersSkipped,
 		}
 		if !link {
 			// The tree is right, the co-change edges are the source HEAD's: do

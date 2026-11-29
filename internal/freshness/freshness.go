@@ -71,6 +71,10 @@ type Source struct {
 	// Tool is the binary version that wrote the graph: another build may
 	// extract differently.
 	Tool string `json:"tool,omitempty"`
+	// AdaptersSkipped is true when the repo has adapter scripts and this gather
+	// did not run them (`sync`, `add --no-adapters`): the graph lacks their
+	// nodes, so a gather that would run them must not start from it.
+	AdaptersSkipped bool `json:"adapters_skipped,omitempty"`
 	// HistoryStale marks a graph seeded by COPY from a checkout at another
 	// HEAD: its tree is right, its co-change edges are not yet this HEAD's.
 	// The next gather re-runs only the git-history lane (and clears the flag).

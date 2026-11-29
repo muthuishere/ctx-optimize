@@ -750,7 +750,9 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	residual := g != nil && g.residual
 	// B0: a linked worktree with no record for this base yet starts from a
 	// sibling store when git proves the paths are the same (worktree_reuse.go).
-	if !force && !hasPrev && sigErr == nil && curSig != "" && g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, out) {
+	advs, _ := repoAdapters(absBase)
+	adaptersSkipped := skipAdapters && len(advs) > 0
+	if !force && !hasPrev && sigErr == nil && curSig != "" && g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, adaptersSkipped, out) {
 		prev, hasPrev = recordedSource(s, absBase)
 		if !prev.HistoryStale {
 			// What a cold gather would also have left: a current index, a
@@ -1044,6 +1046,7 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 		Path: absBase, Head: curHead, HeadUnix: curHeadUnix, AddedUnix: time.Now().Unix(),
 		TreeSig: curSig, Partial: partial, RulesSig: boundaryRulesSig(absBase),
 		Clean: cleanNow, InputsSig: inputsNow, ScopeSig: scopeSig, Tool: toolSig(),
+		AdaptersSkipped: adaptersSkipped,
 	}
 	if len(partial) > 0 {
 		rec.Clean = false

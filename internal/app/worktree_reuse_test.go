@@ -169,6 +169,30 @@ func TestForceNeverSeeds(t *testing.T) {
 	}
 }
 
+// A graph gathered without the repo's adapter scripts lacks their nodes: a
+// gather that runs them must not start from it.
+func TestReuseRefusesASourceThatSkippedAdapters(t *testing.T) {
+	w := wtmMonorepo(t)
+	st := store.Handle(w.store, w.mainKey()+"/svc/api")
+	srcs, err := st.Sources()
+	if err != nil || len(srcs) != 1 {
+		t.Fatalf("sources = %v, %v", srcs, err)
+	}
+	srcs[0].AdaptersSkipped = true
+	b, _ := json.MarshalIndent(srcs, "", "  ")
+	if err := os.WriteFile(filepath.Join(st.Dir, "source.json"), append(b, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, key, out := w.gatherWT("wt-adapters", w.head())
+	if strings.Contains(wtmBlock(out, "svc/api"), "reused") {
+		t.Fatalf("svc/api's source skipped adapters and must not be reused:\n%s", wtmBlock(out, "svc/api"))
+	}
+	if !strings.Contains(wtmBlock(out, "web"), "reused (linked)") {
+		t.Fatalf("an untouched module is still reused:\n%s", wtmBlock(out, "web"))
+	}
+	w.requireSameGraph("worktree", wtmGraph(t, w.store, key), w.oracleFor(w.head(), nil).graph)
+}
+
 func TestReuseRecordsCleanSourcesOnly(t *testing.T) {
 	w := wtmMonorepo(t)
 	srcs, err := store.Handle(w.store, w.mainKey()+"/svc/api").Sources()

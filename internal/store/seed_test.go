@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -109,9 +110,22 @@ func TestLinkedGraphSurvivesARewriteOfTheSource(t *testing.T) {
 	if err := src.BuildIndex(); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := src.Merge(&schema.Batch{Producer: "adapter:x", Nodes: []schema.Node{
+		{ID: "m.go", Label: "m.go", Kind: "file", FileType: "code", Source: "m.go"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.ReplaceAll([]*schema.Batch{{Producer: "git-history", Edges: []schema.Edge{
+		{Source: "b.go", Target: "m.go", Relation: "co_changed_with", Confidence: "INFERRED"},
+	}}}, true); err != nil {
+		t.Fatal(err)
+	}
 	after, _ := os.ReadFile(filepath.Join(dst.Dir, "graph", "nodes.ndjson"))
 	if string(before) != string(after) {
 		t.Fatal("rewriting the source's graph changed the linked store: a writer is writing in place")
+	}
+	if e, _ := os.ReadFile(filepath.Join(dst.Dir, "graph", "edges.ndjson")); strings.Contains(string(e), "co_changed_with") {
+		t.Fatal("a ReplaceAll in the source reached the linked store's edges")
 	}
 	if !dst.IndexCurrent() {
 		t.Fatal("the linked store's index must stay current while the source moves on")
