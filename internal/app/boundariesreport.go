@@ -33,7 +33,7 @@ func cmdBoundariesReport(f *flags, stdout io.Writer) error {
 	}
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "boundaries", "", len(nodes), cw, t0) }()
 
 	opt := analyze.BoundaryOptions{

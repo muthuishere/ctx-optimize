@@ -9,6 +9,7 @@ package scan
 
 import (
 	"fmt"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -183,6 +184,9 @@ func Scan(root string, o Options) (*Result, error) {
 			}
 			if gitIgnored != nil && gitIgnored(rel) {
 				return filepath.SkipDir // the repo already said this is not source
+			}
+			if gitwt.IsLinkedTop(path) {
+				return filepath.SkipDir // another worktree of the repo, not a module of this one (ADR 2026-11-29 A1c)
 			}
 			for _, g := range o.Exclude {
 				if ok, _ := filepath.Match(g, rel); ok {

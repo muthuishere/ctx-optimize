@@ -29,6 +29,7 @@ package manifests
 
 import (
 	"fmt"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -149,6 +150,11 @@ func ExtractExcluding(root string, exclude []string) (*schema.Batch, error) {
 			}
 			// Same prune list as the markdown/code walks: hidden dirs, build
 			// output, vendored trees — a manifest inside dist/ is generated.
+			// A directory holding its own .git (nested checkout, linked worktree, submodule) is
+			// another repository's tree, never part of this graph (ADR 2026-11-29 A1c).
+			if path != root && gitwt.IsNestedCheckout(path) {
+				return filepath.SkipDir
+			}
 			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" ||
 				name == "vendor" || name == "target" || name == "dist" || name == "build" ||
 				strings.HasSuffix(name, "-out")) {

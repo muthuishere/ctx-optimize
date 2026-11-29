@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -352,6 +353,11 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 					if abs, err := filepath.Abs(path); err == nil && skip[abs] {
 						return filepath.SkipDir
 					}
+				}
+				// A directory holding its own .git (nested checkout, linked worktree, submodule) is
+				// another repository's tree, never part of this graph (ADR 2026-11-29 A1c).
+				if path != wr && gitwt.IsNestedCheckout(path) {
+					return filepath.SkipDir
 				}
 				if path != wr && (strings.HasPrefix(name, ".") || name == "node_modules" ||
 					name == "vendor" || name == "target" || name == "dist" || name == "build" ||

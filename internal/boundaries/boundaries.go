@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -358,6 +359,11 @@ func extractRaw(root string, exclude []string, withServices bool) (*schema.Batch
 		name := d.Name()
 		if d.IsDir() {
 			if exAbs[path] {
+				return filepath.SkipDir
+			}
+			// A directory holding its own .git (nested checkout, linked worktree, submodule) is
+			// another repository's tree, never part of this graph (ADR 2026-11-29 A1c).
+			if path != absRoot && gitwt.IsNestedCheckout(path) {
 				return filepath.SkipDir
 			}
 			if path != absRoot && (strings.HasPrefix(name, ".") || name == "node_modules" ||

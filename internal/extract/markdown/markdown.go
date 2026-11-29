@@ -9,6 +9,7 @@ package markdown
 import (
 	"bytes"
 	"fmt"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path"
@@ -104,6 +105,11 @@ func ExtractExcluding(root string, exclude []string) (*schema.Batch, error) {
 			// Skip hidden dirs (.git, .ctxoptimize, …) and the usual noise;
 			// a store must never ingest itself or its own config. Same list
 			// as the code walk — a .md inside dist/ is generated output.
+			// A directory holding its own .git (nested checkout, linked worktree, submodule) is
+			// another repository's tree, never part of this graph (ADR 2026-11-29 A1c).
+			if path != root && gitwt.IsNestedCheckout(path) {
+				return filepath.SkipDir
+			}
 			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" ||
 				name == "vendor" || name == "target" || name == "dist" || name == "build" ||
 				strings.HasSuffix(name, "-out")) {

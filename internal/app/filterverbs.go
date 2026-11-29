@@ -45,7 +45,7 @@ func cmdNodes(args []string, stdout, stderr io.Writer) error {
 	}
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "nodes", f.strs["kind"], len(nodes), cw, t0) }()
 
 	out := nodes[:0:0]
@@ -78,7 +78,7 @@ func cmdEdges(args []string, stdout, stderr io.Writer) error {
 	}
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "edges", f.strs["relation"], len(edges), cw, t0) }()
 
 	out := edges[:0:0]
@@ -113,7 +113,7 @@ func cmdDeps(args []string, stdout, stderr io.Writer) error {
 	}
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "deps", f.strs["scope"], len(nodes), cw, t0) }()
 
 	var deps []schema.Node

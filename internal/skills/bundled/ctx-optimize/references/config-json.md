@@ -30,7 +30,7 @@ dir with `config.json` + `adapters/` (+ an inert `example.js.sample`).
 
 | Field | Meaning |
 |---|---|
-| `name` | Store key under `~/ctxoptimize/<name>/`. Defaults to the repo dir basename. Set it when the folder name is generic (`app`, `backend`). |
+| `name` | Store key under `~/ctxoptimize/<name>/`. Defaults to the repo dir basename. Set it when the folder name is generic (`app`, `backend`). A linked git worktree has its own store, `~/ctxoptimize/<name>--wt-<id>/`. |
 | `remote` | The push/pull transport COMMANDS (`{"push": "<shell line>", "pull": "<shell line>"}`) — the binary ships no transport; your committed script is the remote (see `push-pull.md`). Legacy v0.3 URL forms load inert. Secrets stay env-var NAMES; the shell expands them at run time. |
 | `modules[]` | The multi-project layout. Each entry is EITHER single-path `{"name","path"}` (one deployable/build root) OR **multi-path** `{"name","paths":[...]}` (scattered folders — src + tests — that are ONE logical module). Absent → the repo is one single-module store. |
 | `instructions` | Which agent files `init` writes the pointer block into: `CLAUDE` \| `AGENTS` \| `ALL` \| `NONE`. |

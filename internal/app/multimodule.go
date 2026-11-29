@@ -29,6 +29,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/extract/manifests"
 	"github.com/muthuishere/ctx-optimize/internal/extract/markdown"
 	"github.com/muthuishere/ctx-optimize/internal/freshness"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"github.com/muthuishere/ctx-optimize/internal/navigator"
 	"github.com/muthuishere/ctx-optimize/internal/project"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
@@ -98,6 +99,9 @@ func resolveScope(f *flags) (*scope, error) {
 			}
 			return classifyScope(abs, dir, cfg)
 		}
+		if scopeBoundary(dir) {
+			break // a linked worktree is its own checkout: never inherit a config from above it
+		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			break
@@ -105,9 +109,14 @@ func resolveScope(f *flags) (*scope, error) {
 		dir = parent
 	}
 	// No config found: today's behavior — the asked dir is its own module.
-	key, err := store.ModuleKey(abs)
+	key, err := identityKey(abs, "")
 	if err != nil {
 		return nil, err
+	}
+	if in := gitwt.Find(abs); in.Linked && abs != filepath.Clean(in.Top) {
+		// A subdirectory of a config-less worktree keeps a store of its own, as
+		// a subdirectory of a plain repo does: named by it, under the worktree key.
+		key += "--" + store.SanitizeKey(filepath.Base(abs))
 	}
 	return &scope{kind: scopeSingle, dir: abs, rootDir: abs, rootKey: key, storeKey: key}, nil
 }
@@ -115,31 +124,25 @@ func resolveScope(f *flags) (*scope, error) {
 func classifyScope(asked, cfgDir string, cfg *project.Config) (*scope, error) {
 	// Opt-in child config: the module declares itself; its root key rides in.
 	if cfg.ModuleOf != "" {
-		rootKey := store.SanitizeKey(cfg.ModuleOf)
 		rootDir, rel := findRootAbove(cfgDir)
 		if rootDir == "" {
 			// Standalone use (cloned alone): behave like a single module.
-			key := store.SanitizeKey(cfg.Name)
-			if key == "" {
-				var err error
-				if key, err = store.ModuleKey(cfgDir); err != nil {
-					return nil, err
-				}
+			key, err := identityKey(cfgDir, cfg.Name)
+			if err != nil {
+				return nil, err
 			}
 			return &scope{kind: scopeSingle, dir: asked, rootDir: cfgDir, rootKey: key, storeKey: key, cfg: cfg}, nil
 		}
+		rootKey := moduleOfKey(rootDir, cfg.ModuleOf)
 		return &scope{
 			kind: scopeModule, dir: asked, rootDir: rootDir, rootKey: rootKey,
 			storeKey:   store.SanitizeKeyPath(rootKey + "/" + rel),
 			moduleName: moduleLabel(cfg.Name, rel), modulePath: rel, cfg: cfg,
 		}, nil
 	}
-	rootKey := store.SanitizeKey(cfg.Name)
-	if rootKey == "" {
-		var err error
-		if rootKey, err = store.ModuleKey(cfgDir); err != nil {
-			return nil, err
-		}
+	rootKey, err := identityKey(cfgDir, cfg.Name)
+	if err != nil {
+		return nil, err
 	}
 	if len(cfg.Modules) == 0 {
 		return &scope{kind: scopeSingle, dir: asked, rootDir: cfgDir, rootKey: rootKey, storeKey: rootKey, cfg: cfg}, nil
@@ -194,6 +197,9 @@ func findRootAbove(moduleDir string) (rootDir, rel string) {
 					return dir, filepath.ToSlash(r)
 				}
 			}
+		}
+		if scopeBoundary(dir) {
+			return "", ""
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -254,7 +260,7 @@ func cmdScan(args []string, stdout io.Writer) error {
 	if res.Clipped {
 		fmt.Fprintf(stdout, "note: markers exist just past the depth bound — rerun with --depth %d or more\n", res.Depth+2)
 	}
-	name, err := store.ModuleKey(path)
+	name, err := defaultName(path)
 	if err != nil {
 		return err
 	}
@@ -338,7 +344,7 @@ func initScan(f *flags, path string, stdout io.Writer) error {
 	}
 	cfg.Modules = mods
 	if cfg.Name == "" {
-		if cfg.Name, err = store.ModuleKey(path); err != nil {
+		if cfg.Name, err = defaultName(path); err != nil {
 			return err
 		}
 	}
@@ -384,10 +390,12 @@ func adoptIfDeclaredModule(f *flags, path string, stdout io.Writer) (bool, error
 	}
 	rootKey := store.SanitizeKey(rootCfg.Name)
 	if rootKey == "" {
-		if rootKey, err = store.ModuleKey(rootDir); err != nil {
+		if rootKey, err = defaultName(rootDir); err != nil {
 			return false, err
 		}
 	}
+	// module_of is committed: it names the REPO (rootKey); the store key below
+	// additionally carries the worktree suffix when the root is a linked worktree.
 	if err := project.Save(abs, &project.Config{
 		Name: moduleLabel(decl.Name, decl.Path), ModuleOf: rootKey,
 	}); err != nil {
@@ -397,7 +405,7 @@ func adoptIfDeclaredModule(f *flags, path string, stdout io.Writer) (bool, error
 	if err != nil {
 		return false, err
 	}
-	s, err := store.Open(storeRoot, store.SanitizeKeyPath(rootKey+"/"+decl.Path))
+	s, err := store.Open(storeRoot, store.SanitizeKeyPath(moduleOfKey(rootDir, rootKey)+"/"+decl.Path))
 	if err != nil {
 		return false, err
 	}
@@ -621,6 +629,11 @@ func treeSignature(base string, excludes []string) (string, error) {
 		name := d.Name()
 		if d.IsDir() {
 			if abs, aerr := filepath.Abs(path); aerr == nil && skip[abs] {
+				return filepath.SkipDir
+			}
+			// Same rule as the extraction walks (ADR 2026-11-29 A1c): another
+			// checkout's tree is not this module's source.
+			if path != base && gitwt.IsNestedCheckout(path) {
 				return filepath.SkipDir
 			}
 			// Skip VCS + build output, but KEEP .ctxoptimize/ — its packs,
@@ -998,6 +1011,11 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	if err := s.RecordSource(rec); err != nil {
 		return err
 	}
+	// Records another checkout left in this store describe a different tree:
+	// forget them (ADR 2026-11-29 A2), so the next verdict is about this one.
+	if err := s.PruneSources(func(p string) bool { return sourceCoversBase(p, absBase) }); err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "added %d nodes", totalN)
 	if totalPruned > 0 {
 		fmt.Fprintf(out, ", pruned %d stale", totalPruned)
@@ -1276,7 +1294,7 @@ func refreshNavigatorEntry(sc *scope, storeRoot string) error {
 // Source paths prefixed by the module path — collision-free concat, and
 // sources resolve from the repo root (cards can read bodies).
 func namespacedLoad(storeRoot, key, modPath string) ([]schema.Node, []schema.Edge, error) {
-	s, err := store.Open(storeRoot, key)
+	s, err := openRead(storeRoot, key)
 	if err != nil {
 		return nil, nil, err
 	}
