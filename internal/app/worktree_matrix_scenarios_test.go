@@ -43,7 +43,7 @@ var wtmScenarios = []wtmScenario{
 	{id: "s8c-uncommitted-edit-in-worktree", group: "B0", run: wtmS8cUncommittedEditInWorktree},
 	{id: "s8b-root-gitignore-change", group: "B0", run: wtmS8bRootGitignoreChange},
 	{id: "s9-gc-lists-removed-worktree", group: "C1", run: wtmS9GC},
-	{id: "a2-copy-is-not-fresh", group: "A2", run: wtmA2CopyIsNotFresh},
+	{id: "a2-copy-is-not-fresh", group: "A2", dirtiesMain: true, run: wtmA2CopyIsNotFresh},
 	{id: "b0-non-graph-files-never-linked", group: "B0", run: wtmB0NonGraphNeverLinked},
 }
 
@@ -491,6 +491,13 @@ func wtmB0OtherCommitLinks(t *testing.T, w *wtmWorld) {
 // module may keep co-change edges only when the HEADs are equal.
 func wtmB0HistoryRider(t *testing.T, w *wtmWorld) {
 	const mod = "py"
+	hasMod := false
+	for _, m := range w.fx.modules {
+		hasMod = hasMod || m == mod
+	}
+	if !hasMod {
+		t.Skip("fixture has no py module whose tree is restored between commits")
+	}
 	mainEdges := wtmGraph(t, w.store, w.mainKey())[mod+"/graph/edges.ndjson"]
 	if !strings.Contains(mainEdges, "co_changed_with") {
 		t.Fatalf("fixture error: main's %s store has no co_changed_with edge at head", mod)

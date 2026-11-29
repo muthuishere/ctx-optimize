@@ -58,7 +58,7 @@ const wtmPendingEnv = "CTX_OPTIMIZE_WORKTREE_PENDING"
 // key per linked worktree, A1b one resolution, A1c nested checkouts skipped, A2
 // freshness includes the checkout, GAP the nested non-dot worktree). Their
 // leaves run; the rest still skip through pendingADR until their PR lands.
-var wtmImplemented = map[string]bool{"A1": true, "A2": true, "GAP": true}
+var wtmImplemented = map[string]bool{"A1": true, "A2": true, "B0": true, "C1": true, "GAP": true}
 
 const wtmADR = "openspec/changes/2026-11-29-worktree-aware-store/proposal.md"
 
