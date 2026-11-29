@@ -8,6 +8,7 @@
 # output, store files and the hosts' own transcripts (Claude jsonl, Devin sessions.db), never what a model said it did.
 # Usage: bash e2e/worktree-store.sh            (HOSTS="claude devin" by default; HOSTS=claude to run one)
 set -u
+. "$(cd "$(dirname "$0")" && pwd)/lib/guard.sh"
 export PYTHONDONTWRITEBYTECODE=1
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-wt.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
@@ -34,6 +35,7 @@ gitq() { git -c user.email=e2e@example.com -c user.name=e2e "$@"; }
 
 # hook configs from the real installer in a throwaway HOME / XDG, pinned to the binary built here (as e2e/switches)
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
+ctxo_pin_claude_dir "$H/.claude"
 HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" CTX_OPTIMIZE_NO_AUTO_INSTALL=1 "$BIN" install --claude --devin --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json"
 python3 - "$X/devin/config.json" "$WORK/devin-cfg.json" "$BIN" <<'PYX'
