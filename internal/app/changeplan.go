@@ -64,7 +64,7 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "change-plan", f.args[0], 1, cw, t0) }()
 
 	depth := 2

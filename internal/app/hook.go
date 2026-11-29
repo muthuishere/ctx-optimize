@@ -401,7 +401,7 @@ func hookSessionStart(args []string, stdout io.Writer) {
 	if err != nil {
 		return
 	}
-	if s, err := store.Open(root, sc.storeKey); err == nil {
+	if s, err := openRead(root, sc.storeKey); err == nil {
 		if nodes, err := s.Nodes(); err == nil && len(nodes) > 0 {
 			return
 		}

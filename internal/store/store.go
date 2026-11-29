@@ -125,6 +125,11 @@ type Store struct {
 	Dir string
 }
 
+// Handle returns the Store for root/key WITHOUT creating anything: for read
+// verbs, which must never leave a directory behind. Every reader of a Store
+// treats a missing directory as an empty store.
+func Handle(root, key string) *Store { return &Store{Dir: filepath.Join(root, key)} }
+
 func Open(root, key string) (*Store, error) {
 	dir := filepath.Join(root, key)
 	for _, sub := range []string{"graph", "wiki", "cards", "hooks"} {
@@ -689,6 +694,30 @@ func (s *Store) RecordSource(src freshness.Source) error {
 	}
 	sort.Slice(srcs, func(i, j int) bool { return srcs[i].Path < srcs[j].Path })
 	data, err := json.MarshalIndent(srcs, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(s.sourcePath(), append(data, '\n'), 0o644)
+}
+
+// PruneSources drops recorded sources for which keep returns false and
+// rewrites source.json only when something was dropped. A gather uses it to
+// forget records another checkout left in this store (ADR 2026-11-29 A2).
+func (s *Store) PruneSources(keep func(path string) bool) error {
+	srcs, err := s.Sources()
+	if err != nil {
+		return err
+	}
+	kept := srcs[:0:0]
+	for _, src := range srcs {
+		if keep(src.Path) {
+			kept = append(kept, src)
+		}
+	}
+	if len(kept) == len(srcs) {
+		return nil
+	}
+	data, err := json.MarshalIndent(kept, "", "  ")
 	if err != nil {
 		return err
 	}

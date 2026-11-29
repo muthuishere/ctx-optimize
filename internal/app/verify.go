@@ -131,7 +131,7 @@ func gatherHead(f *flags, sc *scope) string {
 	if err != nil {
 		return ""
 	}
-	s, err := store.Open(storeRoot, sc.storeKey)
+	s, err := openRead(storeRoot, sc.storeKey)
 	if err != nil {
 		return ""
 	}

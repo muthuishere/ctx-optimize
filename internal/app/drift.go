@@ -20,7 +20,7 @@ func cmdDrift(args []string, stdout io.Writer) error {
 	}
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "drift", "", len(nodes), cw, t0) }()
 
 	r := analyze.Drift(nodes, edges)

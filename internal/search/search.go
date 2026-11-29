@@ -20,6 +20,7 @@ package search
 import (
 	"bufio"
 	"bytes"
+	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -115,6 +116,11 @@ func files(absRoot string, o Options) ([]string, error) {
 		name := d.Name()
 		if d.IsDir() {
 			// The code producer's skip list, verbatim — same file set.
+			// A directory holding its own .git (nested checkout, linked worktree, submodule) is
+			// another repository's tree, never part of this graph (ADR 2026-11-29 A1c).
+			if path != absRoot && gitwt.IsNestedCheckout(path) {
+				return filepath.SkipDir
+			}
 			if path != absRoot && (strings.HasPrefix(name, ".") || name == "node_modules" ||
 				name == "vendor" || name == "target" || name == "dist" || name == "build" ||
 				strings.HasSuffix(name, "-out")) {

@@ -306,30 +306,46 @@ func resolvePath(f *flags) (string, error) {
 	return os.Getwd()
 }
 
-// openStore resolves --path + --store into the module's store. The module
-// key defaults to the repo basename (~/ctxoptimize/<repo-name>/); a "name" in
-// ctx-optimize.json overrides it (custom modules, basename collisions).
+// storeLocation resolves --path + --store into the store root and the key of
+// the module the question was asked in. It goes through resolveScope, the ONE
+// resolution every verb shares (ADR 2026-11-29 A1b): the upward config walk, a
+// module's nested key, the linked-worktree key. The key defaults to the repo
+// basename (~/ctxoptimize/<repo-name>/); a "name" in config.json overrides it.
+func storeLocation(f *flags) (root, key string, err error) {
+	sc, err := resolveScope(f)
+	if err != nil {
+		return "", "", err
+	}
+	root, err = store.Root(f.strs["store"])
+	if err != nil {
+		return "", "", err
+	}
+	return root, sc.storeKey, nil
+}
+
+// openStore resolves the store for --path and creates its layout when absent.
+// Writers use it; a read verb must use openStoreRO.
 func openStore(f *flags) (*store.Store, error) {
-	path, err := resolvePath(f)
+	root, key, err := storeLocation(f)
 	if err != nil {
 		return nil, err
-	}
-	root, err := store.Root(f.strs["store"])
-	if err != nil {
-		return nil, err
-	}
-	pc, err := project.Load(path)
-	if err != nil {
-		return nil, err
-	}
-	key := store.SanitizeKey(pc.Name)
-	if key == "" {
-		key, err = store.ModuleKey(path)
-		if err != nil {
-			return nil, err
-		}
 	}
 	return store.Open(root, key)
+}
+
+// openRead is store.Open for a read verb that already holds the resolved scope:
+// same handle, but it never creates the directory.
+func openRead(root, key string) (*store.Store, error) { return store.Handle(root, key), nil }
+
+// openStoreRO is openStore for read verbs: it never creates a directory, so
+// asking about a path that has no store leaves the store root untouched. The
+// handle of a store that does not exist yet reads as empty.
+func openStoreRO(f *flags) (*store.Store, error) {
+	root, key, err := storeLocation(f)
+	if err != nil {
+		return nil, err
+	}
+	return store.Handle(root, key), nil
 }
 
 // ---- commands ----
@@ -352,6 +368,9 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 func served(s *store.Store, verb, arg string, hits int, cw *countingWriter, t0 time.Time) {
 	if s == nil {
 		return
+	}
+	if fi, err := os.Stat(s.Dir); err != nil || !fi.IsDir() {
+		return // a read never creates the store dir it was asked about
 	}
 	metrics.Record(s.Dir, metrics.Event{
 		Verb: verb, Arg: arg, Hits: hits, Bytes: cw.n,
@@ -390,7 +409,14 @@ func cmdUp(args []string, stdout io.Writer) error {
 		// config already exists (ADR 2026-07-19-up-progress-and-scaffold).
 		// Fill in what is MISSING — never overwriting anything present, so
 		// the brought-in config and any edited sample stay byte-identical.
-		created, err := project.EnsureSamples(sc.rootDir, sc.rootKey)
+		// The committed templates name the REPO's store, never a worktree's key.
+		repoName := store.SanitizeKey(sc.cfg.Name)
+		if repoName == "" {
+			if repoName, err = defaultName(sc.rootDir); err != nil {
+				return err
+			}
+		}
+		created, err := project.EnsureSamples(sc.rootDir, repoName)
 		if err != nil {
 			return err
 		}
@@ -544,7 +570,7 @@ func upCore(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "up: store ready — try: ctx-optimize query \"<2-4 terms>\"")
 		return nil
 	}
-	reports, overall := freshnessReports(s)
+	reports, overall := freshnessReports(s, sc.rootDir)
 	switch overall {
 	case freshness.Fresh:
 		fmt.Fprintln(stdout, "up: store ready — up to date with git HEAD")
@@ -559,7 +585,20 @@ func upCore(args []string, stdout io.Writer) error {
 	// partial marker and reporting fresh. That would be worse than the bug this
 	// state exists to expose.
 	addArgs := append(pass, ".")
-	if overall == freshness.Partial {
+	foreignStore := false
+	for _, r := range reports {
+		if r.Foreign != "" {
+			foreignStore = true
+		}
+	}
+	if foreignStore {
+		// Not this tree's graph: a fast re-gather would run into the shrink
+		// guard (the store may be much bigger or smaller than this checkout) and
+		// skip adapters. Take the full lane, forced, as Partial takes the full
+		// one, and drop the foreign records.
+		fmt.Fprintf(stdout, "store was gathered from another checkout (%s) — full re-gather from this one, adapters INCLUDED:\n", reports[0].Foreign)
+		addArgs = append(addArgs, "--force")
+	} else if overall == freshness.Partial {
 		fmt.Fprintf(stdout, "store is incomplete (%s) — full re-gather, adapters INCLUDED:\n", freshnessLine(reports, overall))
 	} else {
 		fmt.Fprintf(stdout, "store is stale (%s) — fast re-gather, adapter scripts skipped:\n", freshnessLine(reports, overall))
@@ -610,7 +649,7 @@ func cmdInit(args []string, stdout io.Writer) error {
 	// Scaffold the committable .ctxoptimize/ (config.json + adapters/ with an
 	// inert template) before opening the store, so the store key can honor a
 	// pre-existing "name".
-	name, err := store.ModuleKey(path)
+	name, err := defaultName(path)
 	if err != nil {
 		return err
 	}
@@ -1173,7 +1212,7 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 
 	// Single scope: today's behavior, byte-identical unless --include-content.
 	if sc.kind == scopeSingle {
-		s, err := store.Open(storeRoot, sc.storeKey)
+		s, err := openRead(storeRoot, sc.storeKey)
 		if err != nil {
 			return err
 		}
@@ -1210,7 +1249,7 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 	// Module scope: innermost first — the module's own store; zero hits (or
 	// --root) escalates to root federation. Every block labels its scope.
 	if sc.kind == scopeModule && !f.bools["root"] {
-		s, err := store.Open(storeRoot, sc.storeKey)
+		s, err := openRead(storeRoot, sc.storeKey)
 		if err != nil {
 			return err
 		}
@@ -1291,7 +1330,7 @@ func federatedQuery(sc *scope, storeRoot string, f *flags, q string, budget int,
 	if f.bools["include-content"] {
 		hydrateHits(res.Hits, bodyRootFor(sc))
 	}
-	if rs, err := store.Open(storeRoot, sc.rootKey); err == nil {
+	if rs, err := openRead(storeRoot, sc.rootKey); err == nil {
 		defer func() { served(rs, "query", q, len(res.Hits), cw, t0) }()
 	}
 	disc := qd.explain(len(res.Hits) == 0)
@@ -1432,10 +1471,15 @@ func summarizeList(items []string, max int) string {
 
 func cmdStatus(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
-	s, err := openStore(f)
+	sc, err := resolveScope(f)
 	if err != nil {
 		return err
 	}
+	storeRoot, err := store.Root(f.strs["store"])
+	if err != nil {
+		return err
+	}
+	s := store.Handle(storeRoot, sc.storeKey) // a read verb never creates a store dir
 	nodes, err := s.Nodes()
 	if err != nil {
 		return err
@@ -1444,13 +1488,9 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	repoPath, err := resolvePath(f)
-	if err != nil {
-		return err
-	}
-	pc, err := project.Load(repoPath)
-	if err != nil {
-		return err
+	pc := sc.cfg
+	if pc == nil {
+		pc = &project.Config{}
 	}
 	remoteLine := ""
 	switch {
@@ -1461,7 +1501,7 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	case pc.RemoteCommand("pull") != "":
 		remoteLine = "pull declared (no push)"
 	}
-	reports, overall := freshnessReports(s)
+	reports, overall := freshnessReports(s, sc.rootDir)
 	// The lookup index is an optimization that fails safe, so a dead one is
 	// invisible — `card` just runs 270x slower (ADR 18 D3). One word here is
 	// what makes it visible.
@@ -1575,15 +1615,47 @@ func wikiStaleness(dir string) time.Time {
 // freshnessReports evaluates every recorded source against its repo's CURRENT
 // git HEAD. Pure comparison in internal/freshness; the git read is best-effort
 // here (a moved/removed repo yields an unknown, never an error).
-func freshnessReports(s *store.Store) ([]freshness.Report, freshness.State) {
+//
+// checkout is the root of the checkout the verb runs from (ADR 2026-11-29 A2).
+// Only sources recorded from THAT checkout are judged; a store whose sources
+// all lie elsewhere (a copied directory sharing a pinned name, a moved repo)
+// was not gathered from this tree, so its verdict is Stale, never Fresh.
+func freshnessReports(s *store.Store, checkout string) ([]freshness.Report, freshness.State) {
 	srcs, err := s.Sources()
 	if err != nil || len(srcs) == 0 {
 		return nil, freshness.Unknown
 	}
+	srcs, foreign := forCheckout(srcs, checkout)
+	var reports []freshness.Report
+	// No source belongs to this checkout. A store recorded elsewhere still
+	// answers for it when it carries no git provenance to contradict (head ""),
+	// or was gathered at exactly the commit this checkout is at: that is how a
+	// PULLED store (remote.pull) looks on a clone. Anything else is not this
+	// tree's graph.
+	adopted := ""
+	if len(srcs) == 0 && len(foreign) > 0 {
+		curHead, _, _ := gitHead(checkout)
+		if foreign[0].Head == "" || (curHead != "" && curHead == foreign[0].Head) {
+			srcs, foreign, adopted = foreign[:1], nil, checkout
+		}
+	}
+	// Foreign records beside (or instead of) this checkout's own: the store was
+	// written from somewhere else too. One forced gather from here fixes it (it
+	// drops them), so say Stale, naming where they came from.
+	if len(foreign) > 0 {
+		curHead, _, _ := gitHead(checkout)
+		reports = append(reports, freshness.Report{
+			Path: checkout, State: freshness.Stale, StoreHead: foreign[0].Head, CurrentHead: curHead,
+			Foreign: foreign[0].Path,
+		})
+	}
 	now := time.Now().Unix()
-	reports := make([]freshness.Report, 0, len(srcs))
 	for _, src := range srcs {
-		curHead, curUnix, _ := gitHead(src.Path)
+		headOf := src.Path
+		if adopted != "" {
+			headOf = adopted
+		}
+		curHead, curUnix, _ := gitHead(headOf)
 		rep := freshness.Evaluate(src, curHead, curUnix, now)
 		// Rule drift is orthogonal to git freshness: a store can be perfectly
 		// up to date with HEAD and still hold answers in a vocabulary this
@@ -1635,6 +1707,9 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 		return "(unknown — source repo not found)"
 	default: // stale
 		for _, r := range reports {
+			if r.State == freshness.Stale && r.Foreign != "" {
+				return fmt.Sprintf("✗ STALE — this store was gathered from %s, not from this checkout (%s); run: ctx-optimize up", r.Foreign, r.Path)
+			}
 			if r.State == freshness.Stale {
 				return fmt.Sprintf("✗ STALE — store at %s, repo now at %s; run: ctx-optimize add .",
 					shortSHA(r.StoreHead), shortSHA(r.CurrentHead))
@@ -1659,12 +1734,18 @@ func shortSHA(s string) string {
 // 2 unknown so a hook can decide whether to re-add before trusting an answer.
 func cmdFresh(args []string, stdout, stderr io.Writer) int {
 	f := parseFlags(args)
-	s, err := openStore(f)
+	sc, err := resolveScope(f)
 	if err != nil {
 		fmt.Fprintf(stderr, "ctx-optimize: %v\n", err)
 		return 2
 	}
-	reports, overall := freshnessReports(s)
+	storeRoot, err := store.Root(f.strs["store"])
+	if err != nil {
+		fmt.Fprintf(stderr, "ctx-optimize: %v\n", err)
+		return 2
+	}
+	s := store.Handle(storeRoot, sc.storeKey) // read-only: an unknown path must not grow a store dir
+	reports, overall := freshnessReports(s, sc.rootDir)
 	if f.bools["json"] {
 		if err := emit(stdout, map[string]any{"fresh": string(overall), "freshness": reports}); err != nil {
 			fmt.Fprintf(stderr, "ctx-optimize: %v\n", err)
@@ -1788,7 +1869,7 @@ func loadGraphScoped(f *flags) ([]schema.Node, []schema.Edge, *scope, string, er
 		nodes, edges, err := loadFederated(sc, storeRoot, nil)
 		return nodes, edges, sc, storeRoot, err
 	}
-	s, err := store.Open(storeRoot, sc.storeKey)
+	s, err := openRead(storeRoot, sc.storeKey)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
@@ -1815,7 +1896,7 @@ func cmdPath(args []string, stdout io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "path", strings.Join(f.args, " → "), 1, cw, t0) }()
 	steps, perr := analyze.ShortestPath(nodes, edges, f.args[0], f.args[1], ambOpts(f)...)
 	scopeNote := ""
@@ -1885,7 +1966,7 @@ func cmdExplain(args []string, stdout io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "explain", f.args[0], 1, cw, t0) }()
 	ex, err := analyze.Explain(nodes, edges, f.args[0], ambOpts(f)...)
 	if id, ok := fuzzyPick(err, f); ok {
@@ -1928,7 +2009,7 @@ func cardViaIndex(f *flags) (*analyze.CardData, *scope, string, bool) {
 	if err != nil {
 		return nil, nil, "", false
 	}
-	s, err := store.Open(storeRoot, sc.storeKey)
+	s, err := openRead(storeRoot, sc.storeKey)
 	if err != nil || !s.IndexCurrent() {
 		return nil, nil, "", false
 	}
@@ -2026,7 +2107,7 @@ func cmdCard(args []string, stdout io.Writer) error {
 	} else {
 		c.Body = bodyHead(bodyRoot, c.Node)
 	}
-	st, _ := openStore(f) // path resolution only — cheap; nil is fine
+	st, _ := openStoreRO(f) // path resolution only — cheap; nil is fine
 	defer func() { served(st, "card", f.args[0], 1, cw, t0) }()
 	if f.bools["json"] {
 		return emit(cw, c)
@@ -2212,7 +2293,7 @@ func cmdHookContext(args []string, stdout io.Writer) error {
 	if err != nil {
 		return nil
 	}
-	s, err := store.Open(storeRoot, sc.storeKey)
+	s, err := openRead(storeRoot, sc.storeKey)
 	if err != nil {
 		return nil
 	}
@@ -2231,7 +2312,7 @@ func cmdHookContext(args []string, stdout io.Writer) error {
 		total := len(nodes)
 		count := 0
 		for _, m := range sc.modules {
-			ms, err := store.Open(storeRoot, store.SanitizeKeyPath(sc.rootKey+"/"+m.KeySeg()))
+			ms, err := openRead(storeRoot, store.SanitizeKeyPath(sc.rootKey+"/"+m.KeySeg()))
 			if err != nil {
 				continue
 			}
@@ -2310,7 +2391,7 @@ func affectedViaIndex(f *flags, depth int, relations []string) (*schema.Node, []
 	if err != nil {
 		return nil, nil, nil, "", false
 	}
-	s, err := store.Open(storeRoot, sc.storeKey)
+	s, err := openRead(storeRoot, sc.storeKey)
 	if err != nil || !s.IndexCurrent() {
 		return nil, nil, nil, "", false
 	}
@@ -2409,7 +2490,7 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "affected", f.args[0], 1, cw, t0) }()
 	if !fast {
 		target, impacts, aerr = analyze.Affected(nodes, edges, f.args[0], depth, relations, ambOpts(f)...)
@@ -2512,7 +2593,7 @@ func cmdReport(args []string, stdout, stderr io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "report", "", 1, cw, t0) }()
 	var disc *graphfilter.Disclosure
 	if pred, perr := graphfilter.ParsePred(f.strs); perr != nil {
@@ -2543,7 +2624,7 @@ func cmdHubs(args []string, stdout, stderr io.Writer) error {
 	t0 := time.Now()
 	cw := &countingWriter{w: stdout}
 	stdout = cw
-	st, _ := openStore(f)
+	st, _ := openStoreRO(f)
 	defer func() { served(st, "hubs", "", 1, cw, t0) }()
 	top := 10
 	if v, ok := f.strs["top"]; ok {
@@ -2727,7 +2808,7 @@ func cmdMerge(args []string, stdout io.Writer) error {
 // wikilinked vault — requires --out DIR), or all (every format under --out DIR).
 func cmdExport(args []string, stdout, stderr io.Writer) error {
 	f := parseFlags(args)
-	s, err := openStore(f)
+	s, err := openStoreRO(f)
 	if err != nil {
 		return err
 	}
@@ -2939,10 +3020,7 @@ func cmdServe(args []string, stdout io.Writer) error {
 	link := "http://" + addr + "/"
 	if p := f.strs["path"]; p != "" {
 		pc, _ := project.Load(p)
-		key := store.SanitizeKey(pc.Name)
-		if key == "" {
-			key, _ = store.ModuleKey(p)
-		}
+		key, _ := identityKey(p, pc.Name)
 		if key != "" {
 			link += "?module=" + key
 		}

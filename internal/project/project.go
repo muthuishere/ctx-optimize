@@ -396,7 +396,7 @@ func pointerBlock(name string, modules int) string {
 			"<ctx-optimize>\n" +
 			pointerGate +
 			"  <store>MULTI-MODULE repo, pre-built knowledge store at `~/ctxoptimize/" + name + "/` — " +
-			fmt.Sprintf("one graph per module + a navigator, %d modules declared in `.ctxoptimize/config.json`.</store>\n", modules) +
+			fmt.Sprintf("one graph per module + a navigator, %d modules declared in `.ctxoptimize/config.json`; a linked git worktree has its own, `~/ctxoptimize/"+name+"--wt-<id>/`.</store>\n", modules) +
 			"  <use>Use it INSTEAD of grep-and-read chains — PICK BY INTENT: find → `ctx-optimize query \"<terms>\"` ·\n" +
 			"  inspect a symbol → `card <symbol>` · about to EDIT → `change-plan <symbol>` (callers+impact+tests, one\n" +
 			"  call) · blast radius → `affected <symbol>` · connection → `path <a> <b>` ·\n" +
@@ -414,7 +414,7 @@ func pointerBlock(name string, modules int) string {
 	return pointerBegin + "\n" +
 		"<ctx-optimize>\n" +
 		pointerGate +
-		"  <store>Pre-built knowledge store at `~/ctxoptimize/" + name + "/` (config in `.ctxoptimize/` here).</store>\n" +
+		"  <store>Pre-built knowledge store at `~/ctxoptimize/" + name + "/` (config in `.ctxoptimize/` here; a linked git worktree has its own, `" + name + "--wt-<id>`).</store>\n" +
 		"  <use>Use it INSTEAD of grep-and-read chains — PICK BY INTENT: find → `ctx-optimize query \"<terms>\"` ·\n" +
 		"  inspect a symbol → `card <symbol>` · about to EDIT → `change-plan <symbol>` (callers+impact+tests, one\n" +
 		"  call) · blast radius → `affected <symbol>` · connection → `path <a> <b>` ·\n" +

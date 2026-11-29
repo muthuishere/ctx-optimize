@@ -73,6 +73,10 @@ type Report struct {
 	// this source, so a caller can say WHICH part is missing rather than just
 	// that something is.
 	Partial []string `json:"partial,omitempty"`
+	// Foreign is set on a synthetic Stale report: the store holds sources, but
+	// none were recorded from the checkout the verb ran from. It names the
+	// path the store WAS gathered from (ADR 2026-11-29 A2).
+	Foreign string `json:"foreign,omitempty"`
 	// Dated: the boundary rules changed since this store was written. NOT a
 	// State — it is orthogonal to git freshness, and a store can be perfectly
 	// fresh and dated at once.
