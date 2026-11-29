@@ -1,0 +1,15 @@
+{
+ "id": "L-read-trace-bug",
+ "tier": "large",
+ "label": "positive",
+ "kind": "read",
+ "prompt": "In this Go module (module fx), package pipeline chains 25 small integer-sequence stages (pipeline/stageNN_*.go, listed in order by Default() in core.go). Every stage documents in its doc comment exactly what it must do. go test ./... fails: TestDefaultPipeline prints only the expected and the actual result for one input. Exactly one stage has an off-by-one error that contradicts its own documentation. Find it and fix it with the smallest possible change (a single line in one non-test file). Do not edit any test file or core.go. Run gofmt -l ., go vet ./... and go test ./... yourself until clean.",
+ "checks": {
+  "protected": [
+   "pipeline/core.go",
+   "pipeline/pipeline_test.go"
+  ],
+  "max_lines_added": 3,
+  "max_files_changed": 1
+ }
+}

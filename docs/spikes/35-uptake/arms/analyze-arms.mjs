@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0, f = (x, d = 0) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en');
 const rows = process.argv.slice(2).flatMap(file => readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => ({ ...JSON.parse(l), file })));
 const groups = {};
-for (const r of rows) (groups[r.host + '|' + r.arm + '|' + r.parent_model + '|' + r.label] ||= []).push(r);
+// arm label = file stem without host prefix, so reruns (H3b, W1b) and haiku files stay separate rows
+for (const r of rows) { const stem = r.file.split('/').pop().replace(/\.jsonl$/, '').replace(/^(claude|devin)-/, '').replace(/^haiku-/, ''); (groups[r.host + '|' + stem + '|' + r.parent_model + '|' + r.label] ||= []).push(r); }
 const isWorker = o => /ctx-worker/.test(o.sub || '');
 function stats(rs) {
   const host = rs[0].host, claude = host === 'claude';

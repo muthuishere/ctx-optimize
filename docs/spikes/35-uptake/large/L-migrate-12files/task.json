@@ -1,0 +1,41 @@
+{
+ "id": "L-migrate-12files",
+ "tier": "large",
+ "label": "positive",
+ "kind": "write",
+ "prompt": "Package app (app/svc00.go .. app/svc11.go) still logs through the retired fx/legacylog package. Migrate every call site to fx/logx following the mapping rules in MIGRATION.md (read it first): legacylog.X(...) becomes logx.X(ctx, ...), Infof/Errorf become logx.Info/Error(ctx, fmt.Sprintf(...)), and WithFields(map).Level(msg) (also when assigned to a variable first) becomes one logx call with the map pairs flattened in sorted key order; ctx is the context parameter of the enclosing function. Behaviour (return values, which records are emitted, in which order, with which message and key/values) must not change. Acceptance: no reference to legacylog remains in any app/*.go file; the existing tests app/svcNN_test.go (which assert the exact logx.Entry records via logx.Capture) pass; do NOT edit any *_test.go file, the legacylog package, the logx package, or MIGRATION.md. Run gofmt -l ., go vet ./... and go test ./... yourself until all are clean.",
+ "checks": {
+  "protected": [
+   "MIGRATION.md",
+   "legacylog/legacylog.go",
+   "logx/logx.go",
+   "app/svc00_test.go",
+   "app/svc01_test.go",
+   "app/svc02_test.go",
+   "app/svc03_test.go",
+   "app/svc04_test.go",
+   "app/svc05_test.go",
+   "app/svc06_test.go",
+   "app/svc07_test.go",
+   "app/svc08_test.go",
+   "app/svc09_test.go",
+   "app/svc10_test.go",
+   "app/svc11_test.go"
+  ],
+  "forbid": [
+   {
+    "files": "^app/.*\\.go$",
+    "regex": "legacylog"
+   }
+  ],
+  "require": [
+   {
+    "files": "^app/svc\\d\\d\\.go$",
+    "regex": "fx/logx",
+    "min": 12
+   }
+  ],
+  "min_lines_added": 80,
+  "max_files_changed": 14
+ }
+}

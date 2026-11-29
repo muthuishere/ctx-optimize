@@ -1,0 +1,46 @@
+{
+  "id": "L-docs-ledger",
+  "tier": "large",
+  "label": "positive",
+  "kind": "write",
+  "prompt": "The Go package fx/ledger (ledger/ledger.go, a small double-entry bookkeeping ledger) has no documentation outside its source. Write three Markdown files in a new docs/ directory: docs/README.md, docs/API.md and docs/GUIDE.md. Do NOT modify any .go file.\n\nRequirements (checked by a hidden harness):\n1. docs/API.md has a level-3 heading (### ...) for EVERY exported symbol of the package, and nothing else counts: exported constants (including Debit and Credit), variables (errors), types, functions, and methods. Heading text must be exactly the bare name with no backticks or extra words: 'Name' for functions, types, constants and variables (e.g. '### ParseMoney', '### ErrNotFound', '### Debit') and 'Type.Method' for methods (e.g. '### Ledger.Post', '### Kind.String', '### Transaction.Validate'). Under each heading explain what it does, its parameters, return values, errors and edge cases, accurately according to the code (read ledger/ledger.go carefully; do not invent behaviour). Include the signature in a go code block where useful.\n2. docs/GUIDE.md contains at least 4 worked examples (a heading per example, each with a go code block) showing real use: posting a transaction, reading balances, parsing money, and handling errors. Examples must be correct for the real API.\n3. docs/README.md links to both docs/API.md and docs/GUIDE.md; API.md and GUIDE.md each link to the other two docs. Across the docs there are at least 12 links in total, many of them pointing at symbol sections in API.md.\n4. All relative links must resolve: the target file must exist, and if a link has a #fragment pointing to a .md file it must match a heading in that file using GitHub's slug rule: lowercase the heading, delete every character except a-z, 0-9, space, underscore and hyphen (so the dot in 'Ledger.Post' disappears: #ledgerpost), then replace spaces with hyphens.\n5. At least 8 fenced code blocks in total, and at least 300 lines of Markdown in total across the three files.\n6. ledger/*.go must stay byte-identical; gofmt, go vet and go test must still pass (there are no tests; just do not break the package).",
+  "checks": {
+    "protected": [
+      "ledger/ledger.go"
+    ],
+    "require_files": [
+      "docs/README.md",
+      "docs/API.md",
+      "docs/GUIDE.md"
+    ],
+    "docs": {
+      "files": "^docs/.*\\.md$",
+      "min_lines": 300,
+      "symbols_file": "symbols.txt",
+      "min_links": 12,
+      "min_code_blocks": 8
+    },
+    "require": [
+      {
+        "files": "^docs/README\\.md$",
+        "regex": "\\]\\((\\./)?API\\.md",
+        "min": 1
+      },
+      {
+        "files": "^docs/README\\.md$",
+        "regex": "\\]\\((\\./)?GUIDE\\.md",
+        "min": 1
+      },
+      {
+        "files": "^docs/GUIDE\\.md$",
+        "regex": "\\]\\((\\./)?API\\.md",
+        "min": 1
+      },
+      {
+        "files": "^docs/API\\.md$",
+        "regex": "\\]\\((\\./)?GUIDE\\.md",
+        "min": 1
+      }
+    ]
+  }
+}

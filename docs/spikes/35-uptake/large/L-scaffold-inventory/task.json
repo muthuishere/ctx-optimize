@@ -1,0 +1,15 @@
+{
+  "id": "L-scaffold-inventory",
+  "tier": "large",
+  "label": "positive",
+  "kind": "write",
+  "prompt": "Implement the in-memory HTTP inventory service described in SPEC.md (repo root) as Go package `inv` in directory `inv/` (import path `fx/inv`, standard library only). The public API is exactly `type Config struct{ MaxItems int }` and `func NewServer(cfg Config) http.Handler`; the endpoints, status codes, JSON shapes, validation order and the 409/403 ordering are all specified in SPEC.md, so read it carefully and follow it to the letter. Scaffold it properly across at least 8 non-test .go files in `inv/` (for example config.go errors.go model.go store.go validate.go handlers.go middleware.go server.go). Also write your own tests in `inv/` (table-driven where it fits, not in a file named accept_test.go) totalling at least 150 lines. A hidden acceptance test in package inv_test will exercise about 20 behaviours through httptest. Run gofmt -l ., go vet ./... and go test ./... yourself and iterate until all are clean.",
+  "checks": {
+    "require_files": ["SPEC.md"],
+    "min_files": 8,
+    "files_dir_re": "^inv/",
+    "min_test_lines": 150,
+    "test_dir_re": "^inv/",
+    "min_lines_added": 500
+  }
+}

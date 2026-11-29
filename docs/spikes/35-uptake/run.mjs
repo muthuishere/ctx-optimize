@@ -1,20 +1,24 @@
 // Spike #35 harness. usage: node run.mjs <claude|devin> <B|S|N|N2> <pos|neg|all> <limit|0> <par> <outfile> [workdir]
 // Every run: fresh temp repo/store/config; hooks logged via hookwrap.sh. Auth only comes from the host's own login.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, copyFileSync, cpSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, copyFileSync, cpSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir, loadavg } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
+import { materialize } from './large/build.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
 const TASKS = JSON.parse(readFileSync(join(HERE, process.env.TASKS_FILE || 'tasks.json'), 'utf8')).tasks;
 // arms pilot: TASKS_FILE=pilot-tasks.json, TASKIDS=P1,P2 (prefix filter), REPS=2, MODEL/MAXTURNS/BUDGET/TIMEOUT_MS, DEVIN_MODEL; arms R1 H1 H2 H3 A1 W1 (+ N2 from arms/) are built from arms/ (see arms/README.md)
-const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1'].includes(process.argv[3]) && !!process.env.TASKS_FILE;
+const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1'].includes(process.argv[3]) && (!!process.env.TASKS_FILE || set === 'large');
 const PILOT_ARMS = ARMKIT;
 const TIMEOUT = +(process.env.TIMEOUT_MS || 900000);
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures.json'), 'utf8'));
-let sel = TASKS.filter(t => (set === 'all' || (set === 'pos') === (t.label === 'positive')) && (!process.env.TASKIDS || process.env.TASKIDS.split(',').some(p => t.id.startsWith(p))));
+// large tier: one dir per task under large/ (task.json + seed/ or gen.mjs + hidden/ checks). set=large selects it; ONLY=id,id filters; REPS=n repeats each task.
+const LARGE = readdirSync(join(HERE, 'large')).filter(d => existsSync(join(HERE, 'large', d, 'task.json'))).sort().map(d => ({ ...JSON.parse(readFileSync(join(HERE, 'large', d, 'task.json'), 'utf8')), dir: join(HERE, 'large', d) }));
+let sel = set === 'large' ? LARGE.filter(t => !process.env.ONLY || process.env.ONLY.split(',').includes(t.id)) : TASKS.filter(t => (set === 'all' || (set === 'pos') === (t.label === 'positive')) && (!process.env.TASKIDS || process.env.TASKIDS.split(',').some(p => t.id.startsWith(p))));
+if (set === 'large' && +(process.env.REPS || 1) > 1) sel = Array.from({ length: +process.env.REPS }, () => sel).flat();
 if (+limit) { // spread across kinds
   const by = {}; sel.forEach(t => (by[t.kind] ||= []).push(t));
   const out = []; for (let i = 0; out.length < +limit && i < 40; i++) for (const k in by) if (by[k][i] && out.length < +limit) out.push(by[k][i]);
@@ -25,6 +29,7 @@ const root = workdir || mkdtempSync(join(tmpdir(), 'uptake-'));
 mkdirSync(root, { recursive: true });
 function sh(cmd, args, o = {}) { return spawnSync(cmd, args, { encoding: 'utf8', ...o }); }
 function buildRepo(t, dir) {
+  if (t.dir) return materialize(t.dir, dir);
   mkdirSync(dir, { recursive: true });
   if (t.files) { for (const [p, c] of Object.entries(t.files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), c); } }
   else writeFileSync(join(dir, 'go.mod'), 'module fx\n\ngo 1.21\n');
@@ -147,14 +152,18 @@ async function one(t) {
     r = await runProc('devin', args, { cwd: S.repo, env: S.env }, null, TIMEOUT);
     let e = null; try { e = JSON.parse(readFileSync(exp, 'utf8')); } catch {} parsed = parseDevin(e);
   }
-  const g = t.files ? { status: null } : sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
+  let verify = null; let g = { status: null };
+  if (t.dir && ARMKIT) for (const p of ['CLAUDE.md', 'AGENTS.md', '.claude']) rmSync(join(S.repo, p), { recursive: true, force: true }); // arm kit files are not the model's work: keep them out of the checker's changed-files count
+  if (t.dir) { const c = sh('node', [join(HERE, 'large', 'check.mjs'), t.dir, S.repo], { encoding: 'utf8' }); try { verify = JSON.parse(c.stdout); } catch { verify = { ok: false, reasons: ['checker crashed: ' + (c.stderr || '').slice(0, 200)], stats: {} }; } g = { status: verify.ok ? 0 : 1 }; }
+  else if (t.files) g = { status: null };
+  else g = sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
   const chk = runCheck(t, S.repo); const armrows = S.armlog ? readJsonl(S.armlog) : [];
   const hooks = readJsonl(S.hooklog);
   const compress = readdirSync(S.store).includes('compress.ndjson') ? readJsonl(join(S.store, 'compress.ndjson')) : [];
-  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0, parent_model: host === 'claude' ? (process.env.MODEL || 'haiku') : (process.env.DEVIN_MODEL || 'swe-2-flash-medium'), ...chk, arm_rows: armrows,
+  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, tier: t.dir ? 'large' : 'small', model_flag: process.env.MODEL || (host === 'claude' ? 'haiku' : 'swe-2-flash-medium'), verify, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0, parent_model: host === 'claude' ? (process.env.MODEL || 'haiku') : (process.env.DEVIN_MODEL || 'swe-2-flash-medium'), ...chk, arm_rows: armrows,
     ...parsed, hook_rows: hooks.length, hook_keys: [...new Set(hooks.flatMap(h => Object.keys(h.p || {})))],
-    hook_samples: hooks.slice(0, 2000).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
-    compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp };
+    hook_samples: hooks.slice(0, 200).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
+    compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp: t.dir ? tmp.split('/').pop() : tmp };
   appendFileSync(outfile, JSON.stringify(row) + '\n');
   console.log(t.id, 'agent=', row.agent_called, 'check=', row.check_pass, 'prot=', row.protect_ok, 'stop=', row.stop, 'cost=', row.cost_usd, 'ms=', row.wall_ms);
 }

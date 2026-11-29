@@ -1,0 +1,27 @@
+{
+ "id": "L-port-textwrap",
+ "tier": "large",
+ "label": "positive",
+ "kind": "write",
+ "prompt": "Port Python's textwrap module to Go. The repo contains python/textwrap.py (the CPython stdlib module, the specification) and SPEC.md (read it first). Create Go package textwrap in the directory textwrap/ (import path fx/textwrap) with exactly this API: func Wrap(text string, width int) []string; func Fill(text string, width int) string; func Dedent(text string) string; func Indent(text, prefix string) string; func Shorten(text string, width int, placeholder string) string. Behaviour must match Python's wrap/fill/dedent/indent/shorten exactly for the default options (expand_tabs with tabsize 8, replace_whitespace, drop_whitespace, break_long_words, break_on_hyphens, fix_sentence_endings=False; Shorten collapses whitespace and uses max_lines=1 with the given placeholder). Lengths count runes; only ASCII whitespace is whitespace. Go's regexp has no lookaround, so hand-roll the hyphen / em-dash chunk splitting. Hidden tests compare your functions against outputs of the real Python on 120+ inputs (tabs, hyphens, em-dashes, long words, unicode letters, indented blocks, empty strings). Also write your own Go tests in package textwrap (at least 120 lines, table-driven, covering every function). Split the implementation across several files in textwrap/ (for example splitting, wrapping, and the public API). Use python3 to check your understanding of any edge case. Run gofmt -l ., go vet ./... and go test ./... yourself until all are clean and passing. Do not modify python/ or SPEC.md.",
+ "checks": {
+  "protected": [
+   "python/textwrap.py",
+   "SPEC.md"
+  ],
+  "require_files": [
+   "textwrap/textwrap.go"
+  ],
+  "min_files": 2,
+  "files_dir_re": "^textwrap/",
+  "min_test_lines": 120,
+  "test_dir_re": "^textwrap/",
+  "min_lines_added": 400,
+  "forbid": [
+   {
+    "files": "^textwrap/(?!.*_test\\.go).*\\.go$",
+    "regex": "os/exec|\"python"
+   }
+  ]
+ }
+}
