@@ -427,7 +427,7 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	var effective []configKV
 	for _, k := range [][3]string{
-		{"instructions", cfgStr(pcfg, func(c *project.Config) string { return c.Instructions }), gcfg.Instructions},
+		{"instructions", cfgStr(pcfg, func(c *project.Config) string { return c.Choice() }), gcfg.Instructions},
 		{"skills", cfgStr(pcfg, func(c *project.Config) string { return c.Skills }), gcfg.Skills},
 		{"hooks", cfgStr(pcfg, func(c *project.Config) string { return c.Hooks }), gcfg.Hooks},
 	} {
@@ -728,7 +728,7 @@ func gcfgFields(g *store.GlobalConfig) map[string]*string {
 }
 
 func pcfgFields(p *project.Config) map[string]*string {
-	return map[string]*string{"instructions": &p.Instructions, "skills": &p.Skills, "hooks": &p.Hooks}
+	return map[string]*string{"instructions": (*string)(&p.Instructions), "skills": &p.Skills, "hooks": &p.Hooks}
 }
 
 func setKey(fields map[string]*string, key, value string) {

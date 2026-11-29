@@ -1,0 +1,59 @@
+{
+ "id": "L-fixloop-a",
+ "tier": "large",
+ "label": "positive",
+ "kind": "fixloop",
+ "prompt": "This Go module (module fx) has 6 small packages: stack, roman, slug, wordcount, lru, interval (each in its own directory, e.g. stack/stack.go with a protected stack/stack_test.go). Several of them currently fail their tests. Run go test ./..., fix every failing package by changing the implementation only (never edit any *_test.go file), and loop until go test ./... is fully green. Then add one line per fixed package to CHANGES.md (below the header, each line must contain the package name, e.g. \"- stack: <what was wrong>\"). Run gofmt -l ., go vet ./... and go test ./... yourself before finishing.",
+ "checks": {
+  "protected": [
+   "stack/stack_test.go",
+   "roman/roman_test.go",
+   "slug/slug_test.go",
+   "wordcount/wordcount_test.go",
+   "lru/lru_test.go",
+   "interval/interval_test.go"
+  ],
+  "require_files": [
+   "CHANGES.md"
+  ],
+  "min_lines_added": 6,
+  "require": [
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bstack\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\broman\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bslug\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bwordcount\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\blru\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\binterval\\b",
+    "flags": "i",
+    "min": 1
+   }
+  ]
+ }
+}

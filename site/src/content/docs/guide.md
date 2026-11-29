@@ -49,6 +49,39 @@ ctx-optimize serve
 Same store. A card is a directory, an arrow is real edges, plates are
 [`boundaries`](/ctx-optimize/boundaries/) (names, never values). [How to read it](/ctx-optimize/see/).
 
+## Shrink what your agent reads
+
+```bash
+ctx-optimize install --claude --compress    # or --devin
+```
+
+A big tool result (a build log, a long file, a 10 MB JSON reply) is replaced by a preview of up to 100 lines before it enters the model's context. The full output is saved. The preview ends with the command that gets any range back:
+
+```bash
+ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 1000 --to 1002
+```
+
+An image is shrunk to a long edge of 1024 before the agent reads it. Turn either off without uninstalling: `ctx-optimize config input_compression off`, `image_compression off`, or `all off [--project]`. See [compression, images and switches](/ctx-optimize/compression/).
+
+> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+
+## Working in worktrees
+
+A linked git worktree gets its own store, `~/ctxoptimize/<name>--wt-<id>`. `<name>` is what the main checkout resolves to; `<id>` is git's own worktree id. The main checkout keeps its key.
+
+```bash
+git worktree add ../feat -b feat
+cd ../feat && ctx-optimize up      # store ready: ~/ctxoptimize/myrepo--wt-feat
+```
+
+For you: a worktree on another commit never reads or overwrites main's graph, and `up`, `fresh` and `status` judge the tree you are in. The first `up` in a worktree is a full gather.
+
+For your agent: it reads the store of the checkout it runs in. Nothing to configure. `init` in a worktree writes the repo's name, not the directory's, into a new config.
+
+The gather skips any subdirectory that has its own `.git`: a nested checkout, a worktree inside the repo, a submodule. To get a submodule's graph, gather the submodule itself.
+
+> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+
 ## If Claude does not use it
 
 `CLAUDE.md` is not a contract. We do not block Grep.

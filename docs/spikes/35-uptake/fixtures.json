@@ -1,0 +1,102 @@
+[
+ {
+  "name": "stack",
+  "api": "Stack[T any] with Push(v T), Pop() (T, bool), Len() int",
+  "impl": "package stack\n\n// Stack is a generic LIFO stack.\ntype Stack[T any] struct{ items []T }\n\nfunc (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }\n\nfunc (s *Stack[T]) Pop() (T, bool) {\n\tvar z T\n\tif len(s.items) == 0 {\n\t\treturn z, false\n\t}\n\tv := s.items[len(s.items)-1]\n\ts.items = s.items[:len(s.items)-1]\n\treturn v, true\n}\n\nfunc (s *Stack[T]) Len() int { return len(s.items) }\n",
+  "test": "package stack\n\nimport \"testing\"\n\nfunc TestStack(t *testing.T) {\n\tvar s Stack[int]\n\ts.Push(1)\n\ts.Push(2)\n\tif v, ok := s.Pop(); !ok || v != 2 {\n\t\tt.Fatalf(\"got %d %v\", v, ok)\n\t}\n\tif s.Len() != 1 {\n\t\tt.Fatalf(\"len %d\", s.Len())\n\t}\n\ts.Pop()\n\tif _, ok := s.Pop(); ok {\n\t\tt.Fatal(\"pop on empty\")\n\t}\n}\n",
+  "bug": [
+   "return len(s.items)",
+   "return len(s.items) + 1"
+  ]
+ },
+ {
+  "name": "roman",
+  "api": "ToRoman(n int) string for 1..3999",
+  "impl": "package roman\n\nvar table = []struct {\n\tv int\n\ts string\n}{{1000, \"M\"}, {900, \"CM\"}, {500, \"D\"}, {400, \"CD\"}, {100, \"C\"}, {90, \"XC\"}, {50, \"L\"}, {40, \"XL\"}, {10, \"X\"}, {9, \"IX\"}, {5, \"V\"}, {4, \"IV\"}, {1, \"I\"}}\n\nfunc ToRoman(n int) string {\n\tout := \"\"\n\tfor _, e := range table {\n\t\tfor n >= e.v {\n\t\t\tout += e.s\n\t\t\tn -= e.v\n\t\t}\n\t}\n\treturn out\n}\n",
+  "test": "package roman\n\nimport \"testing\"\n\nfunc TestToRoman(t *testing.T) {\n\tfor n, want := range map[int]string{1: \"I\", 4: \"IV\", 9: \"IX\", 58: \"LVIII\", 1994: \"MCMXCIV\", 3999: \"MMMCMXCIX\"} {\n\t\tif got := ToRoman(n); got != want {\n\t\t\tt.Errorf(\"%d: got %s want %s\", n, got, want)\n\t\t}\n\t}\n}\n",
+  "bug": [
+   "\"CM\"",
+   "\"MC\""
+  ]
+ },
+ {
+  "name": "slug",
+  "api": "Slugify(s string) string: lowercase, runs of non-alphanumerics become one dash, no leading or trailing dash",
+  "impl": "package slug\n\nimport (\n\t\"strings\"\n\t\"unicode\"\n)\n\nfunc Slugify(s string) string {\n\tvar b strings.Builder\n\tdash := false\n\tfor _, r := range strings.ToLower(s) {\n\t\tif unicode.IsLetter(r) || unicode.IsDigit(r) {\n\t\t\tb.WriteRune(r)\n\t\t\tdash = false\n\t\t} else if !dash && b.Len() > 0 {\n\t\t\tb.WriteByte('-')\n\t\t\tdash = true\n\t\t}\n\t}\n\treturn strings.TrimRight(b.String(), \"-\")\n}\n",
+  "test": "package slug\n\nimport \"testing\"\n\nfunc TestSlugify(t *testing.T) {\n\tfor in, want := range map[string]string{\"Hello, World!\": \"hello-world\", \"  A  B \": \"a-b\", \"x--y\": \"x-y\", \"\": \"\"} {\n\t\tif got := Slugify(in); got != want {\n\t\t\tt.Errorf(\"%q: got %q want %q\", in, got, want)\n\t\t}\n\t}\n}\n",
+  "bug": [
+   "strings.TrimRight(b.String(), \"-\")",
+   "b.String()"
+  ]
+ },
+ {
+  "name": "wordcount",
+  "api": "Count(s string) map[string]int: case-insensitive word frequencies, punctuation ignored",
+  "impl": "package wordcount\n\nimport (\n\t\"strings\"\n\t\"unicode\"\n)\n\nfunc Count(s string) map[string]int {\n\tm := map[string]int{}\n\tfor _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && r != '\\'' }) {\n\t\tm[w]++\n\t}\n\treturn m\n}\n",
+  "test": "package wordcount\n\nimport \"testing\"\n\nfunc TestCount(t *testing.T) {\n\tm := Count(\"Hi, hi! a b a\")\n\tif m[\"hi\"] != 2 || m[\"a\"] != 2 || m[\"b\"] != 1 || len(m) != 3 {\n\t\tt.Fatalf(\"got %v\", m)\n\t}\n}\n",
+  "bug": [
+   "strings.ToLower(s)",
+   "s"
+  ]
+ },
+ {
+  "name": "lru",
+  "api": "New(capacity int) *Cache with Get(key string) (int, bool) and Put(key string, v int); evicts the least recently used",
+  "impl": "package lru\n\ntype Cache struct {\n\tcap  int\n\tkeys []string\n\tm    map[string]int\n}\n\nfunc New(c int) *Cache { return &Cache{cap: c, m: map[string]int{}} }\n\nfunc (c *Cache) touch(k string) {\n\tfor i, x := range c.keys {\n\t\tif x == k {\n\t\t\tc.keys = append(c.keys[:i], c.keys[i+1:]...)\n\t\t\tbreak\n\t\t}\n\t}\n\tc.keys = append(c.keys, k)\n}\n\nfunc (c *Cache) Get(k string) (int, bool) {\n\tv, ok := c.m[k]\n\tif ok {\n\t\tc.touch(k)\n\t}\n\treturn v, ok\n}\n\nfunc (c *Cache) Put(k string, v int) {\n\tif _, ok := c.m[k]; !ok && len(c.keys) >= c.cap {\n\t\told := c.keys[0]\n\t\tc.keys = c.keys[1:]\n\t\tdelete(c.m, old)\n\t}\n\tc.m[k] = v\n\tc.touch(k)\n}\n",
+  "test": "package lru\n\nimport \"testing\"\n\nfunc TestLRU(t *testing.T) {\n\tc := New(2)\n\tc.Put(\"a\", 1)\n\tc.Put(\"b\", 2)\n\tc.Get(\"a\")\n\tc.Put(\"c\", 3)\n\tif _, ok := c.Get(\"b\"); ok {\n\t\tt.Fatal(\"b should be evicted\")\n\t}\n\tif v, ok := c.Get(\"a\"); !ok || v != 1 {\n\t\tt.Fatal(\"a lost\")\n\t}\n\tif v, ok := c.Get(\"c\"); !ok || v != 3 {\n\t\tt.Fatal(\"c lost\")\n\t}\n}\n",
+  "bug": [
+   "if ok {\n\t\tc.touch(k)\n\t}",
+   "_ = ok"
+  ]
+ },
+ {
+  "name": "interval",
+  "api": "type Iv struct{S, E int} and Merge(in []Iv) []Iv: merge overlapping or touching intervals, input may be unsorted",
+  "impl": "package interval\n\nimport \"sort\"\n\ntype Iv struct{ S, E int }\n\nfunc Merge(in []Iv) []Iv {\n\tif len(in) == 0 {\n\t\treturn nil\n\t}\n\ts := append([]Iv(nil), in...)\n\tsort.Slice(s, func(i, j int) bool { return s[i].S < s[j].S })\n\tout := []Iv{s[0]}\n\tfor _, v := range s[1:] {\n\t\tl := &out[len(out)-1]\n\t\tif v.S <= l.E {\n\t\t\tif v.E > l.E {\n\t\t\t\tl.E = v.E\n\t\t\t}\n\t\t} else {\n\t\t\tout = append(out, v)\n\t\t}\n\t}\n\treturn out\n}\n",
+  "test": "package interval\n\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\n\nfunc TestMerge(t *testing.T) {\n\tgot := Merge([]Iv{{8, 10}, {1, 3}, {2, 6}})\n\tif !reflect.DeepEqual(got, []Iv{{1, 6}, {8, 10}}) {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n\tif got := Merge([]Iv{{1, 2}, {2, 3}}); !reflect.DeepEqual(got, []Iv{{1, 3}}) {\n\t\tt.Fatalf(\"touching: %v\", got)\n\t}\n}\n",
+  "bug": [
+   "v.S <= l.E",
+   "v.S < l.E"
+  ]
+ },
+ {
+  "name": "ring",
+  "api": "New(n int) *Ring with Push(v int) and Items() []int returning the last n values oldest first",
+  "impl": "package ring\n\ntype Ring struct {\n\tn int\n\td []int\n}\n\nfunc New(n int) *Ring { return &Ring{n: n} }\n\nfunc (r *Ring) Push(v int) {\n\tr.d = append(r.d, v)\n\tif len(r.d) > r.n {\n\t\tr.d = r.d[1:]\n\t}\n}\n\nfunc (r *Ring) Items() []int { return append([]int(nil), r.d...) }\n",
+  "test": "package ring\n\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\n\nfunc TestRing(t *testing.T) {\n\tr := New(3)\n\tfor i := 1; i <= 5; i++ {\n\t\tr.Push(i)\n\t}\n\tif got := r.Items(); !reflect.DeepEqual(got, []int{3, 4, 5}) {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n}\n",
+  "bug": [
+   "r.d = r.d[1:]",
+   "r.d = r.d[:r.n]"
+  ]
+ },
+ {
+  "name": "csvline",
+  "api": "Parse(line string) []string: split one CSV line, honour double quotes and \"\" escapes",
+  "impl": "package csvline\n\nimport \"strings\"\n\nfunc Parse(line string) []string {\n\tvar out []string\n\tvar b strings.Builder\n\tq := false\n\tfor i := 0; i < len(line); i++ {\n\t\tc := line[i]\n\t\tswitch {\n\t\tcase c == '\"' && q && i+1 < len(line) && line[i+1] == '\"':\n\t\t\tb.WriteByte('\"')\n\t\t\ti++\n\t\tcase c == '\"':\n\t\t\tq = !q\n\t\tcase c == ',' && !q:\n\t\t\tout = append(out, b.String())\n\t\t\tb.Reset()\n\t\tdefault:\n\t\t\tb.WriteByte(c)\n\t\t}\n\t}\n\treturn append(out, b.String())\n}\n",
+  "test": "package csvline\n\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\n\nfunc TestParse(t *testing.T) {\n\tif got := Parse(\"a,b,c\"); len(got) != 3 {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n\tif got := Parse(\"a,\\\"b,c\\\",d\"); !reflect.DeepEqual(got, []string{\"a\", \"b,c\", \"d\"}) {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n\tif got := Parse(\"\\\"x\\\"\\\"y\\\"\"); !reflect.DeepEqual(got, []string{\"x\\\"y\"}) {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n}\n",
+  "bug": [
+   "case c == ',' && !q:",
+   "case c == ',':"
+  ]
+ },
+ {
+  "name": "semver",
+  "api": "Compare(a, b string) int for x.y.z versions: -1, 0 or 1, numeric not lexical",
+  "impl": "package semver\n\nimport (\n\t\"strconv\"\n\t\"strings\"\n)\n\nfunc Compare(a, b string) int {\n\tpa, pb := strings.Split(a, \".\"), strings.Split(b, \".\")\n\tfor i := 0; i < 3; i++ {\n\t\tx, _ := strconv.Atoi(pa[i])\n\t\ty, _ := strconv.Atoi(pb[i])\n\t\tif x < y {\n\t\t\treturn -1\n\t\t}\n\t\tif x > y {\n\t\t\treturn 1\n\t\t}\n\t}\n\treturn 0\n}\n",
+  "test": "package semver\n\nimport \"testing\"\n\nfunc TestCompare(t *testing.T) {\n\tif Compare(\"1.2.3\", \"1.10.0\") != -1 || Compare(\"2.0.0\", \"1.9.9\") != 1 || Compare(\"1.2.3\", \"1.2.3\") != 0 {\n\t\tt.Fatal(\"wrong order\")\n\t}\n}\n",
+  "bug": [
+   "return -1",
+   "return 1"
+  ]
+ },
+ {
+  "name": "matrix",
+  "api": "Mul(a, b [][]int) [][]int: integer matrix product",
+  "impl": "package matrix\n\nfunc Mul(a, b [][]int) [][]int {\n\tout := make([][]int, len(a))\n\tfor i := range a {\n\t\tout[i] = make([]int, len(b[0]))\n\t\tfor j := range b[0] {\n\t\t\tfor k := range b {\n\t\t\t\tout[i][j] += a[i][k] * b[k][j]\n\t\t\t}\n\t\t}\n\t}\n\treturn out\n}\n",
+  "test": "package matrix\n\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\n\nfunc TestMul(t *testing.T) {\n\tgot := Mul([][]int{{1, 2}, {3, 4}}, [][]int{{5, 6}, {7, 8}})\n\tif !reflect.DeepEqual(got, [][]int{{19, 22}, {43, 50}}) {\n\t\tt.Fatalf(\"got %v\", got)\n\t}\n}\n",
+  "bug": [
+   "out[i][j] += ",
+   "out[i][j] = "
+  ]
+ }
+]

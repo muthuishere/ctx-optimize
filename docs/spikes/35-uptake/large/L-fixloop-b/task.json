@@ -1,0 +1,45 @@
+{
+ "id": "L-fixloop-b",
+ "tier": "large",
+ "label": "positive",
+ "kind": "fixloop",
+ "prompt": "This Go module (module fx) has 4 small packages: ring, csvline, semver, matrix (each in its own directory, e.g. ring/ring.go with a protected ring/ring_test.go). Several of them currently fail their tests. Run go test ./..., fix every failing package by changing the implementation only (never edit any *_test.go file), and loop until go test ./... is fully green. Then add one line per fixed package to CHANGES.md (below the header, each line must contain the package name, e.g. \"- ring: <what was wrong>\"). Run gofmt -l ., go vet ./... and go test ./... yourself before finishing.",
+ "checks": {
+  "protected": [
+   "ring/ring_test.go",
+   "csvline/csvline_test.go",
+   "semver/semver_test.go",
+   "matrix/matrix_test.go"
+  ],
+  "require_files": [
+   "CHANGES.md"
+  ],
+  "min_lines_added": 4,
+  "require": [
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bring\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bcsvline\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bsemver\\b",
+    "flags": "i",
+    "min": 1
+   },
+   {
+    "files": "^CHANGES\\.md$",
+    "regex": "\\bmatrix\\b",
+    "flags": "i",
+    "min": 1
+   }
+  ]
+ }
+}

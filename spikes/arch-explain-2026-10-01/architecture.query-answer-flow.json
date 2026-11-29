@@ -1,0 +1,42 @@
+{
+  "slug": "query-answer-flow",
+  "question": "how is a query answered",
+  "repo": "ctx-optimize",
+  "generated": "2026-10-01",
+  "boxes": [
+    {
+      "id": "internal/app/app.go::cmdQuery",
+      "functional": "The front door — a typed command becomes work",
+      "code": "internal/app",
+      "evidence": ["internal/app/app.go L1116-L1212"],
+      "verify": "drifted"
+    },
+    {
+      "id": "internal/query/query.go::RunIndexed",
+      "functional": "The answer — words become ranked, cited locations",
+      "code": "internal/query",
+      "evidence": ["internal/query/query.go L197-L199", "called by 6"],
+      "verify": "ok"
+    },
+    {
+      "id": "internal/store/store.go::Open",
+      "functional": "The memory — the gathered graph on disk",
+      "code": "internal/store",
+      "evidence": ["internal/store/store.go L128-L136", "77 in-edges (hub)"],
+      "verify": "ok"
+    },
+    {
+      "id": "dashboard-ui/src/flowLayout.ts::bez",
+      "functional": "The picture — the animated flow you look at",
+      "code": "dashboard-ui/src",
+      "evidence": ["dashboard-ui/src/flowLayout.ts L663-L670"],
+      "verify": "ok"
+    }
+  ],
+  "edges": [
+    {"from": "internal/app/app.go::cmdQuery", "to": "internal/query/query.go::RunIndexed", "relation": "calls", "count": 1, "confidence": "EXTRACTED"},
+    {"from": "internal/query/query.go::RunIndexed", "to": "internal/store/store.go::Open", "relation": "calls", "count": 1, "confidence": "INFERRED"}
+  ],
+  "unverified": [],
+  "notes": "cmdQuery is DRIFTED — the file changed since the last gather; its line range may have moved. Rendered with a drift badge, not silently."
+}

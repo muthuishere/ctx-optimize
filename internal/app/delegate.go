@@ -13,6 +13,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/model"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 	"github.com/muthuishere/ctx-optimize/internal/verify"
 )
 
@@ -45,8 +46,14 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 	if len(f.args) == 0 {
 		return fmt.Errorf("%s", delegateUsage)
 	}
+	cwd, _ := os.Getwd()
+	off := switches.Load(root, cwd).Effective(switches.OutputDelegation)
 	switch f.args[0] {
 	case "status":
+		if !off.On {
+			fmt.Fprintf(stdout, "delegation is switched off (%s = off, %s) — nothing will run; ctx-optimize config %s on to re-enable\n", off.Key, off.Source, off.Key)
+			return nil
+		}
 		if cfg.Worker == nil {
 			fmt.Fprintf(stdout, "worker: not configured (%s) — delegation is off; nothing will run\n", model.Path(root))
 			return nil
@@ -54,6 +61,9 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 		model.Status(stdout, root, &model.Config{Worker: cfg.Worker})
 		return nil
 	case "run":
+		if !off.On { // refuse before any config check or dial
+			return fmt.Errorf("%s", off.OffMessage("delegate run"))
+		}
 		if os.Getenv(delegateDepthEnv) != "" {
 			return fmt.Errorf("delegation does not recurse: already inside a delegated worker")
 		}

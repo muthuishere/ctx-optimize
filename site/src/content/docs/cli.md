@@ -259,7 +259,7 @@ ctx-optimize add BILLING_DB_URL
 
 **Do.** `ctx-optimize status [--json]`
 
-**Does.** Counts, freshness vs HEAD, answers served. Names failed lanes if partial.
+**Does.** Counts, freshness vs HEAD, answers served. Names failed lanes if partial. Lists saved outputs and image copies (count, bytes, folder) once compression has run, and a `switches:` line when any switch is off. Freshness is judged for the checkout you run it in; a linked worktree has its own store (`<name>--wt-<id>`).
 
 ### fresh
 
@@ -310,6 +310,15 @@ A filter value that exists **nowhere** in the store is disclosed (`no node has k
 **Do.** `ctx-optimize config` · `config <key>` · `config <key> <value> [--project]`
 
 **Does.** Machine-global by default. `--project` writes `.ctxoptimize/config.json`. Project overrides global. [Settings](#global-config).
+
+**Switches.** `on|off`, absent means on. `input_compression` and `image_compression` turn the two hooks into pass-through; `all` is the master and wins. `config` with no arguments prints each effective value and its source. `output_delegation` also appears: experimental, off the documented path. [More](/ctx-optimize/compression/#switches).
+
+```bash
+ctx-optimize config input_compression off
+ctx-optimize config all off --project
+```
+
+Tune compression: `compress.lines`, `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (100), `compress.keep_days` (7), `compress.max_store_mb` (1024), `compress.image_max_edge` (1024). 0 means default.
 
 ### remote
 
@@ -387,9 +396,53 @@ A filter value that exists **nowhere** in the store is disclosed (`no node has k
 
 **When.** Teach the agent CLI.
 
-**Do.** `ctx-optimize install [--claude|--codex|--copilot|--devin]` · `uninstall`
+**Do.** `ctx-optimize install [--claude|--codex|--copilot|--devin] [--compress] [--session-check]` · `uninstall`
 
 **Does.** Writes skill + hooks. `uninstall` removes what `install` wrote. Stores and committed pointers stay.
+
+`--compress` (Claude Code, Devin) adds the `PostToolUse` compression hook and the `PreToolUse` image hook. `--session-check` adds a `SessionStart` line that speaks only when the repo needs `up`. An older Bash-only entry is migrated. [Compression](/ctx-optimize/compression/).
+
+### hook
+
+**When.** You do not run it. The host does.
+
+**Do.** `ctx-optimize hook post-tool|pre-tool|session-start|user-prompt`
+
+**Does.** `post-tool` compresses a large tool result. `pre-tool` shrinks an image the agent reads. `session-start` says so when a repo needs `up`. `user-prompt` is the per-prompt store pointer. With a switch off, `post-tool` and `pre-tool` pass through.
+
+### compress
+
+**When.** You want a big output shrunk by hand.
+
+**Do.** `some-command 2>&1 | ctx-optimize compress --command "some-command" --exit-code $?`
+
+**Does.** Under 25 lines and 8 KB: printed unchanged. Larger: saved byte for byte, replaced by a preview with original line numbers, the artifact path and the `read-lines` command. Flags `--lines`, `--bytes`, `--line-bytes`, `--max-lines`, `--json`.
+
+### read-lines
+
+**When.** A preview starts with `Original: <path>`.
+
+**Do.** `ctx-optimize read-lines <artifact> --from N [--to M]`
+
+**Does.** Exact original lines with their numbers, never compressed again. Reads artifacts only.
+
+### usage
+
+**When.** How much did compression save.
+
+**Do.** `ctx-optimize usage --compress [--json] [--session ID]`
+
+**Does.** Bytes shown, out and saved; estimated tokens (bytes / 4); recoveries; pass-through reasons; top commands. Numbers only. Without any decision yet: `no compression decisions recorded yet`.
+
+### image
+
+**When.** You want a smaller screenshot for the model.
+
+**Do.** `ctx-optimize image shrink shot.png [--edge N] [--json]`
+
+**Does.** Prints the path of a copy with the long edge at most N (default 1024), in `<store>/artifacts/images/`. PNG stays PNG; JPEG is re-encoded at quality 85. A small, GIF, WebP, missing or corrupt file is printed back unchanged.
+
+> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
 
 ### update
 

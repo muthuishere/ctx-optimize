@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // GlobalConfig is the machine-level config at <store root>/config.json —
@@ -32,11 +33,46 @@ type GlobalConfig struct {
 	// zero value means the built-in defaults.
 	Compress *CompressConfig `json:"compress,omitempty"`
 
+	// On/off switches (ADR 2026-11-29-config-switches): "on" | "off", absent =
+	// on. all=off wins over the three feature keys.
+	InputCompression string `json:"input_compression,omitempty"`
+	ImageCompression string `json:"image_compression,omitempty"`
+	OutputDelegation string `json:"output_delegation,omitempty"`
+	All              string `json:"all,omitempty"`
+
 	// Legacy v0.2.6 shape ({"agents":{"type":...}}) — read-only alias,
 	// never written back.
 	LegacyAgents *struct {
 		Type string `json:"type,omitempty"`
 	} `json:"agents,omitempty"`
+}
+
+type globalConfigAlias GlobalConfig
+
+// switchWord maps a raw JSON switch value (string or bool) to "on"/"off"/"" —
+// the same reading the hook path (internal/switches) applies.
+func switchWord(b json.RawMessage) string {
+	if len(b) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "on", "true", "1", "yes":
+			return "on"
+		case "off", "false", "0", "no":
+			return "off"
+		}
+		return ""
+	}
+	var v bool
+	if json.Unmarshal(b, &v) == nil {
+		if v {
+			return "on"
+		}
+		return "off"
+	}
+	return ""
 }
 
 func globalConfigPath(root string) string { return filepath.Join(root, "config.json") }
@@ -53,7 +89,24 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 	}
 	var c GlobalConfig
 	if err := json.Unmarshal(data, &c); err != nil {
-		return nil, fmt.Errorf("parse global config: %w", err)
+		// A hand-typed JSON boolean in a switch key ({"input_compression": false})
+		// is read as the hook path reads it: true=on, false=off.
+		var aux struct {
+			*globalConfigAlias
+			InputCompression json.RawMessage `json:"input_compression"`
+			ImageCompression json.RawMessage `json:"image_compression"`
+			OutputDelegation json.RawMessage `json:"output_delegation"`
+			All              json.RawMessage `json:"all"`
+		}
+		c = GlobalConfig{}
+		aux.globalConfigAlias = (*globalConfigAlias)(&c)
+		if err2 := json.Unmarshal(data, &aux); err2 != nil {
+			return nil, fmt.Errorf("parse global config: %w", err)
+		}
+		c.InputCompression = switchWord(aux.InputCompression)
+		c.ImageCompression = switchWord(aux.ImageCompression)
+		c.OutputDelegation = switchWord(aux.OutputDelegation)
+		c.All = switchWord(aux.All)
 	}
 	if c.Instructions == "" && c.LegacyAgents != nil {
 		c.Instructions = c.LegacyAgents.Type

@@ -45,6 +45,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/sources"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 	metrics "github.com/muthuishere/ctx-optimize/internal/usage"
 	"github.com/muthuishere/ctx-optimize/internal/version"
 	"github.com/muthuishere/ctx-optimize/internal/wiki"
@@ -433,9 +434,17 @@ func cmdUp(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "scaffolded %d missing template file(s) in %s/ — commit them: %s\n",
 				len(created), project.Dir, strings.Join(created, ", "))
 		}
-		changed, err := project.EnsureInstructions(sc.rootDir)
+		// `--instructions NONE` = this run touches no agent-instruction file,
+		// the card included.
+		skipCard, err := effectiveInstructionsNone(parseFlags(args), sc.cfg)
 		if err != nil {
 			return err
+		}
+		changed := false
+		if !skipCard {
+			if changed, err = project.EnsureInstructions(sc.rootDir); err != nil {
+				return err
+			}
 		}
 		if changed {
 			fmt.Fprintf(stdout, "%s refreshed — commit it (teammates' agents read it)\n", project.InstructionsFile)
@@ -446,6 +455,27 @@ func cmdUp(args []string, stdout io.Writer) error {
 	// rule (--sources=always|never), plus the reconcile report. A repo with
 	// no sources declared adds zero cost here.
 	return upSources(args, stdout)
+}
+
+// effectiveInstructionsNone resolves the instructions choice the way init
+// does (flag, else project config, else global) and reports whether it is NONE.
+func effectiveInstructionsNone(f *flags, cfg *project.Config) (bool, error) {
+	norm := func(v string) string { return strings.TrimSuffix(strings.ToUpper(strings.TrimSpace(v)), ".MD") }
+	if v, ok := f.strs["instructions"]; ok {
+		return norm(v) == "NONE", nil
+	}
+	if cfg != nil && cfg.Choice() != "" {
+		return norm(cfg.Choice()) == "NONE", nil
+	}
+	storeRoot, err := store.Root(f.strs["store"])
+	if err != nil {
+		return false, err
+	}
+	gcfg, err := store.LoadGlobalConfig(storeRoot)
+	if err != nil {
+		return false, err
+	}
+	return norm(gcfg.Instructions) == "NONE", nil
 }
 
 func upCore(args []string, stdout io.Writer) error {
@@ -698,7 +728,7 @@ func cmdInit(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	instr := cfg.Instructions
+	instr := cfg.Choice()
 	if instr == "" {
 		instr = gcfg.Instructions
 	}
@@ -712,8 +742,8 @@ func cmdInit(args []string, stdout io.Writer) error {
 			return fmt.Errorf("--instructions %q: want CLAUDE, AGENTS, ALL, or NONE (agents.md/claude.md accepted)", v)
 		}
 		instr = norm
-		if cfg.Instructions != norm {
-			cfg.Instructions = norm
+		if cfg.Choice() != norm {
+			cfg.Instructions = project.InstructionsChoice(norm)
 			if err := project.Save(path, cfg); err != nil {
 				return err
 			}
@@ -798,7 +828,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	keys := map[string]key{
 		"instructions": {
 			validate: func(v string) error { _, err := project.PointerTargets(v); return err },
-			glob:     &gcfg.Instructions, proj: &pcfg.Instructions,
+			glob:     &gcfg.Instructions, proj: (*string)(&pcfg.Instructions),
 		},
 		"skills": {
 			validate: func(v string) error { _, err := skills.SkillTargets(v); return err },
@@ -813,6 +843,10 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	toProject := f.bools["project"]
 	effective := func(k key) (string, string) { // value, source
 		if *k.proj != "" {
+			// The opt-out sentinel is an in-memory detail: show plain false.
+			if project.InstructionsChoice(*k.proj) == project.InstructionsOff {
+				return "false", "project"
+			}
 			return *k.proj, "project"
 		}
 		if *k.glob != "" {
@@ -835,6 +869,9 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && switches.IsKey(f.args[0]) {
+		return configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+	}
 	switch len(f.args) {
 	case 0: // list
 		for _, name := range keyNames {
@@ -845,6 +882,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 				fmt.Fprintf(stdout, "%s = %s  (%s)\n", name, v, src)
 			}
 		}
+		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
@@ -853,7 +891,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	case 1, 2:
 		k, ok := keys[f.args[0]]
 		if !ok {
-			return fmt.Errorf("unknown config key %q — keys: %s", f.args[0], strings.Join(keyNames, ", "))
+			return fmt.Errorf("unknown config key %q — keys: %s, %s", f.args[0], strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
 		}
 		if len(f.args) == 1 {
 			v, _ := effective(k)
@@ -861,13 +899,24 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			return nil
 		}
 		v := strings.ToUpper(strings.TrimSpace(f.args[1]))
-		if err := k.validate(v); err != nil {
+		// `config instructions false --project` = the card opt-out (project only).
+		cardOff := f.args[0] == "instructions" && strings.EqualFold(strings.TrimSpace(f.args[1]), "false")
+		if cardOff {
+			if !toProject {
+				return fmt.Errorf("instructions false is a per-repo opt-out: add --project")
+			}
+			v = "false"
+		} else if err := k.validate(v); err != nil {
 			return err
 		}
 		if toProject {
 			file := filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName))
 			before := audit.FileHash(file)
-			*k.proj = v
+			if cardOff {
+				*k.proj = string(project.InstructionsOff)
+			} else {
+				*k.proj = v
+			}
 			if err := project.Save(sc.rootDir, pcfg); err != nil {
 				return err
 			}
@@ -890,7 +939,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s = %s\n", f.args[0], v)
 		return nil
 	}
-	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s", strings.Join(keyNames, ", "))
+	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s, %s", strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
 }
 
 // cmdAdd is both the built-in producer runner (`add <path>`) and the
@@ -1558,8 +1607,26 @@ func cmdStatus(args []string, stdout io.Writer) error {
 			st["images"] = map[string]any{"files": imgFiles, "bytes": imgBytes, "dir": imgshrink.Dir(root)}
 		}
 	}
+	// Switches (config input_compression|image_compression|output_delegation|all):
+	// shown only when something is off, so a default store reads as before.
+	swLine, swOff := "", map[string]string{}
+	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
+		st2 := switches.Load(root, sc.rootDir)
+		for _, k := range switches.Keys {
+			if r := st2.Effective(k); !r.On {
+				swOff[k] = "off (" + r.Source + ")"
+				swLine += " " + k + "=off"
+			}
+		}
+	}
+	if len(swOff) > 0 {
+		st["switches_off"] = swOff
+	}
 	if f.bools["json"] {
 		return emit(stdout, st)
+	}
+	if swLine != "" {
+		defer fmt.Fprintf(stdout, "switches:%s  (ctx-optimize config)\n", swLine)
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
 	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall))
@@ -3731,6 +3798,10 @@ commands:
                               hooks CLAUDE|AGENTS|ALL|NONE — platform hook
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
+                              input_compression|image_compression|
+                              output_delegation|all on|off — switches (absent
+                              = on; all=off wins; hooks stay installed and
+                              pass through; delegate run refuses)
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

@@ -161,9 +161,9 @@ type Config struct {
 	// Per-project overrides of the machine-global settings (set via
 	// `config <key> <value> --project`); empty means "inherit global".
 	// Committable, so a team can pin a repo's behavior.
-	Instructions string `json:"instructions,omitempty"` // CLAUDE|AGENTS|ALL|NONE
-	Skills       string `json:"skills,omitempty"`       // CLAUDE|AGENTS|ALL
-	Hooks        string `json:"hooks,omitempty"`        // CLAUDE|AGENTS|ALL|NONE
+	Instructions InstructionsChoice `json:"instructions,omitempty"` // CLAUDE|AGENTS|ALL|NONE, or false (no card)
+	Skills       string             `json:"skills,omitempty"`       // CLAUDE|AGENTS|ALL
+	Hooks        string             `json:"hooks,omitempty"`        // CLAUDE|AGENTS|ALL|NONE
 
 	// Autosync gates lazy code re-sync on a read verb (ADR
 	// 2026-07-24-lazy-autosync, lever 3): "off" (default) | "lazy" | "block"
@@ -191,7 +191,59 @@ type Config struct {
 	// justify, and it yields a wiki that is both incomplete and still large.
 	// Whether a per-file wiki is wanted is the repo's call, not ours (#9).
 	Wiki *bool `json:"wiki,omitempty"`
+
+	// On/off switches (ADR 2026-11-29-config-switches): "on" | "off", absent
+	// = inherit global (default on). Placed last so old files stay identical.
+	InputCompression string `json:"input_compression,omitempty"`
+	ImageCompression string `json:"image_compression,omitempty"`
+	OutputDelegation string `json:"output_delegation,omitempty"`
+	All              string `json:"all,omitempty"`
 }
+
+// InstructionsChoice is the "instructions" config key: the pointer-file
+// choice (CLAUDE|AGENTS|ALL|NONE) as a string, or `false`, the team opt-out
+// for the committed card. Its own codec keeps the key where it sits in
+// config.json (no whole-Config marshaller to reorder the file). The opt-out is
+// held as an internal sentinel string so the field stays string-shaped.
+type InstructionsChoice string
+
+// InstructionsOff is the in-memory form of `"instructions": false`.
+const InstructionsOff InstructionsChoice = "\x00false"
+
+func (c *InstructionsChoice) UnmarshalJSON(b []byte) error {
+	switch s := strings.TrimSpace(string(b)); s {
+	case "null", "true":
+		*c = ""
+		return nil
+	case "false":
+		*c = InstructionsOff
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("instructions: want a string (CLAUDE|AGENTS|ALL|NONE) or false: %w", err)
+	}
+	*c = InstructionsChoice(s)
+	return nil
+}
+
+func (c InstructionsChoice) MarshalJSON() ([]byte, error) {
+	if c == InstructionsOff {
+		return []byte("false"), nil
+	}
+	return json.Marshal(string(c))
+}
+
+// Choice returns the pointer-file choice, "" when unset or opted out.
+func (c *Config) Choice() string {
+	if c.Instructions == InstructionsOff {
+		return ""
+	}
+	return string(c.Instructions)
+}
+
+// CardOff reports `"instructions": false`: the team curates the card.
+func (c *Config) CardOff() bool { return c.Instructions == InstructionsOff }
 
 // WikiEnabled reports whether a gather should generate the wiki. Absent means
 // DISABLED: the wiki is an opt-in artifact built by the `wiki` verb.

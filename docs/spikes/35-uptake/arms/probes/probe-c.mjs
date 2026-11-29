@@ -1,0 +1,33 @@
+// PROBE C runner: node probe-c.mjs <control|subagent|model> <run#> <outfile>  (Claude Code, --model sonnet parent, temp CLAUDE_CONFIG_DIR, auth via host OAuth token in the child env only)
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir, homedir, userInfo } from 'node:os'; import { join, dirname } from 'node:path'; import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { createHash } from 'node:crypto';
+const HERE = dirname(fileURLToPath(import.meta.url)); const [variant, run, outfile] = process.argv.slice(2);
+const tmp = mkdtempSync(join(tmpdir(), 'probec-')); const repo = join(tmp, 'repo'); const cd = join(tmp, 'cfg'); mkdirSync(repo, { recursive: true });
+const put = (p, c) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); };
+const log = join(tmp, 'hook.ndjson');
+put(join(cd, 'agents/ctx-worker.md'), '---\nname: ctx-worker\ndescription: "Writes small files from a spec."\nmodel: haiku\n---\n\nYou write the files you are asked to write exactly as specified, then reply with one short line listing the paths.\n');
+put(join(cd, 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'node ' + join(HERE, 'hook-c.mjs') + ' ' + variant, timeout: 10 }] }] } }));
+put(join(cd, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }));
+const env = { ...process.env, CLAUDE_CONFIG_DIR: cd, PROBE_LOG: log };
+const svc = 'Claude Code-credentials-' + createHash('sha256').update(process.env.HOST_CLAUDE_CONFIG_DIR || join(homedir(), '.claude')).digest('hex').slice(0, 8);
+const k = spawnSync('security', ['find-generic-password', '-s', svc, '-a', process.env.USER || userInfo().username, '-w'], { encoding: 'utf8' });
+try { env.CLAUDE_CODE_OAUTH_TOKEN = JSON.parse(k.stdout).claudeAiOauth.accessToken; } catch { throw new Error('cannot read host OAuth token'); }
+spawnSync('git', ['init', '-q'], { cwd: repo });
+const prompt = 'Use the general-purpose agent to create three small files in this directory: a.txt containing the word alpha, b.txt containing beta, c.txt containing gamma. When it is done, reply with DONE and the list of files.';
+const t0 = Date.now();
+const r = spawnSync('claude', ['-p', '--model', 'sonnet', '--setting-sources', 'user', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', '12', '--max-budget-usd', '0.40', '--no-session-persistence', '--output-format', 'stream-json', '--verbose'], { cwd: repo, env, input: prompt, encoding: 'utf8', timeout: 400000, maxBuffer: 1 << 28 });
+const ev = (r.stdout || '').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+const res = ev.find(e => e.type === 'result') || {};
+const row = { host: 'claude', variant, run: +run, exit: r.status, ms: Date.now() - t0, cost_usd: res.total_cost_usd, is_error: res.is_error, subtype: res.subtype, model_usage: Object.fromEntries(Object.entries(res.modelUsage || {}).map(([m, u]) => [m, { in: u.inputTokens, out: u.outputTokens, cost: u.costUSD }])) };
+row.hook = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+row.files = ['a.txt', 'b.txt', 'c.txt', 'result.txt'].filter(f => existsSync(join(repo, f)));
+const toolUses = []; for (const e of ev) if (e.type === 'assistant') for (const c of e.message?.content || []) if (c.type === 'tool_use') toolUses.push({ name: c.name, parent: e.parent_tool_use_id || null, input: c.name === 'Agent' ? { subagent_type: c.input.subagent_type, model: c.input.model, prompt_tail: String(c.input.prompt || '').slice(-100), run_in_background: c.input.run_in_background } : undefined, model: e.message.model });
+row.tool_uses = toolUses.map(t => ({ ...t })).slice(0, 30);
+const childMsgs = ev.filter(e => e.parent_tool_use_id);
+row.child_models = [...new Set(childMsgs.filter(e => e.type === 'assistant').map(e => e.message?.model))];
+row.child_first_user_has_marker = childMsgs.some(e => e.type === 'user' && /MARKER-7f3/.test(JSON.stringify(e.message?.content)) );
+row.child_user_head = (() => { const u = childMsgs.find(e => e.type === 'user'); return u ? JSON.stringify(u.message?.content).slice(0, 200) : null; })();
+row.parent_models = [...new Set(ev.filter(e => e.type === 'assistant' && !e.parent_tool_use_id).map(e => e.message?.model))];
+row.agent_tool_results = ev.filter(e => e.type === 'user' && !e.parent_tool_use_id).flatMap(e => (e.message?.content || []).filter(c => c.type === 'tool_result').map(c => ({ is_error: c.is_error, head: JSON.stringify(c.content).slice(0, 300) }))).filter(x => /Agent|agent|Error|error/.test(x.head)).slice(0, 4);
+appendFileSync(outfile, JSON.stringify(row) + '\n'); rmSync(tmp, { recursive: true, force: true });
+console.log(variant, run, 'exit', r.status, 'cost', res.total_cost_usd, 'files', row.files.join(','));

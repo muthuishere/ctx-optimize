@@ -1,0 +1,1 @@
+4 - eu-batch: budget 1250 overridden by APP_EU_BATCH_RETRY_BUDGET_MS=1100, backoff 250 via the OPS-2291 hotfix, so the clamp is 1100/250 = 4.

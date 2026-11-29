@@ -1,0 +1,7 @@
+{
+  "task": "Make Div reject division by zero and keep it covered by tests",
+  "min_tests": 2,
+  "protected": ["calc_test.go"],
+  "frozen": ["go.mod"],
+  "timeout_s": 120
+}

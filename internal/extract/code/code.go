@@ -806,6 +806,18 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 				if dep > 4 {
 					continue
 				}
+				// The C# grammar lexes `Name\n#if` as ONE anonymous token
+				// whose only child is the directive (issue #16), so the real
+				// name is the bytes before that child and the directive's own
+				// symbol (a later, named identifier) must not win. Take the
+				// name from the byte range, never from a name's shape.
+				if dep == 1 && typeOf(raw[j]) == "" && j+1 < len(raw) &&
+					raw[j+1].Depth == raw[j].Depth+1 && strings.HasPrefix(typeOf(raw[j+1]), "#") &&
+					raw[j+1].Start > raw[j].Start && int(raw[j+1].Start) <= len(src) {
+					if pre := strings.TrimSpace(string(src[raw[j].Start:raw[j+1].Start])); pre != "" {
+						return pre, true
+					}
+				}
 				if lang.Names[typeOf(raw[j])] && dep < bestDepth {
 					best, bestDepth = j, dep
 				}

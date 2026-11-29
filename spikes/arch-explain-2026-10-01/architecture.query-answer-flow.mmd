@@ -1,0 +1,10 @@
+%% arch-explain — portable export. The interactive, animated view lives at
+%% http://127.0.0.1:4747/#/viewer. Badges: ✓ verified · ⚠ drifted · ? unverified
+flowchart LR
+  A["⚠ The front door<br/><i>a typed command becomes work</i><br/><code>internal/app/app.go:1116</code>"]
+  B["✓ The answer<br/><i>words become ranked, cited locations</i><br/><code>internal/query/query.go:197</code>"]
+  C["✓ The memory<br/><i>the gathered graph on disk</i><br/><code>internal/store/store.go:128</code>"]
+  D["✓ The picture<br/><i>the animated flow you look at</i><br/><code>dashboard-ui/src/flowLayout.ts:663</code>"]
+  A -- "calls" --> B
+  B -- "calls (inferred)" -.-> C
+  C --> D

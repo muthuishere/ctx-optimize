@@ -74,6 +74,23 @@ ctx-optimize config instructions AGENTS --project  # this repo, committable
 **When**: you want different agent files targeted, or per-repo pinning.
 Keys: `instructions`, `skills`, `hooks` (each `CLAUDE|AGENTS|ALL|NONE`).
 
+**On/off switches** (`on|off`; also accepts true/false/1/0/yes/no, always prints on|off; absent = on):
+
+```sh
+ctx-optimize config input_compression off   # the post-tool hook stops compressing tool results
+ctx-optimize config image_compression off   # the pre-tool hook stops shrinking images
+ctx-optimize config output_delegation off   # `delegate run` refuses (never dials)
+ctx-optimize config all off                 # master: wins over the three above
+ctx-optimize config all off --project       # this repo only (project wins over global)
+ctx-optimize config                         # effective value + source (default|global|project)
+```
+
+**Why**: no uninstall needed. Hooks stay installed and pass through untouched
+(reason `disabled` in `compress.ndjson`); `delegate run` exits non-zero naming the
+key; `delegate status` says it is switched off. `config all on` does not rewrite the
+three feature keys. The explicit verbs you type (`compress`, `image shrink`,
+`read-lines`, `usage`) keep working. `status` shows a `switches:` line when any is off.
+
 ### `model` — optional ToolNexus models (off by default)
 
 ```sh
