@@ -1,0 +1,131 @@
+---
+title: Compression, images and switches
+description: A hook swaps a big tool result for a short preview, shrinks images before the agent reads them, and two switches turn it off.
+---
+
+> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+
+Your agent pays for every byte a tool returns. A 20,000-line build log or a 10 MB JSON reply sits in context for the rest of the session. Compression keeps a short preview in context and the whole thing on disk.
+
+No model is involved. The same input gives the same preview.
+
+## Turn it on
+
+```bash
+ctx-optimize install --claude --compress
+ctx-optimize install --devin --compress
+```
+
+Works on Claude Code and Devin CLI. No other host has it today. `install` merges two hooks into the host's config and leaves your own hooks alone; `uninstall` removes them.
+
+| hook | does |
+|---|---|
+| `PostToolUse`, matcher `*` | replaces a big tool result with a preview |
+| `PreToolUse`, `Read` | shrinks an image before the agent reads it |
+
+Devin reads the Claude hook file too. With both installs done, a Devin call runs the hook twice. The result is identical; the stats get two rows. Install on one if that matters.
+
+## Input: what the agent sees
+
+The trigger is size, not the tool. A result over 25 lines or 8 KB is saved byte for byte and replaced. Shorter results pass through whole.
+
+```text
+1 | 1
+2 | 2
+3 | 3
+...
+1499 | 1499
+1500 | 1500
+1501 | 1501
+...
+2998 | 2998
+2999 | 2999
+3000 | 3000
+exit status: 0
+
+Original: ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt
+Read specific lines: ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 4 --to 1498
+```
+
+The preview holds up to 100 lines, each with its original line number: three from the start, middle and end; every error with 3 lines before and 4 after; warnings; verdict lines; then the rarest remaining lines. One JSON document on at most three lines gets a key outline instead, plus a pretty-printed copy so the middle is reachable.
+
+A result is replaced only when the preview is smaller than it. Your own `ctx-optimize` commands, images and failed saves pass through untouched.
+
+## Get the full text back
+
+```bash
+ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 1000 --to 1002
+```
+
+```text
+1000 | 1000
+1001 | 1001
+1002 | 1002
+```
+
+Exact original lines, never compressed again. The preview names the command; the agent runs it.
+
+Saved outputs live in `<store>/artifacts`, owner-only, never in your repo. They are removed after `compress.keep_days` (7) and capped by `compress.max_store_mb` (1024, oldest first). `ctx-optimize status` shows the count, bytes and folder:
+
+```text
+saved outputs: 1 files, 0.0 MB in ~/ctxoptimize/artifacts
+```
+
+Tune with `ctx-optimize config compress.max_lines 60`. Also `compress.lines`, `compress.bytes`, `compress.keep_days`, `compress.max_store_mb`.
+
+## What it covers
+
+| | Claude Code | Devin CLI |
+|---|---|---|
+| Bash / exec | large successful output | large output that finished with an exit code |
+| Read, Grep, Glob, WebFetch | replaced in the tool's own shape | every tool, by size |
+| MCP tools | yes | yes |
+| Unknown shapes (WebSearch, Task) | pass through | edit/write are small and pass through |
+
+Measured on Devin, `seq 1 20000`: 43,154 bytes became 576, and `read-lines` reached line 10,000. Measured on Claude with the real hook: Grep 201,785 to 1,279 bytes, Read of 1,500 lines 67,305 to 1,036. Estimated tokens are bytes divided by 4, not a tokenizer count.
+
+## Numbers
+
+```bash
+ctx-optimize usage --compress            # all sessions
+ctx-optimize usage --compress --session ID --json
+```
+
+Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
+
+## Images
+
+When the agent reads a PNG or JPEG whose long edge is over `compress.image_max_edge` (1024), the hook points the read at a smaller copy in `<store>/artifacts/images/`. Your file is never touched. Nothing is auto-approved.
+
+A 1920x1080 image costs about 2,691 tokens; at 1024x576 about 777. On Devin the saving is smaller: it already caps at 1344 px.
+
+By hand: `ctx-optimize image shrink shot.png [--edge 800]` prints the path to read.
+
+Limits:
+- Claude `@file.png` and pasted images reach the model before any hook runs. Ask the agent to read the file instead.
+- GIF and WebP, missing or corrupt files, files over 64 MB or 40 megapixels pass through.
+- Copies count against `compress.max_store_mb`.
+
+## Switches
+
+```bash
+ctx-optimize config input_compression off   # stop compressing tool results
+ctx-optimize config image_compression off   # stop shrinking images
+ctx-optimize config all off                 # both, master switch
+ctx-optimize config all off --project       # this repo only
+ctx-optimize config                         # effective value and where it came from
+```
+
+Absent means on. `all off` wins over the single keys. A project value wins over the global one. Output of `config` names the source: `input_compression = off  (all, project)`.
+
+Nothing is uninstalled. The hooks stay and pass everything through, recording the reason `disabled`. `compress`, `image shrink`, `read-lines` and `usage` still work when you type them. `status` prints a `switches:` line when any is off.
+
+Real-host check, 2026-11-29: Claude Code 2.1.332 and Devin 3000.15.14, every on/off combination, global against project, and a flip mid-session. 14 of 14 passed on each host.
+
+## Limits
+
+- Claude `Read` over about 25k tokens fails before the hook runs.
+- Devin's overflow copy can be partial (8.36 of 10.0 MB in one test); the preview says "Saved by Devin, may be partial."
+- Devin's re-send on resume or compaction was not verified.
+- A failing Claude Bash command is delivered by the host in full; Claude does not let a hook replace it.
+- No other host has hooks that replace a result. See [limits](/ctx-optimize/limits/).

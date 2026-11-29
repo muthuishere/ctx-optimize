@@ -46,4 +46,8 @@ Rules are JSON over AST shapes, evaluated on the **same walk** that builds `call
 
 `GET /api/scene` derives the picture in Go. 7,663 nodes → **4.4 KB**. [See](/ctx-optimize/see/).
 
+## Hooks and worktrees
+
+Opt-in hooks replace a big tool result with a deterministic preview and save the original; a pre-tool hook shrinks images. [Compression](/ctx-optimize/compression/). A linked git worktree has its own store key, `<name>--wt-<id>`, and freshness is judged per checkout. [Worktrees](/ctx-optimize/guide/#working-in-worktrees).
+
 No LLM, no embeddings, no MCP, no credentials at rest. Network only when you ask (`update`, grammar, remote script).
