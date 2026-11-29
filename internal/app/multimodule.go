@@ -738,7 +738,7 @@ func reconcileProducers(s *store.Store, ran map[string]bool, prune bool) (orphan
 	return orphans, pruned, nil
 }
 
-func gatherInto(s *store.Store, base string, dirs, excludes []string, force, skipAdapters, skipWiki bool, out io.Writer) error {
+func gatherInto(s *store.Store, base string, dirs, excludes []string, force, skipAdapters, skipWiki bool, out io.Writer, g *gatherCtx) error {
 	absBase, _ := filepath.Abs(base)
 	prev, hasPrev := recordedSource(s, absBase)
 	curHead, curHeadUnix, _ := gitHead(absBase)
@@ -746,14 +746,56 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// matches what we recorded last gather, nothing changed; skip extraction
 	// entirely (no engine init, no parse, no wiki). --force bypasses.
 	curSig, sigErr := treeSignature(base, excludes)
-	if !force && sigErr == nil && curSig != "" && hasPrev && prev.TreeSig != "" && prev.TreeSig == curSig {
+	scopeSig := scopeSignature(absBase, dirs, excludes)
+	residual := g != nil && g.residual
+	// B0: a linked worktree with no record for this base yet starts from a
+	// sibling store when git proves the paths are the same (worktree_reuse.go).
+	advs, _ := repoAdapters(absBase)
+	adaptersSkipped := skipAdapters && len(advs) > 0
+	if !force && !hasPrev && sigErr == nil && curSig != "" && g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, adaptersSkipped, out) {
+		prev, hasPrev = recordedSource(s, absBase)
+		if !prev.HistoryStale {
+			// What a cold gather would also have left: a current index, a
+			// manifest, and the wiki when the repo asks for one.
+			if !s.IndexCurrent() {
+				if ierr := s.BuildIndex(); ierr != nil {
+					fmt.Fprintf(out, "index: not rebuilt (%v) — lookups fall back to a full scan\n", ierr)
+				}
+			}
+			if _, err := s.UpdateManifest(); err != nil {
+				return err
+			}
+			if _, serr := os.Stat(filepath.Join(s.Dir, "wiki", "index.md")); serr != nil && !skipWiki {
+				if _, werr := wiki.Generate(s); werr != nil {
+					return werr
+				}
+			}
+		}
+	}
+	// A residual's scope follows the module list: an old record without a scope
+	// signature cannot vouch for it, a recorded one must match.
+	scopeSame := prev.ScopeSig == scopeSig || (prev.ScopeSig == "" && !residual)
+	if !force && sigErr == nil && curSig != "" && hasPrev && prev.TreeSig != "" && prev.TreeSig == curSig && scopeSame {
+		if prev.HistoryStale {
+			return refreshHistory(s, g, absBase, base, dirs, excludes, prev, curHead, curHeadUnix, curSig, scopeSig, skipWiki, out)
+		}
 		fmt.Fprintf(out, "unchanged — source tree matches last gather; skipped (use --force to rebuild)\n")
 		return nil
 	}
 	// Incremental: co-change edges derive from `git log`, so they can only
 	// change when HEAD moves. Same HEAD as last gather → skip the git-history
 	// lane and keep its existing edges untouched (byte-identical result).
-	gitHistoryUnchanged := !force && hasPrev && curHead != "" && curHead == prev.Head
+	gitHistoryUnchanged := !force && hasPrev && !prev.HistoryStale && curHead != "" && curHead == prev.Head
+	// What git says about these paths NOW, before extraction reads them: the
+	// record is what lets another checkout decide whether this graph is theirs.
+	cleanNow := false
+	inputsNow := ""
+	if g != nil && g.view != nil {
+		if sc, serr := g.view.scopeOf(dirs, excludes); serr == nil {
+			cleanNow = g.view.clean(sc)
+		}
+		inputsNow = g.view.inputsSig(absBase)
+	}
 
 	// Lane containment: a producer that fails must not take the others down
 	// with it. This used to be seven early returns, and the worst shape was
@@ -905,7 +947,9 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// node and edge, N whole-file writes — so each new producer re-paid the cost
 	// of all the others. Same containment as before: one producer tripping the
 	// shrink guard must not stop the others from landing.
-	results, rerr := s.ReplaceAll(batches, force)
+	// The residual alone bypasses the shrink guard: adding or removing a module
+	// legitimately moves most of its nodes. Nothing else follows from it.
+	results, rerr := s.ReplaceAll(batches, force || residual)
 	if rerr != nil {
 		lane("commit", rerr)
 	}
@@ -1001,8 +1045,11 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	rec := freshness.Source{
 		Path: absBase, Head: curHead, HeadUnix: curHeadUnix, AddedUnix: time.Now().Unix(),
 		TreeSig: curSig, Partial: partial, RulesSig: boundaryRulesSig(absBase),
+		Clean: cleanNow, InputsSig: inputsNow, ScopeSig: scopeSig, Tool: toolSig(),
+		AdaptersSkipped: adaptersSkipped,
 	}
 	if len(partial) > 0 {
+		rec.Clean = false
 		// A partial gather must not be short-circuited on the NEXT run as
 		// "unchanged" — that would freeze the gap in place until something
 		// else touched the tree. Clearing the signature forces a real retry.
@@ -1041,6 +1088,55 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	return nil
 }
 
+// refreshHistory finishes a store that was seeded by COPY from a checkout at
+// another HEAD (Source.HistoryStale): the graph is this tree's, the co-change
+// edges are not. Only the git-history lane runs; a cold gather of the same
+// tree ends in the same bytes. On failure the record keeps its flag, so the
+// next run retries.
+func refreshHistory(s *store.Store, g *gatherCtx, absBase, base string, dirs, excludes []string, prev freshness.Source, curHead string, curHeadUnix int64, curSig, scopeSig string, skipWiki bool, out io.Writer) error {
+	gh, gerr := gatherMerged(base, dirs, excludes, githistory.ExtractExcluding)
+	if gerr != nil {
+		fmt.Fprintf(out, "LANE FAILED git-history: %v\n", gerr)
+		return fmt.Errorf("1 producer lane(s) failed (history refresh): git-history: %v", gerr)
+	}
+	// force: the copied edges came from another HEAD, replacing them is the point.
+	results, rerr := s.ReplaceAll([]*schema.Batch{gh}, true)
+	if rerr != nil {
+		return rerr
+	}
+	graphChanged := false
+	for _, r := range results {
+		if r.Err != nil {
+			return r.Err
+		}
+		graphChanged = graphChanged || r.Added != 0 || r.Pruned != 0
+	}
+	if len(gh.Edges) > 0 {
+		fmt.Fprintf(out, "git-history: %d co-change edges\n", len(gh.Edges))
+	}
+	if !s.IndexCurrent() {
+		if ierr := s.BuildIndex(); ierr != nil {
+			fmt.Fprintf(out, "index: not rebuilt (%v) — lookups fall back to a full scan\n", ierr)
+		}
+	}
+	_, wikiErr := os.Stat(filepath.Join(s.Dir, "wiki", "index.md"))
+	if !skipWiki && (graphChanged || wikiErr != nil) {
+		if _, werr := wiki.Generate(s); werr != nil {
+			return werr
+		}
+	}
+	if _, err := s.UpdateManifest(); err != nil {
+		return err
+	}
+	prev.Head, prev.HeadUnix, prev.HistoryStale = curHead, curHeadUnix, false
+	prev.AddedUnix = time.Now().Unix()
+	prev.TreeSig, prev.ScopeSig = curSig, scopeSig
+	if err := s.RecordSource(prev); err != nil {
+		return err
+	}
+	return s.PruneSources(func(p string) bool { return sourceCoversBase(p, absBase) })
+}
+
 // runMultiAdd fans the gather across every module concurrently, then
 // regenerates the navigator. NO merged store — merge stays an explicit verb.
 func runMultiAdd(sc *scope, f *flags, stdout io.Writer) error {
@@ -1068,6 +1164,7 @@ func runMultiAdd(sc *scope, f *flags, stdout io.Writer) error {
 	// repo's `"wiki"` setting, and loading the config per worker would be both
 	// wasteful and racy.
 	skipWikiAll := noWiki(f, sc)
+	view := newCheckoutView(sc.rootDir)
 
 	type result struct {
 		out bytes.Buffer
@@ -1156,7 +1253,8 @@ func runMultiAdd(sc *scope, f *flags, stdout io.Writer) error {
 			// comparison there refuses correct gathers (volentis 206717→3018),
 			// so the residual always replaces. Module stores keep the guard:
 			// their scope is stable, a >50% drop there still means a broken run.
-			results[i].err = gatherInto(s, t.base, t.dirs, t.excludes, force || t.residual, f.bools["no-adapters"], skipWikiAll, &results[i].out)
+			results[i].err = gatherInto(s, t.base, t.dirs, t.excludes, force, f.bools["no-adapters"], skipWikiAll, &results[i].out,
+				&gatherCtx{storeRoot: storeRoot, storeKey: t.storeKey, residual: t.residual, view: view})
 		}(i)
 	}
 	wg.Wait()

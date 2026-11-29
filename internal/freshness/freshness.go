@@ -49,6 +49,36 @@ type Source struct {
 	// fix, because the tree signature is identical and every module is
 	// correctly skipped. Only `add --force` rewrites it.
 	RulesSig string `json:"rules_sig,omitempty"`
+
+	// The fields below are what decides whether ANOTHER checkout may reuse this
+	// store's graph (ADR 2026-11-29 B0). Each is recorded at gather time, so
+	// reuse is judged against the state the store was written from, never the
+	// checkout's state later. A record without them (a store written before
+	// they existed) is never reused: unknown reads as "not clean".
+
+	// Clean is true when the gathered paths had no uncommitted or untracked
+	// change, and the checkout was not a sparse one, when the gather started.
+	Clean bool `json:"clean,omitempty"`
+	// InputsSig hashes what the extraction reads from OUTSIDE the gathered
+	// paths: the root and global ignore rules, the repo's .ctxoptimize/ packs
+	// and rules, and the machine-wide packs. Changing any of them changes the
+	// graph with no change to the tree git diffs.
+	InputsSig string `json:"inputs_sig,omitempty"`
+	// ScopeSig hashes the gathered dirs and the excluded module dirs, relative
+	// to the base, so a changed module list re-gathers the residual even when
+	// its tree signature did not move.
+	ScopeSig string `json:"scope_sig,omitempty"`
+	// Tool is the binary version that wrote the graph: another build may
+	// extract differently.
+	Tool string `json:"tool,omitempty"`
+	// AdaptersSkipped is true when the repo has adapter scripts and this gather
+	// did not run them (`sync`, `add --no-adapters`): the graph lacks their
+	// nodes, so a gather that would run them must not start from it.
+	AdaptersSkipped bool `json:"adapters_skipped,omitempty"`
+	// HistoryStale marks a graph seeded by COPY from a checkout at another
+	// HEAD: its tree is right, its co-change edges are not yet this HEAD's.
+	// The next gather re-runs only the git-history lane (and clears the flag).
+	HistoryStale bool `json:"history_stale,omitempty"`
 }
 
 // Dated reports whether this store's boundary answers were produced by a

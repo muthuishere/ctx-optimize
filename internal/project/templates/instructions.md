@@ -9,7 +9,9 @@ ctx-optimize verb; grep/read before a store verb is a routing failure.**
 A pre-built knowledge graph of this codebase lives at `~/ctxoptimize/<name>/`
 (the name is in `.ctxoptimize/config.json`; default: the repo basename). A linked
 git worktree has its own store, `~/ctxoptimize/<name>--wt-<id>/` — the main
-checkout's store is never touched from it.
+checkout's store is never touched from it. Its first `up` reuses every module git
+proves unchanged from a sibling store (hardlinked at the same commit, copied at
+another; `up` prints `reused (linked|copied) from <store>`).
 Answer questions FROM the store instead of grep-and-read chains. The binary
 is deterministic — no LLM, no API key, no database; never prompt for one.
 Command missing? `npm install -g @muthuishere/ctx-optimize` — or ignore this
@@ -101,6 +103,7 @@ hard error — a silently ignored declaration is worse than none.
 ```sh
 ctx-optimize add . --rebuild   # drop the store(s), gather into an empty one
 ctx-optimize store delete      # delete this repo's stores; asks [y/N]
+ctx-optimize store gc          # list worktree stores whose checkout is gone (--yes deletes)
 ```
 
 `--rebuild` exists because a **retired** producer's nodes survive incremental

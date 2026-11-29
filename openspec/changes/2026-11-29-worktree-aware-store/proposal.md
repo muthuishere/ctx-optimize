@@ -1,6 +1,6 @@
 # ADR draft: worktree-aware stores (issue #38, follow-ups #39 to #42)
 
-Status: DRAFT for discussion. No product code until the owner agrees. Implemented in #39: A1, A1b, A1c, A2.
+Status: DRAFT for discussion. No product code until the owner agrees. Implemented in #39: A1, A1b, A1c, A2. Implemented in #40/#41: B0, C1, C2 (deviations from this text: see the end of section 6.3).
 Date: 2026-11-29. Supersedes the "deferred" note on #38 if accepted.
 Evidence: `openspec/changes/2026-11-28-worktree-spike/spike.md` (rounds 1 and 2) and the 2026-11-29 measurements in section 6.
 
@@ -156,6 +156,14 @@ Throwaway `seedwt` verb: a module is reused when `git diff --quiet <recorded HEA
 4. Record dirtiness when a store is written, so reuse is decided against the state the store was gathered from, not the checkout's state later.
 
 A natural extension, not measured: seed each module from whichever existing store of the same repo matches (any worktree), not only from main.
+
+**As implemented (B0, C1, C2).** Deviations and additions, each with its reason:
+- The reuse test records MORE than the four requirements listed above, because a reuse rule that checks only the tree reuses wrongly: the source record carries `clean`, the ignore-rule hash (root and global `.gitignore`, `info/exclude`), the repo's `.ctxoptimize/` packs, a stat hash of the machine-wide packs, the gathered dirs and excludes, and the binary version. A record without them is never a source (older stores are not reused until they are re-gathered once).
+- The `git status` and `git diff` calls run once per verb for the whole checkout and are matched against each module's paths in Go. The prototype's 5.6 s on kubernetes was per-module git calls.
+- A copied store (different HEAD) is recorded with an empty HEAD and `history_stale`; the next step runs only the git-history lane (no parse) and clears it. A source with the flag set is never reused.
+- The residual keeps only the shrink-guard bypass, as proposed in item 1. Its short-circuit also compares the module list (a scope signature of the gathered dirs and excludes): the tree signature alone misses a module whose files the residual never saw (all ignored), and a module list change is exactly what the old always-force covered. Two tests pin both reasons and fail when either is removed.
+- `remote.pull` is a writer the store does not control: a pull replaces hardlinked files by private copies first, and in a linked worktree with a sibling store `up` reuses it instead of pulling. A pulled team graph describes another checkout.
+- gc counts a worktree as live when it is registered under the common dir with its `.git` file present, or locked; a worktree removed with `rm -rf` (registered, directory gone) is collected, a worktree moved with `git worktree move` is not.
 
 ### 6.4 Identity (A)
 

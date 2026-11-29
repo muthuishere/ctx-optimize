@@ -165,7 +165,9 @@ func TestMultiModuleLifecycle(t *testing.T) {
 
 	// -- 8: steady state is a no-op ------------------------------------------
 	out, _ = runCLI(t, 0, "add", "--path", repo)
-	if strings.Contains(out, "pruned") || !strings.Contains(out, "added 0 nodes") {
+	// Every task short-circuits now, the root residual included (it used to be
+	// forced and print "added 0 nodes"; it keeps only the shrink-guard bypass).
+	if strings.Contains(out, "pruned") || strings.Count(out, "source tree matches last gather") != 4 {
 		t.Fatalf("unchanged re-add must be a no-op:\n%s", out)
 	}
 }
