@@ -16,14 +16,14 @@ ctx-optimize install --claude --compress
 ctx-optimize install --devin --compress
 ```
 
-Works on Claude Code and Devin CLI. No other host has it today. `install` merges two hooks into the host's config and leaves your own hooks alone; `uninstall` removes them.
+Available on Claude Code and Devin CLI today. Copilot CLI and opencode are tracked in [issue #48](https://github.com/muthuishere/ctx-optimize/issues/48). `install` merges two hooks into the host's config and leaves your own hooks alone; `uninstall` removes them.
 
 | hook | does |
 |---|---|
 | `PostToolUse`, matcher `*` | replaces a big tool result with a preview |
 | `PreToolUse`, `Read` | shrinks an image before the agent reads it |
 
-Devin reads the Claude hook file too. With both installs done, a Devin call runs the hook twice. The result is identical; the stats get two rows. Install on one if that matters.
+Devin runs the hooks in the Claude settings file as well as its own. The entries in Devin's config carry `--host devin`. With both installs done, Devin still runs each hook once: the Claude entry steps aside when it sees Devin is the host and Devin's own entry exists.
 
 ## Input: what the agent sees
 
@@ -82,6 +82,8 @@ Tune with `ctx-optimize config compress.max_lines 60`. Also `compress.lines`, `c
 | MCP tools | yes | yes |
 | Unknown shapes (WebSearch, Task) | pass through | edit/write are small and pass through |
 
+Claude Code does not offer the model Grep, Glob or WebFetch by default (search goes through Bash), so those rows matter only when you enable those tools. WebFetch already returns a small summary and passes through.
+
 Measured on Devin, `seq 1 20000`: 43,154 bytes became 576, and `read-lines` reached line 10,000. Measured on Claude with the real hook: Grep 201,785 to 1,279 bytes, Read of 1,500 lines 67,305 to 1,036. Estimated tokens are bytes divided by 4, not a tokenizer count.
 
 ## Numbers
@@ -128,4 +130,4 @@ Real-host check, 2026-11-29: Claude Code 2.1.332 and Devin 3000.15.14, every on/
 - Devin's overflow copy can be partial (8.36 of 10.0 MB in one test); the preview says "Saved by Devin, may be partial."
 - Devin's re-send on resume or compaction was not verified.
 - A failing Claude Bash command is delivered by the host in full; Claude does not let a hook replace it.
-- No other host has hooks that replace a result. See [limits](/ctx-optimize/limits/).
+- Other hosts are not verified. Copilot CLI and opencode: [issue #48](https://github.com/muthuishere/ctx-optimize/issues/48). See [limits](/ctx-optimize/limits/).

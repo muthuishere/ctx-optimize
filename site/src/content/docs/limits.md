@@ -13,7 +13,7 @@ CodeGraph answers about **4× faster**: **0.86 s** against our **3.64 s** median
 
 ## Compression exists on two hosts
 
-Result replacement works on Claude Code and Devin CLI only. Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. We measured bytes saved per result, not whole-session cost. [Details](/ctx-optimize/compression/#limits).
+Result replacement is verified on Claude Code and Devin CLI. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. We measured bytes saved per result, not whole-session cost. [Details](/ctx-optimize/compression/#limits).
 
 ## We do not replace grep
 
