@@ -1,6 +1,6 @@
 # ADR draft: worktree-aware stores (issue #38, follow-ups #39 to #42)
 
-Status: A (A1, A1b, A1c, A2) accepted and implemented in #39, released in v0.18.0. B0, B and C (#40 to #42) are NOT built; their sections remain drafts for discussion.
+Status: A (A1, A1b, A1c, A2) accepted and implemented in #39, released in v0.18.0. Implemented in #40/#41 (merged): B0, C1, C2 (deviations from this text: see the end of section 6.3). B (per-file extraction cache, #40 as first drafted) and anything not named here remain drafts for discussion.
 Date: 2026-11-29. Supersedes the "deferred" note on #38 if accepted.
 Evidence: `openspec/changes/2026-11-28-worktree-spike/spike.md` (rounds 1 and 2) and the 2026-11-29 measurements in section 6.
 
@@ -44,7 +44,7 @@ Two more cases the spike did not name fall out of the same hole:
 **Open questions for the owner (answered as built in #39, where noted).**
 1. ANSWERED AS BUILT: `remote push|pull` from a linked worktree runs under the worktree key (`CTX_STORE_KEY`; test in worktree_identity_test.go), so a branch graph never overwrites main's store. Original question: `remote push` from a linked worktree: push under the worktree key (default here, harmless), or refuse? Pushing a branch graph over the team's main store is the thing to avoid.
 2. ANSWERED AS BUILT: the worktree key replaces only the root segment (`<rootKey>--wt-<id>/<module>`); the regression matrix runs it on the multi-module golden repos.
-3. ANSWERED AS BUILT for the key: a bare repository with only linked worktrees is named by its pinned config name, else the bare directory name without `.git`. STILL OPEN: what B0 seeds from (proposed: any existing store of the same repo); B0 is not built.
+3. ANSWERED AS BUILT for the key: a bare repository with only linked worktrees is named by its pinned config name, else the bare directory name without `.git`. ANSWERED AS BUILT (#40): B0 seeds from main's store first, then any other worktree store of the same repo whose checkout still exists (see the CHANGELOG entry and section 6.3 as implemented).
 4. STILL OPEN, NOT BUILT: A3 (read the main checkout's config when the worktree has none). As built, the config walk stops at the top of a linked worktree and never inherits a config from above it (internal/app/multimodule.go).
 5. ANSWERED AS BUILT: the committed pointer block and `instructions.md` now say a worktree has its own store (`~/ctxoptimize/<name>--wt-<id>/`).
 
@@ -156,6 +156,14 @@ Throwaway `seedwt` verb: a module is reused when `git diff --quiet <recorded HEA
 4. Record dirtiness when a store is written, so reuse is decided against the state the store was gathered from, not the checkout's state later.
 
 A natural extension, not measured: seed each module from whichever existing store of the same repo matches (any worktree), not only from main.
+
+**As implemented (B0, C1, C2).** Deviations and additions, each with its reason:
+- The reuse test records MORE than the four requirements listed above, because a reuse rule that checks only the tree reuses wrongly: the source record carries `clean`, the ignore-rule hash (root and global `.gitignore`, `info/exclude`), the repo's `.ctxoptimize/` packs, a stat hash of the machine-wide packs, the gathered dirs and excludes, and the binary version. A record without them is never a source (older stores are not reused until they are re-gathered once).
+- The `git status` and `git diff` calls run once per verb for the whole checkout and are matched against each module's paths in Go. The prototype's 5.6 s on kubernetes was per-module git calls.
+- A copied store (different HEAD) is recorded with an empty HEAD and `history_stale`; the next step runs only the git-history lane (no parse) and clears it. A source with the flag set is never reused.
+- The residual keeps only the shrink-guard bypass, as proposed in item 1. Its short-circuit also compares the module list (a scope signature of the gathered dirs and excludes): the tree signature alone misses a module whose files the residual never saw (all ignored), and a module list change is exactly what the old always-force covered. Two tests pin both reasons and fail when either is removed.
+- `remote.pull` is a writer the store does not control: a pull replaces hardlinked files by private copies first, and in a linked worktree with a sibling store `up` reuses it instead of pulling. A pulled team graph describes another checkout.
+- gc counts a worktree as live when it is registered under the common dir with its `.git` file present, or locked; a worktree removed with `rm -rf` (registered, directory gone) is collected, a worktree moved with `git worktree move` is not.
 
 ### 6.4 Identity (A)
 

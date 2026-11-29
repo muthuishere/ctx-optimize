@@ -89,6 +89,13 @@
       <note>Always the whole repo, whichever directory you run it from; a sibling repo is never in scope (the key resolves like add/status, there is no path argument). Dry-run by default: it prints the full blast radius then asks [y/N]. Off a terminal nothing is asked and nothing is deleted — `--yes` is the only non-interactive path. `.ctxoptimize/` is NEVER touched: that is committed config, not a cache. Audited. Re-gather with `add .` — it takes seconds. NEVER run this on a user's behalf without asking; prefer `sync` / `add .` if the store merely looks stale.</note>
     </route>
 
+    <route id="store-gc" group="manage">
+      <when>worktrees were removed, leftover worktree stores, free disk from old worktrees</when>
+      <goal>List the stores of linked worktrees whose checkout no longer exists; with --yes delete them. Never touches a main store or a live worktree.</goal>
+      <cmd>ctx-optimize store gc   [--yes]</cmd>
+      <note>Dry run by default: prints the count, the size and how much deleting really frees (a file hardlinked from a live store frees nothing). Audited. Scans the whole store root, no path argument.</note>
+    </route>
+
     <route id="rebuild" group="build">
       <when>resync properly, rebuild from scratch, the store looks wrong, stale nodes that will not go away, I deleted an adapter but its nodes are still there</when>
       <goal>Drop the store(s) this add writes, then gather into an empty one — the guaranteed clean slate.</goal>

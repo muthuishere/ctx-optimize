@@ -399,6 +399,15 @@ func cmdUp(args []string, stdout io.Writer) error {
 	if err := upCore(args, stdout); err != nil {
 		return err
 	}
+	// Worktree stores whose checkout is gone: say so once, never delete (C2).
+	uf := parseFlags(args)
+	if sc, err := resolveScope(uf); err == nil {
+		if root, rerr := store.Root(uf.strs["store"]); rerr == nil {
+			if hint := orphanHint(root, sc.rootKey, sc.rootDir, uf.strs["store"]); hint != "" {
+				fmt.Fprint(stdout, hint)
+			}
+		}
+	}
 	// The committed usage card follows the binary: refresh the managed block
 	// in .ctxoptimize/instructions.md (upgrade-only; user text outside the
 	// markers untouched) — one person upgrades + commits, the whole team's
@@ -559,7 +568,8 @@ func upCore(args []string, stdout io.Writer) error {
 					return err
 				}
 				fmt.Fprintf(stdout, "== %s\n", t.label)
-				if err := gatherInto(ts, t.base, t.dirs, t.excludes, f.bools["force"] || t.residual, f.bools["no-adapters"], noWiki(f, sc), stdout); err != nil {
+				if err := gatherInto(ts, t.base, t.dirs, t.excludes, f.bools["force"], f.bools["no-adapters"], noWiki(f, sc), stdout,
+					&gatherCtx{storeRoot: storeRoot, storeKey: t.storeKey, residual: t.residual, view: newCheckoutView(sc.rootDir)}); err != nil {
 					return err
 				}
 			}
@@ -581,7 +591,15 @@ func upCore(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if pull := pc.RemoteCommand("pull"); pull != "" {
+		pull := pc.RemoteCommand("pull")
+		reuseFirst := false
+		if pull != "" && hasReuseSource(storeRoot, sc.rootKey, sc.rootDir) {
+			// A pulled graph describes the team's checkout, not this worktree's;
+			// a sibling store of the same repo is seeded from by the gather below.
+			fmt.Fprintln(stdout, "linked worktree with a sibling store — reusing it instead of pulling the team's graph")
+			pull, reuseFirst = "", true
+		}
+		if pull != "" {
 			fmt.Fprintln(stdout, "no local store — pulling the team's prebuilt graph:")
 			if err := runSyncCommand("pull", pull, sc, storeRoot, stdout); err != nil {
 				fmt.Fprintf(stdout, "pull failed (%v) — gathering from source instead\n", err)
@@ -591,7 +609,7 @@ func upCore(args []string, stdout io.Writer) error {
 			} else {
 				fmt.Fprintln(stdout, "pull landed no store content — gathering from source instead")
 			}
-		} else {
+		} else if !reuseFirst {
 			fmt.Fprintln(stdout, "no local store and no remote.pull declared — gathering from source:")
 		}
 		if err := cmdAdd(append(pass, "."), stdout, strings.NewReader("")); err != nil {
@@ -1081,7 +1099,8 @@ func cmdAdd(args []string, stdout io.Writer, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if err := gatherInto(s, base, dirs, nil, f.bools["force"], f.bools["no-adapters"], noWiki(f, sc), stdout); err != nil {
+	if err := gatherInto(s, base, dirs, nil, f.bools["force"], f.bools["no-adapters"], noWiki(f, sc), stdout,
+		&gatherCtx{storeRoot: storeRoot, storeKey: sc.storeKey, view: newCheckoutView(sc.rootDir)}); err != nil {
 		return err
 	}
 	if sc.kind == scopeModule {
@@ -1413,13 +1432,15 @@ func federatedQuery(sc *scope, storeRoot string, f *flags, q string, budget int,
 // hand at a root that holds every repo's store plus the audit log.
 func cmdStore(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: ctx-optimize store delete [--path DIR] [--yes]")
+		return fmt.Errorf("usage: ctx-optimize store delete [--path DIR] [--yes] | store gc [--yes]")
 	}
 	switch args[0] {
 	case "delete", "rm", "remove":
 		return cmdStoreDelete(args[1:], stdout)
+	case "gc":
+		return cmdStoreGC(args[1:], stdout)
 	default:
-		return fmt.Errorf("unknown store subcommand %q — only: delete", args[0])
+		return fmt.Errorf("unknown store subcommand %q — only: delete, gc", args[0])
 	}
 }
 
@@ -3286,6 +3307,12 @@ func runSyncCommand(sub, run string, sc *scope, storeRoot string, stdout io.Writ
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
+		// The command is the user's script (cp, rsync --inplace, tar -x): it may
+		// write files in place, and a file seeded from another checkout's store
+		// is a hardlink to it. Give it private copies first.
+		if _, err := store.BreakLinks(dir); err != nil {
+			return fmt.Errorf("pull: could not unlink seeded files: %w", err)
+		}
 	}
 	prefix := ""
 	if sc.kind == scopeModule {
@@ -3920,6 +3947,11 @@ commands:
                               --delete   remove the wiki; the graph is untouched
                                          and this verb rebuilds it
   status                      store facts + freshness vs git HEAD  [--json]
+  store gc                    list the stores of linked worktrees whose checkout is
+                              gone (dry run); --yes deletes them, audited. Scans the
+                              whole store root; never touches a main store or a
+                              live worktree's. 'up' prints a one-line note when
+                              this repo has any
   store delete                delete THIS REPO's stores (the derived graph) — the
                               root store AND every module store, always the whole
                               repo, whichever dir you run it from. A sibling repo

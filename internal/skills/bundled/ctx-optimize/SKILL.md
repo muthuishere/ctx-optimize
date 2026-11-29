@@ -89,7 +89,7 @@ verb as a `<route>` with its trigger `<when>`, `<goal>`, and exact `<cmd>` —
 answer (query/card/affected/path/explain/hubs/wiki/status/fresh), build
 (init/scan/add/multi-path modules), customize (routes/manifests/languages/
 adapters), share (remote push/pull — YOUR committed script is the transport), export (merge/export), learn
-(save-result/reflect), and manage (serve/config/log/store delete/install/update/uninstall/version).
+(save-result/reflect), and manage (serve/config/log/store delete|gc/install/update/uninstall/version).
 Consult it whenever you're unsure which verb or flag fits — nothing is hidden
 there. The table below is the hot path; the XML is the whole map.
 
@@ -214,6 +214,7 @@ model anywhere; you are the judge, the binary only tallies.
 |---|---|---|
 | **Rebuild from nothing** ("resync properly", "the store looks wrong") | `ctx-optimize add . --rebuild` | Drops the store(s) this add writes, then gathers into an empty one. Needed because `Replace` is producer-SCOPED: a **retired** producer (deleted adapter, removed pack) is never replaced, so its nodes survive every incremental gather. A normal `add` REPORTS those as `retired producer(s)`; a complete `--force` run prunes them; `--rebuild` is the certain path |
 | **Delete this repo's store** | `ctx-optimize store delete` | The root store AND every module store, always the whole repo, whichever dir you run it from. Dry-run + `[y/N]` prompt by default; `--yes` for non-interactive. `.ctxoptimize/` is never touched (committed config, not a cache). Re-gather with `add .` — it takes seconds |
+| **Clean up after removed worktrees** | `ctx-optimize store gc` | Lists worktree stores (`<name>--wt-<id>`) whose checkout is gone; dry run by default, `--yes` deletes (audited). Never touches a main store or a live worktree's. `up` prints a one-line note when this repo has any |
 
 **Never run either on a user's behalf without asking.** They are permanent, and a
 store is cheap to rebuild but the user may be mid-task. If a store looks stale or

@@ -355,6 +355,16 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **Does.** Root + every module store. Prints the blast radius, then `[y/N]`. Off a TTY: no ask, no delete. `.ctxoptimize/` stays. Audited.
 
+### store gc
+
+> Needs v0.18.0 or later.
+
+**When.** Worktrees were removed and their stores are left behind.
+
+**Do.** `ctx-optimize store gc [--yes]`
+
+**Does.** Lists worktree stores whose checkout is gone (dry run); `--yes` deletes them. Never touches a main store or a live worktree's. Audited.
+
 ### log
 
 **When.** What mutated the store.

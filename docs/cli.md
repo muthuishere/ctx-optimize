@@ -483,6 +483,7 @@ team sharing.
 | `log` | print the mutation audit trail (`audit.ndjson`: ts, actor, action, hashes) |
 | `wiki` | regenerate the deterministic markdown wiki. Every `add` does this unless the repo sets `"wiki": false` in `.ctxoptimize/config.json` — this verb always builds a **complete** one, so "off" never means "unavailable" |
 | `store delete` | delete THIS repo's stores — the root store **and** every module store, at any depth, always the whole repo whichever directory you run it from. Key resolved like `add`/`status` (no path argument), so a sibling repo is never in scope. Prints the full blast radius, then **asks** `[y/N]`; off a terminal nothing is asked and nothing is deleted (`--yes` to opt in). `.ctxoptimize/` is never touched — it is committed config, not a cache. Audited |
+| `store gc` | list (dry run) or, with `--yes`, delete linked-worktree stores (`<name>--wt-<id>`) whose checkout no longer exists and is not a live git worktree. Prints the count, the size and how much deleting really frees (a file hardlinked from a live store frees nothing). Scans the whole store root; never touches a main store. Audited |
 | `languages add <name\|url>` | any tree-sitter grammar → drop-in pack, no toolchain to install (zig auto-downloaded once, sha256-verified) |
 | `routes add` / `manifests add` | teach it your framework's routes / your build tool's manifests via JSON packs |
 | `save-result` / `reflect` | record how answers worked out; aggregate into `reflections/LESSONS.md` |
