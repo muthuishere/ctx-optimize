@@ -51,7 +51,7 @@ func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 	switch f.args[0] {
 	case "status":
 		if !off.On {
-			fmt.Fprintf(stdout, "delegation is switched off (%s = off, %s) — nothing will run; ctx-optimize config %s on to re-enable\n", off.Key, off.Source, off.Key)
+			fmt.Fprintf(stdout, "%s — nothing will run\n", off.OffMessage("delegation"))
 			return nil
 		}
 		if cfg.Worker == nil {

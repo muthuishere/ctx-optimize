@@ -3,6 +3,7 @@ package switches
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -14,25 +15,37 @@ func put(t *testing.T, path, body string) {
 	}
 }
 
-func TestAbsentIsOn(t *testing.T) {
+func TestAbsentIsOff(t *testing.T) {
 	st := Load(t.TempDir(), t.TempDir())
 	for _, k := range Keys {
-		if r := st.Effective(k); !r.On || r.Source != "default" {
+		if r := st.Effective(k); r.On || r.Source != "default" {
 			t.Errorf("%s: %+v", k, r)
 		}
 	}
 }
 
-func TestEachKeyOffBlocksOnlyItself(t *testing.T) {
-	for _, off := range []string{InputCompression, ImageCompression, OutputDelegation} {
+func TestEachKeyOnTurnsOnOnlyItself(t *testing.T) {
+	for _, on := range []string{InputCompression, ImageCompression, OutputDelegation} {
 		g := t.TempDir()
-		put(t, filepath.Join(g, "config.json"), "{\""+off+"\": \"off\"}")
+		put(t, filepath.Join(g, "config.json"), "{\""+on+"\": \"on\"}")
 		st := Load(g, "")
 		for _, k := range []string{InputCompression, ImageCompression, OutputDelegation} {
-			if got := st.Effective(k).On; got == (k == off) {
-				t.Errorf("%s off: %s on=%v", off, k, got)
+			if got := st.Effective(k).On; got != (k == on) {
+				t.Errorf("%s on: %s on=%v", on, k, got)
 			}
 		}
+	}
+}
+
+func TestAllOnTurnsOnUnsetKeysButExplicitOffWins(t *testing.T) {
+	g := t.TempDir()
+	put(t, filepath.Join(g, "config.json"), `{"all":"on","image_compression":"off"}`)
+	st := Load(g, "")
+	if r := st.Effective(InputCompression); !r.On || r.Key != All || r.Source != "global" {
+		t.Errorf("all on must turn on an unset key: %+v", r)
+	}
+	if st.Effective(ImageCompression).On {
+		t.Error("an explicit key off must beat all=on")
 	}
 }
 
@@ -45,11 +58,6 @@ func TestAllOffWinsAndOnDoesNotRewrite(t *testing.T) {
 		if r.On || r.Key != All || r.Source != "global" {
 			t.Errorf("%s: %+v", k, r)
 		}
-	}
-	put(t, filepath.Join(g, "config.json"), `{"all":"on","image_compression":"off"}`)
-	st = Load(g, "")
-	if st.Effective(ImageCompression).On || !st.Effective(InputCompression).On {
-		t.Error("all=on must not override a feature key that is off")
 	}
 }
 
@@ -84,22 +92,38 @@ func TestHandEditedValuesNormalizeAndGarbageIsUnset(t *testing.T) {
 	put(t, filepath.Join(g, "config.json"), `{"all":"true","input_compression":"ON","image_compression":"Off","output_delegation":true}`)
 	s := Load(g, "")
 	if !s.Effective(InputCompression).On || !s.Effective(OutputDelegation).On {
-		t.Error("true/ON must read as on, not off")
+		t.Error("true/ON must read as on")
 	}
 	if s.Effective(ImageCompression).On {
-		t.Error("Off must read as off")
+		t.Error("an explicit Off must beat all=true")
 	}
-	put(t, filepath.Join(g, "config.json"), `{"all":false}`)
+	put(t, filepath.Join(g, "config.json"), `{"all":false,"input_compression":"on"}`)
 	if s := Load(g, ""); s.Effective(InputCompression).On {
-		t.Error("boolean false must read as off")
+		t.Error("boolean false (all off) must win")
 	}
 	// garbage and wrong types are ignored for that key only
 	put(t, filepath.Join(g, "config.json"), `{"all":"banana","input_compression":7,"image_compression":null,"output_delegation":"off","instructions":"ALL"}`)
 	s = Load(g, "")
-	if !s.Effective(InputCompression).On || !s.Effective(ImageCompression).On {
-		t.Error("garbage must be unset (on)")
+	if s.Effective(InputCompression).On || s.Effective(ImageCompression).On {
+		t.Error("garbage must be unset (off by default)")
 	}
 	if s.Effective(OutputDelegation).On {
 		t.Error("a valid sibling key must survive a garbage key")
+	}
+}
+
+func TestProjectAllOffBeatsGlobalKeyOn(t *testing.T) {
+	g, p := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(g, "config.json"), `{"input_compression":"on"}`)
+	put(t, filepath.Join(p, ".ctxoptimize", "config.json"), `{"all":"off"}`)
+	if r := Load(g, p).Effective(InputCompression); r.On || r.Key != All || r.Source != "project" {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestOffMessageNamesDefault(t *testing.T) {
+	r := Load(t.TempDir(), "").Effective(InputCompression)
+	if m := r.OffMessage("x"); !strings.Contains(m, "config input-compress text on") {
+		t.Error(m)
 	}
 }
