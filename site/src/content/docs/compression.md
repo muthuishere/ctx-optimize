@@ -3,7 +3,7 @@ title: Compression, images and switches
 description: A hook swaps a big tool result for a short preview, shrinks images before the agent reads them, and one command turns it on or off.
 ---
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 Your agent pays for every byte a tool returns. A 20,000-line build log or a 10 MB JSON reply sits in context for the rest of the session. Compression keeps a short preview in context and the whole thing on disk.
 

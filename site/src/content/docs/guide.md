@@ -63,7 +63,7 @@ ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 1000
 
 An image is shrunk to a long edge of 1024 before the agent reads it. Turn it off without uninstalling: `ctx-optimize config input-compress off`, or just one half with `input-compress text off` / `input-compress image off`; add `--project` for one repo. See [compression, images and switches](/ctx-optimize/compression/).
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 ## Working in worktrees
 
@@ -80,7 +80,7 @@ For your agent: it reads the store of the checkout it runs in. Nothing to config
 
 The gather skips any subdirectory that has its own `.git`: a nested checkout, a worktree inside the repo, a submodule. To get a submodule's graph, gather the submodule itself.
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 ## If Claude does not use it
 

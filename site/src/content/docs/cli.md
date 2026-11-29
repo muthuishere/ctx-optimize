@@ -437,7 +437,7 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **Does.** Prints the path of a copy with the long edge at most N (default 1024), in `<store>/artifacts/images/`. PNG stays PNG; JPEG is re-encoded at quality 85. A small, GIF, WebP, missing or corrupt file is printed back unchanged.
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 ### update
 

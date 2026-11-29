@@ -8,13 +8,19 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
-## [Unreleased] — compression ships OFF; `config input-compress on` is the one step (ADR 2026-11-29-switches-default-off)
+## [0.18.0] — 2026-11-29
+
+- Input compression (text and image) for Claude Code and Devin CLI, **off by default**; turn it on with `ctx-optimize config input-compress on`.
+- Worktree-aware stores (#39): every linked git worktree gets its own store.
+- **Behaviour change:** git submodule files are no longer gathered into the parent graph.
+
+### compression ships OFF; `config input-compress on` is the one step (ADR 2026-11-29-switches-default-off)
 - Deploy dark: tool-result compression, image shrink and output delegation are **off until switched on** (absent used to mean on; no release had the switches). Nothing changes for a user by upgrading.
 - `ctx-optimize config input-compress on` turns text and image compression on **and installs the hooks** for every host found (Claude Code, Devin), honouring `hooks` (NONE writes nothing and prints the manual command). `input-compress text|image on|off` for one half; `off` keeps the hooks as pass-through (reason `disabled`). `--project` this repo, `--global` (default) the machine; both together is an error. Reads never write.
 - `config input-compress` lists both switches and every setting (value, default, range, source) and the usage; settings are reached as `config input-compress max-lines 100` (lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, smart-*). The dotted `compress.*` keys keep working. One table feeds help, listing and errors.
 - `install --claude|--devin --compress` still installs only the hooks and now prints `run: ctx-optimize config input-compress on`; `status` shows `switches:` while off. The skill answers "turn on compression", "is it on?", "this repo only".
 
-## [Unreleased] — worktree-aware store identity (#39, ADR 2026-11-29-worktree-aware-store: A1, A1b, A1c, A2)
+### worktree-aware store identity (#39, ADR 2026-11-29-worktree-aware-store: A1, A1b, A1c, A2)
 - A linked git worktree gets its own store key, `<name>--wt-<id>`, where `<name>` is what the main checkout resolves to (its pinned config `name`, else its directory basename) and `<id>` is git's own worktree id. The main checkout keeps its key, so existing stores, remote push/pull and committed pointer blocks keep working. Detection reads the `.git` file and the `commondir` file next to it: no git process. Submodules, plain clones and non-git directories are untouched. A multi-module repo changes only the root segment (`<name>--wt-<id>/<module>`). A bare repository with only worktrees is named by its pinned config name, else the bare directory name without `.git`.
 - Before this, every worktree of a repo shared one store: `up` and `fresh` said "up to date" in a worktree 30 commits behind, and a gather there replaced main's graph. A worktree's gather, queries, `fresh`, `status`, `save-result` and `remote push|pull` (`CTX_STORE_KEY`) now all use its own key.
 - One store resolution for every verb: `status`, `fresh`, `save-result` and the other `openStore` callers go through the same scope walk as `add`/`up`/`query` (a subdirectory reads the root's store). The config walk stops at the top of a linked worktree, so a worktree nested in its main checkout never inherits main's config. A read verb (`fresh`, `status`, `query`, `card`, `verify`, `export`, ...) no longer creates a store directory for a path it does not know.
@@ -23,7 +29,7 @@ embeddings, no MCP, no network except your configured remote.**
 - `init` in a linked worktree writes the repo's name, not the worktree directory's, into a new config. The committed pointer block and `instructions.md` say that a worktree has its own store.
 - Tests: the worktree matrix now runs its A1/A2 scenarios (they shared one world per codebase to keep the time down), gained the golden multi-module and boundary repos, and `internal/gitwt` has its own detection tests.
 
-## [Unreleased] — compress every big tool result (ADR 54)
+### compress every big tool result (ADR 54)
 - One catch-all `PostToolUse` hook (matcher `*`) on Claude Code and Devin replaces the Bash/exec-only entries; `install --claude|--devin --compress` migrates an old entry (the user's own hooks in the same group stay) and `uninstall` removes it. The trigger is size, not the tool.
 - Claude `Read`, `Grep`, `Glob`, `WebFetch` are replaced in their own object shape, MCP results via `updatedMCPToolOutput` (a >25k-token result is sized from the saved file Claude's pointer names), Devin tools via `{success, output, error}`. An unknown shape passes through and is recorded as `unknown-shape`.
 - JSON-aware preview for a one-line JSON document: outline to depth 3, array lengths, first 3 items per top-level array, and a pretty sidecar so `read-lines` reaches the middle of a 10 MB one-line JSON.
@@ -32,48 +38,48 @@ embeddings, no MCP, no network except your configured remote.**
 - The JSON outline fires for one whole JSON document on at most three lines; NDJSON, header-plus-JSON and pretty-printed JSON keep the line preview.
 - Perf: a small pass-through result costs about 5 ms CPU for the whole hook call (4 ms of it process start); an in-process CPU test guards a 2 ms ceiling on the work itself.
 
-## [Unreleased] — image copies in status, the cap and stats (2026-11-28-image-status)
+### image copies in status, the cap and stats (2026-11-28-image-status)
 - Shrunk image copies are listed by `status`, count against `compress.max_store_mb` (oldest first, nothing under a minute old) and each image read adds a numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens, reason), shown in `usage --compress` and the dashboard. No purge verb exists, so none was added.
 - The Claude image hook matcher is now `Read|read`: Devin shrinks with only the Claude hooks installed. `install` upgrades an older entry.
 
-## [Unreleased] — smaller images for the model (ADR 55)
+### smaller images for the model (ADR 55)
 - `ctx-optimize image shrink <file> [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default `compress.image_max_edge`, 1024). A file already that small, a GIF/WebP, a corrupt or missing file is printed back unchanged. PNG stays PNG; JPEG is re-encoded at quality 85. The copy is content-addressed (`<store>/artifacts/images/<sha>-<edge>.png|jpg`), kept `compress.keep_days` (default 7).
 - `hook pre-tool` (no longer a no-op) rewrites `updatedInput` of an image read (Claude `Read`, Devin read tools) to that copy, so the model is sent fewer image tokens (1920x1080: about 2,691 → 777). The user's file is never touched, nothing is auto-approved, every failure passes the original through. Installed by `install --claude|--devin --compress`; `uninstall` removes it.
 - Pure standard library (no new dependency; `golang.org/x/image` is not in go.mod): an exact integer area-average resize, so the same input and edge give the same bytes on every platform. 4K PNG shrink: about 0.12 s including decode and encode.
 - Limits, verified on both hosts: Claude `@file.png` and pasted images reach the model before any hook runs, so they are not shrunk (ask the agent to read the file instead).
 - `e2e/images/run.sh` gained `product` cases that run the real binary and its real `install` output on Claude and Devin.
 
-## [Unreleased] — error context and a 100-line preview budget (ADR 53)
+### error context and a 100-line preview budget (ADR 53)
 - The preview is filled to a line budget (`ctx-optimize config compress.max_lines N`, default 100, audited) instead of the 40-diagnostic cap: start/middle/end 3, each error with 3 lines before and 4 after (extended over stack traces, max 20 per block), warnings with 1 line after (identical ones collapsed to `xN identical, lines A-B`), verdict lines, then the rarest remaining lines (IDF over normalized tokens). Over budget, whole error blocks go in first and last first, never split.
 - Warning detection covers warn/warning(s), `[WARN]`, `level=warn`, `severity: warning`, `npm WARN`, `deprecated`, `*Warning` classes, logcat `W/`, rust `warning[E…]` and compiler `path:line: warning`.
 - A result is replaced only when the preview is smaller than the input (no longer "smaller than the generic preview"); the ADR 51 shapes use the same rules. Short outputs of up to about 100 short lines now pass through whole.
 - The per-line classifier is a hand-written word scanner instead of regexps: 900k unique log lines 5.7 s → 1.2 s CPU, 500k cycling lines 0.62 s → 0.055 s, 1M identical lines unchanged (8-10 ms).
 
-## [Unreleased] — session stats: per-session compression numbers (ADR 2026-11-27-session-stats)
+### session stats: per-session compression numbers (ADR 2026-11-27-session-stats)
 - Every Claude `Bash` and Devin `exec` compress/passthrough decision appends one numbers-only line to `<store>/compress.ndjson` (bytes shown/out, outcome, reason, artifact id, session id). `read-lines` records recoveries. No content is ever stored.
 - Command names are recorded only from a fixed known-tools list; any other plain word is recorded as `other`; refused or unsafe commands (quotes, `/`, backslashes, redirection, control bytes, credentials) record nothing by name.
 - `ctx-optimize usage --compress [--json] [--session ID]` prints the totals; `/api/usage` carries a `compress` block and the dashboard shows a panel. Estimated tokens are bytes/4, not a tokenizer count.
 
-## [Unreleased] — `delegate verify` for Node and Python (ADR 47)
+### `delegate verify` for Node and Python (ADR 47)
 - criteria `language` (go|node|python, auto-detected from the baseline): `node --test` and stdlib `unittest` with parent-supplied reporters, same canary/replay/frozen/skip checks as Go.
 
-## [Unreleased] — install top-up (ADR 46)
+### install top-up (ADR 46)
 - A client installed after first run gets its skill on the next verb (skill dir only; hooks stay with `ctx-optimize install`). The first-run stamp now records `seen` skill dirs, so an uninstalled dir is never re-added. Same gates as first run (terminal, not CI, opt-out env); an explicit `skills` setting is respected.
 
-## [Unreleased] — delegate report through compression (#24)
+### delegate report through compression (#24)
 - `delegate run` keeps its JSON status intact and shrinks only a large worker `text` to the recoverable preview (`text_artifact` points at the original).
 
-## [Unreleased] — `delegate verify` (#32, ADR 44)
+### `delegate verify` (#32, ADR 44)
 - `ctx-optimize delegate verify|snapshot`: the parent's independent, model-free check of a delegated result (go test -json events, baseline-test replay over a copy, frozen files, stale-workspace guard); exit 0 only for `verified`.
 
-## [Unreleased] — automatic install by client detection (#28, ADR 42)
+### automatic install by client detection (#28, ADR 42)
 - First run writes one skill copy per detected client (`~/.claude/skills` for Claude Code/Devin/Copilot, `~/.agents/skills` only for Codex-class clients) and registers a fixed-text SessionStart hook in `~/.claude/settings.json` when it parses; no client detected means nothing written.
 - `hook post-compaction` / `hook pointer`: Devin re-injection after `/compact` (flag file, one-shot).
 
-## [Unreleased] — `delegate`: bounded worker loop on your own model (#31, ADR 43)
+### `delegate`: bounded worker loop on your own model (#31, ADR 43)
 - `ctx-optimize delegate status|run|cancel` (companion binary): an agent loop on the model you configure (`worker` section), tools confined to one workspace, shell off by default, hard turn/token/time budgets, resumable sessions, transcripts 0600 with retention. Never automatic; no default model.
 
-## [Unreleased]
+### Earlier changes (lifecycle hooks, `compress`, optional models)
 
 - **Opt-in lifecycle hooks (issue #26, ADR 40).** `ctx-optimize install --claude --compress`
   adds a `PostToolUse` hook (Bash only) that runs the same `compress` code on a large successful
