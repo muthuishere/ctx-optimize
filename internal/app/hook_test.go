@@ -26,7 +26,35 @@ func claudeBashPayload(cmd, stdout, stderr string, extra map[string]any) string 
 	return string(b)
 }
 
+// runHook runs a hook with the compression switches ON (the product default is
+// off — ADR 2026-11-29-switches-default-off): it seeds {"all":"on"} into the
+// store's global config unless the test set "all" itself. Tests of the
+// default itself use runHookDefault.
 func runHook(t *testing.T, payload string, args ...string) string {
+	t.Helper()
+	seedAllOn(os.Getenv("CTX_OPTIMIZE_STORE"))
+	return runHookDefault(t, payload, args...)
+}
+
+func seedAllOn(root string) {
+	if root == "" {
+		return
+	}
+	cfg := filepath.Join(root, "config.json")
+	m := map[string]any{}
+	if b, err := os.ReadFile(cfg); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	if _, set := m["all"]; !set {
+		m["all"] = "on"
+		os.MkdirAll(root, 0o755)
+		b, _ := json.MarshalIndent(m, "", "  ")
+		os.WriteFile(cfg, b, 0o644)
+	}
+}
+
+// runHookDefault runs a hook against whatever config the test set up (none = the dark default).
+func runHookDefault(t *testing.T, payload string, args ...string) string {
 	t.Helper()
 	rc, out, errb := runWithStdin(t, payload, append([]string{"hook"}, args...)...)
 	if rc != 0 || errb != "" {

@@ -7,6 +7,7 @@
 # Usage: bash e2e/compress/run.sh            (both hosts)
 #        HOSTS=claude bash e2e/compress/run.sh
 set -u
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-cmp.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude claude-tools devin"}
@@ -22,6 +23,7 @@ log "# compress-all-tools e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev
 
 # hook configs from the real installer, in a throwaway HOME and XDG_CONFIG_HOME
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
+ctxo_pin_claude_dir "$H/.claude"
 HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
 # the pane's shell rc puts an installed ctx-optimize ahead of PATH: pin the hook to the binary built here
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json" 2>/dev/null

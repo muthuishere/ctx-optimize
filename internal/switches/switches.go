@@ -144,29 +144,35 @@ type Resolved struct {
 	Key string
 }
 
-// own resolves a single key in isolation: project, else global, else on.
-func (s State) own(key string) (bool, string) {
+// own resolves a single key in isolation: project, else global, else "" (unset).
+func (s State) own(key string) (string, string) {
 	if v := s.Project.Get(key); v != "" {
-		return v == "on", "project"
+		return v, "project"
 	}
 	if v := s.Global.Get(key); v != "" {
-		return v == "on", "global"
+		return v, "global"
 	}
-	return true, "default"
+	return "", "default"
 }
 
-// Effective is effective(all) AND effective(key). When all is off it is the
-// deciding key and source.
+// Effective resolves one key. Everything ships dark (ADR 2026-11-29-switches-
+// default-off): nothing set means off. all=off beats every key; an explicit
+// key value (on or off) beats all=on; an unset key follows all=on.
 func (s State) Effective(key string) Resolved {
+	allV, allSrc := s.own(All)
 	if key == All {
-		on, src := s.own(All)
-		return Resolved{On: on, Source: src, Key: All}
+		return Resolved{On: allV == "on", Source: allSrc, Key: All}
 	}
-	if allOn, src := s.own(All); !allOn {
-		return Resolved{On: false, Source: src, Key: All}
+	if allV == "off" {
+		return Resolved{On: false, Source: allSrc, Key: All}
 	}
-	on, src := s.own(key)
-	return Resolved{On: on, Source: src, Key: key}
+	if v, src := s.own(key); v != "" {
+		return Resolved{On: v == "on", Source: src, Key: key}
+	}
+	if allV == "on" {
+		return Resolved{On: true, Source: allSrc, Key: All}
+	}
+	return Resolved{On: false, Source: "default", Key: key}
 }
 
 // Enabled is the hot-path question: is this feature on from startDir?
@@ -174,7 +180,23 @@ func Enabled(storeRoot, startDir, key string) bool {
 	return Load(storeRoot, startDir).Effective(key).On
 }
 
+// Display is the user-facing name of a key: the compression pair is spoken as
+// "input-compress text" / "input-compress image"; the stored keys keep their names so
+// existing config files and old spellings keep working.
+func Display(key string) string {
+	switch key {
+	case InputCompression:
+		return "input-compress text"
+	case ImageCompression:
+		return "input-compress image"
+	}
+	return key
+}
+
 // OffMessage is the one-line refusal naming the key that turned a feature off.
 func (r Resolved) OffMessage(feature string) string {
-	return fmt.Sprintf("%s is switched off (%s = off, %s) — ctx-optimize config %s on [--project] to re-enable", feature, r.Key, r.Source, r.Key)
+	if r.Source == "default" {
+		return fmt.Sprintf("%s is off (nothing is switched on yet) — ctx-optimize config %s on [--project] to enable", feature, Display(r.Key))
+	}
+	return fmt.Sprintf("%s is switched off (%s = off, %s) — ctx-optimize config %s on [--project] to re-enable", feature, Display(r.Key), r.Source, Display(r.Key))
 }

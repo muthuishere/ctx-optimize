@@ -14,14 +14,95 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
-// compressOptions resolves the machine-wide tuning (global config), then lets
-// flags override it for one call.
+// hookCwd is the working directory a running hook was given by its host (the
+// payload's cwd); empty means the process's own. It lets a repo's tuning
+// (.ctxoptimize/config.json "compress") apply the way its switches do.
+var hookCwd string
+
+// projectCompress reads the "compress" block of the nearest .ctxoptimize/config.json
+// above the hook's directory: one small JSON read, no process.
+func projectCompress() *store.CompressConfig {
+	dir := hookCwd
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil
+	}
+	for {
+		if b, err := os.ReadFile(filepath.Join(dir, ".ctxoptimize", "config.json")); err == nil {
+			var p struct {
+				Compress *store.CompressConfig `json:"compress"`
+			}
+			if json.Unmarshal(b, &p) == nil {
+				return p.Compress
+			}
+			return nil
+		}
+		if parent := filepath.Dir(dir); parent != dir {
+			dir = parent
+			continue
+		}
+		return nil
+	}
+}
+
+// withProject lets the repo's per-result values (lines, bytes, line_bytes,
+// max_lines, image_max_edge, smart) beat the global ones. keep_days and
+// max_store_mb are store-wide and stay global.
+func withProject(g *store.CompressConfig) *store.CompressConfig {
+	p := projectCompress()
+	if p == nil {
+		return g
+	}
+	var m store.CompressConfig
+	if g != nil {
+		m = *g
+	}
+	over := func(dst *int, v int) {
+		if v > 0 {
+			*dst = v
+		}
+	}
+	over(&m.Lines, p.Lines)
+	over(&m.Bytes, p.Bytes)
+	over(&m.LineBytes, p.LineBytes)
+	over(&m.MaxLines, p.MaxLines)
+	over(&m.ImageMaxEdge, p.ImageMaxEdge)
+	if p.Smart != nil {
+		s := store.CompressSmart{}
+		if m.Smart != nil {
+			s = *m.Smart
+		}
+		if p.Smart.TestRun != nil {
+			s.TestRun = p.Smart.TestRun
+		}
+		if p.Smart.Diagnostics != nil {
+			s.Diagnostics = p.Smart.Diagnostics
+		}
+		if p.Smart.Listing != nil {
+			s.Listing = p.Smart.Listing
+		}
+		if p.Smart.Collapse != nil {
+			s.Collapse = p.Smart.Collapse
+		}
+		m.Smart = &s
+	}
+	return &m
+}
+
+// compressOptions resolves the tuning (global config, then the repo's per-result
+// values), then lets flags override it for one call.
 func compressOptions(f *flags, storeRoot string) (compress.Options, int) {
 	var o compress.Options
 	keep := 0
-	if g, err := store.LoadGlobalConfig(storeRoot); err == nil && g.Compress != nil {
-		o = compress.Options{Lines: g.Compress.Lines, Bytes: g.Compress.Bytes, LineBytes: g.Compress.LineBytes, MaxLines: g.Compress.MaxLines, MaxStoreMB: g.Compress.MaxStoreMB, Off: smartOff(g.Compress.Smart)}
-		keep = g.Compress.KeepDays
+	if g, err := store.LoadGlobalConfig(storeRoot); err == nil {
+		c := withProject(g.Compress)
+		if c != nil {
+			o = compress.Options{Lines: c.Lines, Bytes: c.Bytes, LineBytes: c.LineBytes, MaxLines: c.MaxLines, MaxStoreMB: c.MaxStoreMB, Off: smartOff(c.Smart)}
+			keep = c.KeepDays
+		}
 	}
 	num := func(name string, dst *int) {
 		if v, err := strconv.Atoi(f.strs[name]); err == nil && v > 0 {
@@ -117,13 +198,19 @@ func configCompress(args []string, g *store.GlobalConfig, storeRoot string, stdo
 	if g.Compress == nil {
 		g.Compress = &store.CompressConfig{}
 	}
+	return configCompressIn(args, g.Compress, func() error { return store.SaveGlobalConfig(storeRoot, g) }, func(s string) string { return s }, stdout)
+}
+
+// configCompressIn is configCompress on any CompressConfig (global or a
+// project's); save persists it and label spells the key in the echo.
+func configCompressIn(args []string, c *store.CompressConfig, save func() error, label func(string) string, stdout io.Writer) error {
 	if len(args) > 0 && strings.HasPrefix(args[0], "compress.smart.") {
-		return configSmart(args, g, storeRoot, stdout)
+		return configSmartIn(args, c, save, label, stdout)
 	}
 	fields := map[string]*int{
-		"compress.lines": &g.Compress.Lines, "compress.bytes": &g.Compress.Bytes,
-		"compress.line_bytes": &g.Compress.LineBytes, "compress.max_lines": &g.Compress.MaxLines, "compress.keep_days": &g.Compress.KeepDays, "compress.max_store_mb": &g.Compress.MaxStoreMB,
-		"compress.image_max_edge": &g.Compress.ImageMaxEdge,
+		"compress.lines": &c.Lines, "compress.bytes": &c.Bytes,
+		"compress.line_bytes": &c.LineBytes, "compress.max_lines": &c.MaxLines, "compress.keep_days": &c.KeepDays, "compress.max_store_mb": &c.MaxStoreMB,
+		"compress.image_max_edge": &c.ImageMaxEdge,
 	}
 	p, ok := fields[args[0]]
 	if !ok {
@@ -138,9 +225,9 @@ func configCompress(args []string, g *store.GlobalConfig, storeRoot string, stdo
 		return fmt.Errorf("%s must be a whole number >= 0 (0 = default)", args[0])
 	}
 	*p = n
-	if err := store.SaveGlobalConfig(storeRoot, g); err != nil {
+	if err := save(); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s = %d\n", args[0], n)
+	fmt.Fprintf(stdout, "%s = %d\n", label(args[0]), n)
 	return nil
 }

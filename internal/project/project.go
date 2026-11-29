@@ -193,11 +193,16 @@ type Config struct {
 	Wiki *bool `json:"wiki,omitempty"`
 
 	// On/off switches (ADR 2026-11-29-config-switches): "on" | "off", absent
-	// = inherit global (default on). Placed last so old files stay identical.
+	// = inherit global (default off). Placed last so old files stay identical.
 	InputCompression string `json:"input_compression,omitempty"`
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
 	All              string `json:"all,omitempty"`
+
+	// Per-result compression tuning for this repo (config input-compress <word> <n> --project);
+	// beats the global value for lines, bytes, line_bytes, max_lines, image_max_edge and smart.*.
+	// keep_days and max_store_mb are store-wide and are only honoured from the global config.
+	Compress *store.CompressConfig `json:"compress,omitempty"`
 }
 
 // InstructionsChoice is the "instructions" config key: the pointer-file

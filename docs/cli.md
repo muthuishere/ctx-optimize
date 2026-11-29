@@ -74,22 +74,31 @@ ctx-optimize config instructions AGENTS --project  # this repo, committable
 **When**: you want different agent files targeted, or per-repo pinning.
 Keys: `instructions`, `skills`, `hooks` (each `CLAUDE|AGENTS|ALL|NONE`).
 
-**On/off switches** (`on|off`; also accepts true/false/1/0/yes/no, always prints on|off; absent = on):
+To keep ctx-optimize out of a repo's agent files entirely, run `ctx-optimize config instructions false --project` (commit `.ctxoptimize/config.json`): `init`/`up` then write no pointer block and no `.ctxoptimize/instructions.md`. For one run, `up --instructions NONE` does the same. An unchanged card is never rewritten.
+
+**Compression is OFF until you turn it on** (`on|off`; also accepts true/false/1/0/yes/no, always prints on|off).
+One command, and it installs the hooks for you:
 
 ```sh
-ctx-optimize config input_compression off   # the post-tool hook stops compressing tool results
-ctx-optimize config image_compression off   # the pre-tool hook stops shrinking images
-ctx-optimize config output_delegation off   # `delegate run` refuses (never dials)
-ctx-optimize config all off                 # master: wins over the three above
-ctx-optimize config all off --project       # this repo only (project wins over global)
-ctx-optimize config                         # effective value + source (default|global|project)
+ctx-optimize config input-compress on             # text + image; installs the hooks (Claude Code, Devin) if missing
+ctx-optimize config input-compress text on|off    # tool-result (text) compression only
+ctx-optimize config input-compress image on|off   # image shrinking only
+ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level)
+ctx-optimize config input-compress on --global    # the machine-wide default (same as no flag)
+ctx-optimize config input-compress                # every setting: value, default, range, source; usage; where results are
+ctx-optimize config input-compress max-lines 100  # a setting (add --project for this repo; keep-days and max-store-mb are machine-only); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
+ctx-optimize config                               # every key with its effective value + source (default|global|project)
 ```
 
-**Why**: no uninstall needed. Hooks stay installed and pass through untouched
-(reason `disabled` in `compress.ndjson`); `delegate run` exits non-zero naming the
-key; `delegate status` says it is switched off. `config all on` does not rewrite the
-three feature keys. The explicit verbs you type (`compress`, `image shrink`,
-`read-lines`, `usage`) keep working. `status` shows a `switches:` line when any is off.
+**Why**: nothing changes for a user until they run it. `on` writes the switch, then installs the missing hooks for every
+host found (honouring the `hooks` key: `NONE` writes no hook files and prints the manual command) and prints what it did per
+host. `off` leaves the hooks installed: they pass through untouched (reason `disabled` in `compress.ndjson`);
+`ctx-optimize uninstall` removes the files. Project beats global; `all off` beats everything; an explicit key beats `all on`.
+Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, else `~/.claude/settings.json` (skills and `CLAUDE.md` stay under `~/.claude`). Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
+file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
+`read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
+Manual path: `install --claude --compress` installs only the hooks and prints `run: ctx-optimize config input-compress on`.
+(`output_delegation` and `all` are the other two switches; `delegate run` refuses while off.)
 
 ### `model` — optional ToolNexus models (off by default)
 
@@ -266,14 +275,14 @@ Line numbers are the original's; `...` marks omitted lines; `exit status` appear
 `--exit-code` (never guessed). `read-lines <artifact> --from N --to M` returns exactly those lines, uncompressed, and
 only reads artifacts. Output of `ctx-optimize` commands (`--command`), a result that already points at an
 artifact, a preview that would not be smaller, or any storage failure is returned unchanged. A line over 400 bytes
-is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize config compress.lines 40`
-(also `compress.bytes`, `compress.line_bytes`, `compress.max_lines` (preview budget, default 100), `compress.keep_days`, `compress.max_store_mb` (total size cap of saved outputs, default 1024); 0 = default); `--lines/--bytes/--line-bytes/--max-lines`
+is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize config input-compress lines 40`
+(also `bytes`, `line-bytes`, `max-lines` (preview budget, default 100), `keep-days`, `max-store-mb` (total size cap of saved outputs, default 1024); 0 = default; `ctx-optimize config input-compress` lists them all); `--lines/--bytes/--line-bytes/--max-lines`
 override per call. `--json` prints `{text, changed, artifact}`.
 
 ### `image shrink` — a smaller copy of a screenshot for the model
 
 `ctx-optimize image shrink shot.png [--edge N] [--json]` prints the path of a copy whose long edge is at most N (default
-`compress.image_max_edge`, 1024), in `<store>/artifacts/images/`. The original is never changed. A PNG stays a PNG, a JPEG is
+`input-compress image-max-edge`, 1024), in `<store>/artifacts/images/`. The original is never changed. A PNG stays a PNG, a JPEG is
 re-encoded at quality 85; an image already at or under the edge, a GIF/WebP, or a missing or corrupt file is printed back
 unchanged, so the output is always safe to read. Deterministic (the same bytes every run). `--json` prints
 `{path, changed, reason, from, to, bytes_in, bytes_out, edge}`; put the file name before `--json`. The agent hook that does this

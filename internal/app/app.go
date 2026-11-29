@@ -841,6 +841,9 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	}
 	keyNames := []string{"instructions", "skills", "hooks"}
 	toProject := f.bools["project"]
+	if f.bools["project"] && f.bools["global"] {
+		return fmt.Errorf("--project and --global are mutually exclusive — pick one (default is --global)")
+	}
 	effective := func(k key) (string, string) { // value, source
 		if *k.proj != "" {
 			// The opt-out sentinel is an in-memory detail: show plain false.
@@ -869,8 +872,19 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && f.args[0] == "input-compress" {
+		return configCompressVerb(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+	}
 	if len(f.args) >= 1 && switches.IsKey(f.args[0]) {
-		return configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+		if err := configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout); err != nil {
+			return err
+		}
+		if len(f.args) >= 2 && f.args[0] != switches.OutputDelegation {
+			if v, _ := switches.Normalize(f.args[1]); v != "" {
+				return afterSwitchSet(f, storeRoot, v, stdout)
+			}
+		}
+		return nil
 	}
 	switch len(f.args) {
 	case 0: // list
@@ -1608,14 +1622,15 @@ func cmdStatus(args []string, stdout io.Writer) error {
 		}
 	}
 	// Switches (config input_compression|image_compression|output_delegation|all):
-	// shown only when something is off, so a default store reads as before.
-	swLine, swOff := "", map[string]string{}
+	// every switch is off until turned on, so a fresh install reads "off (default)".
+	swLine, swOff, swDefault := "", map[string]string{}, false
 	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
 		st2 := switches.Load(root, sc.rootDir)
 		for _, k := range switches.Keys {
 			if r := st2.Effective(k); !r.On {
-				swOff[k] = "off (" + r.Source + ")"
-				swLine += " " + k + "=off"
+				swOff[switches.Display(k)] = "off (" + r.Source + ")"
+				swLine += " " + strings.ReplaceAll(switches.Display(k), " ", "-") + "=off"
+				swDefault = swDefault || r.Source == "default"
 			}
 		}
 	}
@@ -1626,7 +1641,11 @@ func cmdStatus(args []string, stdout io.Writer) error {
 		return emit(stdout, st)
 	}
 	if swLine != "" {
-		defer fmt.Fprintf(stdout, "switches:%s  (ctx-optimize config)\n", swLine)
+		hint := "(ctx-optimize config)"
+		if swDefault {
+			hint = "(off by default — ctx-optimize config input-compress on)"
+		}
+		defer fmt.Fprintf(stdout, "switches:%s  %s\n", swLine, hint)
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
 	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall))
@@ -3570,6 +3589,15 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			}
 		}
 	}
+	if f.bools["compress"] {
+		if root, rerr := store.Root(f.strs["store"]); rerr == nil {
+			cwd, _ := os.Getwd()
+			st := switches.Load(root, cwd)
+			if !st.Effective(switches.InputCompression).On || !st.Effective(switches.ImageCompression).On {
+				fmt.Fprintln(stdout, "\ncompression is installed but OFF — run: ctx-optimize config input-compress on  (or input-compress text on / input-compress image on; add --project for this repo only)")
+			}
+		}
+	}
 	// GLOBAL always-on rule — the standing instruction across every repo:
 	// use the store before grep where one exists, and OFFER to create the
 	// config where none does. Written to the user's global agent-instruction
@@ -3770,6 +3798,10 @@ func usage(w io.Writer) { fmt.Fprint(w, usageText()) }
 // usageText is the one command list. `<verb> --help` slices its own block out
 // of this text (flagcheck.go: usageBlock), so the two can never disagree.
 func usageText() string {
+	return strings.ReplaceAll(usageTextRaw(), "{{INPUT_COMPRESS_HELP}}", inputCompressHelp())
+}
+
+func usageTextRaw() string {
 	return `ctx-optimize — gather once, refresh cheaply, answer from the store.
 
 usage: ctx-optimize <command> [flags]
@@ -3798,10 +3830,9 @@ commands:
                               hooks CLAUDE|AGENTS|ALL|NONE — platform hook
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
-                              input_compression|image_compression|
-                              output_delegation|all on|off — switches (absent
-                              = on; all=off wins; hooks stay installed and
-                              pass through; delegate run refuses)
+{{INPUT_COMPRESS_HELP}}
+                              output_delegation|all on|off — more switches
+                              (absent = OFF; all off wins)
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

@@ -18,29 +18,34 @@ func switchPayload(cwd string) string {
 func TestConfigSwitchCLIRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
 	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
 	out, _ := runCLI(t, 0, "config", "--path", repo)
-	for _, k := range []string{"input_compression = on", "image_compression = on", "output_delegation = on", "all = on"} {
+	for _, k := range []string{"input-compress text = off", "input-compress image = off", "output_delegation = off", "all = off"} {
 		if !strings.Contains(out, k) {
-			t.Fatalf("list lacks %q:\n%s", k, out)
+			t.Fatalf("list lacks %q (absent must read off, source default):\n%s", k, out)
 		}
 	}
-	runCLI(t, 0, "config", "input_compression", "FALSE")
-	runCLI(t, 0, "config", "image_compression", "off", "--project", "--path", repo)
+	if strings.Contains(out, "(global)") || strings.Contains(out, "(project)") {
+		t.Fatalf("nothing is set, source must be default:\n%s", out)
+	}
+	runCLI(t, 0, "config", "input_compression", "ON") // old spelling still accepted
+	runCLI(t, 0, "config", "input-compress", "image", "on", "--project", "--path", repo)
 	out, _ = runCLI(t, 0, "config", "--path", repo)
-	if !strings.Contains(out, "input_compression = off  (global)") || !strings.Contains(out, "image_compression = off  (project)") {
+	if !strings.Contains(out, "input-compress text = on  (global)") || !strings.Contains(out, "input-compress image = on  (project)") {
 		t.Fatalf("list:\n%s", out)
 	}
-	if o, _ := runCLI(t, 0, "config", "input_compression", "--path", repo); strings.TrimSpace(o) != "off" {
+	if o, _ := runCLI(t, 0, "config", "input_compression", "--path", repo); strings.TrimSpace(o) != "on" {
 		t.Fatalf("get: %q", o)
 	}
 	if _, e := runCLI(t, 1, "config", "all", "maybe"); !strings.Contains(e, "on or off") {
 		t.Fatalf("bad value: %q", e)
 	}
 	b, _ := os.ReadFile(filepath.Join(root, "audit.ndjson"))
-	if !strings.Contains(string(b), "config.set input_compression=off") {
+	if !strings.Contains(string(b), "config.set input_compression=on") {
 		t.Fatalf("not audited: %s", b)
 	}
 }

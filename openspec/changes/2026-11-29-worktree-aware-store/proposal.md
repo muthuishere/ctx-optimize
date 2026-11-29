@@ -1,6 +1,6 @@
 # ADR draft: worktree-aware stores (issue #38, follow-ups #39 to #42)
 
-Status: DRAFT for discussion. No product code until the owner agrees. Implemented in #39: A1, A1b, A1c, A2. Implemented in #40/#41: B0, C1, C2 (deviations from this text: see the end of section 6.3).
+Status: A (A1, A1b, A1c, A2) accepted and implemented in #39, released in v0.18.0. Implemented in #40/#41 (merged): B0, C1, C2 (deviations from this text: see the end of section 6.3). B (per-file extraction cache, #40 as first drafted) and anything not named here remain drafts for discussion.
 Date: 2026-11-29. Supersedes the "deferred" note on #38 if accepted.
 Evidence: `openspec/changes/2026-11-28-worktree-spike/spike.md` (rounds 1 and 2) and the 2026-11-29 measurements in section 6.
 
@@ -41,12 +41,12 @@ Two more cases the spike did not name fall out of the same hole:
 
 **Migration.** Stores already clobbered under a shared name are not repaired; the first `up` in each worktree lands in its own key. `up` in the main checkout sees a source list with foreign paths, drops them, and re-gathers once.
 
-**Open questions for the owner.**
-1. `remote push` from a linked worktree: push under the worktree key (default here, harmless), or refuse? Pushing a branch graph over the team's main store is the thing to avoid.
-2. Multi-module repos: the worktree key replaces only the root segment (`<rootKey>--wt-<id>/<module>`). Not yet tested (spike "not yet measured").
-3. A bare repository with only linked worktrees has no main checkout. What is the root key (proposed: the pinned name, else the bare repo's directory name without `.git`), and what does B0 seed from (proposed: any existing store of the same repo)?
-4. A3 itself: read the main checkout's config when the worktree has none, yes or no.
-5. The committed pointer block names the store path (`~/ctxoptimize/wkdemo/`), which is false inside a worktree. Reword it to name no path, or leave it.
+**Open questions for the owner (answered as built in #39, where noted).**
+1. ANSWERED AS BUILT: `remote push|pull` from a linked worktree runs under the worktree key (`CTX_STORE_KEY`; test in worktree_identity_test.go), so a branch graph never overwrites main's store. Original question: `remote push` from a linked worktree: push under the worktree key (default here, harmless), or refuse? Pushing a branch graph over the team's main store is the thing to avoid.
+2. ANSWERED AS BUILT: the worktree key replaces only the root segment (`<rootKey>--wt-<id>/<module>`); the regression matrix runs it on the multi-module golden repos.
+3. ANSWERED AS BUILT for the key: a bare repository with only linked worktrees is named by its pinned config name, else the bare directory name without `.git`. ANSWERED AS BUILT (#40): B0 seeds from main's store first, then any other worktree store of the same repo whose checkout still exists (see the CHANGELOG entry and section 6.3 as implemented).
+4. STILL OPEN, NOT BUILT: A3 (read the main checkout's config when the worktree has none). As built, the config walk stops at the top of a linked worktree and never inherits a config from above it (internal/app/multimodule.go).
+5. ANSWERED AS BUILT: the committed pointer block and `instructions.md` now say a worktree has its own store (`~/ctxoptimize/<name>--wt-<id>/`).
 
 ## 2b. B0: reuse unchanged modules across worktrees (the monorepo lever)
 

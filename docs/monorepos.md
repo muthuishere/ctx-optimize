@@ -155,6 +155,22 @@ gathers all of them into ONE store with repo-root-relative IDs.
   CORRECT and no longer refused. Module stores keep the guard — a >50%
   drop there still means a broken gather until you pass `--force`.
 
+## Linked git worktrees
+
+Each linked worktree has its own store, `~/ctxoptimize/<name>--wt-<id>`
+(`<name>` = the main checkout's store name, `<id>` = git's worktree id), so a
+worktree on another commit never reads or overwrites the main graph. Run
+`ctx-optimize up` inside the worktree. For every module (and the root
+residual) `up` starts from a sibling store of the same repo when git proves
+the module's paths are unchanged: hardlinked at the same commit, copied at
+another, then only the history lane re-runs. `up` prints
+`reused (linked|copied) from <store>` per module; anything it cannot prove is
+gathered normally. After removing worktrees, `ctx-optimize store gc` lists the
+stores whose checkout is gone (dry run) and `--yes` deletes them (audited).
+It never touches a main store or a live worktree's. `up` prints a one-line note
+when this repo has any. A subdirectory with its own `.git` (nested checkout,
+submodule) is skipped by the gather.
+
 ## Sharing a monorepo store
 
 `remote push`/`pull` at the root move the whole store tree; inside a module

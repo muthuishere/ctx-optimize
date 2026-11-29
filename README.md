@@ -155,6 +155,14 @@ ctx-optimize update      # binary + skills + hooks; network only when YOU run it
 
 `ctxo` is the short form: every command works as `ctxo <verb>` (same binary). npm installs it with the package; for a release binary or `go install`, `ctx-optimize install` creates it beside the binary (a symlink on macOS/Linux, `ctxo.cmd` on Windows).
 
+## Shrink what your agent reads (optional, off by default)
+
+```sh
+ctx-optimize config input-compress on   # big tool results and images shrink before the model sees them; installs the hooks
+```
+
+Claude Code and Devin CLI, v0.18.0 or later. [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
+
 ## Quick start
 
 ```sh

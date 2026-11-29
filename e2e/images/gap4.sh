@@ -4,6 +4,7 @@
 # Claude entry (Devin's own config has no ctx-optimize hook), so its shrink must come from the Read|read matcher.
 # Runs only inside the klark session ctx-optimize0test. Same pane helpers as run.sh.
 set -u
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-gap4.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}
@@ -11,6 +12,7 @@ k() { klark --session "$KS" "$@"; }
 mkdir -p "$WORK/bin" "$WORK/home/.local/share" "$WORK/xdg" "$WORK/store" "$WORK/case"
 ( cd "$REPO" && go build -o "$WORK/bin/ctx-optimize" ./cmd/ctx-optimize ) || exit 1
 # Claude-only install into the throwaway HOME (no --devin: Devin's own config stays free of ctx-optimize)
+ctxo_pin_claude_dir "$WORK/home/.claude"
 HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg" CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" install --claude --compress --yes >"$WORK/install.log" 2>&1 || { cat "$WORK/install.log"; exit 1; }
 sed -i '' "s#ctx-optimize hook#$WORK/bin/ctx-optimize hook#g" "$WORK/home/.claude/settings.json"
 ln -s "$HOME/.local/share/devin" "$WORK/home/.local/share/devin"

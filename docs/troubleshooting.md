@@ -153,6 +153,23 @@ ctx-optimize up --sources=always
 
 ---
 
+## `switches: ... (off by default — ctx-optimize config input-compress on)`
+
+Compression of big tool results and images ships **off**. The hooks, if installed,
+pass everything through until you run `ctx-optimize config input-compress on`
+(also installs the hooks for Claude Code and Devin; `--project` = this repo
+only). `ctx-optimize config input-compress` lists every switch with its source;
+`ctx-optimize usage --compress` shows what it saved. A preview that starts with
+`Original: <path>` is a compressed result: recover exact lines with
+`ctx-optimize read-lines <path> --from N --to M`.
+
+## `note: N orphaned worktree store(s) of this repo (SIZE) — their checkout is gone; list them with ...` (printed by `up`)
+
+Linked-worktree stores (`<name>--wt-<id>`) outlive their checkout. List them
+with `ctx-optimize store gc` (dry run, shows the size and what deleting really
+frees); `ctx-optimize store gc --yes` removes them. A main store or a live
+worktree's store is never touched.
+
 ## A query cites a line that doesn't match the file
 
 The store is a snapshot. Before acting on any citation:

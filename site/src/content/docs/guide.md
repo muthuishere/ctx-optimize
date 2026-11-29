@@ -52,7 +52,7 @@ Same store. A card is a directory, an arrow is real edges, plates are
 ## Shrink what your agent reads
 
 ```bash
-ctx-optimize install --claude --compress    # or --devin
+ctx-optimize config input-compress on      # off until you run this; installs the hooks for Claude Code and Devin
 ```
 
 A big tool result (a build log, a long file, a 10 MB JSON reply) is replaced by a preview of up to 100 lines before it enters the model's context. The full output is saved. The preview ends with the command that gets any range back:
@@ -61,9 +61,9 @@ A big tool result (a build log, a long file, a 10 MB JSON reply) is replaced by 
 ctx-optimize read-lines ~/ctxoptimize/artifacts/2e57c67a8bbe706a.txt --from 1000 --to 1002
 ```
 
-An image is shrunk to a long edge of 1024 before the agent reads it. Turn either off without uninstalling: `ctx-optimize config input_compression off`, `image_compression off`, or `all off [--project]`. See [compression, images and switches](/ctx-optimize/compression/).
+An image is shrunk to a long edge of 1024 before the agent reads it. Turn it off without uninstalling: `ctx-optimize config input-compress off`, or just one half with `input-compress text off` / `input-compress image off`; add `--project` for one repo. See [compression, images and switches](/ctx-optimize/compression/).
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 ## Working in worktrees
 
@@ -74,13 +74,13 @@ git worktree add ../feat -b feat
 cd ../feat && ctx-optimize up      # store ready: ~/ctxoptimize/myrepo--wt-feat
 ```
 
-For you: a worktree on another commit never reads or overwrites main's graph, and `up`, `fresh` and `status` judge the tree you are in. The first `up` in a worktree is a full gather.
+For you: a worktree on another commit never reads or overwrites main's graph, and `up`, `fresh` and `status` judge the tree you are in. The first `up` in a worktree reuses the modules of the repo's existing store when git proves them unchanged (linked at the same commit, copied at another), and otherwise is a full gather.
 
 For your agent: it reads the store of the checkout it runs in. Nothing to configure. `init` in a worktree writes the repo's name, not the directory's, into a new config.
 
 The gather skips any subdirectory that has its own `.git`: a nested checkout, a worktree inside the repo, a submodule. To get a submodule's graph, gather the submodule itself.
 
-> **Next release.** This ships after v0.17.0 and is not in the npm package yet. Until then, build from `main`.
+> Needs v0.18.0 or later.
 
 ## If Claude does not use it
 

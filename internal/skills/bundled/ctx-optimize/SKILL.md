@@ -3,7 +3,10 @@ name: ctx-optimize
 description: >-
   Answers any code question from a prebuilt knowledge graph, cited
   file:line: find, callers, impact, architecture, onboarding, schemas,
-  boundaries. REQUIRED before grep/Read where .ctxoptimize exists.
+  boundaries. REQUIRED before grep/Read where .ctxoptimize exists. Also
+  turns tool-output and image compression on/off ("turn on compression",
+  "is compression on?", "stop shrinking images", "compress for this repo
+  only"): ctx-optimize config input-compress on|off.
 ---
 
 # ctx-optimize
@@ -151,6 +154,8 @@ grep on structure wastes the store):
 | Asked for a language we don't cover | `ctx-optimize languages add <name>` (kotlin, ruby, lua, swift, …— `languages list` shows all) or `languages add <github-url>`; then review the suggested .json mapping |
 | Just answered a question from the store | `ctx-optimize save-result --question Q --answer A --type T --nodes "id1,id2" --outcome useful` |
 | `ctx-optimize` command NOT FOUND when you try to run it | The binary isn't installed (this skill is global; the binary is separate). Tell the user: `npm install -g @muthuishere/ctx-optimize` (or download the release binary). If they can't/won't install it, DON'T loop on the error — fall back to Grep/Read; the store is an optimization, not a requirement. `ctxo` is the same binary under a short name — use either. |
+| Working in a linked git WORKTREE (`git worktree add`, klark worktree) | Each worktree has its OWN store (`<name>--wt-<id>`) and is judged on its own tree: run `ctx-optimize up` inside the worktree, once. Modules are reused from a sibling store when git proves them unchanged (`reused (linked\|copied) from …`), else gathered — nothing to configure, never query the main store for worktree code. When worktrees are removed, `ctx-optimize store gc` (dry run) then `--yes`; `up` prints a note when orphans exist. Detail: `./references/multi-module.md` |
+| User wants ctx-optimize OUT of the repo's agent files (`CLAUDE.md`/`AGENTS.md`/`instructions.md`) | `ctx-optimize config instructions false --project` (commit `.ctxoptimize/config.json`); one run: `up --instructions NONE` |
 | Starting a session in a repo with a store | `ctx-optimize reflect` — then read `reflections/LESSONS.md` in the store |
 
 Fast path, imperative: **if `ctx-optimize status --json` shows nodes > 0 and
@@ -267,9 +272,9 @@ routing to grep is the correct behaviour, not a fallback you should apologise fo
 - `path`/`explain`/`affected` accept id, exact label, or fuzzy name; if
   resolution surprises you, show the resolved node id you actually used.
 
-## Switches — turn compression, image shrink, delegation off/on
+## Compression on/off — "turn on compression", "is it on?", "this repo only"
 
-`ctx-optimize config <key> on|off` (global) or `... --project` (this repo, committable); project wins; absent = on. Keys: `input_compression` (tool-result compression hook), `image_compression` (image shrink hook), `output_delegation` (`delegate run`), `all` (master: `all off` beats the other three; `all on` does not touch them). "Disable everything" = `ctx-optimize config all off`. Off = hooks stay installed but pass through (reason `disabled` in compress.ndjson); `delegate run` refuses. Explicit verbs (`compress`, `image shrink`, `read-lines`) still work. `ctx-optimize config` lists each key's effective value and source.
+Off by default. ONE command turns it on and installs the hooks (Claude Code, Devin): `ctx-optimize config input-compress on` (text + image). Fine control: `input-compress text on|off` (tool results), `input-compress image on|off` (image shrink). `--project` = this repo only (committable), `--global` = machine-wide (the default). Check: `ctx-optimize config input-compress` (values + sources + every setting) or `ctx-optimize status` (`switches:` line while off). Off leaves hooks installed as pass-through. Results: `ctx-optimize usage --compress`. Detail: `./references/compress.md`.
 
 ## Deep guides
 

@@ -60,6 +60,7 @@ func TestDevinDoubleHookOneDecision(t *testing.T) {
 	t.Setenv("DEVIN_PROJECT_DIR", t.TempDir())
 	store := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", store)
+	seedAllOn(store)
 	writeDevinCfg(t, xdg, skills.DevinPostToolCommand)
 	body := plainLog(2000)
 	op := devinOverflow(t, body)

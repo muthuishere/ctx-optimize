@@ -10,14 +10,11 @@ import (
 
 // configSmart reads or sets compress.smart.{test_run,diagnostics,listing,collapse}
 // (ADR 51): true = on (default), false = off.
-func configSmart(args []string, g *store.GlobalConfig, storeRoot string, stdout io.Writer) error {
-	if g.Compress == nil {
-		g.Compress = &store.CompressConfig{}
+func configSmartIn(args []string, c *store.CompressConfig, save func() error, label func(string) string, stdout io.Writer) error {
+	if c.Smart == nil {
+		c.Smart = &store.CompressSmart{}
 	}
-	if g.Compress.Smart == nil {
-		g.Compress.Smart = &store.CompressSmart{}
-	}
-	s := g.Compress.Smart
+	s := c.Smart
 	fields := map[string]**bool{
 		"compress.smart.test_run": &s.TestRun, "compress.smart.diagnostics": &s.Diagnostics,
 		"compress.smart.listing": &s.Listing, "compress.smart.collapse": &s.Collapse,
@@ -44,9 +41,9 @@ func configSmart(args []string, g *store.GlobalConfig, storeRoot string, stdout 
 		return fmt.Errorf("%s must be true or false", args[0])
 	}
 	*p = &v
-	if err := store.SaveGlobalConfig(storeRoot, g); err != nil {
+	if err := save(); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s = %t\n", args[0], v)
+	fmt.Fprintf(stdout, "%s = %t\n", label(args[0]), v)
 	return nil
 }

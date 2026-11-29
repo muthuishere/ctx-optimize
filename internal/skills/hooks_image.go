@@ -3,7 +3,6 @@ package skills
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -20,7 +19,7 @@ func InstallClaudePreToolImage() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	p := filepath.Join(home, ".claude", "settings.json")
+	p := ClaudeSettingsPath(home)
 	moved, err := upgradePreToolMatcher(p)
 	if err != nil {
 		return p, false, err

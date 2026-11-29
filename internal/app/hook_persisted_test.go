@@ -12,6 +12,7 @@ import (
 
 func postWith(t *testing.T, store string, resp map[string]any, transcript string) string {
 	t.Helper()
+	seedAllOn(store)
 	b, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "seq 1 20000"}, "tool_response": resp, "transcript_path": transcript})
 	var out bytes.Buffer
 	_ = cmdHook([]string{"post-tool", "--store", store}, &out, bytes.NewReader(b))

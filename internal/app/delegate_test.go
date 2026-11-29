@@ -17,6 +17,7 @@ import (
 func TestDelegateStatusUnconfiguredAndNoRunWithoutConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"output_delegation":"on"}`), 0o644) // ships dark
 	var out, errb strings.Builder
 	if code := Run([]string{"delegate", "status"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "not configured") {
 		t.Fatalf("status: %d %q %q", code, out.String(), errb.String())
@@ -34,6 +35,7 @@ func TestDelegateRefusesToRecurse(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
 	t.Setenv(delegateDepthEnv, "1")
+	os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"output_delegation":"on"}`), 0o644)
 	modelConfig(t, root, "worker:\n  base_url: http://127.0.0.1:1/v1\n  style: openai\n  model: m\n")
 	var out, errb strings.Builder
 	if code := Run([]string{"delegate", "run", "--task-file", "x"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "recurse") {
