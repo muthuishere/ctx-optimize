@@ -74,6 +74,8 @@ ctx-optimize config instructions AGENTS --project  # this repo, committable
 **When**: you want different agent files targeted, or per-repo pinning.
 Keys: `instructions`, `skills`, `hooks` (each `CLAUDE|AGENTS|ALL|NONE`).
 
+To keep ctx-optimize out of a repo's agent files entirely, run `ctx-optimize config instructions false --project` (commit `.ctxoptimize/config.json`): `init`/`up` then write no pointer block and no `.ctxoptimize/instructions.md`. For one run, `up --instructions NONE` does the same. An unchanged card is never rewritten.
+
 **Compression is OFF until you turn it on** (`on|off`; also accepts true/false/1/0/yes/no, always prints on|off).
 One command, and it installs the hooks for you:
 

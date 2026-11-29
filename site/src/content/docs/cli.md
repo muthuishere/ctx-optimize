@@ -520,7 +520,7 @@ ctx-optimize config instructions AGENTS --project # pin for THIS repo — commit
 
 | key | values | controls |
 |---|---|---|
-| instructions | `CLAUDE` · `AGENTS` · `ALL` (default) · `NONE` | Which instruction files `init` writes the pointer block into: `CLAUDE.md`, `AGENTS.md`, both, or don't touch the repo at all. The block is marker-fenced — your surrounding content is never modified, and re-init never duplicates it. |
+| instructions | `CLAUDE` · `AGENTS` · `ALL` (default) · `NONE` | Which instruction files `init` writes the pointer block into: `CLAUDE.md`, `AGENTS.md`, both, or don't touch the repo at all. The block is marker-fenced — your surrounding content is never modified, and re-init never duplicates it. To opt a repo out entirely: `ctx-optimize config instructions false --project` (commit it) — no pointer block, no `.ctxoptimize/instructions.md`; `up --instructions NONE` does it for one run. |
 | skills | `CLAUDE` · `AGENTS` · `ALL` (default) | Which skill directories `install --skills` writes: `~/.claude/skills` (Claude Code, Copilot), `~/.agents/skills` (the cross-CLI SKILL.md standard), or both. |
 | hooks | `CLAUDE` · `AGENTS` · `ALL` (default) · `NONE` | Which platforms' prompt-hook files `install` writes: the Claude hook (`~/.claude/settings.json`), the AGENTS-family hooks (codex `~/.codex/hooks.json`, copilot), both, or none. **Devin never needs a hook file** — it reads the Claude hook *and* AGENTS.md natively, and the install report says which lane covers it. |
 

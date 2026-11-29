@@ -19,5 +19,6 @@ Asking questions is automatic — scope follows your cwd:
 - Cross-module edge analysis needs a merged store — offer
   `ctx-optimize merge <mod>... --into <name>` only when the user wants one
   graph; it is never automatic.
+- Linked git worktrees: each has its own store (`<name>--wt-<id>`); run `ctx-optimize up` inside the worktree — modules are reused from a sibling store when git proves them unchanged (`reused (linked|copied) from …`), else gathered. Never point a worktree at the main store.
 - The unified wiki starts at the root store's `wiki/index.md` (the
   navigator); each module keeps its own full wiki.
