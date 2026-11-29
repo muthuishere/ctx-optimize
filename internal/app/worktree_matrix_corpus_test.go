@@ -160,7 +160,9 @@ func TestWorktreeMatrixCorpora(t *testing.T) {
 					t.Fatalf("corpus scenario %q is not in wtmScenarios", id)
 				}
 				t.Run(id, func(t *testing.T) {
-					pendingADR(t, sc.group)
+					if !wtmImplemented[sc.group] {
+						pendingADR(t, sc.group)
+					}
 					w.t = t
 					sc.run(t, w)
 					if sc.dirtiesMain {

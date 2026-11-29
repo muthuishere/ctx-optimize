@@ -10,8 +10,45 @@ package app
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 )
+
+// wtmGoldenFiles loads a committed golden repo (internal/golden/testdata/repos)
+// as a fixture file map, so the cross-module pins (imports, boundaries,
+// deplinks) run on the repos the golden suite already trusts.
+func wtmGoldenFiles(name string) map[string]string {
+	root := filepath.Join("..", "golden", "testdata", "repos", name)
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		files[filepath.ToSlash(rel)] = string(b)
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+	return files
+}
+
+// wtmAppendAll returns a commit that appends one line to each named file of
+// base, so the files change together (co_changed_with needs 3 shared commits).
+func wtmAppendAll(base map[string]string, line string, paths ...string) map[string]string {
+	out := map[string]string{}
+	for _, p := range paths {
+		out[p] = base[p] + line
+	}
+	return out
+}
 
 func genGo(pkg, prefix string, n int) string {
 	var b strings.Builder
@@ -181,5 +218,60 @@ func wtmFixtures() []*wtmFixture {
 			editFile: "docs/notes.md", editAppend: "\n## Edited probe\n\nAdded after the commit.\n", editModule: ".",
 			ignoredFile: "tmpgen/gen.md", ignoredBody: "# Generated\n\nHidden by gitignore.\n", ignoreRule: "tmpgen/",
 		},
+		wtmGoldenFixtureMultimod(),
+		wtmGoldenFixtureBoundary(),
+	}
+}
+
+// wtmGoldenFixtureMultimod: the golden multi-module repo, with its committed
+// config (named modules, one multi-path module spanning src/ and tests/, three
+// languages). A module's label and store dir are its path (Billing, being
+// multi-path, its name). Billing re-gathers on every edit anywhere: its tree
+// signature is taken over the whole root (regatherExtra).
+func wtmGoldenFixtureMultimod() *wtmFixture {
+	files := wtmGoldenFiles("multimod")
+	c2 := map[string]string{}
+	c3 := map[string]string{}
+	for k, v := range wtmAppendAll(files, "\n// c2\n", "services/api/main.go", "web/ui/app.js") {
+		c2[k] = v
+	}
+	for k, v := range wtmAppendAll(files, "\n# c2\n", "services/api/Makefile") {
+		c2[k] = v
+	}
+	c2["web/ui/package.json"] = files["web/ui/package.json"] + "\n"
+	for k, v := range wtmAppendAll(files, "\n// c2\n// c3\n", "services/api/main.go", "web/ui/app.js") {
+		c3[k] = v
+	}
+	for k, v := range wtmAppendAll(files, "\n# c2\n# c3\n", "services/api/Makefile") {
+		c3[k] = v
+	}
+	c3["web/ui/package.json"] = files["web/ui/package.json"] + "\n\n"
+	return &wtmFixture{
+		name: "golden-multimod", dirName: "multimod", pinned: "goldenmm",
+		files: files, later: []map[string]string{c2, c3},
+		modules:  []string{"Billing", "services/api", "web/ui"},
+		touched:  []string{"services/api", "web/ui"},
+		editFile: "services/api/main.go", editAppend: "\nfunc EditedProbe() { validateOrder() }\n",
+		editModule: "services/api", regatherExtra: []string{"Billing"},
+		ignoredFile: "web/ui/tmpgen/gen.js", ignoredBody: "function generated() {}\n", ignoreRule: "tmpgen/",
+	}
+}
+
+// wtmGoldenFixtureBoundary: the golden boundary repo (Go, TypeScript and Python
+// calling out over http, config and processes) with its machine-readable
+// boundaries.json, so port nodes and boundary edges are compared too.
+func wtmGoldenFixtureBoundary() *wtmFixture {
+	files := wtmGoldenFiles("boundary")
+	pair := []string{"web/app.ts", "web/client.ts"}
+	return &wtmFixture{
+		name: "golden-boundary", dirName: "boundary",
+		files: files,
+		later: []map[string]string{
+			wtmAppendAll(files, "\n// c2\n", pair...),
+			wtmAppendAll(files, "\n// c2\n// c3\n", pair...),
+		},
+		touched:  []string{"."},
+		editFile: "api/main.go", editAppend: "\nfunc EditedProbe() {}\n", editModule: ".",
+		ignoredFile: "web/tmpgen/gen.ts", ignoredBody: "export function generated(): number { return 1; }\n", ignoreRule: "tmpgen/",
 	}
 }

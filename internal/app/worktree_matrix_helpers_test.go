@@ -54,6 +54,12 @@ import (
 // comma list of group ids ("A1,A2"). Unset = skip.
 const wtmPendingEnv = "CTX_OPTIMIZE_WORKTREE_PENDING"
 
+// wtmImplemented lists the ADR groups the build now delivers (PR #39: A1 own
+// key per linked worktree, A1b one resolution, A1c nested checkouts skipped, A2
+// freshness includes the checkout, GAP the nested non-dot worktree). Their
+// leaves run; the rest still skip through pendingADR until their PR lands.
+var wtmImplemented = map[string]bool{"A1": true, "A2": true, "GAP": true}
+
 const wtmADR = "openspec/changes/2026-11-29-worktree-aware-store/proposal.md"
 
 // pendingADR is THE one skip helper for behaviour the ADR asks for and the
@@ -210,9 +216,10 @@ type wtmFixture struct {
 	modules []string // module dirs of a multi-module fixture (sorted), else nil
 	touched []string // module labels whose content differs between c1 and head ("." = single module)
 
-	editFile, editAppend string // uncommitted edit (appended text) inside editModule
-	editModule           string // module label the edit belongs to ("." single)
-	ignoredFile          string // untracked, gitignored by c1's .gitignore; created before main's first gather
+	editFile, editAppend string   // uncommitted edit (appended text) inside editModule
+	editModule           string   // module label the edit belongs to ("." single)
+	regatherExtra        []string // modules that also re-gather on ANY edit (a multi-path module's tree signature spans the whole root: today's behaviour, pinned so B0 can improve it deliberately)
+	ignoredFile          string   // untracked, gitignored by c1's .gitignore; created before main's first gather
 	ignoredBody          string
 	ignoreRule           string // the .gitignore line that hides ignoredFile
 }
@@ -345,40 +352,11 @@ func (w *wtmWorld) fresh(dir string) (string, int) {
 	return wtmRun("fresh", "--path", dir, "--store", w.store)
 }
 
-// wtmEmulateEnv switches worktree() to a SELF-CHECK mode: instead of a linked
-// worktree it makes a plain clone whose uncommitted config.json carries a
-// distinct store name, which is what A1 would give a worktree. With it set,
-// the pending scenarios that need only A1 can be run to prove the TESTS can
-// go green (it says nothing about the product). B0 / C1 / A2 stay red.
-const wtmEmulateEnv = "CTX_OPTIMIZE_WORKTREE_EMULATE_A1"
-
 // worktree creates a linked worktree directory root/<name> at ref.
 func (w *wtmWorld) worktree(name, ref string, detach bool) string {
 	w.t.Helper()
 	w.seq++
 	p := filepath.Join(w.root, name)
-	if os.Getenv(wtmEmulateEnv) == "1" && !w.fx.noInit {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			w.t.Fatal(err)
-		}
-		wtmGit(w.t, w.root, "clone", "-q", "--local", w.main, p)
-		wtmGit(w.t, p, "checkout", "-q", "--detach", ref)
-		cfgPath := filepath.Join(p, ".ctxoptimize", "config.json")
-		var cfg map[string]any
-		b, err := os.ReadFile(cfgPath)
-		if err != nil {
-			w.t.Fatal(err)
-		}
-		if err := json.Unmarshal(b, &cfg); err != nil {
-			w.t.Fatal(err)
-		}
-		cfg["name"] = fmt.Sprintf("%s--wt-emu%d", w.fx.key(), w.seq)
-		nb, _ := json.MarshalIndent(cfg, "", "  ")
-		if err := os.WriteFile(cfgPath, append(nb, '\n'), 0o644); err != nil {
-			w.t.Fatal(err)
-		}
-		return wtmReal(w.t, p)
-	}
 	if detach {
 		wtmGit(w.t, w.main, "worktree", "add", "-q", "--detach", p, ref)
 	} else {

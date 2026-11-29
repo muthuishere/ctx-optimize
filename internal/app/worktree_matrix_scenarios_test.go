@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -219,8 +220,10 @@ func wtmExpectRegathered(t *testing.T, w *wtmWorld, out string) {
 	t.Helper()
 	if len(w.fx.modules) > 0 {
 		got := wtmRegathered(out)
-		if strings.Join(got, ",") != w.fx.editModule {
-			t.Fatalf("re-gathered modules = %v, want exactly [%s]\n%s", got, w.fx.editModule, out)
+		want := append([]string{w.fx.editModule}, w.fx.regatherExtra...)
+		sort.Strings(want)
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("re-gathered modules = %v, want exactly %v\n%s", got, want, out)
 		}
 		return
 	}

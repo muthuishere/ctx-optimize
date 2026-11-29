@@ -287,7 +287,13 @@ func TestWorktreeMatrixLinkedWorktreePins(t *testing.T) {
 	gatherAlone := func(t *testing.T, w *wtmWorld, wt string) map[string]string {
 		store := filepath.Join(w.root, fmt.Sprintf("wt-store-%d", w.seq))
 		wtmOK(t, "up", "--path", wt, "--store", store)
-		return wtmGraph(t, store, w.fx.key())
+		// A1: the worktree gathers into its own key; the store root is separate
+		// on purpose, so it holds exactly that one.
+		dirs := wtmTopDirs(t, store)
+		if len(dirs) != 1 || !strings.HasPrefix(dirs[0], w.fx.key()+"--wt-") {
+			t.Fatalf("store dirs = %v, want one <%s>--wt-<id>", dirs, w.fx.key())
+		}
+		return wtmGraph(t, store, dirs[0])
 	}
 	for _, name := range []string{"go-single", "monorepo", "docs-manifests"} {
 		fx := wtmFixtureByName(name)
@@ -356,12 +362,24 @@ func TestWorktreeMatrixPending(t *testing.T) {
 			if len(fx.modules) > 0 {
 				scs = append(scs, wtmB0Scenarios...)
 			}
+			// The implemented groups share ONE world per fixture (build, cold
+			// gather and oracle clone once, not once per scenario): scenarios that
+			// edit main restore it (resetMain) as the corpus tier does. Groups still
+			// pending build their own, as the PR that lands them needs.
+			shared := wtmBuild(t, fx)
 			for _, sc := range scs {
 				sc := sc
 				t.Run(sc.id, func(t *testing.T) {
-					pendingADR(t, sc.group)
-					w := wtmBuild(t, fx)
-					sc.run(t, w)
+					if !wtmImplemented[sc.group] {
+						pendingADR(t, sc.group)
+						sc.run(t, wtmBuild(t, fx))
+						return
+					}
+					shared.t = t
+					sc.run(t, shared)
+					if sc.dirtiesMain {
+						shared.resetMain()
+					}
 				})
 			}
 		})
@@ -400,7 +418,6 @@ func TestWorktreeMatrixEdgeCases(t *testing.T) {
 	fx := wtmFixtureByName("go-single")
 
 	t.Run("detached-head-worktree", func(t *testing.T) {
-		pendingADR(t, "A1")
 		w := wtmBuild(t, fx)
 		wt := w.worktree("wt-detached", w.base(), true)
 		if head := strings.TrimSpace(wtmGit(t, wt, "rev-parse", "--abbrev-ref", "HEAD")); head != "HEAD" {
@@ -410,14 +427,12 @@ func TestWorktreeMatrixEdgeCases(t *testing.T) {
 	})
 
 	t.Run("worktree-path-with-spaces", func(t *testing.T) {
-		pendingADR(t, "A1")
 		w := wtmBuild(t, fx)
 		wt := w.worktree("wt with  spaces", w.base(), false)
 		wtmWorktreeLeaf(t, w, wt, "base")
 	})
 
 	t.Run("worktree-nested-inside-the-main-checkout", func(t *testing.T) {
-		pendingADR(t, "A1")
 		w := wtmBuild(t, fx)
 		mainBefore := wtmGraph(t, w.store, w.mainKey())
 		wt := filepath.Join(w.main, ".worktrees", "inner")
@@ -433,7 +448,6 @@ func TestWorktreeMatrixEdgeCases(t *testing.T) {
 	// main's gather swallows the whole nested checkout (28 nodes instead of
 	// 16 on the go fixture). Selected with the group id GAP.
 	t.Run("worktree-nested-in-a-non-dot-directory-is-not-part-of-mains-graph", func(t *testing.T) {
-		pendingADR(t, "GAP")
 		w := wtmBuild(t, fx)
 		before := wtmGraph(t, w.store, w.mainKey())
 		wtmGit(t, w.main, "worktree", "add", "-q", "--detach", filepath.Join(w.main, "wtnested", "n2"), w.base())
@@ -444,7 +458,6 @@ func TestWorktreeMatrixEdgeCases(t *testing.T) {
 	})
 
 	t.Run("two-repos-whose-worktree-directories-share-a-basename", func(t *testing.T) {
-		pendingADR(t, "A1")
 		a, b := *wtmFixtureByName("go-single"), *wtmFixtureByName("ts-single")
 		a.name, a.noInit, a.dirName = "go-alpha", true, "alpha"
 		b.name, b.noInit, b.dirName = "ts-beta", true, "beta"
