@@ -95,6 +95,8 @@ export function parseClaudeStream(out) {
     skill_called: tools.some(t => t.name === 'Skill'),
     delegate_run: tools.some(isDel), delegate_run_in_child: tools.some(t => isDel(t) && t.parent), delegate_verify: tools.some(t => t.name === 'Bash' && /delegate verify/.test(JSON.stringify(t.input))),
     subagent_used: sub, by_model: byModel,
+    model_cost: Object.fromEntries(Object.entries(result.modelUsage || {}).map(([k, v]) => [k, v.costUSD])),
+    ext_calls: tools.filter(t => t.name === 'Bash' && /askx-writer|delegate (run|verify)/.test(JSON.stringify(t.input))).map(t => ({ p: t.parent ? 1 : 0, e: t.error ? 1 : 0, bytes: t.bytes, timeout: t.input?.timeout, bg: t.input?.run_in_background ? 1 : 0, w: /askx-writer/.test(JSON.stringify(t.input)) ? 'writer' : /delegate run/.test(JSON.stringify(t.input)) ? 'dr' : 'dv' })),
     spawns: tools.filter(t => t.name === 'Agent' || t.name === 'Task').map(t => ({ type: t.input?.subagent_type, model: t.input?.model, bytes_back: t.bytes, prompt_chars: (t.input?.prompt || '').length })),
   };
 }
