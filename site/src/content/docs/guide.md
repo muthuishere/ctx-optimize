@@ -74,7 +74,7 @@ git worktree add ../feat -b feat
 cd ../feat && ctx-optimize up      # store ready: ~/ctxoptimize/myrepo--wt-feat
 ```
 
-For you: a worktree on another commit never reads or overwrites main's graph, and `up`, `fresh` and `status` judge the tree you are in. The first `up` in a worktree is a full gather.
+For you: a worktree on another commit never reads or overwrites main's graph, and `up`, `fresh` and `status` judge the tree you are in. The first `up` in a worktree reuses the modules of the repo's existing store when git proves them unchanged (linked at the same commit, copied at another), and otherwise is a full gather.
 
 For your agent: it reads the store of the checkout it runs in. Nothing to configure. `init` in a worktree writes the repo's name, not the directory's, into a new config.
 
