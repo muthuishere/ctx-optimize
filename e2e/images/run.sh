@@ -11,6 +11,7 @@
 # Usage: bash e2e/images/run.sh               (whole matrix)
 #        CASES='claude-tool-.*' bash e2e/images/run.sh   (regex over host-arrival-tech)
 set -u
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-img.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}; CASES=${CASES:-.*}
@@ -36,6 +37,7 @@ log "work dir: $WORK"
 # throwaway HOME / XDG_CONFIG_HOME, and merge them with the logging hook below. Techs named "product" use these.
 mkdir -p "$WORK/bin" "$WORK/home" "$WORK/xdg" "$WORK/store"
 ( cd "$REPO" && go build -o "$WORK/bin/ctx-optimize" ./cmd/ctx-optimize ) || { log "go build failed"; exit 1; }
+ctxo_pin_claude_dir "$WORK/home/.claude"
 HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg" CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 \
   || { log "install failed:"; cat "$WORK/install.log"; exit 1; }
 PRODPATH="$WORK/bin:$PATH"

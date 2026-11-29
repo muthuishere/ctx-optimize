@@ -5,6 +5,7 @@
 # Runs inside the klark session KLARK_SESSION (default ctx-optimize0test). Real installer hooks, temp HOME.
 # Usage: bash e2e/compress/json_run.sh      HOSTS=claude bash e2e/compress/json_run.sh
 set -u
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-json.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}
@@ -18,6 +19,7 @@ k() { klark --session "$KS" "$@"; }
 log "# json-outline e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  work $WORK"
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize) || { log "build failed"; exit 1; }
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
+ctxo_pin_claude_dir "$H/.claude"
 HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json"
 BIN="$BIN" python3 - "$X/devin/config.json" "$WORK/devin-cfg.json" <<'PY'

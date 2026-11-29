@@ -1,0 +1,73 @@
+// Package testpin keeps a test binary away from the developer's real machine.
+// The Claude and Devin settings resolvers read HOME, XDG_CONFIG_HOME and
+// CLAUDE_CONFIG_DIR; a test that inherits them from the shell writes the real
+// settings files (2026-11-29 incident). A package's TestMain calls Pin before
+// anything runs, and a guard test calls Inside on every resolved path.
+package testpin
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var (
+	// Root is the temp tree every pinned variable points into.
+	Root string
+	// RealHome is the developer's home as inherited, kept only to assert nothing resolves under it.
+	RealHome string
+)
+
+// Pin points HOME, XDG_CONFIG_HOME, CTX_OPTIMIZE_STORE into a fresh temp tree and
+// sets CLAUDE_CONFIG_DIR to the empty string (the resolver then falls back to
+// HOME/.claude, inside the tree). It returns the cleanup to defer.
+func Pin() func() {
+	RealHome, _ = os.UserHomeDir()
+	r, err := os.MkdirTemp("", "ctxo-testpin-")
+	if err != nil {
+		panic(err)
+	}
+	if rr, err := filepath.EvalSymlinks(r); err == nil {
+		r = rr
+	}
+	Root = r
+	os.Setenv("HOME", filepath.Join(r, "home"))
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(r, "xdg"))
+	os.Setenv("CLAUDE_CONFIG_DIR", "")
+	os.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(r, "store"))
+	os.MkdirAll(filepath.Join(r, "home"), 0o755)
+	return func() { os.RemoveAll(r) }
+}
+
+// resolve makes path absolute and follows symlinks through its longest existing ancestor.
+func resolve(path string) string {
+	p, _ := filepath.Abs(path)
+	rest := ""
+	for q := p; ; q = filepath.Dir(q) {
+		if rq, err := filepath.EvalSymlinks(q); err == nil {
+			return filepath.Join(rq, rest)
+		}
+		rest = filepath.Join(filepath.Base(q), rest)
+		if filepath.Dir(q) == q {
+			return p
+		}
+	}
+}
+
+// Inside fails the test when path is outside the temp tree of this test run
+// (the pinned Root or the test's own t.TempDir) or under the real home.
+func Inside(t *testing.T, label, path string) {
+	t.Helper()
+	if path == "" {
+		t.Fatalf("%s resolved to an empty path", label)
+	}
+	p := resolve(path)
+	tmp, _ := filepath.EvalSymlinks(os.TempDir())
+	if RealHome != "" && (p == RealHome || strings.HasPrefix(p, RealHome+string(os.PathSeparator))) {
+		t.Fatalf("%s resolves to %s, under the real home %s", label, p, RealHome)
+	}
+	if !strings.HasPrefix(p, tmp+string(os.PathSeparator)) {
+		t.Fatalf("%s resolves to %s, outside the temp root %s", label, p, tmp)
+	}
+}

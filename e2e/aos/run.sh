@@ -8,8 +8,9 @@
 # Usage: sh e2e/aos/run.sh            (all scenarios)
 #        SCENARIOS="compress firstrun verify" sh e2e/aos/run.sh
 set -u
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-e2e.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-e2e.XXXXXX"); WORK=$(cd "$WORK" && pwd -P); ctxo_pin_claude_dir "$WORK/claude-cfg"
 BIN="$WORK/bin/ctx-optimize"
 KS=${KLARK_SESSION:-ctx-optimize0test}; FX="$WORK/fx"; ST="$WORK/store"; WS=""
 OUT="$REPO/e2e/results/$(date +%Y-%m-%d)-$$.md"
@@ -103,7 +104,7 @@ if echo "$SCENARIOS" | grep -q matrix; then
 	MF="$WORK/mfx"; mkdir -p "$MF"
 	(cd "$MF" && git init -q 2>/dev/null; echo "# matrix fixture" > README.md; seq 1 3000 | sed 's/$/ item of sample text/' > big.txt)
 	MFP=$(cd "$MF" && pwd -P)
-	PD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(echo "$MFP" | sed 's|/|-|g')"
+	PD="${CTXO_REAL_CCD:-$HOME/.claude}/projects/$(echo "$MFP" | sed 's|/|-|g')"
 	cat > "$WORK/sum.js" <<'JS'
 const fs = require('fs'); let t = 0;
 const f = process.argv[2];

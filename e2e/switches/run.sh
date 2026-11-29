@@ -15,7 +15,7 @@
 # Each cell runs REPS times (default 2); passes once + fails once = FLAKY = failure.
 # Usage: bash e2e/switches/run.sh              (all)   HOSTS=claude CELLS="A ON" REPS=1 bash e2e/switches/run.sh
 set -u
-unset CLAUDE_CONFIG_DIR   # host-side commands must never reach the owner's real Claude config dir
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 export PYTHONDONTWRITEBYTECODE=1
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-sw.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
@@ -29,6 +29,7 @@ trap 'for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; [ -n "$
 
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize && go build -o "$WORK/bin/ctx-optimize-adapters" ./cmd/ctx-optimize-adapters) || { log "build failed"; exit 1; }
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
+ctxo_pin_claude_dir "$H/.claude"
 HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
 # the pane's shell rc puts an installed ctx-optimize ahead of PATH: pin the hooks to the binary built here
 pin_hooks() { # $1 home $2 xdg $3 out-claude-settings $4 out-devin-cfg [$5 claude settings source]

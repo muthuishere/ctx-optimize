@@ -3,11 +3,16 @@ package skills
 import (
 	"os"
 	"testing"
+
+	"github.com/muthuishere/ctx-optimize/internal/testpin"
 )
 
-// A developer's own CLAUDE_CONFIG_DIR must never redirect a test's hook writes
-// into a real Claude config directory: tests that want it set it themselves.
+// HOME, XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR and the store root are pinned into a
+// temp tree for the whole test binary: a developer's own shell environment can
+// never reach a real Claude or Devin config (see internal/testpin).
 func TestMain(m *testing.M) {
-	os.Unsetenv("CLAUDE_CONFIG_DIR")
-	os.Exit(m.Run())
+	cleanup := testpin.Pin()
+	code := m.Run()
+	cleanup()
+	os.Exit(code)
 }
