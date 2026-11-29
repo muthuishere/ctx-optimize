@@ -198,6 +198,11 @@ type Config struct {
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
 	All              string `json:"all,omitempty"`
+
+	// Per-result compression tuning for this repo (config input-compress <word> <n> --project);
+	// beats the global value for lines, bytes, line_bytes, max_lines, image_max_edge and smart.*.
+	// keep_days and max_store_mb are store-wide and are only honoured from the global config.
+	Compress *store.CompressConfig `json:"compress,omitempty"`
 }
 
 // InstructionsChoice is the "instructions" config key: the pointer-file

@@ -321,7 +321,7 @@ ctx-optimize config input-compress                # everything, with sources
 ctx-optimize config input-compress max-lines 60   # a setting
 ```
 
-Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
+Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
 
 ### remote
 

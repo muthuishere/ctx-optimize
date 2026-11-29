@@ -102,18 +102,21 @@ func configSwitch(f *flags, storeRoot string, gc *store.GlobalConfig, sc *scope,
 // bare-command listing, the wrong-word error and the accepted words are all
 // generated from it, so they cannot drift (TestInputCompressTableAgrees).
 // Stored names (dotted CLI spelling, JSON key) are unchanged.
-var tuningKeys = []struct{ word, dotted, def, rng, desc string }{
-	{"lines", "compress.lines", "25", "whole number, 0 = default", "outputs up to this many lines pass through untouched"},
-	{"bytes", "compress.bytes", "8192", "bytes, 0 = default", "...unless longer than this many bytes (long lines)"},
-	{"line-bytes", "compress.line_bytes", "400", "bytes, 0 = default", "a preview line longer than this is clipped"},
-	{"max-lines", "compress.max_lines", "100", "lines, 0 = default", "preview budget in lines"},
-	{"keep-days", "compress.keep_days", "7", "days, 0 = default", "saved outputs older than this are removed"},
-	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first"},
-	{"image-max-edge", "compress.image_max_edge", "1024", "pixels, 0 = default", "a read image is shrunk to this long edge"},
-	{"smart-test-run", "compress.smart.test_run", "true", "true|false", "test-run aware preview"},
-	{"smart-diagnostics", "compress.smart.diagnostics", "true", "true|false", "compiler/linter diagnostics preview"},
-	{"smart-listing", "compress.smart.listing", "true", "true|false", "file-listing preview"},
-	{"smart-collapse", "compress.smart.collapse", "true", "true|false", "collapse repeated lines"},
+var tuningKeys = []struct {
+	word, dotted, def, rng, desc string
+	proj                         bool // may be set per repo (--project); false = store-wide, global only
+}{
+	{"lines", "compress.lines", "25", "whole number, 0 = default", "outputs up to this many lines pass through untouched", true},
+	{"bytes", "compress.bytes", "8192", "bytes, 0 = default", "...unless longer than this many bytes (long lines)", true},
+	{"line-bytes", "compress.line_bytes", "400", "bytes, 0 = default", "a preview line longer than this is clipped", true},
+	{"max-lines", "compress.max_lines", "100", "lines, 0 = default", "preview budget in lines", true},
+	{"keep-days", "compress.keep_days", "7", "days, 0 = default", "saved outputs older than this are removed", false},
+	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first", false},
+	{"image-max-edge", "compress.image_max_edge", "1024", "pixels, 0 = default", "a read image is shrunk to this long edge", true},
+	{"smart-test-run", "compress.smart.test_run", "true", "true|false", "test-run aware preview", true},
+	{"smart-diagnostics", "compress.smart.diagnostics", "true", "true|false", "compiler/linter diagnostics preview", true},
+	{"smart-listing", "compress.smart.listing", "true", "true|false", "file-listing preview", true},
+	{"smart-collapse", "compress.smart.collapse", "true", "true|false", "collapse repeated lines", true},
 }
 
 func tuningWords() []string {
@@ -150,10 +153,10 @@ func inputCompressHelp() string {
 		pad + "image compression, OFF by default; on installs the hooks (Claude Code,\n" +
 		pad + "Devin), off leaves them as pass-through; no value lists everything\n" +
 		pad + "input-compress <key> [<value>] — keys: " + strings.Join(tuningWords(), ", ") + "\n" +
-		pad + "(on/off take --project (this repo) or --global (default); settings are global)"
+		pad + "(--project = this repo, --global = machine, the default; keep-days and max-store-mb are machine-only)"
 }
 
-func printInputCompress(w io.Writer, st switches.State, gc *store.GlobalConfig) {
+func printInputCompress(w io.Writer, st switches.State, gc *store.GlobalConfig, pc *project.Config) {
 	for _, k := range []string{switches.InputCompression, switches.ImageCompression} {
 		r := st.Effective(k)
 		v := "off"
@@ -162,20 +165,17 @@ func printInputCompress(w io.Writer, st switches.State, gc *store.GlobalConfig) 
 		}
 		fmt.Fprintf(w, "%s = %s  (%s)\n", switches.Display(k), v, r.Source)
 	}
-	fmt.Fprintln(w, "\nsettings (global; 0 restores the default):")
+	fmt.Fprintln(w, "\nsettings (0 restores the default; \"repo\" words accept --project, \"machine\" words are global only):")
 	for _, k := range tuningKeys {
-		var sb strings.Builder
-		cur := k.def
-		if err := configCompress([]string{k.dotted}, gc, "", &sb); err == nil {
-			cur = strings.TrimSpace(sb.String())
+		cur, src := effectiveTuning(gc, pc, k.word, k.dotted)
+		if src == "default" {
+			cur = k.def
 		}
-		src := "global"
-		if cur == "0" {
-			cur, src = k.def, "default"
-		} else if cur == k.def {
-			src = "default"
+		scope := "machine"
+		if k.proj {
+			scope = "repo"
 		}
-		fmt.Fprintf(w, "  input-compress %-18s = %-6s (default %s · %s · %s) %s\n", k.word, cur, k.def, k.rng, src, k.desc)
+		fmt.Fprintf(w, "  input-compress %-18s = %-6s (default %s · %s · %s · %s) %s\n", k.word, cur, k.def, k.rng, scope, src, k.desc)
 	}
 	fmt.Fprintf(w, "\nusage:\n%s\nresults: ctx-optimize usage --compress · ctx-optimize status\n", inputCompressUsage())
 }
@@ -186,24 +186,11 @@ func printInputCompress(w io.Writer, st switches.State, gc *store.GlobalConfig) 
 func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *scope, pc *project.Config, toProject bool, stdout io.Writer) error {
 	rest := f.args[1:]
 	if len(rest) == 0 { // bare: everything available, self-explaining
-		printInputCompress(stdout, switches.Load(storeRoot, sc.rootDir), gc)
+		printInputCompress(stdout, switches.Load(storeRoot, sc.rootDir), gc, pc)
 		return nil
 	}
 	if dotted, ok := tuningDotted(rest[0]); ok { // input-compress max-lines [N]
-		if toProject {
-			return fmt.Errorf("%s is a machine-wide setting — use --global (the default), not --project", rest[0])
-		}
-		args := append([]string{dotted}, rest[1:]...)
-		file := filepath.Join(storeRoot, "config.json")
-		before := audit.FileHash(file)
-		if err := configCompress(args, gc, storeRoot, stdout); err != nil {
-			return err
-		}
-		if len(args) >= 2 {
-			audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1], Target: file,
-				BeforeHash: before, AfterHash: audit.FileHash(file)})
-		}
-		return nil
+		return configTuning(f, rest, dotted, storeRoot, gc, sc, pc, toProject, stdout)
 	}
 	keys := []string{switches.InputCompression, switches.ImageCompression}
 	single := false
@@ -306,8 +293,8 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 		var settings string
 		switch plat {
 		case "claude":
-			settings = filepath.Join(home, ".claude", "settings.json")
-			_, derr := os.Stat(filepath.Join(home, ".claude"))
+			settings = skills.ClaudeSettingsPath(home)
+			_, derr := os.Stat(filepath.Dir(settings))
 			found = skills.OnPath("claude") || derr == nil
 			if found && !allowed["claude"] {
 				fmt.Fprintf(stdout, "claude   hooks skipped (config hooks = %s) — install them yourself: %s\n", strings.ToUpper(orAll(hooksChoice)), manual)
@@ -367,4 +354,128 @@ func hookSwitchOn(args []string, key, cwd string) bool {
 		cwd, _ = os.Getwd()
 	}
 	return switches.Enabled(root, cwd, key)
+}
+
+// tuningLabel spells a dotted key as the user-facing word, for echoes.
+func tuningLabel(dotted string) string {
+	for _, k := range tuningKeys {
+		if k.dotted == dotted {
+			return "input-compress " + k.word
+		}
+	}
+	return dotted
+}
+
+func tuningProj(word string) bool {
+	for _, k := range tuningKeys {
+		if k.word == word {
+			return k.proj
+		}
+	}
+	return false
+}
+
+// tuningValue reads one setting from a CompressConfig ("" when it holds none).
+func tuningValue(c *store.CompressConfig, dotted string) string {
+	if c == nil {
+		return ""
+	}
+	cp := *c
+	var sb strings.Builder
+	if err := configCompressIn([]string{dotted}, &cp, nil, func(s string) string { return s }, &sb); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(sb.String())
+}
+
+// configTuning is `config input-compress <word> [value] [--project|--global]`.
+// Set: global by default, --project writes the repo's config (only for the
+// per-result words). Read: no flag = effective (project beats global), a flag = that file only.
+func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.GlobalConfig, sc *scope, pc *project.Config, toProject bool, stdout io.Writer) error {
+	args := append([]string{dotted}, rest[1:]...)
+	if len(args) == 1 { // read
+		g := tuningValue(gc.Compress, dotted)
+		switch {
+		case f.bools["project"]:
+			fmt.Fprintln(stdout, orZero(tuningValue(pc.Compress, dotted)))
+		case f.bools["global"]:
+			fmt.Fprintln(stdout, orZero(g))
+		default:
+			v, _ := effectiveTuning(gc, pc, rest[0], dotted)
+			fmt.Fprintln(stdout, orZero(v))
+		}
+		return nil
+	}
+	if toProject {
+		if !tuningProj(rest[0]) {
+			return fmt.Errorf("%s is store-wide (it applies to the whole saved-output store) — set it with --global (the default), not --project", rest[0])
+		}
+		if pc.Compress == nil {
+			pc.Compress = &store.CompressConfig{}
+		}
+		file := filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName))
+		before := audit.FileHash(file)
+		save := func() error { return project.Save(sc.rootDir, pc) }
+		if err := configCompressIn(args, pc.Compress, save, func(s string) string { return tuningLabel(s) + " (project)" }, stdout); err != nil {
+			return err
+		}
+		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1] + " --project", Target: file,
+			BeforeHash: before, AfterHash: audit.FileHash(file)})
+		return nil
+	}
+	file := filepath.Join(storeRoot, "config.json")
+	before := audit.FileHash(file)
+	if gc.Compress == nil {
+		gc.Compress = &store.CompressConfig{}
+	}
+	save := func() error { return store.SaveGlobalConfig(storeRoot, gc) }
+	if err := configCompressIn(args, gc.Compress, save, tuningLabel, stdout); err != nil {
+		return err
+	}
+	audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1], Target: file,
+		BeforeHash: before, AfterHash: audit.FileHash(file)})
+	return nil
+}
+
+// tuningSet: does this config hold an explicit value for the key?
+func tuningSet(c *store.CompressConfig, dotted string) bool {
+	if c == nil {
+		return false
+	}
+	if strings.HasPrefix(dotted, "compress.smart.") {
+		if c.Smart == nil {
+			return false
+		}
+		switch dotted {
+		case "compress.smart.test_run":
+			return c.Smart.TestRun != nil
+		case "compress.smart.diagnostics":
+			return c.Smart.Diagnostics != nil
+		case "compress.smart.listing":
+			return c.Smart.Listing != nil
+		case "compress.smart.collapse":
+			return c.Smart.Collapse != nil
+		}
+		return false
+	}
+	v := tuningValue(c, dotted)
+	return v != "" && v != "0"
+}
+
+// effectiveTuning: the repo's value when it holds one (per-result words only), else the global one.
+func effectiveTuning(gc *store.GlobalConfig, pc *project.Config, word, dotted string) (string, string) {
+	if pc != nil && tuningProj(word) && tuningSet(pc.Compress, dotted) {
+		return tuningValue(pc.Compress, dotted), "project"
+	}
+	if tuningSet(gc.Compress, dotted) {
+		return tuningValue(gc.Compress, dotted), "global"
+	}
+	return "", "default"
+}
+
+func orZero(v string) string {
+	if v == "" {
+		return "0"
+	}
+	return v
 }

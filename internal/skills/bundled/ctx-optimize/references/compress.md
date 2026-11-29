@@ -39,7 +39,7 @@ Everything is OFF until switched on. When the user says "turn on compression" / 
 - On, text + image, installs the hooks if missing: `ctx-optimize config input-compress on` (add `--project` for this repo only; `--global`, the default, for the machine).
 - One half: `config input-compress text on|off` (tool results), `config input-compress image on|off` (image shrink).
 - Look: `ctx-optimize config input-compress` prints both values with their source (default / global / project), every setting with its default and range, and the usage lines; `ctx-optimize status` has a `switches:` line while any is off.
-- Settings (global): `config input-compress max-lines 100`, also lines, bytes, line-bytes, keep-days, max-store-mb, image-max-edge; 0 = default.
+- Settings: `config input-compress max-lines 100`, also lines, bytes, line-bytes, keep-days, max-store-mb, image-max-edge; 0 = default. Global by default; `--project` for this repo (not keep-days / max-store-mb).
 - Off leaves the hooks installed; they pass through and record reason `disabled`. `ctx-optimize uninstall` removes them. `compress`, `image shrink`, `read-lines`, `usage` still work when typed.
 - Project beats global; `all off` beats everything. Numbers: `ctx-optimize usage --compress`.
 

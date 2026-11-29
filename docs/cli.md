@@ -84,7 +84,7 @@ ctx-optimize config input-compress image on|off   # image shrinking only
 ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level)
 ctx-optimize config input-compress on --global    # the machine-wide default (same as no flag)
 ctx-optimize config input-compress                # every setting: value, default, range, source; usage; where results are
-ctx-optimize config input-compress max-lines 100  # a setting (global); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
+ctx-optimize config input-compress max-lines 100  # a setting (add --project for this repo; keep-days and max-store-mb are machine-only); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
 ctx-optimize config                               # every key with its effective value + source (default|global|project)
 ```
 
@@ -92,7 +92,7 @@ ctx-optimize config                               # every key with its effective
 host found (honouring the `hooks` key: `NONE` writes no hook files and prints the manual command) and prints what it did per
 host. `off` leaves the hooks installed: they pass through untouched (reason `disabled` in `compress.ndjson`);
 `ctx-optimize uninstall` removes the files. Project beats global; `all off` beats everything; an explicit key beats `all on`.
-Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
+Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, else `~/.claude/settings.json` (skills and `CLAUDE.md` stay under `~/.claude`). Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
 file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
 Manual path: `install --claude --compress` installs only the hooks and prints `run: ctx-optimize config input-compress on`.

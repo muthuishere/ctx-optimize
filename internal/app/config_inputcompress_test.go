@@ -250,8 +250,8 @@ func TestConfigInputCompressScopes(t *testing.T) {
 	if !strings.Contains(e, "mutually exclusive") {
 		t.Fatalf("both flags: %q", e)
 	}
-	if _, e := runCLI(t, 1, "config", "input-compress", "max-lines", "50", "--project", "--path", repo); !strings.Contains(e, "global") {
-		t.Fatalf("tuning is global only: %q", e)
+	if _, e := runCLI(t, 1, "config", "input-compress", "keep-days", "50", "--project", "--path", repo); !strings.Contains(e, "global") {
+		t.Fatalf("store-wide tuning is global only: %q", e)
 	}
 }
 
@@ -300,6 +300,126 @@ func TestInputCompressTableAgrees(t *testing.T) {
 	for _, f := range []string{"--project", "--global"} {
 		if !strings.Contains(out, f) || !strings.Contains(help, f) {
 			t.Errorf("%s missing from usage/help", f)
+		}
+	}
+}
+
+// ---- CLAUDE_CONFIG_DIR ----
+
+func TestClaudeConfigDirIsHonoured(t *testing.T) {
+	home := hostEnv(t)
+	dir := filepath.Join(t.TempDir(), "claude-cfg")
+	os.MkdirAll(dir, 0o755)
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	out, _ := runCLI(t, 0, "config", "input-compress", "on")
+	if strings.Contains(out, "host not found") && strings.Contains(out, "claude") {
+		t.Fatalf("claude host must be found through CLAUDE_CONFIG_DIR:\n%s", out)
+	}
+	if !strings.Contains(readFileStr(filepath.Join(dir, "settings.json")), "hook post-tool") {
+		t.Fatalf("hooks must land in CLAUDE_CONFIG_DIR/settings.json:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude")); err == nil {
+		t.Fatal("HOME/.claude must not be created when CLAUDE_CONFIG_DIR is set")
+	}
+	if a := readFileStr(filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "audit.ndjson")); !strings.Contains(a, "claude-cfg") {
+		t.Fatalf("audit target must be the settings file in the custom dir: %s", a)
+	}
+	// the manual path and uninstall use the same place
+	rc, _, errb := runWithStdin(t, "", "install", "--claude", "--compress")
+	if rc != 0 || errb != "" && strings.Contains(errb, "settings") {
+		t.Fatalf("install: %d %s", rc, errb)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err == nil {
+		t.Fatal("install wrote HOME/.claude/settings.json although CLAUDE_CONFIG_DIR is set")
+	}
+	if rc, _, _ := runWithStdin(t, "", "uninstall"); rc != 0 {
+		t.Fatal("uninstall failed")
+	}
+	if strings.Contains(readFileStr(filepath.Join(dir, "settings.json")), "ctx-optimize hook post-tool") {
+		t.Fatal("uninstall must clean CLAUDE_CONFIG_DIR/settings.json")
+	}
+}
+
+func TestClaudeConfigDirUnsetKeepsHomeClaude(t *testing.T) {
+	home := hostEnv(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	runCLI(t, 0, "config", "input-compress", "on")
+	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
+		t.Fatal("unset: hooks go to HOME/.claude/settings.json as before")
+	}
+}
+
+// ---- echo words and per-repo tuning ----
+
+func TestTuningEchoesTheNewWord(t *testing.T) {
+	hostEnv(t)
+	o, _ := runCLI(t, 0, "config", "input-compress", "max-lines", "60")
+	if strings.TrimSpace(o) != "input-compress max-lines = 60" {
+		t.Fatalf("echo: %q", o)
+	}
+	o, _ = runCLI(t, 0, "config", "input-compress", "smart-listing", "off")
+	if strings.TrimSpace(o) != "input-compress smart-listing = false" {
+		t.Fatalf("smart echo: %q", o)
+	}
+	o, _ = runCLI(t, 0, "config", "compress.max_lines", "61") // the old dotted form keeps its own echo
+	if strings.TrimSpace(o) != "compress.max_lines = 61" {
+		t.Fatalf("dotted echo: %q", o)
+	}
+}
+
+func TestTuningProjectBeatsGlobalAndHookUsesIt(t *testing.T) {
+	hostEnv(t)
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
+	runCLI(t, 0, "config", "input-compress", "on")
+	runCLI(t, 0, "config", "input-compress", "lines", "40")
+	o, _ := runCLI(t, 0, "config", "input-compress", "lines", "5000", "--project", "--path", repo)
+	if !strings.Contains(o, "input-compress lines") || !strings.Contains(o, "project") {
+		t.Fatalf("project echo: %q", o)
+	}
+	if v, _ := runCLI(t, 0, "config", "input-compress", "lines", "--path", repo); strings.TrimSpace(v) != "5000" {
+		t.Fatalf("effective: project beats global: %q", v)
+	}
+	if v, _ := runCLI(t, 0, "config", "input-compress", "lines", "--global", "--path", repo); strings.TrimSpace(v) != "40" {
+		t.Fatalf("--global read: %q", v)
+	}
+	if v, _ := runCLI(t, 0, "config", "input-compress", "lines", "--project", "--path", repo); strings.TrimSpace(v) != "5000" {
+		t.Fatalf("--project read: %q", v)
+	}
+	if !strings.Contains(readFileStr(filepath.Join(repo, ".ctxoptimize", "config.json")), "\"lines\": 5000") {
+		t.Fatal("not stored in the project file")
+	}
+	// 600 lines: the repo's 5000 lets it pass whole; elsewhere the global 40 compresses it
+	if out := runHookDefault(t, switchPayload(repo), "post-tool"); out != "" {
+		t.Fatalf("project lines=5000 must let 600 lines through: %.120q", out)
+	}
+	if out := runHookDefault(t, switchPayload(t.TempDir()), "post-tool"); !strings.Contains(out, "updatedToolOutput") {
+		t.Fatalf("outside the repo the global lines=40 applies: %.120q", out)
+	}
+	// a project edit leaves the rest of the project file intact
+	if !strings.Contains(readFileStr(filepath.Join(repo, ".ctxoptimize", "config.json")), "compress") {
+		t.Fatal("compress block missing")
+	}
+}
+
+func TestTuningStoreWideWordsStayGlobalOnly(t *testing.T) {
+	hostEnv(t)
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
+	for _, w := range []string{"keep-days", "max-store-mb"} {
+		if _, e := runCLI(t, 1, "config", "input-compress", w, "3", "--project", "--path", repo); !strings.Contains(e, "store-wide") || !strings.Contains(e, "--global") {
+			t.Fatalf("%s: %q", w, e)
+		}
+	}
+	out, _ := runCLI(t, 0, "config", "input-compress", "--path", repo)
+	if !strings.Contains(out, "repo") || !strings.Contains(out, "machine") {
+		t.Fatalf("no-arg output must say which words are repo vs machine:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "input-compress keep-days") && !strings.Contains(line, "machine") || strings.Contains(line, "input-compress max-lines") && !strings.Contains(line, "repo") {
+			t.Fatalf("wrong scope label: %s", line)
 		}
 	}
 }

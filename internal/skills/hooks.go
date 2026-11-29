@@ -23,7 +23,7 @@ func InstallClaudeHook() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return installPromptHook(filepath.Join(home, ".claude", "settings.json"), hookCommand)
+	return installPromptHook(ClaudeSettingsPath(home), hookCommand)
 }
 
 // InstallCodexHook writes the same Claude-format UserPromptSubmit hook into
@@ -196,13 +196,22 @@ func InstallDevinPostTool() (string, bool, error) {
 	return installCatchAllPostTool(p, DevinPostToolCommand)
 }
 
+// ClaudeSettingsPath is where Claude Code reads user settings: $CLAUDE_CONFIG_DIR/settings.json when that
+// variable is set and non-empty, else ~/.claude/settings.json (home is the resolved home directory).
+func ClaudeSettingsPath(home string) string {
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		return filepath.Join(d, "settings.json")
+	}
+	return filepath.Join(home, ".claude", "settings.json")
+}
+
 // InstallClaudePostTool registers the catch-all compression hook (matcher "*").
 func InstallClaudePostTool() (string, bool, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", false, err
 	}
-	return installCatchAllPostTool(filepath.Join(home, ".claude", "settings.json"), PostToolCommand)
+	return installCatchAllPostTool(ClaudeSettingsPath(home), PostToolCommand)
 }
 
 // InstallClaudeSessionStart registers the once-per-session capability check.
@@ -211,7 +220,7 @@ func InstallClaudeSessionStart() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return installEventHook(filepath.Join(home, ".claude", "settings.json"), "SessionStart", "", SessionStartCommand, 10)
+	return installEventHook(ClaudeSettingsPath(home), "SessionStart", "", SessionStartCommand, 10)
 }
 
 // installEventHook merges one command hook into settings.json under event,
@@ -337,7 +346,7 @@ func RemoveHooks() ([]string, error) {
 	}
 	var removed []string
 	for _, p := range []string{
-		filepath.Join(home, ".claude", "settings.json"),
+		ClaudeSettingsPath(home),
 		filepath.Join(home, ".codex", "hooks.json"),
 	} {
 		data, err := os.ReadFile(p)
@@ -376,10 +385,10 @@ func RemoveHooks() ([]string, error) {
 		}
 		removed = append(removed, p)
 	}
-	if ok, err := removeLifecycleHooks(filepath.Join(home, ".claude", "settings.json")); err != nil {
+	if ok, err := removeLifecycleHooks(ClaudeSettingsPath(home)); err != nil {
 		return removed, err
 	} else if ok {
-		removed = append(removed, filepath.Join(home, ".claude", "settings.json"))
+		removed = append(removed, ClaudeSettingsPath(home))
 	}
 	if dp, err := DevinConfigPath(); err == nil {
 		if ok, err := removeLifecycleHooks(dp); err != nil {

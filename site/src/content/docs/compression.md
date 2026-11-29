@@ -74,7 +74,7 @@ Saved outputs live in `<store>/artifacts`, owner-only, never in your repo. They 
 saved outputs: 1 files, 0.0 MB in ~/ctxoptimize/artifacts
 ```
 
-Tune with `ctx-optimize config input-compress max-lines 60`. Also `lines`, `bytes`, `keep-days`, `max-store-mb`. `ctx-optimize config input-compress` lists every setting with its default and range.
+Tune with `ctx-optimize config input-compress max-lines 60` (add `--project` for one repo; `keep-days` and `max-store-mb` are machine-wide). Also `lines`, `bytes`, `keep-days`, `max-store-mb`. `ctx-optimize config input-compress` lists every setting with its default and range.
 
 ## What it covers
 
@@ -126,7 +126,7 @@ ctx-optimize config                               # every key, effective value a
 
 Everything is off until you turn it on, so a release changes nothing for you by itself. A project value wins over the global one. A read with no flag shows the effective value and where it came from (`default`, `global` or `project`); with `--project` or `--global` it shows only what that file holds. Both flags together is an error. Plain `config` never writes anything.
 
-`off` uninstalls nothing. The hooks stay and pass everything through, recording the reason `disabled`; `ctx-optimize uninstall` removes the files. `compress`, `image shrink`, `read-lines` and `usage` work when you type them. `status` prints a `switches:` line while compression is off, with the command to turn it on. If your `hooks` setting is `NONE`, `on` writes no hook files and prints the install command to run yourself.
+`off` uninstalls nothing. The hooks stay and pass everything through, recording the reason `disabled`; `ctx-optimize uninstall` removes the files. `compress`, `image shrink`, `read-lines` and `usage` work when you type them. `status` prints a `switches:` line while compression is off, with the command to turn it on. Claude hooks are written to `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, otherwise `~/.claude/settings.json`. If your `hooks` setting is `NONE`, `on` writes no hook files and prints the install command to run yourself.
 
 See the numbers: `ctx-optimize usage --compress` and `ctx-optimize status`.
 

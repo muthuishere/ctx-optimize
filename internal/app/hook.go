@@ -135,6 +135,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	command, _ := p.ToolInput["command"].(string)
 	var resp map[string]any
 	_ = json.Unmarshal(p.ToolResponse, &resp) // a string or array response (Claude MCP) leaves resp nil
+	hookCwd = p.Cwd
+	defer func() { hookCwd = "" }()
 	if !hookSwitchOn(args, switches.InputCompression, p.Cwd) {
 		// Switched off (config input_compression/all): leave the result untouched,
 		// labelled exactly as the live paths label their rows.

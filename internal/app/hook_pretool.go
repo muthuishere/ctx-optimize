@@ -39,6 +39,8 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if devinRunsItsOwn(args, p.Transcript, "PreToolUse", skills.DevinPreToolCommand) {
 		return
 	}
+	hookCwd = p.Cwd
+	defer func() { hookCwd = "" }()
 	if !hookSwitchOn(args, switches.ImageCompression, p.Cwd) {
 		return // config image_compression/all is off: the image goes through as-is
 	}
@@ -152,11 +154,13 @@ func isImageReadTool(name string) bool {
 // global config; an explicit edge (> 0) wins.
 func imageOptions(root string, edge int) (int, int) {
 	keep := 0
-	if g, err := store.LoadGlobalConfig(root); err == nil && g.Compress != nil {
-		if edge <= 0 {
-			edge = g.Compress.ImageMaxEdge
+	if g, err := store.LoadGlobalConfig(root); err == nil {
+		if c := withProject(g.Compress); c != nil {
+			if edge <= 0 {
+				edge = c.ImageMaxEdge
+			}
+			keep = c.KeepDays
 		}
-		keep = g.Compress.KeepDays
 	}
 	if edge <= 0 {
 		edge = imgshrink.DefaultEdge
