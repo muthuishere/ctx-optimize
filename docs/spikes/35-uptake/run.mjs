@@ -8,27 +8,33 @@ import { fileURLToPath } from 'node:url';
 import { parseClaudeStream as parseClaude, parseDevinTokens } from './tokens.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [host, arm, set, limit, par, outfile, workdir] = process.argv.slice(2);
-const TASKS = JSON.parse(readFileSync(join(HERE, 'tasks.json'), 'utf8')).tasks;
+const TASKS = JSON.parse(readFileSync(join(HERE, process.env.TASKS_FILE || 'tasks.json'), 'utf8')).tasks;
+// arms pilot: TASKS_FILE=pilot-tasks.json, TASKIDS=P1,P2 (prefix filter), REPS=2, MODEL/MAXTURNS/BUDGET/TIMEOUT_MS, DEVIN_MODEL; arms R1 H1 H2 H3 A1 W1 (+ N2 from arms/) are built from arms/ (see arms/README.md)
+const ARMKIT = ['N2', 'R1', 'R1L', 'H1', 'H1x', 'H2', 'H3', 'A1', 'W1'].includes(process.argv[3]) && !!process.env.TASKS_FILE;
+const PILOT_ARMS = ARMKIT;
+const TIMEOUT = +(process.env.TIMEOUT_MS || 900000);
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures.json'), 'utf8'));
-let sel = TASKS.filter(t => set === 'all' || (set === 'pos') === (t.label === 'positive'));
+let sel = TASKS.filter(t => (set === 'all' || (set === 'pos') === (t.label === 'positive')) && (!process.env.TASKIDS || process.env.TASKIDS.split(',').some(p => t.id.startsWith(p))));
 if (+limit) { // spread across kinds
   const by = {}; sel.forEach(t => (by[t.kind] ||= []).push(t));
   const out = []; for (let i = 0; out.length < +limit && i < 40; i++) for (const k in by) if (by[k][i] && out.length < +limit) out.push(by[k][i]);
   sel = out;
 }
+{ const reps = +(process.env.REPS || 1); if (reps > 1) sel = sel.flatMap(t => Array.from({ length: reps }, (_, i) => ({ ...t, id: t.id + '~r' + (i + 1) }))); }
 const root = workdir || mkdtempSync(join(tmpdir(), 'uptake-'));
 mkdirSync(root, { recursive: true });
 function sh(cmd, args, o = {}) { return spawnSync(cmd, args, { encoding: 'utf8', ...o }); }
 function buildRepo(t, dir) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'go.mod'), 'module fx\n\ngo 1.21\n');
+  if (t.files) { for (const [p, c] of Object.entries(t.files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), c); } }
+  else writeFileSync(join(dir, 'go.mod'), 'module fx\n\ngo 1.21\n');
   const put = (p, kind) => {
     mkdirSync(join(dir, p.name), { recursive: true });
     writeFileSync(join(dir, p.name, p.name + '_test.go'), p.test);
     if (kind === 'implement') return;
     writeFileSync(join(dir, p.name, p.name + '.go'), kind === 'test-fix' ? p.impl.replace(p.bug[0], () => p.bug[1]) : p.impl);
   };
-  if (t.pkg) put(FIX.find(p => p.name === t.pkg), t.kind); else FIX.forEach(p => put(p, 'ok'));
+  if (t.files) {} else if (t.pkg) put(FIX.find(p => p.name === t.pkg), t.kind); else FIX.forEach(p => put(p, 'ok'));
   sh('git', ['init', '-q'], { cwd: dir }); sh('git', ['add', '-A'], { cwd: dir });
   sh('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qm', 'fixture'], { cwd: dir });
 }
@@ -49,6 +55,7 @@ function setup(t, tmp) {
   const agent = arm === 'ND' ? 'ctx-worker-delegating.md' : 'ctx-worker.' + host + '.' + arm + '.md';
   const isN = ['N1', 'N2', 'ND'].includes(arm);
   const put = (p, c) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); };
+  if (ARMKIT) return setupKit(t, tmp, repo, store, hooklog, env, hookwrap);
   if (arm === '0') return { repo, store, hooklog, env, cfg: host === 'devin' ? (writeFileSync(join(tmp, 'devin.json'), '{}'), join(tmp, 'devin.json')) : null };
   if (host === 'claude') {
     put(join(repo, '.claude/settings.json'), JSON.stringify({ hooks: {
@@ -65,6 +72,45 @@ function setup(t, tmp) {
   if (arm === 'S') put(join(xdg, 'devin/skills/ctx-optimize-delegate/SKILL.md'), skill);
   if (isN) put(join(xdg, 'devin/agents/ctx-worker.md'), readFileSync(join(HERE, 'agents', agent), 'utf8'));
   return { repo, store, hooklog, env, cfg };
+}
+// ---- arms pilot (see arms/README.md): N2 base agent + R1 rule file / H1 H2 H3 hooks / A1 system prompt / W1 deny-new-file hook
+function setupKit(t, tmp, repo, store, hooklog, env, hookwrap) {
+  const AR = join(HERE, 'arms'); const armlog = join(tmp, 'arm.ndjson'); env.ARMLOG = armlog;
+  const put = (p, c) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); };
+  const hostFlag = host === 'devin' ? ' --host devin' : '';
+  const nodeHook = (f) => 'node ' + join(AR, 'hooks', f) + hostFlag;
+  const rule = readFileSync(join(AR, 'rule-' + host + '.md'), 'utf8').trim();
+  const cmd = (c, timeout) => ({ type: 'command', command: c, timeout });
+  const post = [{ matcher: '*', hooks: [cmd(hookwrap + ' post-tool' + hostFlag, 30)] }];
+  const pre = [{ matcher: host === 'devin' ? 'read' : 'Read', hooks: [cmd(hookwrap + ' pre-tool' + hostFlag, 15)] }];
+  const hooks = { PostToolUse: post, PreToolUse: pre };
+  if (arm === 'H1') hooks.UserPromptSubmit = [{ hooks: [cmd(nodeHook('h1-rule.mjs'), 10)] }];
+  if (arm === 'H1x') hooks.UserPromptSubmit = [{ hooks: [cmd(nodeHook('h1-rule.mjs') + ' --exact', 10)] }];
+  if (arm === 'H2') hooks.UserPromptSubmit = [{ hooks: [cmd(nodeHook('h2-jevx.mjs'), 30)] }];
+  if (arm === 'H3') post.push({ matcher: '*', hooks: [cmd(nodeHook('h3-postwrite.mjs'), 10)] });
+  if (arm === 'W1') pre.push({ matcher: 'Write|Bash', hooks: [cmd(nodeHook('w1-pretool.mjs'), 10)] });
+  const agentSrc = readFileSync(join(AR, 'ctx-worker.' + host + '.md'), 'utf8');
+  let cfg = null, extraArgs = [];
+  if (host === 'claude') {
+    put(join(repo, '.claude/settings.json'), JSON.stringify({ hooks }));
+    put(join(repo, '.claude/agents/ctx-worker.md'), agentSrc);
+    if (arm === 'R1') put(join(repo, 'CLAUDE.md'), rule + '\n');
+    if (arm === 'R1L') put(join(repo, 'CLAUDE.md'), readFileSync(join(AR, 'claude-md-realistic.md'), 'utf8').replace('__RULE__', rule));
+    if (arm === 'A1') extraArgs = ['--append-system-prompt', rule];
+  } else {
+    const xdg = join(tmp, 'xdg'); env.XDG_CONFIG_HOME = xdg; cfg = join(tmp, 'devin.json');
+    writeFileSync(cfg, JSON.stringify({ hooks }));
+    put(join(xdg, 'devin/agents/ctx-worker.md'), agentSrc);
+    if (arm === 'R1') put(join(repo, 'AGENTS.md'), rule + '\n');
+    if (arm === 'R1L') put(join(repo, 'AGENTS.md'), readFileSync(join(AR, 'claude-md-realistic.md'), 'utf8').replace('__RULE__', rule));
+  }
+  return { repo, store, hooklog, env, cfg, extraArgs, armlog };
+}
+function runCheck(t, repo) {
+  if (!t.check) return {};
+  const c = sh('sh', ['-c', t.check], { cwd: repo, env: { ...process.env, GOFLAGS: '-count=1' }, timeout: 180000 });
+  const prot = (t.protect || []).map(p => { try { return readFileSync(join(repo, p), 'utf8') === t.files[p]; } catch { return false; } });
+  return { check_pass: c.status === 0, protect_ok: prot.every(Boolean), check_tail: ((c.stdout || '') + (c.stderr || '')).slice(-300) };
 }
 function runProc(cmd, args, o, input, ms) {
   return new Promise(res => {
@@ -92,24 +138,25 @@ async function one(t) {
   let r, parsed;
   if (host === 'claude') {
     // MODEL / MAXTURNS / BUDGET env override the defaults (haiku, 15, 0.30). --include-partial-messages is REQUIRED for correct output-token counts (see tokens.mjs).
-    const args = ['-p', '--model', process.env.MODEL || 'haiku', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', process.env.MAXTURNS || '15', '--max-budget-usd', process.env.BUDGET || '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-    r = await runProc('claude', args, { cwd: S.repo, env: S.env }, t.prompt, 900000);
+    const args = ['-p', '--model', process.env.MODEL || 'haiku', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--max-turns', process.env.MAXTURNS || '15', '--max-budget-usd', process.env.BUDGET || '0.30', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...(S.extraArgs || [])];
+    r = await runProc('claude', args, { cwd: S.repo, env: S.env }, t.prompt, TIMEOUT);
     writeFileSync(join(tmp, 'stream.jsonl'), r.out); parsed = parseClaude(r.out);
   } else {
     const exp = join(tmp, 'export.json');
-    const args = ['--config', S.cfg, '--respect-workspace-trust', 'false', '--model', 'swe-2-flash-medium', '--permission-mode', 'dangerous', '-p', t.prompt, '--export', exp];
-    r = await runProc('devin', args, { cwd: S.repo, env: S.env }, null, 900000);
+    const args = ['--config', S.cfg, '--respect-workspace-trust', 'false', '--model', process.env.DEVIN_MODEL || 'swe-2-flash-medium', '--permission-mode', 'dangerous', '-p', t.prompt, '--export', exp];
+    r = await runProc('devin', args, { cwd: S.repo, env: S.env }, null, TIMEOUT);
     let e = null; try { e = JSON.parse(readFileSync(exp, 'utf8')); } catch {} parsed = parseDevin(e);
   }
-  const g = sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
+  const g = t.files ? { status: null } : sh('go', ['test', './...'], { cwd: S.repo, env: { ...process.env, GOFLAGS: '-count=1' } });
+  const chk = runCheck(t, S.repo); const armrows = S.armlog ? readJsonl(S.armlog) : [];
   const hooks = readJsonl(S.hooklog);
   const compress = readdirSync(S.store).includes('compress.ndjson') ? readJsonl(join(S.store, 'compress.ndjson')) : [];
-  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0,
+  const row = { host, arm, id: t.id, label: t.label, kind: t.kind, exit: r.code, wall_ms: r.ms, load1: +load.toFixed(2), go_test_pass: g.status === 0, parent_model: host === 'claude' ? (process.env.MODEL || 'haiku') : (process.env.DEVIN_MODEL || 'swe-2-flash-medium'), ...chk, arm_rows: armrows,
     ...parsed, hook_rows: hooks.length, hook_keys: [...new Set(hooks.flatMap(h => Object.keys(h.p || {})))],
     hook_samples: hooks.slice(0, 2000).map(h => ({ k: h._hook, tool: h.p?.tool_name, agent_id: h.p?.agent_id, agent_type: h.p?.agent_type, sess: h.p?.session_id ? 1 : 0 })),
     compress_rows: compress.length, compress_agent: compress.filter(c => c.agent_id || c.agent).length, tmp };
   appendFileSync(outfile, JSON.stringify(row) + '\n');
-  console.log(t.id, 'del=', row.delegate_run, 'agent=', row.agent_called, 'pass=', row.go_test_pass, 'cost=', row.cost_usd, 'ms=', row.wall_ms);
+  console.log(t.id, 'agent=', row.agent_called, 'check=', row.check_pass, 'prot=', row.protect_ok, 'stop=', row.stop, 'cost=', row.cost_usd, 'ms=', row.wall_ms);
 }
 await startMock();
 const q = [...sel]; const n = +par || 1;
