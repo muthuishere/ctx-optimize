@@ -1617,9 +1617,11 @@ func wikiStaleness(dir string) time.Time {
 // here (a moved/removed repo yields an unknown, never an error).
 //
 // checkout is the root of the checkout the verb runs from (ADR 2026-11-29 A2).
-// Only sources recorded from THAT checkout are judged; a store whose sources
+// Only sources recorded from THAT checkout are judged. A store whose sources
 // all lie elsewhere (a copied directory sharing a pinned name, a moved repo)
-// was not gathered from this tree, so its verdict is Stale, never Fresh.
+// was not gathered from this tree, and one that holds a foreign record beside
+// its own was written from elsewhere too: both are Stale, never Fresh, and `up`
+// answers with a forced full gather that drops the foreign records.
 func freshnessReports(s *store.Store, checkout string) ([]freshness.Report, freshness.State) {
 	srcs, err := s.Sources()
 	if err != nil || len(srcs) == 0 {
