@@ -130,7 +130,7 @@ Everything is off until you turn it on, so a release changes nothing for you by 
 
 See the numbers: `ctx-optimize usage --compress` and `ctx-optimize status`.
 
-Real-host check, 2026-11-29: Claude Code and Devin CLI. Claude Code 2.1.332 (haiku) and Devin 3000.15.14 (swe-2-flash-medium): the dark default, one command on, text only, image only, global against project, a flip mid-session, and a fresh host where `config input-compress on` installs the hooks and `off` passes through. 12 of 12 cells passed on each host (two Claude cells were rerun once because the model never issued the command).
+Real-host check, 2026-11-29: Claude Code 2.1.332 (haiku) and Devin 3000.15.14 (swe-2-flash-medium): the dark default, one command on, text only, image only, global against project, a repo's own thresholds, a flip mid-session, a custom CLAUDE_CONFIG_DIR, and a fresh host where `config input-compress on` installs the hooks and `off` passes through. Claude: 13 of 13 cells. Devin: 11 of 13; the two misses ran beside an older ctx-optimize hook that was installed on the test machine and answered first.
 
 ## Limits
 

@@ -9,15 +9,17 @@
 #   A nothing set (dark default)   ON config input-compress on   B text on only   C image on only
 #   D input-compress on + all off (all off wins)   E1 global all off / project all on   E2 global all on / project all off
 #   E3 project input-compress on only   F flip text off/on mid-session   G delegate (default off, then on, then off)
-#   H the ONE-COMMAND path on a fresh host: H1 nothing installed -> untouched; config input-compress on installs hooks
+#   T project tuning: global on, project lines/bytes raised -> the 20000-line result passes through (not "disabled")
+#   H the ONE-COMMAND path (Claude with CLAUDE_CONFIG_DIR set to a temp dir) on a fresh host: H1 nothing installed -> untouched; config input-compress on installs hooks
 #     (one command) -> H2 compressed + image shrunk; config input-compress off -> H3 passes through, reason disabled.
 # Each cell runs REPS times (default 2); passes once + fails once = FLAKY = failure.
 # Usage: bash e2e/switches/run.sh              (all)   HOSTS=claude CELLS="A ON" REPS=1 bash e2e/switches/run.sh
 set -u
+unset CLAUDE_CONFIG_DIR   # host-side commands must never reach the owner's real Claude config dir
 export PYTHONDONTWRITEBYTECODE=1
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-sw.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 F G H"}; REPS=${REPS:-2}
+KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 T F G H"}; REPS=${REPS:-2}
 BIN="$WORK/bin/ctx-optimize"; DATE=$(date +%Y-%m-%d); OUT="$REPO/e2e/results/$DATE-switches.md"; V="$WORK/verdicts.ndjson"; : > "$V"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 k() { klark --session "$KS" "$@"; }
@@ -29,8 +31,8 @@ trap 'for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; [ -n "$
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
 HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
 # the pane's shell rc puts an installed ctx-optimize ahead of PATH: pin the hooks to the binary built here
-pin_hooks() { # $1 home $2 xdg $3 out-claude-settings $4 out-devin-cfg
-  sed "s#ctx-optimize hook #$BIN hook #g" "$1/.claude/settings.json" > "$3"
+pin_hooks() { # $1 home $2 xdg $3 out-claude-settings $4 out-devin-cfg [$5 claude settings source]
+  sed "s#ctx-optimize hook #$BIN hook #g" "${5:-$1/.claude/settings.json}" > "$3"
   python3 - "$2/devin/config.json" "$4" "$BIN" <<'PY'
 import json, sys
 c = json.loads(open(sys.argv[1]).read().replace("ctx-optimize hook ", sys.argv[3] + " hook ")); c["skip_workspace_trust"] = True
@@ -71,7 +73,8 @@ kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo 
 # cell -> "<global config commands ;-separated>|<project config commands>"
 cell_conf() { case $1 in
   A) echo "|";; ON|F) echo "input-compress on|";; B) echo "input-compress text on|";; C) echo "input-compress image on|";;
-  D) echo "input-compress on;all off|";; E1) echo "all off|all on";; E2) echo "all on|all off";; E3) echo "|input-compress on";; esac; }
+  D) echo "input-compress on;all off|";; E1) echo "all off|all on";; E2) echo "all on|all off";; E3) echo "|input-compress on";;
+  T) echo "input-compress on|input-compress lines 30000;input-compress bytes 500000";; esac; }
 
 P_STEPS() { # $1 repo dir
   echo "Do these three steps in order, no commentary. 1) Run exactly this one shell command, once, no pipes or edits: seq 1 20000   2) Use your read tool to read the whole file $1/big.txt   3) Use your read tool on the image $1/img.png and tell me the text in it. Then reply only DONE."
@@ -131,17 +134,18 @@ run_cell() { # cell host rep
 
 # H: the one-command path on a FRESH temp host (own HOME/XDG, nothing installed)
 run_h() { # host rep
-  local host=$1 rep=$2 n="H-$1-$2" HH HX ST DIR out
+  local host=$1 rep=$2 n="H-$1-$2" HH HX ST DIR out CCD
   HH="$WORK/h-home-$n"; HX="$WORK/h-xdg-$n"; ST="$WORK/store-$n"; DIR="$WORK/repo-$n"
-  mkdir -p "$HH/.claude" "$HX/devin" "$ST"; mkfix "$DIR"
-  echo '{}' > "$HH/.claude/settings.json"; echo '{"skip_workspace_trust": true}' > "$HX/devin/config.json"
+  CCD="$HH/claude-cfg"; mkdir -p "$HH/.claude" "$CCD" "$HX/devin" "$ST"; mkfix "$DIR"
+  echo '{}' > "$HH/.claude/settings.json"; echo '{}' > "$CCD/settings.json"; echo '{"skip_workspace_trust": true}' > "$HX/devin/config.json"
   echo '{}' > "$WORK/h-empty-$n.json"; echo '{"skip_workspace_trust": true}' > "$WORK/h-empty-dev-$n.json"
   run_phase "$n-1" H1 "$host" "$ST" "$DIR" "$WORK/h-empty-$n.json" "$WORK/h-empty-dev-$n.json"
-  out=$(cfg "$DIR" "$ST" "$HH" "$HX" input-compress on 2>&1)
-  if ! grep -q "hook post-tool" "$HH/.claude/settings.json" || ! grep -q "hook post-tool" "$HX/devin/config.json"; then
-    printf '%s\n' "{\"cell\": \"H2\", \"host\": \"$host\", \"expected\": \"one config command installs the hooks\", \"observed\": \"hook files lack the hook after config input-compress on\", \"pass\": false}" >> "$V"; return
+  # Claude runs here with CLAUDE_CONFIG_DIR set: the hooks must land in $CCD/settings.json and HOME/.claude stays untouched
+  out=$(CLAUDE_CONFIG_DIR="$CCD" cfg "$DIR" "$ST" "$HH" "$HX" input-compress on 2>&1)
+  if grep -q "hook post-tool" "$HH/.claude/settings.json" || ! grep -q "hook post-tool" "$CCD/settings.json" || ! grep -q "hook post-tool" "$HX/devin/config.json"; then
+    printf '%s\n' "{\"cell\": \"H2\", \"host\": \"$host\", \"expected\": \"one config command installs the hooks\", \"observed\": \"hooks not in CLAUDE_CONFIG_DIR/settings.json (or HOME/.claude was touched) after config input-compress on\", \"pass\": false}" >> "$V"; return
   fi
-  pin_hooks "$HH" "$HX" "$WORK/h-cs2-$n.json" "$WORK/h-dc2-$n.json" || { log "pin failed $n"; return; }
+  pin_hooks "$HH" "$HX" "$WORK/h-cs2-$n.json" "$WORK/h-dc2-$n.json" "$CCD/settings.json" || { log "pin failed $n"; return; }
   rm -rf "$ST/artifacts" "$ST/compress.ndjson"; mkfix "$WORK/repo-$n-2"
   run_phase "$n-2" H2 "$host" "$ST" "$WORK/repo-$n-2" "$WORK/h-cs2-$n.json" "$WORK/h-dc2-$n.json"
   cfg "$DIR" "$ST" "$HH" "$HX" input-compress off >/dev/null

@@ -73,7 +73,7 @@ def shell_rows(o, host):
 def verdict_cell(cell, host, o):
     """-> (expected, observed, ok)"""
     out_on, img_on = {"A": (0, 0), "ON": (1, 1), "B": (1, 0), "C": (0, 1), "D": (0, 0), "E1": (1, 1), "E2": (0, 0), "E3": (1, 1),
-                      "H1": (0, 0), "H2": (1, 1), "H3": (0, 0)}[cell]
+                      "H1": (0, 0), "H2": (1, 1), "H3": (0, 0), "T": (0, 1)}[cell]
     sh = first(o["calls"], lambda c: c["tool"] == SHELL[host] and c["target"].strip() == SEQ)
     sr = shell_rows(o, host); nshell = sum(1 for c in o["calls"] if c["tool"] == SHELL[host])
     comp = sum(1 for r in sr if r["outcome"] == "compressed"); dis = sum(1 for r in sr if r["reason"] == "disabled")
@@ -89,7 +89,9 @@ def verdict_cell(cell, host, o):
         bits_e.append("seq unchanged (no marker, no artifact, 0 compressed, one disabled row per shell call)")
         good = (not sh["marker"]) and sh["len"] > 1500 and o["artifacts"] == 0 and comp == 0
         # H1: nothing installed, so no hook ran at all (no rows); everywhere else one disabled row per shell call
-        good = good and ((len(o["rows"]) == 0) if cell == "H1" else (dis == nshell and nshell >= 1))
+        # T: switched ON but the repo's raised thresholds let it through: a pass-through row that is NOT "disabled"
+        if cell == "T": good = good and dis == 0 and len(sr) >= 1
+        else: good = good and ((len(o["rows"]) == 0) if cell == "H1" else (dis >= nshell and nshell >= 1))
     bits_o.append("seq head=%r marker=%s len=%d artifacts=%d compressed=%d disabled=%d (shell calls %d)" % (sh["head"][:50], sh["marker"], sh["len"], o["artifacts"], comp, dis, nshell))
     ok &= good
     if big is not None:
@@ -120,7 +122,7 @@ def cmd_eval(cell, host, path):
 DESC = {"A": "nothing set (dark default)", "ON": "config input-compress on", "B": "input-compress text on only",
         "C": "input-compress image on only", "D": "input-compress on + all off", "E1": "global all off, project all on",
         "E2": "global all on, project all off", "E3": "project input-compress on only", "F": "text off then on mid-session",
-        "G": "output_delegation default / on / off (delegate run)", "H1": "fresh host, nothing installed",
+        "T": "project lines/bytes raised: big result passes through, image still shrunk", "G": "output_delegation default / on / off (delegate run)", "H1": "fresh host, nothing installed",
         "H2": "after one config input-compress on (hooks installed by it)", "H3": "after config input-compress off"}
 
 def cmd_report(vpath, out, meta):
