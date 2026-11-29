@@ -15,7 +15,15 @@ func hostEnv(t *testing.T) (home string) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	// no claude or devin binary is ever found through PATH: a host exists only
+	// when the test creates its config dir (CI runners have neither CLI).
+	t.Setenv("PATH", t.TempDir())
 	return home
+}
+
+func withClaudeDir(t *testing.T, home string) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(home, ".claude"), 0o755)
 }
 
 func readFileStr(p string) string { b, _ := os.ReadFile(p); return string(b) }
@@ -97,6 +105,7 @@ func TestInstallCompressNoHintOnceOn(t *testing.T) {
 
 func TestConfigInputCompressOnInstallsHooksAndTurnsOn(t *testing.T) {
 	home := hostEnv(t)
+	withClaudeDir(t, home)
 	os.MkdirAll(filepath.Join(home, ".config", "devin"), 0o755)
 	out, _ := runCLI(t, 0, "config", "input-compress", "on")
 	for _, want := range []string{"input-compress text = on", "input-compress image = on", "claude", "devin"} {
@@ -128,6 +137,7 @@ func TestConfigInputCompressOnInstallsHooksAndTurnsOn(t *testing.T) {
 
 func TestConfigInputCompressOffKeepsHooksAsPassThrough(t *testing.T) {
 	home := hostEnv(t)
+	withClaudeDir(t, home)
 	runCLI(t, 0, "config", "input-compress", "on")
 	out, _ := runCLI(t, 0, "config", "input-compress", "off")
 	if !strings.Contains(out, "pass through") {
@@ -160,6 +170,7 @@ func TestConfigInputCompressTextAndImageAreIndependent(t *testing.T) {
 
 func TestConfigInputCompressProjectWithNothingGlobalStillInstallsHooks(t *testing.T) {
 	home := hostEnv(t)
+	withClaudeDir(t, home)
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
 	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
@@ -312,7 +323,7 @@ func TestClaudeConfigDirIsHonoured(t *testing.T) {
 	os.MkdirAll(dir, 0o755)
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	out, _ := runCLI(t, 0, "config", "input-compress", "on")
-	if strings.Contains(out, "host not found") && strings.Contains(out, "claude") {
+	if strings.Contains(out, "claude   host not found") {
 		t.Fatalf("claude host must be found through CLAUDE_CONFIG_DIR:\n%s", out)
 	}
 	if !strings.Contains(readFileStr(filepath.Join(dir, "settings.json")), "hook post-tool") {
@@ -342,6 +353,7 @@ func TestClaudeConfigDirIsHonoured(t *testing.T) {
 
 func TestClaudeConfigDirUnsetKeepsHomeClaude(t *testing.T) {
 	home := hostEnv(t)
+	withClaudeDir(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	runCLI(t, 0, "config", "input-compress", "on")
 	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
@@ -421,5 +433,52 @@ func TestTuningStoreWideWordsStayGlobalOnly(t *testing.T) {
 		if strings.Contains(line, "input-compress keep-days") && !strings.Contains(line, "machine") || strings.Contains(line, "input-compress max-lines") && !strings.Contains(line, "repo") {
 			t.Fatalf("wrong scope label: %s", line)
 		}
+	}
+}
+
+// ---- how a Claude host is found: on PATH, OR its resolved config dir exists ----
+
+func fakeClaudeOnPath(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755)
+	t.Setenv("PATH", bin)
+}
+
+func TestClaudeFoundOnPathOnly(t *testing.T) {
+	home := hostEnv(t)
+	fakeClaudeOnPath(t)
+	out, _ := runCLI(t, 0, "config", "input-compress", "on")
+	if strings.Contains(out, "claude   host not found") {
+		t.Fatalf("claude on PATH must be found:\n%s", out)
+	}
+	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
+		t.Fatal("hooks must land in HOME/.claude/settings.json")
+	}
+}
+
+func TestClaudeFoundByConfigDirOnly(t *testing.T) {
+	home := hostEnv(t)
+	withClaudeDir(t, home)
+	out, _ := runCLI(t, 0, "config", "input-compress", "on")
+	if strings.Contains(out, "claude   host not found") {
+		t.Fatalf("an existing HOME/.claude must be found without claude on PATH:\n%s", out)
+	}
+	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
+		t.Fatal("hooks missing")
+	}
+}
+
+func TestClaudeNotFoundSkipsButSwitchIsOn(t *testing.T) {
+	home := hostEnv(t)
+	out, _ := runCLI(t, 0, "config", "input-compress", "on")
+	if !strings.Contains(out, "claude   host not found — skipped") || !strings.Contains(out, "devin    host not found — skipped") {
+		t.Fatalf("both hosts must be skipped:\n%s", out)
+	}
+	if o, _ := runCLI(t, 0, "config", "input-compress", "text"); strings.TrimSpace(o) != "on" {
+		t.Fatalf("the switch must still be on: %q", o)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude")); err == nil {
+		t.Fatal("a missing host must not be created")
 	}
 }

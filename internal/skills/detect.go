@@ -46,7 +46,7 @@ func detected(p string) bool {
 	}
 	if p == "claude" {
 		if home, err := os.UserHomeDir(); err == nil {
-			if st, err := os.Stat(filepath.Join(home, ".claude")); err == nil && st.IsDir() {
+			if st, err := os.Stat(filepath.Dir(ClaudeSettingsPath(home))); err == nil && st.IsDir() {
 				return true
 			}
 		}
