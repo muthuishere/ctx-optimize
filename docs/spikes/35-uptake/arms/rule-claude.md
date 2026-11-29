@@ -1,0 +1,1 @@
+For creating or rewriting multiple files or a file over 100 lines, plan it yourself, then hand the writing to the ctx-worker agent with the spec, paths and acceptance checks; review its report and run the checks.

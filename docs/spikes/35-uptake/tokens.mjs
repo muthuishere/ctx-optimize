@@ -41,7 +41,7 @@ export function parseClaudeStream(out) {
       for (const c of e.message.content || []) { const key = c.id || c.type + ':' + (c.text || c.thinking || '').length; if (m.seen.has(key)) continue; m.seen.add(key); m.blocks.push(c); }
     }
   }
-  const tools = []; for (const m of order) for (const c of m.blocks) if (c.type === 'tool_use') tools.push({ id: c.id, name: c.name, input: c.input, parent: m.parent });
+  const tools = []; for (const m of order) for (const c of m.blocks) if (c.type === 'tool_use') tools.push({ id: c.id, name: c.name, input: c.input, parent: m.parent, seq: tools.length });
   for (const e of ev) if (e.type === 'user' && Array.isArray(e.message?.content)) for (const c of e.message.content) if (c.type === 'tool_result') { const t = tools.find(x => x.id === c.tool_use_id); if (t) { t.error = !!c.is_error; t.bytes = JSON.stringify(c.content ?? '').length; } }
   const partial = order.every(m => m.final); // false when run without --include-partial-messages: falls back to stale snapshots
   const per = []; const total = { out: 0, think: 0, in: 0, cw5: 0, cw1: 0, cr: 0 }; const cost = { out: 0, in: 0, cw: 0, cr: 0 };
@@ -68,7 +68,7 @@ export function parseClaudeStream(out) {
     catTok.thinking += th;
     const later = m.parent ? 0 : parentIdx.length - parentIdx.indexOf(m) - 1;
     for (const x of est) { const tk = tot ? nonThink * x.e / tot : 0; catTok[x.cat] += tk;
-      if (x.info) writes.push({ kind: x.info.kind, ext: ext(x.info.path), lines: lines(x.info.body), bytes: x.info.body.length, tok: Math.round(tk), later, reread_usd: +(tk * later * p[3]).toFixed(8), write_usd: +(tk * p[4]).toFixed(8) }); }
+      if (x.info) writes.push({ kind: x.info.kind, ext: ext(x.info.path), lines: lines(x.info.body), bytes: x.info.body.length, tok: Math.round(tk), later, p: m.parent ? 1 : 0, reread_usd: +(tk * later * p[3]).toFixed(8), write_usd: +(tk * p[4]).toFixed(8) }); }
     per.push({ parent: m.parent ? 1 : 0, model: m.model, out: outT, think: th, in: inT, cw5, cw1, cr, stale_out: m.snap?.output_tokens ?? null });
   }
   const ru = result.usage || {}; const mu = Object.values(result.modelUsage || {});
@@ -89,6 +89,8 @@ export function parseClaudeStream(out) {
     reconcile: { result_output_tokens: resOut, summed_output_tokens: total.out, output_err: resOut ? +((total.out - resOut) / resOut).toFixed(5) : null, result_cost_usd: resCost, summed_cost_usd: +sumCost.toFixed(6), cost_err: resCost ? +((sumCost - resCost) / resCost).toFixed(5) : null, stale_assistant_event_output_sum: per.reduce((a, x) => a + (x.stale_out || 0), 0) },
     writes, cost_usd: resCost, duration_ms: result.duration_ms ?? null, num_turns: result.num_turns ?? null, stop: result.subtype,
     tools: tools.map(t => ({ n: t.name, p: t.parent ? 1 : 0, e: t.error ? 1 : 0, a: t.name === 'Agent' || t.name === 'Task' ? t.input?.subagent_type : undefined })),
+    // per-call detail for the arms pilot: who touched which path, how many lines, background spawns, error flags
+    ops: tools.filter(t => ['Write', 'Edit', 'MultiEdit', 'Read', 'Agent', 'Task'].includes(t.name) || t.error).map(t => ({ n: t.name, p: t.parent ? 1 : 0, path: t.input?.file_path, lines: t.name === 'Write' ? lines(t.input?.content) : undefined, bg: t.input?.run_in_background ? 1 : 0, err: t.error ? 1 : 0, sub: t.input?.subagent_type })),
     agent_called: tools.some(t => (t.name === 'Agent' || t.name === 'Task') && /ctx-worker/.test(t.input?.subagent_type || '')),
     skill_called: tools.some(t => t.name === 'Skill'),
     delegate_run: tools.some(isDel), delegate_run_in_child: tools.some(t => isDel(t) && t.parent), delegate_verify: tools.some(t => t.name === 'Bash' && /delegate verify/.test(JSON.stringify(t.input))),
