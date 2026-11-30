@@ -33,11 +33,16 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
       {im.recent.slice(-3).map((r, i) => <span key={i}><br />{r.host} {r.reason} {r.from} → {r.to} · {r.tokens_before} → {r.tokens_after} tokens</span>)}
     </p>
   )
+  const auditOff = c.audit === 'off'
+  const auditNote = auditOff && (
+    <p className="k"><b>Audit is off.</b> No numbers are being collected{c.decisions > 0 ? '; what is shown was recorded earlier' : ''}. Turn it on: <code>ctx-optimize config input-compress audit on</code></p>
+  )
   if (c.decisions === 0 && c.recoveries === 0) {
     return (
       <div className="card">
         <div className="kicker">compression</div>
-        <p className="k">No compression decisions yet. Large command output shows up here once the PostToolUse hook is installed.</p>
+        {auditNote}
+        <p className="k">{auditOff ? 'No rows recorded.' : 'No compression decisions yet.'} Large command output shows up here once the PostToolUse hook is installed.</p>
         {imgBlock}
       </div>
     )
@@ -46,6 +51,7 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
   return (
     <div className="card">
       <div className="kicker">compression</div>
+      {auditNote}
       <div className="stat-grid">
         <div className="stat"><b>{c.decisions.toLocaleString()}</b><span>decisions</span></div>
         <div className="stat"><b>{c.compressed.toLocaleString()}</b><span>compressed</span></div>

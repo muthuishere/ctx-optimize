@@ -275,6 +275,9 @@ type SessionRow struct {
 // Ratio = out / shown (1 means nothing saved). EstTokensSaved = saved / 4: an
 // estimate at 4 bytes per token, not a tokenizer count.
 type Summary struct {
+	// Audit is "on" or "off": the measurement switch as the caller resolved it
+	// (not read from the file). Off means the rows below are old, not current.
+	Audit          string         `json:"audit,omitempty"`
 	Decisions      int            `json:"decisions"`
 	Compressed     int            `json:"compressed"`
 	Passthrough    int            `json:"passthrough"`

@@ -83,6 +83,9 @@ One command, and it installs the hooks for you:
 ctx-optimize config input-compress on             # text + image; installs the hooks (Claude Code, Devin) if missing
 ctx-optimize config input-compress text on|off    # tool-result (text) compression only
 ctx-optimize config input-compress image on|off   # image shrinking only
+ctx-optimize config input-compress audit on|off   # the measurement rows behind usage --compress; OFF by default (not the mutation log)
+ctx-optimize config store-max-mb 5120            # cap for the WHOLE store root (default 5120 MB, 0 = default, machine-wide)
+ctx-optimize config store-auto-prune on|off      # up / add / sync enforce that cap by themselves (default on)
 ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level)
 ctx-optimize config input-compress on --global    # the machine-wide default (same as no flag)
 ctx-optimize config input-compress                # every setting: value, default, range, source; usage; where results are
@@ -98,6 +101,8 @@ Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` w
 file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
 Manual path: `install --claude --compress` installs only the hooks and prints `run: ctx-optimize config input-compress on`.
+
+**Audit (measurement) is its own switch, off by default (v0.18.1).** `config input-compress audit on` makes the hooks write the `compress.ndjson` rows that `usage --compress`, `status` and the dashboard read. Off, the hooks build and write nothing for it and compression is unchanged; `usage --compress` then says "audit is OFF" and prints the command instead of showing old rows as current (older rows stay readable). `all on|off` never touches it. It is not the mutation log: `audit.ndjson` (`ctx-optimize log`: who changed which config or store) is always on.
 (`output_delegation` and `all` are the other two switches; `delegate run` refuses while off.)
 
 ### `model` — optional ToolNexus models (off by default)
@@ -486,6 +491,7 @@ team sharing.
 | `wiki` | regenerate the deterministic markdown wiki. Every `add` does this unless the repo sets `"wiki": false` in `.ctxoptimize/config.json` — this verb always builds a **complete** one, so "off" never means "unavailable" |
 | `store delete` | delete THIS repo's stores — the root store **and** every module store, at any depth, always the whole repo whichever directory you run it from. Key resolved like `add`/`status` (no path argument), so a sibling repo is never in scope. Prints the full blast radius, then **asks** `[y/N]`; off a terminal nothing is asked and nothing is deleted (`--yes` to opt in). `.ctxoptimize/` is never touched — it is committed config, not a cache. Audited |
 | `store gc` | list (dry run) or, with `--yes`, delete linked-worktree stores (`<name>--wt-<id>`) whose checkout no longer exists and is not a live git worktree. Prints the count, the size and how much deleting really frees (a file hardlinked from a live store frees nothing). Scans the whole store root; never touches a main store. Audited |
+| `store prune` | the size cap of the **whole store root** (`config store-max-mb`, default 5120 MB; v0.18.1). Dry run by default; `--yes` deletes, audited. Over the cap it deletes in this order and stops as soon as under: (1) saved outputs and shrunk images, oldest first; (2) stores of worktrees whose checkout is gone; (3) stores of repos and live worktrees, least recently used first (freshest of the last query and the last gather). Never: the store of the repo you run it in (and the base repo from a worktree), `config.json`/`config.yaml`, `audit.ndjson`, `compress.ndjson`, `grammars/`, `toolchain/`, symlinks, anything touched in the last 10 minutes. Deleted graphs are rebuilt by `up`; reflections, usage history and `add --json` captures of a deleted store are not. `up`, `add` and `sync` run the same check by themselves (once per invocation, at most one full walk an hour, never in a hook or on a read verb); `config store-auto-prune off` stops that. |
 | `languages add <name\|url>` | any tree-sitter grammar → drop-in pack, no toolchain to install (zig auto-downloaded once, sha256-verified) |
 | `routes add` / `manifests add` | teach it your framework's routes / your build tool's manifests via JSON packs |
 | `save-result` / `reflect` | record how answers worked out; aggregate into `reflections/LESSONS.md` |

@@ -275,6 +275,7 @@ routing to grep is the correct behaviour, not a fallback you should apologise fo
 ## Compression on/off — "turn on compression", "is it on?", "this repo only"
 
 Off by default. ONE command turns it on and installs the hooks (Claude Code, Devin): `ctx-optimize config input-compress on` (text + image). Fine control: `input-compress text on|off` (tool results), `input-compress image on|off` (image shrink). `--project` = this repo only (committable), `--global` = machine-wide (the default). Check: `ctx-optimize config input-compress` (values + sources + every setting) or `ctx-optimize status` (`switches:` line while off). Off leaves hooks installed as pass-through. Results: `ctx-optimize usage --compress`. Detail: `./references/compress.md`.
+Measurement is separate and also OFF by default: `ctx-optimize config input-compress audit on|off` collects the rows behind `usage --compress` (it is not the mutation log, `ctx-optimize log`, which is always on). If `usage --compress` says "audit is OFF", offer that command instead of reporting zeros. The whole store root is capped (`config store-max-mb`, default 5120 MB): `ctx-optimize store prune` is the dry run, `up`/`add`/`sync` enforce it, `config store-auto-prune off` stops that.
 
 ## Deep guides
 

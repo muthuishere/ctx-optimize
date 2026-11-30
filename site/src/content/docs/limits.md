@@ -15,6 +15,10 @@ CodeGraph answers about **4× faster**: **0.86 s** against our **3.64 s** median
 
 Compression is off until you run `ctx-optimize config input-compress on`. Result replacement is verified on Claude Code and Devin CLI. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. We measured bytes saved per result, not whole-session cost. [Details](/ctx-optimize/compression/#limits).
 
+## Measurement and the store are capped, not unbounded
+
+Needs v0.18.1 or later. The numbers behind `usage --compress` are collected only with `ctx-optimize config input-compress audit on` (off by default). The whole store root is capped at 5 GB (`config store-max-mb`): over it, `up`, `add` and `sync` delete saved outputs first, then orphaned worktree stores, then the least recently used stores, never the repo you are in; a deleted graph is rebuilt by `up`, but its reflections and usage history are not. `ctx-optimize store prune` shows what would go; `config store-auto-prune off` stops the automatic part.
+
 ## We do not replace grep
 
 Exact strings, comments, config **values** stay ripgrep. Locate questions: grep **47%**, us **42%**. The store is callers, blast, what this talks to.

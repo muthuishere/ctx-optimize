@@ -9,6 +9,7 @@
 #   A nothing set (dark default)   ON config input-compress on   B text on only   C image on only
 #   D input-compress on + all off (all off wins)   E1 global all off / project all on   E2 global all on / project all off
 #   E3 project input-compress on only   F flip text off/on mid-session   G delegate (default off, then on, then off)
+#   U text on with audit at its default (off): the seq result IS compressed (marker, artifact) and compress.ndjson gets NO row
 #   T project tuning: global on, project lines/bytes raised -> the 20000-line result passes through (not "disabled")
 #   H the ONE-COMMAND path (Claude with CLAUDE_CONFIG_DIR set to a temp dir) on a fresh host: H1 nothing installed -> untouched; config input-compress on installs hooks
 #     (one command) -> H2 compressed + image shrunk; config input-compress off -> H3 passes through, reason disabled.
@@ -19,7 +20,7 @@ set -u
 export PYTHONDONTWRITEBYTECODE=1
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-sw.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 T F G H"}; REPS=${REPS:-2}
+KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 T F G H U"}; REPS=${REPS:-2}
 BIN="$WORK/bin/ctx-optimize"; DATE=$(date +%Y-%m-%d); OUT="$REPO/e2e/results/$DATE-switches.md"; V="$WORK/verdicts.ndjson"; : > "$V"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 k() { klark --session "$KS" "$@"; }
@@ -71,11 +72,14 @@ start_agent() { # $1 pane $2 host $3 session-id | devin config copy  $4 claude s
 }
 kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done; }
 
+# The measurement rows (compress.ndjson) are OFF by default since v0.18.1, so every cell that asserts rows turns audit on first.
+AUD="input-compress audit on"
 # cell -> "<global config commands ;-separated>|<project config commands>"
 cell_conf() { case $1 in
-  A) echo "|";; ON|F) echo "input-compress on|";; B) echo "input-compress text on|";; C) echo "input-compress image on|";;
-  D) echo "input-compress on;all off|";; E1) echo "all off|all on";; E2) echo "all on|all off";; E3) echo "|input-compress on";;
-  T) echo "input-compress on|input-compress lines 30000;input-compress bytes 500000";; esac; }
+  A) echo "$AUD|";; ON|F) echo "input-compress on;$AUD|";; B) echo "input-compress text on;$AUD|";; C) echo "input-compress image on;$AUD|";;
+  D) echo "input-compress on;all off;$AUD|";; E1) echo "all off;$AUD|all on";; E2) echo "all on;$AUD|all off";; E3) echo "$AUD|input-compress on";;
+  T) echo "input-compress on;$AUD|input-compress lines 30000;input-compress bytes 500000";;
+  U) echo "input-compress text on|";; esac; }
 
 P_STEPS() { # $1 repo dir
   echo "Do these three steps in order, no commentary. 1) Run exactly this one shell command, once, no pipes or edits: seq 1 20000   2) Use your read tool to read the whole file $1/big.txt   3) Use your read tool on the image $1/img.png and tell me the text in it. Then reply only DONE."
@@ -138,6 +142,7 @@ run_h() { # host rep
   local host=$1 rep=$2 n="H-$1-$2" HH HX ST DIR out CCD
   HH="$WORK/h-home-$n"; HX="$WORK/h-xdg-$n"; ST="$WORK/store-$n"; DIR="$WORK/repo-$n"
   CCD="$HH/claude-cfg"; mkdir -p "$HH/.claude" "$CCD" "$HX/devin" "$ST"; mkfix "$DIR"
+  cfg "$DIR" "$ST" "$HH" "$HX" input-compress audit on >/dev/null
   echo '{}' > "$HH/.claude/settings.json"; echo '{}' > "$CCD/settings.json"; echo '{"skip_workspace_trust": true}' > "$HX/devin/config.json"
   echo '{}' > "$WORK/h-empty-$n.json"; echo '{"skip_workspace_trust": true}' > "$WORK/h-empty-dev-$n.json"
   run_phase "$n-1" H1 "$host" "$ST" "$DIR" "$WORK/h-empty-$n.json" "$WORK/h-empty-dev-$n.json"

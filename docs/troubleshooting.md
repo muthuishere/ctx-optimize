@@ -153,7 +153,7 @@ ctx-optimize up --sources=always
 
 ---
 
-## `switches: ... (off by default — ctx-optimize config input-compress on)`
+## `switches: ... (compression is off by default — ctx-optimize config input-compress on)`
 
 Compression of big tool results and images ships **off**. The hooks, if installed,
 pass everything through until you run `ctx-optimize config input-compress on`
@@ -163,6 +163,22 @@ only). `ctx-optimize config input-compress` lists every switch with its source;
 `Original: <path>` is a compressed result: recover exact lines with
 `ctx-optimize read-lines <path> --from N --to M`.
 
+## `audit is OFF: no numbers are being collected` (`usage --compress`, `status`, dashboard)
+
+Needs v0.18.1 or later. The measurement rows behind `usage --compress` are written only when audit is on:
+`ctx-optimize config input-compress audit on` (`--project` = this repo). Rows recorded earlier stay readable.
+Compression itself does not depend on it. Do not confuse it with `audit.ndjson` (`ctx-optimize log`), the
+mutation log that is always on.
+
+## `store is N GiB, over its 5.0 GiB cap — pruning` (printed by `up`, `add`, `sync`)
+
+Needs v0.18.1 or later. The whole store root is capped (`ctx-optimize config store-max-mb`, default 5120). Over it,
+the next write verb deletes, stopping as soon as under: saved outputs and shrunk images (oldest first), then
+orphaned worktree stores, then the least recently used stores. It never deletes this repo's store, `config.json`,
+`audit.ndjson`, `compress.ndjson`, `grammars/` or `toolchain/`. A deleted store is a derived graph: `ctx-optimize up` in
+that repo rebuilds it (reflections, usage history and `add --json` captures are not rebuilt). See what would go with
+`ctx-optimize store prune` (dry run), raise the cap with `config store-max-mb N`, or stop the automatic part with
+`config store-auto-prune off` (then only `store prune --yes` deletes). Every deletion is in `ctx-optimize log`.
 ## `note: N orphaned worktree store(s) of this repo (SIZE) — their checkout is gone; list them with ...` (printed by `up`)
 
 Linked-worktree stores (`<name>--wt-<id>`) outlive their checkout. List them

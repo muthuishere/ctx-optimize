@@ -61,25 +61,49 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 type hookRec struct {
 	root string
 	keep int
+	off  bool // audit switch off: nothing is recorded
 	ev   compressstats.Event
 }
 
+// auditOn is the measurement switch for a hook or a recovery call: are
+// compress.ndjson rows wanted from the current directory? Off by default
+// (ADR 2026-11-30-audit-switch-store-cap). It reads the same two small config
+// files the hook already reads for its other switches; no extra process.
+// AuditOnHint is the one sentence every surface prints when audit is off.
+const AuditOnHint = "Turn it on: ctx-optimize config input-compress audit on"
+
+func auditOn(root string) bool {
+	dir := hookCwd
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	return switches.Enabled(root, dir, switches.CompressAudit)
+}
+
 func newHookRec(args []string, host, session, tool, command string) *hookRec {
-	r := &hookRec{ev: compressstats.Event{Kind: "decision", Host: host, Tool: tool,
-		Session: compressstats.SessionID(session), Command: compressstats.CommandHead(command),
-		Outcome: "passthrough"}}
+	r := &hookRec{}
 	f := parseFlags(args)
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
 		return r
 	}
+	// root and keep stay set either way: compression itself uses them. Audit off
+	// only skips building the event (no command-head or session sanitising) and
+	// makes flush a no-op.
 	r.root = root
 	_, r.keep = compressOptions(f, root)
+	if !auditOn(root) {
+		r.off = true
+		return r
+	}
+	r.ev = compressstats.Event{Kind: "decision", Host: host, Tool: tool,
+		Session: compressstats.SessionID(session), Command: compressstats.CommandHead(command),
+		Outcome: "passthrough"}
 	return r
 }
 
 func (r *hookRec) flush() {
-	if r.root == "" || r.ev.Reason == "" { // no reason set: the call never reached a decision
+	if r.off || r.root == "" || r.ev.Reason == "" { // no reason set: the call never reached a decision
 		return
 	}
 	compressstats.Record(r.root, r.keep, r.ev)

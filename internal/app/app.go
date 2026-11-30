@@ -100,13 +100,19 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "scan":
 		err = cmdScan(rest, stdout)
 	case "add":
-		err = cmdAdd(rest, stdout, os.Stdin)
+		if err = cmdAdd(rest, stdout, os.Stdin); err == nil {
+			autoStoreCap(rest, stdout) // once per invocation, never in a hook or on a read verb
+		}
 	case "up":
-		err = cmdUp(rest, stdout)
+		if err = cmdUp(rest, stdout); err == nil {
+			autoStoreCap(rest, stdout)
+		}
 	case "sync": // resync THIS repo, incremental (levers 1+2). Code+local by
 		// default (no dial); --adapters also re-runs adapter scripts; --all also
 		// refreshes native sources (dials). ADR 2026-07-24-lazy-autosync D1/D2.
-		err = cmdSync(rest, stdout)
+		if err = cmdSync(rest, stdout); err == nil {
+			autoStoreCap(rest, stdout)
+		}
 	case "capture": // one source connector → Batch JSON on stdout, no store write
 		err = cmdCapture(rest, stdout)
 	case "adapters":
@@ -872,6 +878,9 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && isStoreWord(f.args[0]) {
+		return configStoreVerb(f, storeRoot, gcfg, toProject, stdout)
+	}
 	if len(f.args) >= 1 && f.args[0] == "input-compress" {
 		return configCompressVerb(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
 	}
@@ -879,7 +888,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		if err := configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout); err != nil {
 			return err
 		}
-		if len(f.args) >= 2 && f.args[0] != switches.OutputDelegation {
+		if len(f.args) >= 2 && f.args[0] != switches.OutputDelegation && f.args[0] != switches.CompressAudit {
 			if v, _ := switches.Normalize(f.args[1]); v != "" {
 				return afterSwitchSet(f, storeRoot, v, stdout)
 			}
@@ -897,6 +906,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			}
 		}
 		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
+		fmt.Fprintf(stdout, "store-max-mb = %d\nstore-auto-prune = %s\n", storeCapBytes(gcfg)>>20, map[bool]string{true: "on", false: "off"}[storeAutoPruneOn(gcfg)])
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
@@ -1432,15 +1442,17 @@ func federatedQuery(sc *scope, storeRoot string, f *flags, q string, budget int,
 // hand at a root that holds every repo's store plus the audit log.
 func cmdStore(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: ctx-optimize store delete [--path DIR] [--yes] | store gc [--yes]")
+		return fmt.Errorf("usage: ctx-optimize store delete [--path DIR] [--yes] | store gc [--yes] | store prune [--yes]")
 	}
 	switch args[0] {
 	case "delete", "rm", "remove":
 		return cmdStoreDelete(args[1:], stdout)
 	case "gc":
 		return cmdStoreGC(args[1:], stdout)
+	case "prune":
+		return cmdStorePrune(args[1:], stdout)
 	default:
-		return fmt.Errorf("unknown store subcommand %q — only: delete, gc", args[0])
+		return fmt.Errorf("unknown store subcommand %q — only: delete, gc, prune", args[0])
 	}
 }
 
@@ -1623,14 +1635,26 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	}
 	// Switches (config input_compression|image_compression|output_delegation|all):
 	// every switch is off until turned on, so a fresh install reads "off (default)".
-	swLine, swOff, swDefault := "", map[string]string{}, false
+	swLine, swOff, swDefault, auditOffHint := "", map[string]string{}, false, false
 	if root, rerr := store.Root(f.strs["store"]); rerr == nil {
 		st2 := switches.Load(root, sc.rootDir)
 		for _, k := range switches.Keys {
-			if r := st2.Effective(k); !r.On {
+			r := st2.Effective(k)
+			if k != switches.All || r.Source != "default" { // "all" only when it was set
+				state := "off"
+				if r.On {
+					state = "on"
+				}
+				swLine += " " + strings.ReplaceAll(switches.Display(k), " ", "-") + "=" + state
+			}
+			if !r.On {
 				swOff[switches.Display(k)] = "off (" + r.Source + ")"
-				swLine += " " + strings.ReplaceAll(switches.Display(k), " ", "-") + "=off"
-				swDefault = swDefault || r.Source == "default"
+				if k == switches.InputCompression || k == switches.ImageCompression {
+					swDefault = swDefault || r.Source == "default"
+				}
+				if k == switches.CompressAudit {
+					auditOffHint = true
+				}
 			}
 		}
 	}
@@ -1642,8 +1666,11 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	}
 	if swLine != "" {
 		hint := "(ctx-optimize config)"
-		if swDefault {
-			hint = "(off by default — ctx-optimize config input-compress on)"
+		switch {
+		case swDefault: // text or image is off and nobody set it: say how to turn it on
+			hint = "(compression is off by default — ctx-optimize config input-compress on)"
+		case auditOffHint:
+			hint = "(audit off: no numbers are collected — ctx-optimize config input-compress audit on)"
 		}
 		defer fmt.Fprintf(stdout, "switches:%s  %s\n", swLine, hint)
 	}
@@ -3798,7 +3825,7 @@ func usage(w io.Writer) { fmt.Fprint(w, usageText()) }
 // usageText is the one command list. `<verb> --help` slices its own block out
 // of this text (flagcheck.go: usageBlock), so the two can never disagree.
 func usageText() string {
-	return strings.ReplaceAll(usageTextRaw(), "{{INPUT_COMPRESS_HELP}}", inputCompressHelp())
+	return strings.ReplaceAll(strings.ReplaceAll(usageTextRaw(), "{{INPUT_COMPRESS_HELP}}", inputCompressHelp()), "{{STORE_HELP}}", storeHelp())
 }
 
 func usageTextRaw() string {
@@ -3831,6 +3858,7 @@ commands:
                               files install writes (devin needs none: it reads
                               the Claude hook and AGENTS.md natively)
 {{INPUT_COMPRESS_HELP}}
+{{STORE_HELP}}
                               output_delegation|all on|off — more switches
                               (absent = OFF; all off wins)
   model <status|test decision|completion>
@@ -3952,6 +3980,13 @@ commands:
                               whole store root; never touches a main store or a
                               live worktree's. 'up' prints a one-line note when
                               this repo has any
+  store prune                 the size cap of the WHOLE store root (config store-max-mb,
+                              default 5120 MB): dry run lists what would go, --yes
+                              deletes, audited. Order: saved outputs, orphaned worktree
+                              stores, then least recently used stores; never this
+                              repo's store or config/logs/grammars/toolchain. up, add
+                              and sync enforce it by themselves (store-auto-prune off
+                              to stop)
   store delete                delete THIS REPO's stores (the derived graph) — the
                               root store AND every module store, always the whole
                               repo, whichever dir you run it from. A sibling repo

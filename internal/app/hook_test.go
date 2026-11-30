@@ -45,8 +45,15 @@ func seedAllOn(root string) {
 	if b, err := os.ReadFile(cfg); err == nil {
 		_ = json.Unmarshal(b, &m)
 	}
-	if _, set := m["all"]; !set {
-		m["all"] = "on"
+	_, setAll := m["all"]
+	_, setAudit := m["compress_audit"]
+	if !setAll || !setAudit {
+		if !setAll {
+			m["all"] = "on"
+		}
+		if !setAudit { // existing tests assert rows; the audit switch is its own (default-off) key
+			m["compress_audit"] = "on"
+		}
 		os.MkdirAll(root, 0o755)
 		b, _ := json.MarshalIndent(m, "", "  ")
 		os.WriteFile(cfg, b, 0o644)
@@ -55,6 +62,31 @@ func seedAllOn(root string) {
 
 // runHookDefault runs a hook against whatever config the test set up (none = the dark default).
 func runHookDefault(t *testing.T, payload string, args ...string) string {
+	t.Helper()
+	seedAuditOn(os.Getenv("CTX_OPTIMIZE_STORE")) // rows are asserted by the callers; audit has its own tests (runHookRaw)
+	return runHookRaw(t, payload, args...)
+}
+
+// seedAuditOn sets compress_audit=on in the store's global config unless the test set it.
+func seedAuditOn(root string) {
+	if root == "" {
+		return
+	}
+	cfg := filepath.Join(root, "config.json")
+	m := map[string]any{}
+	if b, err := os.ReadFile(cfg); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	if _, set := m["compress_audit"]; !set {
+		m["compress_audit"] = "on"
+		os.MkdirAll(root, 0o755)
+		b, _ := json.MarshalIndent(m, "", "  ")
+		os.WriteFile(cfg, b, 0o644)
+	}
+}
+
+// runHookRaw runs a hook against exactly the config the test wrote (no seeding at all).
+func runHookRaw(t *testing.T, payload string, args ...string) string {
 	t.Helper()
 	rc, out, errb := runWithStdin(t, payload, append([]string{"hook"}, args...)...)
 	if rc != 0 || errb != "" {

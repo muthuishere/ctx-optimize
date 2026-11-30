@@ -121,6 +121,9 @@ func recordImage(args []string, session, transcript string, s imageStat) {
 	if err != nil {
 		return
 	}
+	if !auditOn(root) {
+		return // measurement is off: no row, no token estimate
+	}
 	host := "claude"
 	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
 		host = "devin"

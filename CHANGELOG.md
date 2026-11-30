@@ -8,6 +8,30 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [0.18.1] — 2026-11-30
+
+Highlights:
+- `ctx-optimize config input-compress audit on|off`: the measurement rows behind `usage --compress` are **off by default**. Compression itself is unchanged.
+- The whole store root is capped at **5 GB** (`config store-max-mb`); `store prune` shows and applies it, and `up` / `add` / `sync` enforce it by themselves.
+- `status` no longer says "off by default" while compression is on.
+
+### audit switch: measurement is opt-in (ADR 2026-11-30-audit-switch-store-cap)
+- `ctx-optimize config input-compress audit on|off [--project|--global]` (stored as `compress_audit`). Off (the default): the hooks write no `compress.ndjson` rows (decision, disabled, image, recovery) and build no event; tool-result compression, image shrink and `read-lines` behave exactly as before. On: the 0.18.0 behaviour. `all on|off` never touches it.
+- This is **not** the mutation log: `audit.ndjson` (the `log` verb, every config/store change) stays always on. Help names the two apart: "audit" (measurement rows) vs "mutation log".
+- `usage --compress` (and its `--json`, field `audit`), `status` and the dashboard panel say "audit is OFF" with the command to turn it on instead of presenting old rows as current; rows recorded earlier stay readable.
+- Measured in-process, one post-tool hook call on a 600-line result: 406 vs 426 allocations and 130.4 vs 132.7 KB with audit off vs on; the time difference (about 0.1 ms) is inside the noise on a loaded machine and is dwarfed by the 4 ms process start. The saving is a file append per hook call and a smaller `compress.ndjson`, not CPU you would notice.
+- The one table of on/off words (`text`, `image`, `audit`) now feeds help, the bare listing, the wrong-word error and the accepted words.
+
+### store size cap, default 5 GB (ADR 2026-11-30-audit-switch-store-cap)
+- `config store-max-mb [N]` (whole store root, global only, default 5120, 0 = default) and `config store-auto-prune [on|off]` (default on). `input-compress max-store-mb` (saved outputs, 1024) stays and is a separate, smaller cap.
+- `ctx-optimize store prune [--yes]`: dry run by default. Over the cap it deletes, stopping as soon as under: (1) saved outputs and shrunk images, oldest first; (2) stores of linked worktrees whose checkout is gone (what `store gc` lists); (3) stores of repos and live worktrees, least recently used first (freshest of the last query and the last gather). Never deleted: the store of the repo you run it in (nested modules, and the base repo from a worktree), `config.json`, `config.yaml`, `audit.ndjson`, `compress.ndjson`, `grammars/`, `toolchain/`, anything that is not a store, symlinks, anything touched in the last 10 minutes. Audited.
+- Automatic: `up`, `add` and `sync` check once per invocation (never in a hook, never on a read verb), print one line per kind deleted, and write audit lines. Under the cap the check costs one 19 µs file read; the root is re-walked at most once an hour (150-210 ms for 1 GB, 24,000 files, 71 entries).
+- Graphs and wikis are derived and `up` rebuilds them; reflections, usage history and `add --json` captures of a deleted store are not rebuilt (the output says so).
+
+### fixes
+- `status` printed "(off by default - ctx-optimize config input-compress on)" even when compression was on. It now shows the real state of text, image and audit and prints the hint only when text or image is off.
+- `config` lists `store-max-mb` and `store-auto-prune`; `input-compress max-store-mb` says it is the saved-output cap and points at the whole-root one.
+
 ## [0.18.0] — 2026-11-29
 
 - Input compression (text and image) for Claude Code and Devin CLI, **off by default**; turn it on with `ctx-optimize config input-compress on`.
