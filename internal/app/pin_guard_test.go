@@ -20,6 +20,11 @@ func TestAppResolversStayInsideTheTempRoot(t *testing.T) {
 	} else {
 		testpin.Inside(t, "devin config", p)
 	}
+	if p, err := skills.KaryaConfigPath(); err != nil {
+		t.Fatal(err)
+	} else {
+		testpin.Inside(t, "karya config", p)
+	}
 	root, err := store.Root("")
 	if err != nil {
 		t.Fatal(err)

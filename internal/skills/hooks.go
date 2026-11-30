@@ -397,6 +397,13 @@ func RemoveHooks() ([]string, error) {
 			removed = append(removed, dp)
 		}
 	}
+	if kp, err := KaryaConfigPath(); err == nil {
+		if ok, err := removeLifecycleHooks(kp); err != nil {
+			return removed, err
+		} else if ok {
+			removed = append(removed, kp)
+		}
+	}
 	cp := filepath.Join(home, ".copilot", "hooks", "ctx-optimize.json")
 	if _, err := os.Stat(cp); err == nil {
 		if err := os.Remove(cp); err == nil {

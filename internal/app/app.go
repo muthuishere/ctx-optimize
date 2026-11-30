@@ -3473,14 +3473,14 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	ensureShortAlias(stdout)
 	f := parseFlags(args)
 	plats := []string{}
-	for _, p := range []string{"claude", "codex", "copilot", "devin"} {
+	for _, p := range []string{"claude", "codex", "copilot", "devin", "karya"} {
 		if f.bools[p] {
 			plats = append(plats, p)
 		}
 	}
 	if len(plats) == 0 { // nothing named: everything detected
 		plats = append(plats, "claude")
-		for _, p := range []string{"codex", "copilot", "devin"} {
+		for _, p := range []string{"codex", "copilot", "devin", "karya"} {
 			if skills.OnPath(p) {
 				plats = append(plats, p)
 			}
@@ -3586,6 +3586,11 @@ func cmdInstall(args []string, stdout io.Writer) error {
 				default:
 					hookNote = "covered by AGENTS.md alone (global config hooks = NONE)"
 				}
+			case plat == "karya":
+				// Karya has no prompt/session hook of ours: it reads AGENTS.md and
+				// ~/.agents/skills natively, and the opt-in --compress lane below
+				// writes ~/.karya/karya.json (hooks = ALL only).
+				hookNote = "✓ covered — reads AGENTS.md + ~/.agents/skills natively"
 			case !allowedHooks[plat]:
 				hookNote = fmt.Sprintf("skipped (config hooks = %s)", strings.ToUpper(orAll(hooksChoice)))
 			case plat == "claude":
@@ -3597,7 +3602,7 @@ func cmdInstall(args []string, stdout io.Writer) error {
 				p, changed, err = skills.InstallCopilotHook()
 				note = " · sessionStart (its prompt event can't inject context)"
 			}
-			if plat != "devin" && allowedHooks[plat] {
+			if plat != "devin" && plat != "karya" && allowedHooks[plat] {
 				switch {
 				case err != nil:
 					hookNote = fmt.Sprintf("skipped (%v)", err)
@@ -3608,10 +3613,19 @@ func cmdInstall(args []string, stdout io.Writer) error {
 				}
 			}
 		}
-		fmt.Fprintf(stdout, "%-9s skill %s\n%-9s hook  %s\n", plat, skillNote, "", hookNote)
+		label := plat
+		if plat == "karya" {
+			label = "host"
+		}
+		fmt.Fprintf(stdout, "%-9s skill %s\n%-9s hook  %s\n", label, skillNote, "", hookNote)
 		// Opt-in lifecycle hooks (ADR 40). Never part of the default install.
 		if f.bools["compress"] || f.bools["session-check"] {
 			for _, line := range installLifecycle(plat, f.bools["compress"], f.bools["session-check"]) {
+				if plat == "karya" {
+					if kp, err := skills.KaryaConfigPath(); err == nil {
+						line = strings.ReplaceAll(line, kp, "host config")
+					}
+				}
 				fmt.Fprintf(stdout, "%-9s %s\n", "", line)
 			}
 		}
@@ -3726,7 +3740,7 @@ func cmdUpdate(args []string, stdout io.Writer) error {
 			bin = p // npm may have moved the platform package; the launcher knows
 		}
 		sub := []string{"install"}
-		for _, p := range []string{"claude", "codex", "copilot", "devin", "skills", "hooks"} {
+		for _, p := range []string{"claude", "codex", "copilot", "devin", "karya", "skills", "hooks"} {
 			if f.bools[p] {
 				sub = append(sub, "--"+p)
 			}

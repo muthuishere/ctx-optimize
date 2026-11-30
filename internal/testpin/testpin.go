@@ -1,6 +1,7 @@
 // Package testpin keeps a test binary away from the developer's real machine.
 // The Claude and Devin settings resolvers read HOME, XDG_CONFIG_HOME and
-// CLAUDE_CONFIG_DIR; a test that inherits them from the shell writes the real
+// CLAUDE_CONFIG_DIR; Karya resolves ~/.karya from HOME alone (it has no
+// relocation variable; KARYA_SETTINGS only adds a flag-level file we never read); a test that inherits them from the shell writes the real
 // settings files (2026-11-29 incident). A package's TestMain calls Pin before
 // anything runs, and a guard test calls Inside on every resolved path.
 package testpin
@@ -35,6 +36,7 @@ func Pin() func() {
 	os.Setenv("HOME", filepath.Join(r, "home"))
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(r, "xdg"))
 	os.Setenv("CLAUDE_CONFIG_DIR", "")
+	os.Setenv("KARYA_SETTINGS", "")
 	os.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(r, "store"))
 	os.MkdirAll(filepath.Join(r, "home"), 0o755)
 	return func() {

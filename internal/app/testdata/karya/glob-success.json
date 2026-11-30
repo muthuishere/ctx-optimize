@@ -1,0 +1,17 @@
+{
+ "cwd": "/work/repo",
+ "duration_ms": 1,
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "bypass",
+ "session_id": "20261130-000000-aaaaaaaa",
+ "tool_input": {
+  "pattern": "*.txt"
+ },
+ "tool_name": "glob",
+ "tool_response": {
+  "isError": false,
+  "output": "big.txt"
+ },
+ "tool_use_id": "call_0_4",
+ "transcript_path": "/work/repo/.karya/sessions/s.jsonl"
+}

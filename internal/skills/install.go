@@ -110,11 +110,15 @@ func SkillTargets(choice string) ([]string, error) {
 // files install may write: CLAUDE (~/.claude/settings.json — also read
 // natively by Devin), AGENTS (the AGENTS.md-family CLIs: codex + copilot),
 // ALL (default for ""; BOTH accepted as alias), or NONE. Devin itself never
-// gets a hook file — it reads the Claude hook and AGENTS.md natively.
+// gets a hook file — it reads the Claude hook and AGENTS.md natively. Karya
+// (v0.19.0) has its own hook file, ~/.karya/karya.json, and is written only
+// under ALL: CLAUDE means "Claude's file only" and AGENTS means "the
+// AGENTS.md family only", so neither narrows in a new file the user never
+// asked about.
 func HookPlatforms(choice string) (map[string]bool, error) {
 	switch strings.ToUpper(strings.TrimSpace(choice)) {
 	case "", "ALL", "BOTH":
-		return map[string]bool{"claude": true, "codex": true, "copilot": true}, nil
+		return map[string]bool{"claude": true, "codex": true, "copilot": true, "karya": true}, nil
 	case "CLAUDE":
 		return map[string]bool{"claude": true}, nil
 	case "AGENTS":

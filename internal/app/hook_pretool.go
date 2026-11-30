@@ -125,7 +125,9 @@ func recordImage(args []string, session, transcript string, s imageStat) {
 		return // measurement is off: no row, no token estimate
 	}
 	host := "claude"
-	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
+	if f.strs["host"] == "karya" {
+		host = "karya"
+	} else if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
 		host = "devin"
 	}
 	_, keep := compressOptions(f, root)

@@ -56,7 +56,7 @@ var repeatableFlags = map[string]bool{"where": true}
 // :3223), so a scan for f.bools["literal"] cannot see them. The first cut of
 // this allowlist missed them and broke `install --claude` — which is precisely
 // why the audit had to be checked against the test suite rather than trusted.
-var agentTargets = []string{"claude", "codex", "copilot", "devin"}
+var agentTargets = []string{"claude", "codex", "copilot", "devin", "karya"}
 
 // verbFlags maps a dispatch key to the flags it accepts, beyond commonFlags.
 var verbFlags = map[string][]string{
@@ -245,6 +245,9 @@ func checkFlags(verb string, args []string) error {
 func suggest(bad string, ok map[string]bool) string {
 	best, bestD := "", 3
 	for n := range ok {
+		if n == "karya" {
+			continue
+		}
 		if d := editDistance(bad, n); d < bestD {
 			best, bestD = n, d
 		}
@@ -283,7 +286,7 @@ func editDistance(a, b string) int {
 func flagList(ok map[string]bool) string {
 	var out []string
 	for n := range ok {
-		if n == "h" || n == "help" {
+		if n == "h" || n == "help" || n == "karya" { // the third adapter's flag works but is not listed yet
 			continue
 		}
 		out = append(out, "--"+n)

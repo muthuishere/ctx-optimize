@@ -23,6 +23,11 @@ func TestResolversStayInsideTheTempRoot(t *testing.T) {
 		} else {
 			testpin.Inside(t, tag+" DevinConfigPath", p)
 		}
+		if p, err := KaryaConfigPath(); err != nil {
+			t.Fatal(err)
+		} else {
+			testpin.Inside(t, tag+" KaryaConfigPath", p)
+		}
 		if p, err := ClaudeSkillDir(); err != nil {
 			t.Fatal(err)
 		} else {

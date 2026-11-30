@@ -148,9 +148,16 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		ToolResponse   json.RawMessage `json:"tool_response"`
 		TranscriptPath string          `json:"transcript_path"`
 		Cwd            string          `json:"cwd"`
+		Capabilities   []string        `json:"capabilities"` // Karya lists what its PostToolUse reply can do
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
+		return
+	}
+	if hostFlag(args) == "karya" {
+		hookCwd = p.Cwd
+		defer func() { hookCwd = "" }()
+		hookPostToolKarya(args, stdout, p.SessionID, p.ToolName, p.ToolInput, p.ToolResponse, p.Cwd, p.Capabilities)
 		return
 	}
 	if devinRunsItsOwn(args, p.TranscriptPath, "PostToolUse", skills.DevinPostToolCommand) {
@@ -473,6 +480,18 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — devin reads the Claude SessionStart hook from ~/.claude/settings.json natively when installed for claude")
+		}
+	case "karya":
+		// ADR 2026-11-30-karya-host. Karya reads AGENTS.md natively, so there is
+		// no session-check hook.
+		if compressOn {
+			p, changed, err := skills.InstallKaryaPostTool()
+			out = append(out, lifecycleNote("compress (PostToolUse, all tools)", p, changed, err))
+			p, changed, err = skills.InstallKaryaPreToolImage()
+			out = append(out, lifecycleNote("image shrink (PreToolUse, read)", p, changed, err))
+		}
+		if sessionOn {
+			out = append(out, "session-check: covered — reads AGENTS.md and ~/.agents/skills natively")
 		}
 	default:
 		out = append(out, "lifecycle hooks: not supported for "+plat+" (no verified replacement or session API)")

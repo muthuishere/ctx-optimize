@@ -1,0 +1,12 @@
+{
+ "cwd": "/work/repo",
+ "hook_event_name": "PreToolUse",
+ "permission_mode": "bypass",
+ "session_id": "20261130-000000-aaaaaaaa",
+ "tool_input": {
+  "path": "/work/repo/img.png"
+ },
+ "tool_name": "read",
+ "tool_use_id": "call_0_2",
+ "transcript_path": "/work/repo/.karya/sessions/s.jsonl"
+}

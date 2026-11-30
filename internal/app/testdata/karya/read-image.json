@@ -1,0 +1,17 @@
+{
+ "cwd": "/work/repo",
+ "duration_ms": 230,
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "bypass",
+ "session_id": "20261130-000000-aaaaaaaa",
+ "tool_input": {
+  "path": "/work/repo/img.png"
+ },
+ "tool_name": "read",
+ "tool_response": {
+  "isError": false,
+  "output": "/work/repo/img.png (image/png, 2461362 bytes) [resized 3000x2000, 2403 KB \u2192 1313x875, 432 KB]"
+ },
+ "tool_use_id": "call_0_2",
+ "transcript_path": "/work/repo/.karya/sessions/s.jsonl"
+}

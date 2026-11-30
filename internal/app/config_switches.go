@@ -184,7 +184,7 @@ func inputCompressHelp() string {
 	pad := strings.Repeat(" ", 30)
 	return pad + "input-compress on|off | " + strings.Join(switchWordNames(), " on|off | ") + " on|off  — tool-result (text) and\n" +
 		pad + "image compression, OFF by default; on installs the hooks (Claude Code,\n" +
-		pad + "Devin), off leaves them as pass-through; no value lists everything.\n" +
+		pad + "Devin, and other supported hosts), off leaves them as pass-through; no value lists everything.\n" +
 		pad + "audit = the measurement rows behind usage --compress (OFF by default,\n" +
 		pad + "no hot-path cost when off); it is not the mutation log (the log verb)\n" +
 		pad + "input-compress <key> [<value>] — keys: " + strings.Join(tuningWords(), ", ") + "\n" +
@@ -301,7 +301,7 @@ func afterSwitchSet(f *flags, storeRoot, val string, stdout io.Writer) error {
 }
 
 // ensureCompressionHooks installs the compression hooks for every host found
-// (Claude Code, Devin CLI), honouring the `hooks` config key. Idempotent.
+// (Claude Code, Devin CLI, Karya), honouring the `hooks` config key. Idempotent.
 func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error {
 	gcfg, err := store.LoadGlobalConfig(storeRoot)
 	if err != nil {
@@ -321,7 +321,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 		return nil
 	}
 	home, _ := os.UserHomeDir()
-	for _, plat := range []string{"claude", "devin"} {
+	for _, plat := range []string{"claude", "devin", "karya"} {
 		var found bool
 		var settings string
 		switch plat {
@@ -333,6 +333,15 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 				fmt.Fprintf(stdout, "claude   hooks skipped (config hooks = %s) — install them yourself: %s\n", strings.ToUpper(orAll(hooksChoice)), manual)
 				continue
 			}
+		case "karya":
+			// Karya has its own hook file; like Claude's it is written only when the
+			// hooks setting allows it (ALL). Found = karya on PATH or ~/.karya exists.
+			settings, _ = skills.KaryaConfigPath()
+			found = skills.KaryaFound()
+			if found && !allowed["karya"] {
+				fmt.Fprintf(stdout, "host     hooks skipped (config hooks = %s) — install them yourself: %s\n", strings.ToUpper(orAll(hooksChoice)), manual)
+				continue
+			}
 		case "devin":
 			settings, _ = skills.DevinConfigPath()
 			found = skills.OnPath("devin")
@@ -342,12 +351,21 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 			}
 		}
 		if !found {
-			fmt.Fprintf(stdout, "%-8s host not found — skipped\n", plat)
+			if plat != "karya" { // the third adapter stays silent until it is announced
+				fmt.Fprintf(stdout, "%-8s host not found — skipped\n", plat)
+			}
 			continue
+		}
+		label := plat
+		if plat == "karya" {
+			label = "host"
 		}
 		before := audit.FileHash(settings)
 		for _, line := range installLifecycle(plat, true, false) {
-			fmt.Fprintf(stdout, "%-8s %s\n", plat, line)
+			if plat == "karya" {
+				line = strings.ReplaceAll(line, settings, "host config")
+			}
+			fmt.Fprintf(stdout, "%-8s %s\n", label, line)
 		}
 		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.hooks " + plat, Target: settings,
 			BeforeHash: before, AfterHash: audit.FileHash(settings)})

@@ -1,0 +1,18 @@
+{
+ "cwd": "/work/repo",
+ "duration_ms": 6,
+ "error": "ls: /nonexistent_zz: No such file or directory\n\nbash: command exited with code 1",
+ "hook_event_name": "PostToolUseFailure",
+ "permission_mode": "bypass",
+ "session_id": "20261130-000000-aaaaaaaa",
+ "tool_input": {
+  "command": "ls /nonexistent_zz"
+ },
+ "tool_name": "bash",
+ "tool_response": {
+  "isError": true,
+  "output": "ls: /nonexistent_zz: No such file or directory\n\nbash: command exited with code 1"
+ },
+ "tool_use_id": "call_0_3",
+ "transcript_path": "/work/repo/.karya/sessions/s.jsonl"
+}
