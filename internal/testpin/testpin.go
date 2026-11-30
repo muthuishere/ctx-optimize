@@ -37,7 +37,18 @@ func Pin() func() {
 	os.Setenv("CLAUDE_CONFIG_DIR", "")
 	os.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(r, "store"))
 	os.MkdirAll(filepath.Join(r, "home"), 0o755)
-	return func() { os.RemoveAll(r) }
+	return func() {
+		// A test that runs "go" under the pinned HOME fills HOME/go/pkg/mod with
+		// read-only files; RemoveAll cannot delete those (it leaked ~260 MB per
+		// test binary), so make the tree writable first.
+		filepath.WalkDir(r, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				os.Chmod(p, 0o755)
+			}
+			return nil
+		})
+		os.RemoveAll(r)
+	}
 }
 
 // resolve makes path absolute and follows symlinks through its longest existing ancestor.
