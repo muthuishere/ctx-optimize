@@ -185,9 +185,11 @@ func cmdReadLines(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, keep := compressOptions(f, root)
-	compressstats.Record(root, keep, compressstats.Event{Kind: "recovery",
-		Artifact: filepath.Base(f.args[0]), Lines: strings.Count(out, "\n"), BytesOut: len(out)})
+	if auditOn(root) {
+		_, keep := compressOptions(f, root)
+		compressstats.Record(root, keep, compressstats.Event{Kind: "recovery",
+			Artifact: filepath.Base(f.args[0]), Lines: strings.Count(out, "\n"), BytesOut: len(out)})
+	}
 	_, err = io.WriteString(stdout, out)
 	return err
 }

@@ -17,11 +17,14 @@ const (
 	InputCompression = "input_compression"
 	ImageCompression = "image_compression"
 	OutputDelegation = "output_delegation"
-	All              = "all"
+	// CompressAudit is the measurement switch (ADR 2026-11-30-audit-switch-store-cap):
+	// whether the hooks write compress.ndjson rows. NOT the mutation log (audit.ndjson).
+	CompressAudit = "compress_audit"
+	All           = "all"
 )
 
 // Keys lists the switches in display order.
-var Keys = []string{InputCompression, ImageCompression, OutputDelegation, All}
+var Keys = []string{InputCompression, ImageCompression, OutputDelegation, CompressAudit, All}
 
 // IsKey reports whether name is one of the switch keys.
 func IsKey(name string) bool {
@@ -49,6 +52,7 @@ type Values struct {
 	InputCompression string
 	ImageCompression string
 	OutputDelegation string
+	CompressAudit    string
 	All              string
 }
 
@@ -61,6 +65,8 @@ func (v Values) Get(key string) string {
 		return v.ImageCompression
 	case OutputDelegation:
 		return v.OutputDelegation
+	case CompressAudit:
+		return v.CompressAudit
 	case All:
 		return v.All
 	}
@@ -102,7 +108,7 @@ func readFile(path string) (Values, bool) {
 		return Values{}, false // unreadable config never disables anything
 	}
 	return Values{InputCompression: r.norm(InputCompression), ImageCompression: r.norm(ImageCompression),
-		OutputDelegation: r.norm(OutputDelegation), All: r.norm(All)}, true
+		OutputDelegation: r.norm(OutputDelegation), CompressAudit: r.norm(CompressAudit), All: r.norm(All)}, true
 }
 
 // State is the resolved view: per key the raw winning value and its source.
@@ -159,6 +165,12 @@ func (s State) own(key string) (string, string) {
 // default-off): nothing set means off. all=off beats every key; an explicit
 // key value (on or off) beats all=on; an unset key follows all=on.
 func (s State) Effective(key string) Resolved {
+	if key == CompressAudit { // measurement is its own switch: "all" (on or off) never touches it
+		if v, src := s.own(key); v != "" {
+			return Resolved{On: v == "on", Source: src, Key: key}
+		}
+		return Resolved{On: false, Source: "default", Key: key}
+	}
 	allV, allSrc := s.own(All)
 	if key == All {
 		return Resolved{On: allV == "on", Source: allSrc, Key: All}
@@ -189,6 +201,8 @@ func Display(key string) string {
 		return "input-compress text"
 	case ImageCompression:
 		return "input-compress image"
+	case CompressAudit:
+		return "input-compress audit"
 	}
 	return key
 }

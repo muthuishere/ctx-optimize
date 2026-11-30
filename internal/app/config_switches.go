@@ -44,6 +44,8 @@ func switchField(gc *store.GlobalConfig, pc *project.Config, key string, toProje
 			return &pc.ImageCompression
 		case switches.OutputDelegation:
 			return &pc.OutputDelegation
+		case switches.CompressAudit:
+			return &pc.CompressAudit
 		}
 		return &pc.All
 	}
@@ -54,6 +56,8 @@ func switchField(gc *store.GlobalConfig, pc *project.Config, key string, toProje
 		return &gc.ImageCompression
 	case switches.OutputDelegation:
 		return &gc.OutputDelegation
+	case switches.CompressAudit:
+		return &gc.CompressAudit
 	}
 	return &gc.All
 }
@@ -111,12 +115,38 @@ var tuningKeys = []struct {
 	{"line-bytes", "compress.line_bytes", "400", "bytes, 0 = default", "a preview line longer than this is clipped", true},
 	{"max-lines", "compress.max_lines", "100", "lines, 0 = default", "preview budget in lines", true},
 	{"keep-days", "compress.keep_days", "7", "days, 0 = default", "saved outputs older than this are removed", false},
-	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first", false},
+	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first (the whole store root has its own cap: config store-max-mb)", false},
 	{"image-max-edge", "compress.image_max_edge", "1024", "pixels, 0 = default", "a read image is shrunk to this long edge", true},
 	{"smart-test-run", "compress.smart.test_run", "true", "true|false", "test-run aware preview", true},
 	{"smart-diagnostics", "compress.smart.diagnostics", "true", "true|false", "compiler/linter diagnostics preview", true},
 	{"smart-listing", "compress.smart.listing", "true", "true|false", "file-listing preview", true},
 	{"smart-collapse", "compress.smart.collapse", "true", "true|false", "collapse repeated lines", true},
+}
+
+// switchWords is THE table of the on/off words after "input-compress": the
+// usage block, the config help, the bare listing, the wrong-word error and the
+// accepted words are all generated from it (TestInputCompressTableAgrees).
+var switchWords = []struct{ word, key, desc string }{
+	{"text", switches.InputCompression, "tool-result (text) compression only"},
+	{"image", switches.ImageCompression, "image shrinking only"},
+	{"audit", switches.CompressAudit, "measurement rows in compress.ndjson (usage --compress), OFF by default; not the mutation log (the log verb)"},
+}
+
+func switchWordNames() []string {
+	w := make([]string, len(switchWords))
+	for i, s := range switchWords {
+		w[i] = s.word
+	}
+	return w
+}
+
+func switchWordKey(word string) (string, bool) {
+	for _, s := range switchWords {
+		if s.word == word {
+			return s.key, true
+		}
+	}
+	return "", false
 }
 
 func tuningWords() []string {
@@ -138,9 +168,12 @@ func tuningDotted(word string) (string, bool) {
 
 // inputCompressUsage is the one usage block shared by help and the bare listing.
 func inputCompressUsage() string {
-	return "  config input-compress on|off [--project|--global]          both text and image (on installs the hooks)\n" +
-		"  config input-compress text on|off [--project|--global]     tool-result (text) compression only\n" +
-		"  config input-compress image on|off [--project|--global]    image shrinking only\n" +
+	var sb strings.Builder
+	sb.WriteString("  config input-compress on|off [--project|--global]          both text and image (on installs the hooks)\n")
+	for _, s := range switchWords {
+		fmt.Fprintf(&sb, "  config input-compress %-6s on|off [--project|--global]    %s\n", s.word, s.desc)
+	}
+	return sb.String() +
 		"  config input-compress <key> [<value>]                      a setting (global); keys: " + strings.Join(tuningWords(), ", ") + "\n" +
 		"  --project writes .ctxoptimize/config.json (committable); --global (the default) the machine config;\n" +
 		"  a read with neither flag shows the effective value and its source, with a flag only that file\n"
@@ -149,15 +182,17 @@ func inputCompressUsage() string {
 // inputCompressHelp is the config-help block for input-compress, from the same table.
 func inputCompressHelp() string {
 	pad := strings.Repeat(" ", 30)
-	return pad + "input-compress on|off | text on|off | image on|off  — tool-result (text) and\n" +
+	return pad + "input-compress on|off | " + strings.Join(switchWordNames(), " on|off | ") + " on|off  — tool-result (text) and\n" +
 		pad + "image compression, OFF by default; on installs the hooks (Claude Code,\n" +
-		pad + "Devin), off leaves them as pass-through; no value lists everything\n" +
+		pad + "Devin), off leaves them as pass-through; no value lists everything.\n" +
+		pad + "audit = the measurement rows behind usage --compress (OFF by default,\n" +
+		pad + "no hot-path cost when off); it is not the mutation log (the log verb)\n" +
 		pad + "input-compress <key> [<value>] — keys: " + strings.Join(tuningWords(), ", ") + "\n" +
 		pad + "(--project = this repo, --global = machine, the default; keep-days and max-store-mb are machine-only)"
 }
 
 func printInputCompress(w io.Writer, st switches.State, gc *store.GlobalConfig, pc *project.Config) {
-	for _, k := range []string{switches.InputCompression, switches.ImageCompression} {
+	for _, k := range []string{switches.InputCompression, switches.ImageCompression, switches.CompressAudit} {
 		r := st.Effective(k)
 		v := "off"
 		if r.On {
@@ -195,15 +230,10 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 	keys := []string{switches.InputCompression, switches.ImageCompression}
 	single := false
 	if len(rest) > 0 {
-		switch rest[0] {
-		case "text":
-			keys, single, rest = keys[:1], true, rest[1:]
-		case "image":
-			keys, single, rest = keys[1:], true, rest[1:]
-		default:
-			if _, err := switches.Normalize(rest[0]); err != nil {
-				return fmt.Errorf("unknown input-compress word %q — use: on, off, text, image, or a tuning key: %s", rest[0], strings.Join(tuningWords(), ", "))
-			}
+		if k, ok := switchWordKey(rest[0]); ok {
+			keys, single, rest = []string{k}, true, rest[1:]
+		} else if _, err := switches.Normalize(rest[0]); err != nil {
+			return fmt.Errorf("unknown input-compress word %q — use: on, off, %s, or a tuning key: %s", rest[0], strings.Join(switchWordNames(), ", "), strings.Join(tuningWords(), ", "))
 		}
 	}
 	if len(rest) > 1 {
@@ -252,6 +282,9 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 		if err := configSwitch(&g, storeRoot, gc, sc, pc, toProject, stdout); err != nil {
 			return err
 		}
+	}
+	if single && keys[0] == switches.CompressAudit { // measurement only: nothing to install
+		return nil
 	}
 	return afterSwitchSet(f, storeRoot, val, stdout)
 }
@@ -338,7 +371,7 @@ func recordDisabled(args []string, session, tool, command string, resp map[strin
 		}
 		label, cmd = statsTool(tool), ""
 	}
-	rec := newHookRec(args, host, session, label, cmd)
+	rec := newHookRec(args, host, session, label, cmd) // a no-op recorder while audit is off
 	rec.ev.Reason = "disabled"
 	rec.flush()
 }

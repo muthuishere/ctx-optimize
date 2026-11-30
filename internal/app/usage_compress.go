@@ -34,6 +34,10 @@ func cmdUsage(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	sum.Audit = "off"
+	if auditOn(root) {
+		sum.Audit = "on"
+	}
 	if f.bools["json"] {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -49,6 +53,13 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 		scope = "session " + s.Session
 	}
 	fmt.Fprintf(w, "compression · %s · %s\n", scope, s.File)
+	if s.Audit == "off" {
+		if s.Decisions == 0 && s.Recoveries == 0 && (s.Images == nil || s.Images.Count == 0) {
+			fmt.Fprintf(w, "audit is OFF: no numbers are being collected, so there is nothing to show. %s\n", AuditOnHint)
+			return
+		}
+		fmt.Fprintf(w, "audit is OFF: nothing new is recorded; the numbers below are older rows from when it was on. %s\n", AuditOnHint)
+	}
 	if s.Decisions == 0 && s.Recoveries == 0 {
 		fmt.Fprintln(w, "no compression decisions recorded yet")
 		printImageSummary(w, s.Images)

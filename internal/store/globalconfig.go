@@ -38,7 +38,16 @@ type GlobalConfig struct {
 	InputCompression string `json:"input_compression,omitempty"`
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
-	All              string `json:"all,omitempty"`
+	// CompressAudit is the measurement switch (ADR 2026-11-30): "on" makes the
+	// hooks write compress.ndjson rows; absent = off. Not the mutation log.
+	CompressAudit string `json:"compress_audit,omitempty"`
+	All           string `json:"all,omitempty"`
+
+	// StoreMaxMB caps the WHOLE store root (ADR 2026-11-30-audit-switch-store-cap),
+	// in MB; 0 = the default 5120. StoreAutoPrune "off" stops up/add/sync from
+	// enforcing it by themselves (store prune --yes still does).
+	StoreMaxMB     int    `json:"store_max_mb,omitempty"`
+	StoreAutoPrune string `json:"store_auto_prune,omitempty"`
 
 	// Legacy v0.2.6 shape ({"agents":{"type":...}}) — read-only alias,
 	// never written back.
@@ -96,6 +105,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 			InputCompression json.RawMessage `json:"input_compression"`
 			ImageCompression json.RawMessage `json:"image_compression"`
 			OutputDelegation json.RawMessage `json:"output_delegation"`
+			CompressAudit    json.RawMessage `json:"compress_audit"`
 			All              json.RawMessage `json:"all"`
 		}
 		c = GlobalConfig{}
@@ -106,6 +116,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 		c.InputCompression = switchWord(aux.InputCompression)
 		c.ImageCompression = switchWord(aux.ImageCompression)
 		c.OutputDelegation = switchWord(aux.OutputDelegation)
+		c.CompressAudit = switchWord(aux.CompressAudit)
 		c.All = switchWord(aux.All)
 	}
 	if c.Instructions == "" && c.LegacyAgents != nil {

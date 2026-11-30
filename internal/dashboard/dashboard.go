@@ -41,6 +41,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 	"github.com/muthuishere/ctx-optimize/internal/usage"
 	"github.com/muthuishere/ctx-optimize/internal/version"
 )
@@ -414,6 +415,12 @@ func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	cs, err := compressstats.Summarize(s.root, "")
 	if err != nil {
 		cs = nil // the compress block drops out; the served counter still answers
+	} else {
+		// The dashboard has no working directory: it reports the machine setting.
+		cs.Audit = "off"
+		if switches.Enabled(s.root, "", switches.CompressAudit) {
+			cs.Audit = "on"
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {

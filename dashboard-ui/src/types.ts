@@ -44,6 +44,7 @@ export interface FreshnessReport {
 // CompressStats mirrors internal/compressstats.Summary: per-session compression
 // numbers (ADR 2026-11-27-session-stats). Global, one file under the store root.
 export interface CompressStats {
+  audit?: 'on' | 'off' // the measurement switch; off means the numbers are old rows
   decisions: number
   compressed: number
   passthrough: number

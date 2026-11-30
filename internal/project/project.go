@@ -197,6 +197,7 @@ type Config struct {
 	InputCompression string `json:"input_compression,omitempty"`
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
+	CompressAudit    string `json:"compress_audit,omitempty"`
 	All              string `json:"all,omitempty"`
 
 	// Per-result compression tuning for this repo (config input-compress <word> <n> --project);
