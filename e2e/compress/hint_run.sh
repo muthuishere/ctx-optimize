@@ -10,6 +10,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-hint.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}
+trap 'ctxo_guard_finish $?' EXIT
 BIN="$WORK/bin/ctx-optimize"; OUT="$REPO/e2e/results/hint-$(date +%Y-%m-%d)-$$.md"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 pass=0; fail=0
@@ -21,7 +22,7 @@ log "# hint-first e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse -
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize) || { log "build failed"; exit 1; }
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
 ctxo_pin_claude_dir "$H/.claude"
-HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
+ctxo_run "$WORK/inst" "$H" "$X" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json"
 BIN="$BIN" python3 - "$X/devin/config.json" "$WORK/devin-cfg.json" <<'PY'
 import json, os, sys
@@ -59,7 +60,7 @@ kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo 
 
 for host in $HOSTS; do
   log "## $host"
-  ST="$WORK/store-$host"; mkdir -p "$ST"
+  ST="$WORK/store-$host"; mkdir -p "$ST"; ctxo_cell "$host"; ctxo_store_check "$ST" || continue
   NP=$(k workspace create --cwd "$FX" --label "hint-$host" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { no "$host: no pane"; continue; }
   start_agent "$NP" "$host"

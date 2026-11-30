@@ -20,7 +20,7 @@ k() { klark --session "$KS" "$@"; }
 log() { printf '%s\n' "$*"; }
 rec() { python3 "$PY" rec "$V" "$1" "$2" "$3" "$4" "$5"; log "[$( [ "$3" = 1 ] && echo PASS || echo FAIL )] $1 $2: $4"; }
 WSLIST=""
-trap 'for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done' EXIT
+trap 'ctxo_rc=$?; for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; ctxo_guard_finish "$ctxo_rc"' EXIT
 # (the pane's shell rc re-prepends ~/.local/bin, so each pane re-exports PATH before its agent starts)
 # Panes get a ZDOTDIR whose rc files source the real ones and then put a logging shim (SHIM, which execs the binary built
 # here) first on PATH again, so login/interactive shells of BOTH hosts resolve it; shim.log is the proof which binary ran.
@@ -28,7 +28,7 @@ SHIM="$WORK/shim"; ZD="$WORK/zdot"; mkdir -p "$SHIM" "$ZD"
 printf '#!/bin/sh\nprintf "%%s\\t%%s\\n" "$PWD" "$*" >> "%s/shim.log"\nexec "%s" "$@"\n' "$WORK" "$BIN" > "$SHIM/ctx-optimize"; chmod +x "$SHIM/ctx-optimize"; : > "$WORK/shim.log"
 for r in zshenv zprofile zshrc zlogin; do printf '[ -f "$HOME/.%s" ] && source "$HOME/.%s"\nexport PATH="%s:$PATH"\n' "$r" "$r" "$SHIM" > "$ZD/.$r"; done
 # every ctx-optimize call outside the panes: scratch store, no first-run auto-install into the real HOME
-cx() { CTX_OPTIMIZE_STORE="$ST" CTX_OPTIMIZE_NO_AUTO_INSTALL=1 PATH="$WORK/bin:$PATH" "$BIN" "$@"; }
+cx() { ctxo_store_run "$ST" env CTX_OPTIMIZE_NO_AUTO_INSTALL=1 PATH="$WORK/bin:$PATH" "$BIN" "$@"; }
 gitq() { git -c user.email=e2e@example.com -c user.name=e2e "$@"; }
 
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize && go build -o "$WORK/bin/ctx-optimize-adapters" ./cmd/ctx-optimize-adapters) || { log "build failed"; exit 1; }
@@ -36,7 +36,7 @@ gitq() { git -c user.email=e2e@example.com -c user.name=e2e "$@"; }
 # hook configs from the real installer in a throwaway HOME / XDG, pinned to the binary built here (as e2e/switches)
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
 ctxo_pin_claude_dir "$H/.claude"
-HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" CTX_OPTIMIZE_NO_AUTO_INSTALL=1 "$BIN" install --claude --devin --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
+ctxo_run "$WORK/inst" "$H" "$X" env CTX_OPTIMIZE_NO_AUTO_INSTALL=1 "$BIN" install --claude --devin --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json"
 python3 - "$X/devin/config.json" "$WORK/devin-cfg.json" "$BIN" <<'PYX'
 import json, sys

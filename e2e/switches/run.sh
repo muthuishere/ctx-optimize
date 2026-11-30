@@ -26,12 +26,12 @@ mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 k() { klark --session "$KS" "$@"; }
 log() { printf '%s\n' "$*"; }
 WSLIST=""; LPID=""
-trap 'for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; [ -n "$LPID" ] && kill "$LPID" 2>/dev/null' EXIT
+trap 'ctxo_rc=$?; for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; [ -n "$LPID" ] && kill "$LPID" 2>/dev/null; ctxo_guard_finish "$ctxo_rc"' EXIT
 
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize && go build -o "$WORK/bin/ctx-optimize-adapters" ./cmd/ctx-optimize-adapters) || { log "build failed"; exit 1; }
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
 ctxo_pin_claude_dir "$H/.claude"
-HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
+ctxo_run "$WORK/inst" "$H" "$X" "$BIN" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 || { log "install failed"; cat "$WORK/install.log"; exit 1; }
 # the pane's shell rc puts an installed ctx-optimize ahead of PATH: pin the hooks to the binary built here
 pin_hooks() { # $1 home $2 xdg $3 out-claude-settings $4 out-devin-cfg [$5 claude settings source]
   sed "s#ctx-optimize hook #$BIN hook #g" "${5:-$1/.claude/settings.json}" > "$3"
@@ -44,7 +44,7 @@ PY
 }
 pin_hooks "$H" "$X" "$WORK/claude-settings.json" "$WORK/devin-cfg.json" || { log "hook pinning failed"; exit 1; }
 cfg() { # $1 dir $2 store $3 home $4 xdg ; rest = config args
-  (cd "$1" && HOME="$3" XDG_CONFIG_HOME="$4" CTX_OPTIMIZE_STORE="$2" "$BIN" config "${@:5}")
+  (cd "$1" && ctxo_run "$2" "$3" "$4" "$BIN" config "${@:5}")
 }
 CLAUDE_V=$(claude --version 2>/dev/null | head -1); DEVIN_V=$(devin --version 2>/dev/null | head -1); KLARK_V=$(klark --version 2>/dev/null | head -1)
 python3 - "$WORK/meta.json" "$DATE" "$(cd "$REPO" && git rev-parse --short HEAD)" "$CLAUDE_V" "$DEVIN_V" "$KLARK_V" <<'PY'
@@ -97,6 +97,7 @@ PY
 # one agent session: $1 name $2 cell $3 host $4 store $5 dir $6 claude-settings $7 devin-cfg $8 mode (steps|flip) $9 (flip) host home $10 xdg
 run_phase() {
   local name=$1 cell=$2 host=$3 ST=$4 DIR=$5 CS=$6 DC=$7 mode=${8:-steps} HH=${9:-} HX=${10:-} sid cfgf key NP
+  ctxo_cell "$name"; ctxo_store_check "$ST" || return
   sid=$(uuidgen | tr A-Z a-z); cfgf="$WORK/devin-cfg-$name.json"; cp "$DC" "$cfgf"
   key=$sid; [ "$host" = devin ] && key=$DIR
   NP=$(k workspace create --cwd "$DIR" --label "sw-$name" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
@@ -127,7 +128,7 @@ run_phase() {
 run_cell() { # cell host rep
   local cell=$1 host=$2 rep=$3 name="$1-$2-$3" conf g p kv
   local ST="$WORK/store-$name" DIR="$WORK/repo-$name"
-  mkdir -p "$ST"; mkfix "$DIR"
+  ctxo_cell "$name"; mkdir -p "$ST"; mkfix "$DIR"
   conf=$(cell_conf "$cell"); g=${conf%%|*}; p=${conf##*|}
   local IFS_OLD=$IFS; IFS=';'
   for kv in $g; do IFS=$IFS_OLD; cfg "$DIR" "$ST" "$H" "$X" $kv >/dev/null || { log "config failed: $kv"; return; }; IFS=';'; done
@@ -140,7 +141,7 @@ run_cell() { # cell host rep
 # H: the one-command path on a FRESH temp host (own HOME/XDG, nothing installed)
 run_h() { # host rep
   local host=$1 rep=$2 n="H-$1-$2" HH HX ST DIR out CCD
-  HH="$WORK/h-home-$n"; HX="$WORK/h-xdg-$n"; ST="$WORK/store-$n"; DIR="$WORK/repo-$n"
+  ctxo_cell "$n"; HH="$WORK/h-home-$n"; HX="$WORK/h-xdg-$n"; ST="$WORK/store-$n"; DIR="$WORK/repo-$n"
   CCD="$HH/claude-cfg"; mkdir -p "$HH/.claude" "$CCD" "$HX/devin" "$ST"; mkfix "$DIR"
   cfg "$DIR" "$ST" "$HH" "$HX" input-compress audit on >/dev/null
   echo '{}' > "$HH/.claude/settings.json"; echo '{}' > "$CCD/settings.json"; echo '{"skip_workspace_trust": true}' > "$HX/devin/config.json"
@@ -162,7 +163,7 @@ run_h() { # host rep
 # G: output_delegation. A local listener counts every request; the worker names it, so "dialed" is observable.
 run_g() { # rep
   local rep=$1 ST="$WORK/store-G-$1" DIR="$WORK/repo-G-$1" PORT cnt="$WORK/g-count-$1"
-  mkdir -p "$ST" "$DIR"; (cd "$DIR" && git init -q); echo "say hi" > "$DIR/task.md"; : > "$cnt"
+  ctxo_cell "G-$1"; mkdir -p "$ST" "$DIR"; (cd "$DIR" && git init -q); echo "say hi" > "$DIR/task.md"; : > "$cnt"
   PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
   python3 - "$PORT" "$cnt" <<'PY' &
 import http.server, sys
@@ -177,14 +178,14 @@ PY
   LPID=$!; sleep 1
   printf 'worker:\n  base_url: http://127.0.0.1:%s/v1\n  style: openai\n  model: local\n  max_turns: 2\n  run_seconds: 20\n' "$PORT" > "$ST/config.yaml"
   local defmsg defrc defdials onmsg onrc ondials offmsg offrc offdials
-  defmsg=$(cd "$DIR" && CTX_OPTIMIZE_STORE="$ST" PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); defrc=$?
+  defmsg=$(cd "$DIR" && ctxo_store_run "$ST" env PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); defrc=$?
   defdials=$(wc -l < "$cnt" | tr -d ' ')
-  (cd "$DIR" && HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$ST" "$BIN" config output_delegation on >/dev/null)
-  onmsg=$(cd "$DIR" && CTX_OPTIMIZE_STORE="$ST" PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); onrc=$?
+  (cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$BIN" config output_delegation on >/dev/null)
+  onmsg=$(cd "$DIR" && ctxo_store_run "$ST" env PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); onrc=$?
   ondials=$(wc -l < "$cnt" | tr -d ' ')
-  (cd "$DIR" && HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$ST" "$BIN" config output_delegation off >/dev/null)
+  (cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$BIN" config output_delegation off >/dev/null)
   : > "$cnt"
-  offmsg=$(cd "$DIR" && CTX_OPTIMIZE_STORE="$ST" PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); offrc=$?
+  offmsg=$(cd "$DIR" && ctxo_store_run "$ST" env PATH="$WORK/bin:$PATH" "$BIN" delegate run --task-file task.md --workspace . 2>&1); offrc=$?
   offdials=$(wc -l < "$cnt" | tr -d ' ')
   kill "$LPID" 2>/dev/null; LPID=""
   python3 - "$defrc" "$defdials" "$defmsg" "$onrc" "$ondials" "$onmsg" "$offrc" "$offdials" "$offmsg" >> "$V" <<'PY'

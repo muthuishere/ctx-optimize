@@ -13,7 +13,7 @@ mkdir -p "$WORK/bin" "$WORK/home/.local/share" "$WORK/xdg" "$WORK/store" "$WORK/
 ( cd "$REPO" && go build -o "$WORK/bin/ctx-optimize" ./cmd/ctx-optimize ) || exit 1
 # Claude-only install into the throwaway HOME (no --devin: Devin's own config stays free of ctx-optimize)
 ctxo_pin_claude_dir "$WORK/home/.claude"
-HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg" CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" install --claude --compress --yes >"$WORK/install.log" 2>&1 || { cat "$WORK/install.log"; exit 1; }
+ctxo_run "$WORK/store" "$WORK/home" "$WORK/xdg" "$WORK/bin/ctx-optimize" install --claude --compress --yes >"$WORK/install.log" 2>&1 || { cat "$WORK/install.log"; exit 1; }
 sed -i '' "s#ctx-optimize hook#$WORK/bin/ctx-optimize hook#g" "$WORK/home/.claude/settings.json"
 ln -s "$HOME/.local/share/devin" "$WORK/home/.local/share/devin"
 echo '{"version":1,"skip_workspace_trust":true}' > "$WORK/devin-cfg.json"
@@ -21,7 +21,7 @@ magick -size 1920x1080 xc:white -fill black -font /System/Library/Fonts/Suppleme
 (cd "$WORK/case" && git init -q 2>/dev/null)
 WSL=""
 new_pane() { NP=$(k workspace create --cwd "$1" --label "$2" --no-focus "${@:3}" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1); WSL="$WSL ${NP%%:*}"; }
-trap 'for w in $WSL; do k workspace close "$w" >/dev/null 2>&1; done' EXIT
+trap 'ctxo_rc=$?; for w in $WSL; do k workspace close "$w" >/dev/null 2>&1; done; ctxo_guard_finish "$ctxo_rc"' EXIT
 dialogs() { local P=$1 i scr; for i in 1 2 3 4; do scr=$(k agent read "$P" --lines 40 2>/dev/null)
   if echo "$scr" | grep -q "Yes, I accept" || echo "$scr" | grep -qi "trust this folder\|trust the files"; then k agent send-keys "$P" Down >/dev/null; sleep 1; k agent send-keys "$P" Enter >/dev/null; sleep 4; else break; fi; done
   k agent wait "$P" --until idle --timeout 60000 >/dev/null 2>&1; }
@@ -41,7 +41,7 @@ kprompt "$P" "$PROMPT" --wait --timeout 150000; sleep 3
 echo "DEVIN host dims: $(python3 "$HERE/dims.py" devin "$WORK/case")"
 k agent prompt "$P" /exit >/dev/null 2>&1; sleep 2
 echo "--- copies"; ls -l "$WORK/store/artifacts/images"
-echo "--- usage --compress"; CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" usage --compress
-echo "--- status"; CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" status 2>&1 | grep -i 'shrunk\|saved outputs'
+echo "--- usage --compress"; ctxo_store_run "$WORK/store" "$WORK/bin/ctx-optimize" usage --compress
+echo "--- status"; ctxo_store_run "$WORK/store" "$WORK/bin/ctx-optimize" status 2>&1 | grep -i 'shrunk\|saved outputs'
 echo "--- raw rows"; grep '"image"' "$WORK/store/compress.ndjson"
 echo "work: $WORK"

@@ -11,6 +11,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-cmp.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude claude-tools devin"}
+trap 'ctxo_guard_finish $?' EXIT
 BIN="$WORK/bin/ctx-optimize"; OUT="$REPO/e2e/results/compress-$(date +%Y-%m-%d)-$$.md"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 pass=0; fail=0
@@ -24,7 +25,7 @@ log "# compress-all-tools e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev
 # hook configs from the real installer, in a throwaway HOME and XDG_CONFIG_HOME
 H="$WORK/home"; X="$WORK/xdg"; mkdir -p "$H" "$X"
 ctxo_pin_claude_dir "$H/.claude"
-HOME="$H" XDG_CONFIG_HOME="$X" CTX_OPTIMIZE_STORE="$WORK/inst" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
+ctxo_run "$WORK/inst" "$H" "$X" "$BIN" install --claude --devin --compress >"$WORK/install.log" 2>&1
 # the pane's shell rc puts an installed ctx-optimize ahead of PATH: pin the hook to the binary built here
 sed "s#ctx-optimize hook #$BIN hook #g" "$H/.claude/settings.json" > "$WORK/claude-settings.json" 2>/dev/null
 grep -q '"matcher": "\*"' "$WORK/claude-settings.json" && ok "installer wrote the catch-all matcher for Claude" || no "claude settings: $(cat "$WORK/install.log" | head -3)"
@@ -79,7 +80,7 @@ kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo 
 
 for host in $HOSTS; do
   log "## $host"
-  ST="$WORK/store-$host"; mkdir -p "$ST"
+  ST="$WORK/store-$host"; mkdir -p "$ST"; ctxo_cell "$host"; ctxo_store_check "$ST" || continue
   NP=$(k workspace create --cwd "$FX" --label "cmp-$host" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { no "$host: no pane"; continue; }
   start_agent "$NP" "$host"
@@ -130,9 +131,9 @@ PY
   else no "$host: Grep decided but not compressed"; fi
   h=$(grep -l "HUGE-ROW-3000 " "$ST"/artifacts/*.txt 2>/dev/null | head -1)
   [ -n "$h" ] && [ "$(grep -c HUGE-ROW- "$h")" -ge 5000 ] && ok "$host: huge_text artifact holds $(grep -c HUGE-ROW- "$h") rows" || no "$host: huge artifact ($(grep -c HUGE-ROW- "$h" 2>/dev/null) rows)"
-  [ -n "$h" ] && CTX_OPTIMIZE_STORE="$ST" "$BIN" read-lines "$h" --from 3000 --to 3000 2>/dev/null | grep -q "HUGE-ROW-3000 " && ok "$host: read-lines reaches the middle" || no "$host: read-lines"
+  [ -n "$h" ] && ctxo_store_run "$ST" "$BIN" read-lines "$h" --from 3000 --to 3000 2>/dev/null | grep -q "HUGE-ROW-3000 " && ok "$host: read-lines reaches the middle" || no "$host: read-lines"
   pj=$(ls "$ST"/artifacts/*.pretty.json 2>/dev/null | head -1)
-  [ -n "$pj" ] && CTX_OPTIMIZE_STORE="$ST" "$BIN" read-lines "$pj" --from 5000 --to 5001 2>/dev/null | grep -q "5000 | " && ok "$host: big_json pretty sidecar readable in the middle" || no "$host: big_json sidecar"
+  [ -n "$pj" ] && ctxo_store_run "$ST" "$BIN" read-lines "$pj" --from 5000 --to 5001 2>/dev/null | grep -q "5000 | " && ok "$host: big_json pretty sidecar readable in the middle" || no "$host: big_json sidecar"
   grep -q '"outcome":"compressed"' "$S" 2>/dev/null && python3 - "$S" >> "$OUT" <<'PY'
 import json, sys
 rows = {}

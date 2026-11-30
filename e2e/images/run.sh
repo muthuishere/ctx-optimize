@@ -30,7 +30,7 @@ restore_clip() {
 set_clip_png() { osascript -e 'set the clipboard to (read (POSIX file "'"$1"'") as «class PNGf»)'; }
 WSLIST=""
 cleanup() { restore_clip; for w in $WSLIST; do k workspace close "$w" >/dev/null 2>&1; done; }
-trap cleanup EXIT
+trap 'ctxo_rc=$?; cleanup; ctxo_guard_finish "$ctxo_rc"' EXIT
 log "work dir: $WORK"
 
 # --- the REAL product hook (ADR 55): build the binary, let `install --compress` write the hook entries into a
@@ -38,7 +38,7 @@ log "work dir: $WORK"
 mkdir -p "$WORK/bin" "$WORK/home" "$WORK/xdg" "$WORK/store"
 ( cd "$REPO" && go build -o "$WORK/bin/ctx-optimize" ./cmd/ctx-optimize ) || { log "go build failed"; exit 1; }
 ctxo_pin_claude_dir "$WORK/home/.claude"
-HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg" CTX_OPTIMIZE_STORE="$WORK/store" "$WORK/bin/ctx-optimize" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 \
+ctxo_run "$WORK/store" "$WORK/home" "$WORK/xdg" "$WORK/bin/ctx-optimize" install --claude --devin --compress --yes >"$WORK/install.log" 2>&1 \
   || { log "install failed:"; cat "$WORK/install.log"; exit 1; }
 PRODPATH="$WORK/bin:$PATH"
 
@@ -107,6 +107,7 @@ run_case() { # host arrival tech
   subst="$WORK/half-$name.png"; [ "$tech" = swap_fail ] && { subst="$WORK/garbage.txt"; mode=swap; }
   sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$DSET" "$cfg"
   key=$sid; [ "$host" = devin ] && key=$cfg
+  ctxo_cell "$name"; ctxo_store_check "$WORK/store" || return
   local before; before=$(fsig "$dir/img.png")
   local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=$mode" --env "IMG_SUBST=$subst" --env "IMG_HOST=$host" --env "PATH=$PRODPATH" --env "CTX_OPTIMIZE_STORE=$WORK/store"; P=$NP
   [ -n "$P" ] || { log "SKIP $name (no pane)"; return; }

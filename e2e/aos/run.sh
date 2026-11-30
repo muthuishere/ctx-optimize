@@ -11,6 +11,7 @@ set -u
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-e2e.XXXXXX"); WORK=$(cd "$WORK" && pwd -P); ctxo_pin_claude_dir "$WORK/claude-cfg"
+trap 'ctxo_guard_finish $?' EXIT
 BIN="$WORK/bin/ctx-optimize"
 KS=${KLARK_SESSION:-ctx-optimize0test}; FX="$WORK/fx"; ST="$WORK/store"; WS=""
 OUT="$REPO/e2e/results/$(date +%Y-%m-%d)-$$.md"
@@ -26,6 +27,7 @@ new_pane() { # a fresh workspace in the session, rooted at $1; prints its pane i
 }
 ws_of() { echo "$1" | cut -d: -f1; }
 
+ctxo_store_check "$ST" || exit 2; ctxo_cell aos
 log "# ctx-optimize e2e $(date -u +%FT%TZ)"
 log "binary: $(cd "$REPO" && git rev-parse --short HEAD)  work: $WORK"
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize) || { log "build failed"; exit 1; }
@@ -50,11 +52,11 @@ if echo "$SCENARIOS" | grep -q compress; then
 	k agent prompt "$AP" "Run exactly: seq 1 400 | sed 's/$/ mid row of sample output for compression/' and reply only DONE" --wait >/dev/null 2>&1
 	mid=$(grep -l " mid row" "$ST"/artifacts/*.txt 2>/dev/null | head -1)
 	[ -n "$mid" ] && [ "$(grep -c ' mid row' "$mid")" = 400 ] && ok "mid output: artifact holds all 400 lines" || no "mid output artifact"
-	[ -n "$mid" ] && CTX_OPTIMIZE_STORE="$ST" "$BIN" read-lines "$mid" --from 200 --to 200 2>/dev/null | grep -q "200 mid row of sample" && ok "read-lines exact on mid" || no "read-lines mid"
+	[ -n "$mid" ] && ctxo_store_run "$ST" "$BIN" read-lines "$mid" --from 200 --to 200 2>/dev/null | grep -q "200 mid row of sample" && ok "read-lines exact on mid" || no "read-lines mid"
 	k agent prompt "$AP" "Run exactly: seq 1 20000 | sed 's/$/ huge row/' and reply only DONE" --wait >/dev/null 2>&1
 	big=$(grep -l " huge row" "$ST"/artifacts/*.txt 2>/dev/null | head -1)
 	[ -n "$big" ] && [ "$(grep -c ' huge row' "$big")" = 20000 ] && ok "huge output: artifact holds all 20000 lines (host spill used)" || no "huge output artifact ($(wc -l < "$big" 2>/dev/null) lines)"
-	[ -n "$big" ] && CTX_OPTIMIZE_STORE="$ST" "$BIN" read-lines "$big" --from 10000 --to 10000 2>/dev/null | grep -q "10000 huge row" && ok "read-lines reaches the middle" || no "read-lines middle"
+	[ -n "$big" ] && ctxo_store_run "$ST" "$BIN" read-lines "$big" --from 10000 --to 10000 2>/dev/null | grep -q "10000 huge row" && ok "read-lines reaches the middle" || no "read-lines middle"
 	stop_agent
 fi
 
@@ -64,7 +66,7 @@ if echo "$SCENARIOS" | grep -q firstrun; then
 	for c in claude; do printf '#!/bin/sh\n' > "$PB/$c"; chmod +x "$PB/$c"; done
 	TP=$(new_pane "$FX"); sleep 2
 	run_tty() { # ctx-optimize status with stdout on the pane's REAL tty (first run only fires at a tty), then wait
-		rm -f "$WORK/tty.done"
+		rm -f "$WORK/tty.done"; ctxo_inside HOME "$H" && ctxo_store_check "$ST" || return
 		k pane run "$TP" "env -i HOME=$H PATH=$PB:/usr/bin:/bin CTX_OPTIMIZE_STORE=$ST $BIN status 2> $WORK/tty.err; touch $WORK/tty.done" >/dev/null 2>&1
 		i=0; while [ ! -f "$WORK/tty.done" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
 	}
