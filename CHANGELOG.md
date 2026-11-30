@@ -8,6 +8,12 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [0.18.2] — 2026-12-01
+
+Maintenance release; nothing changes in the commands you type.
+- The real-host test runners (`e2e/`) now refuse an empty, unset or real store, and fail the run if the real machine's ctx-optimize config, audit log, Claude settings or Devin config change while it runs. Found after other agents on the same machine switched the global compression setting during a test run.
+- Internal: one further host adapter for input compression (post-tool replacement, install and detection). It passes everything through unless the host says it honours result replacement, so it cannot report savings that did not happen. No user-facing text for it yet.
+
 ## [0.18.1] — 2026-11-30
 
 Highlights:
