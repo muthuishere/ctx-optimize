@@ -46,6 +46,10 @@ Machine: Apple M5 Pro, load average 12-18 during the runs (noisy; read the alloc
 - Size walk (APFS clone of the owner's 1.0 GB root, 71 entries, 24,054 files, hard links counted once): 143-213 ms per full walk (5 runs). That is above "a few ms", so the automatic path never walks on every verb: it reads `store-cap.checked` (19 us, 7 allocs) and walks only when the marker is missing, older than one hour, was over the cap, or the cap changed.
 - Dry run of `store prune` on the clone with the cap set to 600 MB: 69 saved outputs (35 MiB) then 36 least-recently-used stores (400 MiB), 939 MiB -> ~503 MiB; nothing deleted (dry run). Never run against the real root.
 
+## Verification
+
+- `task ci` green; `task golden` (hermetic tier) green; new tests: `internal/storecap` (cap respected, order, stop-when-under, current repo and protected files never deleted, dry run deletes nothing, under-cap no-op, symlinks not followed, hard links counted once, recent files kept, lock exclusive + stale takeover, guard refuses a root outside the temp dir) and `internal/app/audit_storecap_test.go` (audit off writes no rows but still compresses, on writes, all never touches it, usage/status messages, config words, store prune dry run / --yes, automatic prune on add and not on a read verb).
+- Real hosts, klark session ctx-optimize0test, REPS=1: Claude Code 2.1.332 (haiku) 14/14, Devin 3000.15.14 (swe-2-flash-medium) 14/14, delegate (cli) 1/1; the existing 13 cells now turn audit on first, new cell U (text on, audit default off) asserts compression happened (marker + artifact) and `compress.ndjson` has zero rows. Result: e2e/results/2026-11-30-switches.md.
 ## Choices between two readings
 
 - `all`: audit is independent of it in both directions (on and off), because `all off` would otherwise also silence the "disabled" rows people use to see what the hooks skipped.
