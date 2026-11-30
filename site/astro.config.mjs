@@ -110,6 +110,7 @@ export default defineConfig({
 								{ label: 'merge', link: 'cli/#merge' },
 								{ label: 'export', link: 'cli/#export' },
 								{ label: 'store', link: 'cli/#store' },
+								{ label: 'store prune', link: 'cli/#store-prune' },
 								{ label: 'log', link: 'cli/#log' },
 								{ label: 'languages', link: 'cli/#languages' },
 								{ label: 'routes', link: 'cli/#routes' },

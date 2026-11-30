@@ -88,8 +88,6 @@ type Input struct {
 	Protect  []string        // top-level names never deleted (the running repo's key, its base repo)
 	Orphans  func() []Orphan // only called when the root is over the cap
 	Now      time.Time       // zero = time.Now()
-	// Explicit lists every orphan even when under the cap is reachable sooner
-	// (used by nothing in v0.18.1; the plan always stops at the cap).
 }
 
 // Plan is the result of measuring and ordering.
@@ -457,19 +455,25 @@ func Lock(root string) (release func(), ok bool) {
 }
 
 // marker is the persisted last check.
+// The time of the check is the FILE's mtime, not content, so the file is
+// byte-identical across runs over the same store (the determinism tests diff
+// every store file).
 type marker struct {
-	At    time.Time `json:"at"`
-	Bytes int64     `json:"bytes"`
-	Cap   int64     `json:"cap"`
+	Over bool  `json:"over"`
+	Cap  int64 `json:"cap"`
 }
 
-func readMarker(root string) (marker, bool) {
-	var m marker
-	b, err := os.ReadFile(filepath.Join(root, MarkerName))
+func readMarker(root string) (m marker, at time.Time, ok bool) {
+	p := filepath.Join(root, MarkerName)
+	b, err := os.ReadFile(p)
 	if err != nil || json.Unmarshal(b, &m) != nil {
-		return m, false
+		return m, at, false
 	}
-	return m, true
+	fi, err := os.Stat(p)
+	if err != nil {
+		return m, at, false
+	}
+	return m, fi.ModTime(), true
 }
 
 func writeMarker(root string, m marker) {
@@ -484,14 +488,15 @@ func writeMarker(root string, m marker) {
 // the cap changed, the last check was over the cap, or it is older than RecheckEvery.
 // When it is not due the cost is one small file read.
 func Due(root string, capBytes int64, now time.Time) bool {
-	m, ok := readMarker(root)
-	if !ok || m.Cap != capBytes || m.Bytes > capBytes {
+	m, at, ok := readMarker(root)
+	if !ok || m.Cap != capBytes || m.Over {
 		return true
 	}
-	return now.Sub(m.At) >= RecheckEvery
+	return now.Sub(at) >= RecheckEvery
 }
 
 // RecordCheck stores the size seen by a check (after any deletion).
 func RecordCheck(root string, bytes, capBytes int64, now time.Time) {
-	writeMarker(root, marker{At: now, Bytes: bytes, Cap: capBytes})
+	writeMarker(root, marker{Over: bytes > capBytes, Cap: capBytes})
+	os.Chtimes(filepath.Join(root, MarkerName), now, now)
 }

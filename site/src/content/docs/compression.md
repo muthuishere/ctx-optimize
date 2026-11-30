@@ -76,6 +76,8 @@ saved outputs: 1 files, 0.0 MB in ~/ctxoptimize/artifacts
 
 Tune with `ctx-optimize config input-compress max-lines 60` (add `--project` for one repo; `keep-days` and `max-store-mb` are machine-wide). Also `lines`, `bytes`, `keep-days`, `max-store-mb`. `ctx-optimize config input-compress` lists every setting with its default and range.
 
+`max-store-mb` caps only the saved outputs. Since v0.18.1 the whole store root also has a cap (`ctx-optimize config store-max-mb`, default 5120); see [store prune](/ctx-optimize/cli/#store-prune).
+
 ## What it covers
 
 | | Claude Code | Devin CLI |
@@ -94,6 +96,13 @@ Measured on Devin, `seq 1 20000`: 43,154 bytes became 576, and `read-lines` reac
 ```bash
 ctx-optimize usage --compress            # all sessions
 ctx-optimize usage --compress --session ID --json
+```
+
+> Needs v0.18.1 or later. The numbers exist only while **audit** is on: `ctx-optimize config input-compress audit on` (`--project` for one repo). It is off by default; with it off the hooks write no rows, compression is unchanged, and `usage --compress` says so. Audit is not the mutation log (`ctx-optimize log`), which is always on.
+
+```bash
+ctx-optimize config input-compress audit on      # start collecting
+ctx-optimize config input-compress audit off     # stop; old rows stay readable
 ```
 
 Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
@@ -118,6 +127,7 @@ ctx-optimize config input-compress on             # text and image; installs the
 ctx-optimize config input-compress off            # both off; the hooks stay and pass through
 ctx-optimize config input-compress text on        # tool results only
 ctx-optimize config input-compress image on       # images only
+ctx-optimize config input-compress audit on       # numbers for usage --compress (off by default, v0.18.1)
 ctx-optimize config input-compress on --project   # this repo only
 ctx-optimize config input-compress on --global    # the machine (same as no flag)
 ctx-optimize config input-compress                # both switches, every setting, sources, usage

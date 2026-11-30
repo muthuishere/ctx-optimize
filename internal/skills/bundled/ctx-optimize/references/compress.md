@@ -42,6 +42,8 @@ Everything is OFF until switched on. When the user says "turn on compression" / 
 - Settings: `config input-compress max-lines 100`, also lines, bytes, line-bytes, keep-days, max-store-mb, image-max-edge; 0 = default. Global by default; `--project` for this repo (not keep-days / max-store-mb).
 - Off leaves the hooks installed; they pass through and record reason `disabled`. `ctx-optimize uninstall` removes them. `compress`, `image shrink`, `read-lines`, `usage` still work when typed.
 - Project beats global; `all off` beats everything. Numbers: `ctx-optimize usage --compress`.
+- Audit (v0.18.1): `config input-compress audit on|off [--project]` turns the measurement rows on or off (default OFF; `all` never touches it). With it off, `usage --compress`, `status` and the dashboard say "audit is OFF" and give this command; compression itself is unchanged. Not the mutation log (`ctx-optimize log`).
+- Store cap (v0.18.1): the whole store root is capped at `config store-max-mb` (default 5120). Over it, `up`/`add`/`sync` delete saved outputs, then orphaned worktree stores, then least recently used stores, never this repo's store, config, logs, grammars or toolchain. `ctx-optimize store prune [--yes]` shows or applies it; `config store-auto-prune off` stops the automatic part. `input-compress max-store-mb` caps only the saved outputs.
 
 ## Screenshots and images (ADR 55)
 

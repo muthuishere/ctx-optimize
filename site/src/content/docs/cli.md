@@ -319,9 +319,14 @@ ctx-optimize config input-compress text on        # tool results only
 ctx-optimize config input-compress image off --project
 ctx-optimize config input-compress                # everything, with sources
 ctx-optimize config input-compress max-lines 60   # a setting
+ctx-optimize config input-compress audit on       # measurement rows for usage --compress (off by default)
+ctx-optimize config store-max-mb 8192             # the whole store root's cap (default 5120)
+ctx-optimize config store-auto-prune off          # up / add / sync stop enforcing the cap by themselves
 ```
 
 Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
+
+> Needs v0.18.1 or later: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max-mb` caps the **whole** store root (machine-wide; 0 = default 5120 MB); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
 
 ### remote
 
@@ -364,6 +369,16 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 **Do.** `ctx-optimize store gc [--yes]`
 
 **Does.** Lists worktree stores whose checkout is gone (dry run); `--yes` deletes them. Never touches a main store or a live worktree's. Audited.
+
+### store prune
+
+> Needs v0.18.1 or later.
+
+**When.** The store root grew past its cap (default 5 GB, `config store-max-mb`), or you want to see what would go.
+
+**Do.** `ctx-optimize store prune [--yes]`
+
+**Does.** Dry run by default; `--yes` deletes, audited. Deletes in this order and stops as soon as the root is under the cap: saved outputs and shrunk images (oldest first), then orphaned worktree stores, then the least recently used stores (freshest of the last query and the last gather). Never this repo's store (nor the base repo's from a worktree), `config.json`, `audit.ndjson`, `compress.ndjson`, `grammars/`, `toolchain/`, symlinks, or anything touched in the last 10 minutes. A deleted graph is rebuilt by `up`; reflections, usage history and `add --json` captures of it are not. `up`, `add` and `sync` do the same check by themselves (once per run, at most one full walk an hour, never in a hook or on a read verb): one line per kind deleted. `config store-auto-prune off` stops that.
 
 ### log
 
@@ -438,6 +453,8 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 **Do.** `ctx-optimize usage --compress [--json] [--session ID]`
 
 **Does.** Bytes shown, out and saved; estimated tokens (bytes / 4); recoveries; pass-through reasons; top commands. Numbers only. Without any decision yet: `no compression decisions recorded yet`.
+
+> Needs v0.18.1 or later: with `ctx-optimize config input-compress audit off` (the default) no numbers are collected; this command then says `audit is OFF` and prints the command to turn it on, and older rows stay readable.
 
 ### image
 

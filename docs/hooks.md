@@ -81,6 +81,8 @@ pretty-printed), NDJSON, JSON with a header line, truncated or invalid JSON keep
 `input-compress keep-days` (7), and capped in total by `input-compress max-store-mb` (default 1024; oldest first, an original and its pretty copy together, never a file touched in the last minute; one
 result larger than the whole cap is not stored and passes through). `ctx-optimize status` shows the count, the bytes and the folder.
 
+**Measurement rows are opt-in (v0.18.1).** Every hook decision, disabled pass-through, image read and `read-lines` recovery used to append a row to `<store>/compress.ndjson`. They are now written only with `ctx-optimize config input-compress audit on` (`--project` for one repo); with it off (the default) the hooks build no event and write nothing, and compression, saved outputs and image shrink behave exactly the same. `usage --compress`, `status` and the dashboard say "audit is OFF" and how to turn it on. In-process, a hook call allocates about 20 fewer objects (2 KB) with audit off; the real saving is the file append and the log growth. This is not `audit.ndjson`, the always-on mutation log (`ctx-optimize log`).
+
 **Still not covered (verified limits):** Claude `Read` over about 25k tokens fails before the hook runs; `WebFetch` already returns a small summary;
 Claude `WebSearch`/`Task` and Devin edit/write were not tested and pass through; Devin's re-send on resume or compaction was not verified (Claude stores
 the replaced text, so a resume keeps the saving). A `Read`/`Grep` of one of our own artifacts is never compressed again.

@@ -40,7 +40,20 @@ Toolchain (~400 MB, zig, re-downloadable) is **out**: re-downloading is a networ
 
 ## Measurements
 
-(filled in below after the build)
+Machine: Apple M5 Pro, load average 12-18 during the runs (noisy; read the allocation counts, not the nanoseconds).
+
+- Hook call, in-process (`go test ./internal/app -bench HookPostTool -benchmem -count 5`, 600-line Bash result, compression on): audit off 406 allocs / 130.4 KB; audit on 426 allocs / 132.7 KB. Time per call: off 427-872 us (median 526), on 518-983 us (median 634); the difference is inside the noise. Honest reading: the CPU saved per call is negligible (about 20 allocations, 2 KB, ~0.1 ms) and a process start is ~4 ms. What audit off really saves is a file open+append per call and an ever-growing `compress.ndjson` (206 KB on the owner's machine after weeks). It is off because it costs nothing to leave off and measuring is a choice, not because it was slow.
+- Size walk (APFS clone of the owner's 1.0 GB root, 71 entries, 24,054 files, hard links counted once): 143-213 ms per full walk (5 runs). That is above "a few ms", so the automatic path never walks on every verb: it reads `store-cap.checked` (19 us, 7 allocs) and walks only when the marker is missing, older than one hour, was over the cap, or the cap changed.
+- Dry run of `store prune` on the clone with the cap set to 600 MB: 69 saved outputs (35 MiB) then 36 least-recently-used stores (400 MiB), 939 MiB -> ~503 MiB; nothing deleted (dry run). Never run against the real root.
+
+## Choices between two readings
+
+- `all`: audit is independent of it in both directions (on and off), because `all off` would otherwise also silence the "disabled" rows people use to see what the hooks skipped.
+- `store prune` is a new verb, not an extension of `store gc`: `store gc` lists orphans regardless of size and its output is asserted by the worktree e2e; the cap command is size-driven and stops early.
+- Freed bytes are estimated as the bytes of files with a single link (a hard link shared with a live store frees nothing), which can only over-delete a little, never under-delete in the plan; the real size is re-measured after the delete.
+- "Last used" is the newest mtime among `metrics/usage.ndjson`, `graph/nodes.ndjson`, `graph/edges.ndjson`, `manifest.json`, `source.json`, `modules.json` anywhere under the store; file mtimes only (directory mtimes are reset by any copy or restore).
+- A top-level entry is a store only if a `graph/nodes.ndjson` exists under it; `agent-*` scratch dirs, `.DS_Store` and unknown entries are left alone.
+- Auto-prune check sits at the dispatch of `add`, `up`, `sync` (once per invocation, not inside `cmdAdd`, which lazy autosync and the dashboard also call).
 
 ## Behaviour table
 
