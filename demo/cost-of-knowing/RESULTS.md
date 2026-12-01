@@ -31,7 +31,7 @@ Branch demo/cost-of-knowing. Corpus: google/gson @ 828a97be0f8d58108b140b77df8dc
 - Devin / Codex paths: not exercised in this demo.
 
 ## Known problems found while measuring (shown, not hidden)
-- The graph misses caller files (recall 0.686); `affected TypeAdapter` reported 1 impacted node (the file) although subclasses exist; `card` body text can be mangled by the secret scrubber on identifiers like token (seen on JsonTreeReader.nextString: "JsonToken token: <redacted ...>").
+- The graph misses caller files (recall 0.686); `affected TypeAdapter` reported 1 impacted node (the file) although subclasses exist (interactive probe, raw output not saved); `card` body text can be mangled by the secret scrubber on identifiers like token (seen on JsonTreeReader.nextString: "JsonToken token: <redacted ...>").
 - The shrunk image copy is a larger file than the original (145,680 vs 81,294 bytes) because the grayscale source is re-encoded; pixel count (the estimate's basis) is what shrinks.
 - Hook cannot replace the output of a failing command (host delivers it in full) and a small output is never compressed.
 - In -p mode claude 2.1.333 offers no Grep/Glob unless `--tools` is passed; `--tools Bash,Read,Edit,Write,Grep,Glob --strict-mcp-config` fixes it identically for both arms (verified in the init event). Even then the agents used Bash for almost everything.
