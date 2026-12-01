@@ -7,6 +7,7 @@ Astro + Starlight, markdown-authored, deployed to
 npm install
 npm run dev      # http://localhost:4321/ctx-optimize/
 npm run build    # -> dist/
+npm run check    # build, then verify every internal link and #anchor in dist/
 ```
 
 ## Layout
@@ -17,6 +18,16 @@ npm run build    # -> dist/
 | `src/content/docs/*.md` | one file per docs page; the sidebar is declared in `astro.config.mjs` |
 | `src/styles/ctx.css` | the theme — one accent, charcoal dark / neutral light, wide content column for benchmark tables |
 | `public/` | carried over verbatim from the previous site: `media/`, `proof/`, `bench/`, `examples/`. Published asset URLs must keep resolving |
+
+## The version badge, and a release
+
+The `v0.x.y` badge in the header is read from the first released heading of `../CHANGELOG.md`
+at build time (`src/components/SiteTitle.astro`); nothing else in the site hand-types it. To
+release: add the `## [x.y.z]` section to `CHANGELOG.md`, update `src/content/docs/whats-new.md`
+(newest entry first, link the GitHub release), and merge to `main`. `pages.yml` runs on a
+change to `site/**` **or `CHANGELOG.md`**, so the badge cannot lag the changelog (it did until
+0.18.2: a changelog-only commit never rebuilt the site). Page prose says `Since vX.Y.Z` once,
+in a `>` note, for the first release that has the feature.
 
 ## Why it is not six HTML files any more
 

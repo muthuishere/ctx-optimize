@@ -17,7 +17,7 @@ Compression is off until you run `ctx-optimize config input-compress on`. Result
 
 ## Measurement and the store are capped, not unbounded
 
-Needs v0.18.1 or later. The numbers behind `usage --compress` are collected only with `ctx-optimize config input-compress audit on` (off by default). The whole store root is capped at 5 GB (`config store-max-mb`): over it, `up`, `add` and `sync` delete saved outputs first, then orphaned worktree stores, then the least recently used stores, never the repo you are in; a deleted graph is rebuilt by `up`, but its reflections and usage history are not. `ctx-optimize store prune` shows what would go; `config store-auto-prune off` stops the automatic part.
+Since v0.18.1. The numbers behind `usage --compress` are collected only with `ctx-optimize config input-compress audit on` (off by default). The whole store root is capped at 5 GB (`config store-max-mb`): over it, `up`, `add` and `sync` delete saved outputs first, then orphaned worktree stores, then the least recently used stores, never the repo you are in; a deleted graph is rebuilt by `up`, but its reflections and usage history are not. `ctx-optimize store prune` shows what would go; `config store-auto-prune off` stops the automatic part.
 
 ## We do not replace grep
 

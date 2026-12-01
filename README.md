@@ -161,7 +161,9 @@ ctx-optimize update      # binary + skills + hooks; network only when YOU run it
 ctx-optimize config input-compress on   # big tool results and images shrink before the model sees them; installs the hooks
 ```
 
-Claude Code and Devin CLI, v0.18.0 or later. [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
+Claude Code and Devin CLI, since v0.18.0. [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
+
+The whole store root is capped at 5 GB since v0.18.1 (`ctx-optimize store prune` shows what would go). Each linked git worktree gets its own store since v0.18.0. `ctx-optimize code run` runs one read-only program instead of several process calls (Code Mode, since v0.16.0): [Code Mode](https://muthuishere.github.io/ctx-optimize/code-mode/). Per release: [what's new](https://muthuishere.github.io/ctx-optimize/whats-new/).
 
 ## Quick start
 

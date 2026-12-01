@@ -5,7 +5,7 @@ description: Three commands. Then the verbs.
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Three commands. Then the agent asks the graph.
+Three commands (plus one optional). Then the agent asks the graph.
 
 <Tabs>
 <TabItem label="Claude Code">
@@ -13,6 +13,7 @@ Three commands. Then the agent asks the graph.
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
 ctx-optimize install --claude
+ctx-optimize config input-compress on   # optional: shrink big tool results and images
 ```
 </TabItem>
 <TabItem label="Codex">
@@ -30,13 +31,22 @@ cd your-repo && ctx-optimize up
 ctx-optimize install --copilot
 ```
 </TabItem>
-<TabItem label="Any / Grok / Devin">
+<TabItem label="Devin">
+```text
+npm install -g @muthuishere/ctx-optimize
+cd your-repo && ctx-optimize up
+ctx-optimize install --devin
+ctx-optimize config input-compress on   # optional: shrink big tool results and images
+```
+Devin reads the Claude skill and hook natively, so `install --devin` writes the skill and a post-compaction pointer and reports the hook as covered.
+</TabItem>
+<TabItem label="Any / Grok">
 ```text
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
 ctx-optimize install
 ```
-Grok already reads the Claude skill. Devin already reads `~/.agents/skills`.
+Grok already reads the Claude skill.
 </TabItem>
 </Tabs>
 

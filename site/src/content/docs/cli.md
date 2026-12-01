@@ -94,7 +94,7 @@ Every verb answers a different question, and picking by intent is most of the va
 | Can I trust the store right now | `fresh` · `status` | freshness against git HEAD, scriptable exit codes |
 
 :::note
-**These verbs answer with facts only — and say when that isn't everything.** Call sites the extractor could not attribute are held back as an `AMBIGUOUS` shortlist rather than guessed at, and `card`/`explain`/`affected`/`path`/`hubs`/`change-plan` exclude them by default. Two cases get held back: a callee **name defined more than once** in the repo, and a **method reached through a receiver whose type was never established** (the store holds only *your* declarations, so it cannot tell `err.Error()` from a call to your own `Error`). So **a method's blast radius is a floor, not the full set** — `card` prints `unattributed callers: N` with the grep that settles it. Pass `--include-ambiguous` to walk the shortlist anyway: widened rows are marked (`?` on `affected`, a `MAYBE` heading elsewhere) and are candidates to verify, never callers. This is a [measured defect](/ctx-optimize/#quality), disclosed, not hidden.
+**These verbs answer with facts only — and say when that isn't everything.** Call sites the extractor could not attribute are held back as an `AMBIGUOUS` shortlist rather than guessed at, and `card`/`explain`/`affected`/`path`/`hubs`/`change-plan` exclude them by default. Two cases get held back: a callee **name defined more than once** in the repo, and a **method reached through a receiver whose type was never established** (the store holds only *your* declarations, so it cannot tell `err.Error()` from a call to your own `Error`). So **a method's blast radius is a floor, not the full set** — `card` prints `unattributed callers: N` with the grep that settles it. Pass `--include-ambiguous` to walk the shortlist anyway: widened rows are marked (`?` on `affected`, a `MAYBE` heading elsewhere) and are candidates to verify, never callers. This is a [measured defect](/ctx-optimize/limits/#we-do-not-invent-callers), disclosed, not hidden.
 :::
 
 ### Settling an abstention for good — `.ctxoptimize/resolutions.json`
@@ -237,6 +237,16 @@ ctx-optimize add BILLING_DB_URL
 
 **Does.** Most-connected nodes.
 
+### code
+
+> Since v0.16.0.
+
+**When.** Three or more dependent lookups, or a fan-out over many symbols.
+
+**Do.** `ctx-optimize code run <program.js|-> [--input JSON] [--json]` · `code check` · `code modules` · `code describe <module|operation>`
+
+**Does.** Runs one read-only program over `query`, `card`, `change-plan`, `affected`, `path` and `hubs`; only what the program returns comes back. Cannot write the store. [Code Mode](/ctx-optimize/code-mode/).
+
 ### report
 
 **When.** "Explain this repo" as one artifact.
@@ -326,7 +336,7 @@ ctx-optimize config store-auto-prune off          # up / add / sync stop enforci
 
 Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
 
-> Needs v0.18.1 or later: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max-mb` caps the **whole** store root (machine-wide; 0 = default 5120 MB); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
+> Since v0.18.1: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max-mb` caps the **whole** store root (machine-wide; 0 = default 5120 MB); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
 
 ### remote
 
@@ -362,7 +372,7 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 ### store gc
 
-> Needs v0.18.0 or later.
+> Since v0.18.0.
 
 **When.** Worktrees were removed and their stores are left behind.
 
@@ -372,7 +382,7 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 ### store prune
 
-> Needs v0.18.1 or later.
+> Since v0.18.1.
 
 **When.** The store root grew past its cap (default 5 GB, `config store-max-mb`), or you want to see what would go.
 
@@ -454,7 +464,7 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **Does.** Bytes shown, out and saved; estimated tokens (bytes / 4); recoveries; pass-through reasons; top commands. Numbers only. Without any decision yet: `no compression decisions recorded yet`.
 
-> Needs v0.18.1 or later: with `ctx-optimize config input-compress audit off` (the default) no numbers are collected; this command then says `audit is OFF` and prints the command to turn it on, and older rows stay readable.
+> Since v0.18.1: with `ctx-optimize config input-compress audit off` (the default) no numbers are collected; this command then says `audit is OFF` and prints the command to turn it on, and older rows stay readable.
 
 ### image
 
@@ -464,7 +474,7 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **Does.** Prints the path of a copy with the long edge at most N (default 1024), in `<store>/artifacts/images/`. PNG stays PNG; JPEG is re-encoded at quality 85. A small, GIF, WebP, missing or corrupt file is printed back unchanged.
 
-> Needs v0.18.0 or later.
+> Since v0.18.0.
 
 ### update
 
@@ -831,7 +841,7 @@ Updates the binary (npm installs via npm; standalone binaries from GitHub Releas
 
 ### `change-plan` — the composed "I'm about to change X" answer
 
-One bounded call returns the signature, callers, blast radius, **which tests to run** (affected filtered to test declarations), historical co-changes, and a confidence footer separating extracted from inferred evidence. **One call in place of the query → card → affected chain** it replaces. Alias: `plan`. (We do not claim it saves you tokens — that claim was measured and killed; see [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md) and the [graded run](/ctx-optimize/#quality), where the store arm made 15.0 tool calls per run against the shell arm's 42.7.)
+One bounded call returns the signature, callers, blast radius, **which tests to run** (affected filtered to test declarations), historical co-changes, and a confidence footer separating extracted from inferred evidence. **One call in place of the query → card → affected chain** it replaces. Alias: `plan`. (We do not claim it saves you tokens — that claim was measured and killed; see [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md) and the [graded run](/ctx-optimize/benchmarks/#2-a-cheaper-model-gets-the-same-answer), where the store arm made 15.0 tool calls per run against the shell arm's 42.7.)
 
 ## Routes, dependencies, subsystems, co-change — and a real dashboard.
 

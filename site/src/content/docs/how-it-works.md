@@ -26,7 +26,7 @@ goldmark AST. Headings are sections. Fences are not. A link is an edge only if t
 
 ## `card` index
 
-`graph/index/{labels,ids,edges-by-source,edges-by-target}.idx` — sorted text, binary search + `ReadAt`. Kernel `card` **&lt;20 ms**. Header is size+mtime of the graph; any mismatch falls back to a full scan. `query` does **not** use this index. [How query scores](/ctx-optimize/concepts/#why-query-is-not-grep--and-not-a-vector-store).
+`graph/index/{labels,ids,edges-by-source,edges-by-target}.idx` — sorted text, binary search + `ReadAt`. Kernel `card` **&lt;20 ms**. Header is size+mtime of the graph; any mismatch falls back to a full scan. `query` does **not** use this index. [How query scores](/ctx-optimize/concepts/#why-query-is-not-grep).
 
 ## Confidence
 

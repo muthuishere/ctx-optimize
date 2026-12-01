@@ -12,6 +12,9 @@ hero:
     - text: See the numbers
       link: /ctx-optimize/benchmarks/
       variant: minimal
+    - text: What's new
+      link: /ctx-optimize/whats-new/
+      variant: minimal
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
@@ -43,7 +46,7 @@ Against the field — CodeGraph, GitNexus, Graphify, Serena, potpie — includin
 
 ## Install
 
-Pick your agent. Three commands.
+Pick your agent. Three commands, plus one optional.
 
 <Tabs>
 <TabItem label="Claude Code">
@@ -51,6 +54,7 @@ Pick your agent. Three commands.
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
 ctx-optimize install --claude
+ctx-optimize config input-compress on   # optional: shrink big tool results and images
 ```
 </TabItem>
 <TabItem label="Codex">
@@ -68,15 +72,26 @@ cd your-repo && ctx-optimize up
 ctx-optimize install --copilot
 ```
 </TabItem>
-<TabItem label="Any / Grok / Devin">
+<TabItem label="Devin">
+```text
+npm install -g @muthuishere/ctx-optimize
+cd your-repo && ctx-optimize up
+ctx-optimize install --devin
+ctx-optimize config input-compress on   # optional: shrink big tool results and images
+```
+Devin reads the Claude skill and hook natively, so `install --devin` writes the skill and a post-compaction pointer and reports the hook as covered.
+</TabItem>
+<TabItem label="Any / Grok">
 ```text
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
 ctx-optimize install
 ```
-Grok reads the Claude skill dir; Devin reads `~/.agents/skills`.
+Grok reads the Claude skill dir.
 </TabItem>
 </Tabs>
+
+The optional last line is off by default; [what it does](/ctx-optimize/compression/).
 
 `up` detects monorepos, writes the config, and gathers — seconds, not minutes. Your agent then answers with `query`, `card`, `change-plan`, `affected` and `boundaries`, citing `file:line`. It may still grep; we do not block it. After you edit, `sync`.
 
@@ -91,6 +106,20 @@ Onboard a repo, watch it gather, run queries, and read the graph — without tou
 ![Flow — travelling dots on real call curves. The hub is the most depended-on directory; the plates around it are ports.](/ctx-optimize/media/flow-reqsume-api.gif)
 
 [The dashboard](/ctx-optimize/dashboard/) · [Read the picture](/ctx-optimize/see/)
+
+## What shipped lately
+
+Everything below is off or out of the way until you use it. Per-release list: [what's new](/ctx-optimize/whats-new/).
+
+| | what it does | one measured number |
+|---|---|---|
+| [Input compression](/ctx-optimize/compression/) | Off by default; `ctx-optimize config input-compress on`. A tool result over 25 lines or 8 KB becomes a preview; the full text comes back with `read-lines`. Claude Code and Devin CLI. | Devin `seq 1 20000`: 43,154 bytes became 576 |
+| [Image shrink](/ctx-optimize/compression/#images) | An image the agent reads is swapped for a smaller copy; your file is never touched. | 1920x1080: about 2,691 tokens to about 777 |
+| [Worktree stores](/ctx-optimize/guide/#working-in-worktrees) | Each linked git worktree gets its own store, so a worktree on another commit never answers from main's graph. Unchanged modules are reused by git proof. | Same commit: 3 of 3 modules linked, 0 gathered |
+| [Store cap](/ctx-optimize/cli/#store-prune) | The whole store root is capped at 5 GB. `store prune` shows what would go; `up`, `add` and `sync` enforce it. | Under the cap the check costs one 19 µs file read |
+| [Code Mode](/ctx-optimize/code-mode/) | `ctx-optimize code run`: one read-only program instead of several process calls. | Seven processes 22,538 bytes back; one run 825 |
+
+Bytes per result, not session cost: we have not measured a whole session.
 
 ## What makes it different
 

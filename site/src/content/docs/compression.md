@@ -3,7 +3,7 @@ title: Compression, images and switches
 description: A hook swaps a big tool result for a short preview, shrinks images before the agent reads them, and one command turns it on or off.
 ---
 
-> Needs v0.18.0 or later.
+> Since v0.18.0; off by default.
 
 Your agent pays for every byte a tool returns. A 20,000-line build log or a 10 MB JSON reply sits in context for the rest of the session. Compression keeps a short preview in context and the whole thing on disk.
 
@@ -76,7 +76,7 @@ saved outputs: 1 files, 0.0 MB in ~/ctxoptimize/artifacts
 
 Tune with `ctx-optimize config input-compress max-lines 60` (add `--project` for one repo; `keep-days` and `max-store-mb` are machine-wide). Also `lines`, `bytes`, `keep-days`, `max-store-mb`. `ctx-optimize config input-compress` lists every setting with its default and range.
 
-`max-store-mb` caps only the saved outputs. Since v0.18.1 the whole store root also has a cap (`ctx-optimize config store-max-mb`, default 5120); see [store prune](/ctx-optimize/cli/#store-prune).
+`max-store-mb` caps only the saved outputs. The whole store root also has a cap, since v0.18.1 (`ctx-optimize config store-max-mb`, default 5120); see [store prune](/ctx-optimize/cli/#store-prune).
 
 ## What it covers
 
@@ -98,7 +98,7 @@ ctx-optimize usage --compress            # all sessions
 ctx-optimize usage --compress --session ID --json
 ```
 
-> Needs v0.18.1 or later. The numbers exist only while **audit** is on: `ctx-optimize config input-compress audit on` (`--project` for one repo). It is off by default; with it off the hooks write no rows, compression is unchanged, and `usage --compress` says so. Audit is not the mutation log (`ctx-optimize log`), which is always on.
+> Since v0.18.1. The numbers exist only while **audit** is on: `ctx-optimize config input-compress audit on` (`--project` for one repo). It is off by default; with it off the hooks write no rows, compression is unchanged, and `usage --compress` says so. Audit is not the mutation log (`ctx-optimize log`), which is always on.
 
 ```bash
 ctx-optimize config input-compress audit on      # start collecting
@@ -145,6 +145,7 @@ Real-host check, 2026-11-29: Claude Code 2.1.332 (haiku) and Devin 3000.15.14 (s
 ## Limits
 
 - Claude `Read` over about 25k tokens fails before the hook runs.
+- Claude gives the hook an inline clip of 30,000 characters for a large Bash result and names the full copy in `persistedOutputPath`; without that file the hook sees only the clip.
 - Devin's overflow copy can be partial (8.36 of 10.0 MB in one test); the preview says "Saved by Devin, may be partial."
 - Devin's re-send on resume or compaction was not verified.
 - A failing Claude Bash command is delivered by the host in full; Claude does not let a hook replace it.

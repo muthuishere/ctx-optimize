@@ -131,7 +131,24 @@ Compiled **in pure Go**. Zig comes from PATH or is downloaded once, sha256-verif
 
 Your teammate pulls a 52 KB config, not a gigabyte of index.
 
-**Monorepos are the designed case.** One store per module plus a federating navigator: refresh cost tracks the change (edit one service, ~1–2 s, not the whole tree), scope follows your cwd and escalates repo-wide on zero hits, and `merge` still materializes one combined artifact on demand. `scan` honours `.gitignore` with git's own semantics, so build output never becomes a module. Curated in a committed `config.json`. [How that works](/ctx-optimize/monorepos/).
+**Monorepos are the designed case.** One store per module plus a federating navigator: refresh cost tracks the change (edit one service, ~1–2 s, not the whole tree), scope follows your cwd and escalates repo-wide on zero hits, and `merge` still materializes one combined artifact on demand. `scan` honours `.gitignore` with git's own semantics, so build output never becomes a module. Curated in a committed `config.json`. [How that works](https://github.com/muthuishere/ctx-optimize/blob/main/docs/monorepos.md).
+
+## Input compression, measured
+
+Bytes per result, from committed real-host runs. Not measured: whole-session cost or tokens spent. Estimated tokens are bytes divided by 4.
+
+| host | what was measured | result |
+|---|---|---|
+| Devin CLI 3000.15.14 | `seq 1 20000` through the real hook | 43,154 bytes became 576; `read-lines` reached line 10,000 |
+| Claude Code 2.1.332 | Grep, real hook | 201,785 bytes became 1,279 |
+| Claude Code 2.1.332 | Read of 1,500 lines, real hook | 67,305 became 1,036 |
+| both | image 1920x1080, estimated | about 2,691 tokens became about 777 (Devin already caps at 1344 px, so its saving is smaller) |
+| Claude Code, Devin CLI | switches matrix, 2026-11-29: default off, one command on, text only, image only, global against project, flip mid-session, custom config dir, fresh host | 13 of 13 cells on each host, one run per cell |
+| Claude Code, Devin CLI | the same matrix, 2026-11-30 | Claude 14 of 14; Devin 13 of 14, one cell failed (`project lines/bytes raised`; the run made extra shell calls and left one saved output) |
+
+Each cell ran once, so 13 of 13 is not a rate. Claude gives the hook an inline clip of 30,000 characters for a large Bash result; the hook reads the full text from the file Claude names, and when that file is absent it sees only the clip. Claude `Read` over about 25k tokens fails before any hook runs. [Details and limits](/ctx-optimize/compression/#limits). Raw results: `e2e/results/` in the repo.
+
+No competitor in the field has a comparable row; none was run against ours, so there is no pinned or unpinned comparison here.
 
 ## Provenance
 

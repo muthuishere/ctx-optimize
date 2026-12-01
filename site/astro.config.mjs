@@ -53,9 +53,11 @@ export default defineConfig({
 					label: 'Start here',
 					items: [
 						{ label: 'Quick start', slug: 'quickstart' },
+						{ label: "What's new", slug: 'whats-new' },
 						{ label: 'How to use it', slug: 'guide' },
 						{ label: 'What it is', slug: 'concepts' },
 						{ label: 'Compression and switches', slug: 'compression' },
+						{ label: 'Code Mode', slug: 'code-mode' },
 					],
 				},
 				{
@@ -85,6 +87,7 @@ export default defineConfig({
 								{ label: 'affected', link: 'cli/#affected' },
 								{ label: 'path', link: 'cli/#path' },
 								{ label: 'hubs', link: 'cli/#hubs' },
+								{ label: 'code', link: 'cli/#code' },
 								{ label: 'report', link: 'cli/#report' },
 								{ label: 'verify', link: 'cli/#verify' },
 								{ label: 'status', link: 'cli/#status' },
