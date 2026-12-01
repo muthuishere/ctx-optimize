@@ -124,7 +124,7 @@ Sonnet 5.5 list prices from prices.json, 1h cache-write rate where the transcrip
 
 ## Cost split: fixed prefix vs the rest
 
-The turn-1 context (system prompt, tools, global instructions, the task) is re-read on every later turn. Pair 1 (no `--tools`): about 28.9k tokens, 55 to 64% of cost. Pairs 2 and 3 (`--tools`, `--strict-mcp-config`): 17.5k tokens (A) vs 18.4k (B), prefix cost 0.088 to 0.100 USD, which is 24 to 33% of a 0.30 to 0.38 USD run. B's prefix is about 5% larger because of the pointer files. The non-prefix part (context growth plus output) is where context acquisition shows up: 0.261, 0.259 (A) vs 0.204, 0.249 (B) in pairs 2 and 3 across those runs, i.e. -21% and -14%.
+The turn-1 context (system prompt, tools, global instructions, the task) is re-read on every later turn. Pair 1 (no `--tools`): about 28.9k tokens, 55 to 64% of cost. Pairs 2 and 3 (`--tools`, `--strict-mcp-config`): 17.5k tokens (A) vs 18.4k (B), prefix cost 0.088 to 0.100 USD, which is 24 to 33% of a 0.30 to 0.38 USD run. B's prefix is about 5% larger because of the pointer files. The non-prefix part (context growth plus output) is where context acquisition shows up: 0.259 and 0.289 USD (A) vs 0.204 and 0.249 USD (B) in pairs 2 and 3, i.e. -21% and -14%.
 
 ## Verdict
 
