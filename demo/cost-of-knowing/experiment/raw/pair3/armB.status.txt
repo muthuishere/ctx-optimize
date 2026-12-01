@@ -1,0 +1,11 @@
+ M UserGuide.md
+ M gson/src/main/java/com/google/gson/Gson.java
+ M gson/src/main/java/com/google/gson/GsonBuilder.java
+ M gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java
+ M gson/src/main/java/com/google/gson/stream/JsonReader.java
+ M gson/src/main/java/com/google/gson/stream/JsonWriter.java
+ M gson/src/test/java/com/google/gson/GsonBuilderTest.java
+?? .ctxoptimize/
+?? AGENTS.md
+?? CLAUDE.md
+?? gson/src/test/java/com/google/gson/functional/MaxNestingDepthTest.java

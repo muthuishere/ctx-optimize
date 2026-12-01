@@ -1,0 +1,43 @@
+{
+ "compiled": true,
+ "behaviour_pass": 24,
+ "behaviour_fail": 0,
+ "behaviour_total": 24,
+ "convention": {
+  "ToNumberPolicy.java": true,
+  "ToNumberStrategy.java": true,
+  "ToNumberPolicyTest.java": true,
+  "ToNumberPolicyFunctionalTest.java": true
+ },
+ "old_constant_still_documented": true,
+ "lines": [
+  "PASS default_is_unlimited_read",
+  "PASS default_is_unlimited_write",
+  "PASS read_string_at_limit_ok",
+  "PASS read_string_over_limit",
+  "PASS read_mixed_objects_arrays",
+  "PASS read_reader_over_limit",
+  "PASS read_reader_at_limit_ok",
+  "PASS read_typed_list_over_limit",
+  "PASS read_tree_at_limit_ok",
+  "PASS read_tree_over_limit",
+  "PASS tree_reader_counts_close_correctly",
+  "PASS newJsonReader_direct",
+  "PASS write_at_limit_ok",
+  "PASS write_over_limit",
+  "PASS write_appendable_over_limit",
+  "PASS toJsonTree_over_limit",
+  "PASS toJsonTree_at_limit_ok",
+  "PASS write_objects_chain",
+  "PASS newBuilder_keeps_limit",
+  "PASS newBuilder_can_override",
+  "PASS invalid_argument",
+  "PASS builder_is_fluent",
+  "PASS flat_documents_unaffected",
+  "PASS separate_instances_independent",
+  "SUMMARY pass=24 fail=0"
+ ],
+ "score": 28,
+ "score_max": 28,
+ "all_pass": true
+}

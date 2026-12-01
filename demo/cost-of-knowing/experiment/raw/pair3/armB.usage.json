@@ -1,0 +1,95 @@
+{
+ "label": "pair3 armB",
+ "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair3-armB/f8e602aa-2fa2-4d56-b183-e530fbb47ee1.jsonl",
+ "subagent_transcripts": 0,
+ "session_id": "f8e602aa-2fa2-4d56-b183-e530fbb47ee1",
+ "turns_deduped_assistant_messages": 14,
+ "tokens": {
+  "input": 28,
+  "output": 13577,
+  "cache_read": 459409,
+  "cache_write": 41245,
+  "cache_write_5m": 0,
+  "cache_write_1h": 41245
+ },
+ "cache_write_split_recorded": true,
+ "tool_calls": {
+  "Bash": 13,
+  "Edit": 1
+ },
+ "tool_calls_total": 14,
+ "tool_result_bytes": {
+  "Bash": {
+   "results": 13,
+   "bytes": 36116,
+   "empty_content_results": 0
+  },
+  "Edit": {
+   "results": 1,
+   "bytes": 129,
+   "empty_content_results": 0
+  }
+ },
+ "wall_seconds": 88.9760000705719,
+ "first_ts": 1796127044.546,
+ "last_ts": 1796127133.522,
+ "models": {
+  "claude-sonnet-5-5": 14
+ },
+ "tokens_per_model": {
+  "claude-sonnet-5-5": {
+   "input": 28,
+   "output": 13577,
+   "cache_read": 459409,
+   "cache_write": 41245
+  }
+ },
+ "raw_lines": 126,
+ "cost": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE",
+  "usd": 0.3467,
+  "per_model": {
+   "claude-sonnet-5-5": {
+    "priced": true,
+    "usd": 0.34674689999999997
+   }
+  },
+  "price_source": "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing table, fetched 2026-12-01). The page's footnotes on cache-hit rows were not captured; re-check before quoting dollars publicly.",
+  "price_date": "2026-12-01"
+ },
+ "prefix_split": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE (prefix cost assumes the prefix was written at the 1h rate once, then read each later turn)",
+  "turns": 14,
+  "prefix_tokens_turn1": 18442,
+  "context_tokens_last_turn": 48253,
+  "context_growth_tokens": 29811,
+  "context_per_turn": [
+   18442,
+   21099,
+   23658,
+   26675,
+   29125,
+   32909,
+   37188,
+   39337,
+   41551,
+   42406,
+   45765,
+   46791,
+   47483,
+   48253
+  ],
+  "prefix_usd": 0.0977
+ },
+ "host_reported_cost_usd": {
+  "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
+  "usd": 0.34674689999999997
+ },
+ "grade": {
+  "all_pass": true,
+  "score": 28,
+  "score_max": 28,
+  "behaviour_pass": 24,
+  "behaviour_fail": 0
+ }
+}

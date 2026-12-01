@@ -34,15 +34,24 @@ def ctx_calls(t, label=""):
                     if any(v in s for v in ("query", "card", "change-plan", "affected", " path ", "nodes", "edges", "read-lines")): out["graph_verbs"] += 1
     return out
 
+def api_s(r):
+    f = os.path.join(HERE, "raw", "pair%s" % r["label"].split()[0][4:], "arm%s.stream.jsonl" % r["label"].split()[1][3:])
+    if not os.path.exists(f): return None
+    for l in open(f, errors="replace"):
+        try: d = json.loads(l)
+        except Exception: continue
+        if d.get("type") == "result": return d.get("duration_api_ms", 0) / 1000
+    return None
+
 def metrics(r):
     if not r: return None
     t = r["tokens"]; ps = r.get("prefix_split") if isinstance(r.get("prefix_split"), dict) else None
     return {"assistant msgs": r["turns_deduped_assistant_messages"], "tool calls": r["tool_calls_total"], "uncached input tok": t["input"], "output tok": t["output"],
             "cache-read tok": t["cache_read"], "cache-write tok": t["cache_write"],
             "tool-result bytes": sum(v["bytes"] for v in r["tool_result_bytes"].values()),
-            "wall s": r["wall_seconds"], "cost USD (computed)": r["cost"]["usd"] if r["cost"]["usd"] != M else None,
+            "wall s": r["wall_seconds"], "API duration s (stream result)": api_s(r), "cost USD (computed)": r["cost"]["usd"] if r["cost"]["usd"] != M else None,
             "prefix tok (turn 1)": ps and ps["prefix_tokens_turn1"], "last-turn context tok": ps and ps["context_tokens_last_turn"],
-            "prefix cost USD": ps and ps["prefix_usd"], "grader score": (r["grade"] or {}).get("score") if isinstance(r["grade"], dict) else None,
+            "prefix cost USD": ps and ps["prefix_usd"], "non-prefix cost USD (growth + output)": (r["cost"]["usd"] - ps["prefix_usd"]) if ps and r["cost"]["usd"] != M else None, "grader score": (r["grade"] or {}).get("score") if isinstance(r["grade"], dict) else None,
             "grader all_pass": (r["grade"] or {}).get("all_pass") if isinstance(r["grade"], dict) else None}
 
 def pct(a_, b_):
@@ -65,7 +74,7 @@ def pair_table(p):
           "- tool calls A: %s ; B: %s" % (A["tool_calls"], B["tool_calls"]), ""]
     return L, ma, mb
 
-out = ["# COMPARISON: ctx-optimize OFF vs ON on gson (DRAFT until the coordinator closes the experiment)", "",
+out = ["# COMPARISON: ctx-optimize OFF vs ON on gson (final report, 3 pairs)", "",
        "Rules: no savings claim without evidence; one pair is one sample per arm; token counts are provider usage as recorded in the agent's own transcript (deduped by message id); cost is COMPUTED-FROM-ACTUAL-USAGE with prices.json (source/date inside); anything not in the transcript is MISSING. See README.md for how OFF/ON is realised and what is NOT equalised.", "",
        "## Pilot: easy task 1 (pair %s), recorded, not evidence of savings" % a.pilot, "",
        "Task finished in under a minute with 6 to 10 Bash calls; flags without --tools (no Grep/Glob). The fixed prefix dominates cost.", ""]
@@ -92,4 +101,6 @@ out += ["## Cost assumptions", "", "Sonnet 5.5 list prices from prices.json, 1h 
         "- Not equalised: the owner's global CLAUDE.md and skills load in both arms; arm B has the pointer files; no filesystem sandbox between arms; arms run concurrently so API latency is shared.",
         "- No Maven on this machine: agents verify with a javac helper, the grader runs a javac harness, not the project's own test suite.",
         "- Correctness is the hidden grader's 24 behaviour + 4 convention checks (task 2), not a human review."]
+v = os.path.join(HERE, "VERDICT.md")
+if os.path.exists(v): out += ["", open(v).read()]
 print("\n".join(out))

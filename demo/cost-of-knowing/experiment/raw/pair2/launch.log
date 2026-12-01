@@ -1,3 +1,4 @@
 2026-12-01T12:01:28Z arm A start (task 2)
 2026-12-01T12:01:33Z arm B start (task 2)
 arm B exit=0
+arm A exit=143

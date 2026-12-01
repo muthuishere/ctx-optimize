@@ -17,15 +17,15 @@ Branch demo/cost-of-knowing. Corpus: google/gson @ 828a97be0f8d58108b140b77df8dc
 | graph correctness vs text ground truth | file-level callers over 296 uniquely named methods: recall 0.686, precision 0.993; 79 methods missed at least one caller file; calls on 223 repeated/overloaded names only partly attributed (122 have any edge) | fallback/results.json (graph.correctness); method and its heuristic caveat stated in fallback/results.md |
 | hooks never touched the owner's config | guard reported real ~/ctxoptimize config, audit log, Claude and Devin settings UNCHANGED after every run | run output |
 | A/B pilot, pair 1 (easy task) | both 21/21; A 0.2089 USD, B 0.2591 USD (+24%) on one sample; B never queried the graph; prefix about 28.9k tokens in both | experiment/raw/pair1, experiment/COMPARISON.md |
-| A/B pair 2 (hardened task 2) | both 28/28; A 0.3521 USD, B 0.3039 USD (-14%) on one sample; B never queried the graph; A had a hung tool (wall 204 s vs API 78.6 s) and a one-off ls of the experiment root | experiment/raw/pair2 |
+| A/B pairs 2 and 3 (hardened task 2) | all four runs 28/28. Cost computed from actual usage: pair 2 A 0.3521 / B 0.3039 (-14%), pair 3 A 0.3764 / B 0.3467 (-8%); mean -11%, spread 4 points, n=2. Arm B never queried the graph (0 ctx-optimize tool calls in any pair); hooks compressed 2 to 3 Bash outputs per run. Pair 2 A had a hung tool (wall 204 s vs API 78.6 s) and one ls of the experiment root; pair 3 had no leak | experiment/raw/pair2, raw/pair3, experiment/COMPARISON.md |
 | usage-report tool | computed cost vs Claude Code's own cost line: 25.76 vs 25.79 USD on a 770-message transcript (0.1%), exact on the smoke and pair transcripts | experiment/usage-report, raw/pair*/arm*.usage.md |
 | harness checks | reference solution 28/28 on task 2 (21/21 on task 1); untouched tree fails both | experiment/grader |
 
 ## NOT VERIFIED (and why)
-- Whole-session token or cost savings from ctx-optimize: no evidence yet. Pairs so far are inconclusive (+24%, then -14%, one sample each, and the graph was never used by arm B). No claim is made.
+- Whole-session token or cost savings from ctx-optimize: no evidence yet. Three pairs are inconclusive (+24% on the pilot, then -14% and -8% on the hardened task, one sample per arm each, and the graph was never used by arm B). No claim is made.
 - Provider-billed image tokens: only the estimator was applied; no real image-read run compared billed input tokens.
 - Output delegation: parked, not measured.
-- Pair 3 of the A/B, and any pair beyond: awaiting the coordinator's decision at the time of writing; see experiment/COMPARISON.md for the current state.
+- Any saving or loss from ctx-optimize in a session: n=2 on task 2 is inconclusive (see COMPARISON.md verdict). The graph was never used by the agent in arm B, so nothing here measures graph value in a session.
 - The project's own test suite: no Maven on the machine; grading used a javac harness (24 behaviour checks) and text checks, so existing JUnit tests were not run on either arm's result.
 - Copilot CLI and opencode support: planned, not built, nothing to verify.
 - Devin / Codex paths: not exercised in this demo.
