@@ -3,7 +3,7 @@
 Subcommands: baseline | hook | image | graph  (each appends a section to $OUT/results.json)."""
 import json, os, re, subprocess, sys, time, hashlib, struct, math, statistics
 
-OUT = os.environ["OUT"]; ENVD = os.environ
+OUT = os.environ.get("OUT", "."); ENVD = os.environ
 RES = os.path.join(OUT, "results.json")
 
 def load():
@@ -170,6 +170,10 @@ def graph(corpus):
 
 if __name__ == "__main__":
     c = sys.argv[1]
+    if c == "payload":
+        sys.stdout.write(mkpayload(sys.argv[2], open(sys.argv[3], errors="replace").read(), sys.argv[4]).decode()); sys.exit(0)
+    if c == "shown":
+        sys.stdout.write(shown(sys.argv[2], sys.stdin.read())); sys.exit(0)
     if c == "baseline": baseline(sys.argv[2:])
     elif c == "hook": hook(sys.argv[3:], sys.argv[2])
     elif c == "image": image(sys.argv[2], sys.argv[3])

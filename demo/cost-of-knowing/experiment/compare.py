@@ -9,10 +9,11 @@ M = "MISSING"
 def get(p, arm):
     f = os.path.join(HERE, "raw", "pair%s" % p, "arm%s.usage.json" % arm)
     if not os.path.exists(f): return None
-    r = json.load(open(f)); r["ctx_calls"] = ctx_calls(r.get("transcript")); return r
+    r = json.load(open(f)); r["ctx_calls"] = ctx_calls(r.get("transcript"), r.get("label", "")); return r
 
-def ctx_calls(t):
-    out = {"bash_mentioning_ctx_optimize": 0, "graph_verbs": 0}
+import re
+def ctx_calls(t, label=""):
+    out = {"bash_mentioning_ctx_optimize": 0, "graph_verbs": 0, "outside_path_mentions": []}
     if not t or not os.path.exists(t): return out
     seen = set()
     for l in open(t, errors="replace"):
@@ -22,6 +23,12 @@ def ctx_calls(t):
         for b in (d.get("message") or {}).get("content") or []:
             if isinstance(b, dict) and b.get("type") == "tool_use" and b["id"] not in seen:
                 seen.add(b["id"]); s = json.dumps(b.get("input", {}))
+                own = re.sub(r"pair(\d+) arm(\w)", r"pair\1-arm\2", label)
+                for m in re.findall(r"pair\d+-arm[AB]", s):
+                    if m != own: out["outside_path_mentions"].append(m)
+                for needle in ("ctxo-ab-exp/store", "ctxo-ab-exp/cfg", "ctxo-ab-exp/gson-origin", "demo-cost-of-knowing", "cost-of-knowing/experiment", "grader/Hidden"):
+                    if needle in s: out["outside_path_mentions"].append(needle)
+                if "ls /Users/muthuishere/ctxo-ab-exp" in s or "ctxo-ab-exp/ " in s or "ctxo-ab-exp\\\"" in s: out["outside_path_mentions"].append("listing of the experiment root")
                 if "ctx-optimize" in s:
                     out["bash_mentioning_ctx_optimize"] += 1
                     if any(v in s for v in ("query", "card", "change-plan", "affected", " path ", "nodes", "edges", "read-lines")): out["graph_verbs"] += 1
@@ -54,6 +61,7 @@ def pair_table(p):
         L.append("| %s | %s | %s | %s |" % (k, fmt(va), fmt(vb), pct(va, vb) if isinstance(va, (int, float)) and not isinstance(va, bool) and isinstance(vb, (int, float)) else ""))
     L += ["", "- models: A %s, B %s; session ids A %s, B %s" % (list(A["models"]), list(B["models"]), A["session_id"], B["session_id"]),
           "- B contamination/use check: A tool calls mentioning ctx-optimize: %d (must be 0); B tool calls mentioning ctx-optimize: %d, of which graph verbs: %d" % (A["ctx_calls"]["bash_mentioning_ctx_optimize"], B["ctx_calls"]["bash_mentioning_ctx_optimize"], B["ctx_calls"]["graph_verbs"]),
+          "- isolation check (tool inputs that mention paths outside the arm's own worktree): A %s; B %s" % (sorted(set(A["ctx_calls"]["outside_path_mentions"])) or "none", sorted(set(B["ctx_calls"]["outside_path_mentions"])) or "none"),
           "- tool calls A: %s ; B: %s" % (A["tool_calls"], B["tool_calls"]), ""]
     return L, ma, mb
 

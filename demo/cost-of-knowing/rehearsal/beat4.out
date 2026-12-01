@@ -1,0 +1,12 @@
+Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/ee4bf25321250942.txt
+Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/ee4bf25321250942.txt --from 4 --to 39
+1 |      1	/*
+2 |      2	 * Copyright (C) 2008 Google Inc.
+3 |      3	 *
+...
+40 |     40	import com.google.gson.stream.JsonReader;
+41 |     41	import com.google.gson.stream.JsonToken;
+42 |     42	import com.google.gson.stream.JsonWriter;
+43 |     43	import com.google.gson.stream.MalformedJsonException;
+44 |     44	import java.io.EOFException;
+45 |     45	import java.io.IOException;

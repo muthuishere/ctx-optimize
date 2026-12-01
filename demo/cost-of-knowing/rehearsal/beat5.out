@@ -1,0 +1,12 @@
+Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/89551934f47467fb.txt
+Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/89551934f47467fb.txt --from 6 --to 8
+1 | ./extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectionsExample.java:48:    String json = gson.toJson(collection);
+2 | ./extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectionsExample.java:49:    System.out.println("Using Gson.toJson() on a raw collection: " + json);
+3 | ./extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:149: * String json = gson.toJson(diamond, Shape.class);
+4 | ./extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:306:        JsonObject jsonObject = delegate.toJsonTree(value).getAsJsonObject();
+5 | ./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:40:    String json = gson.toJson(expected);
+...
+9 | ./examples/android-proguard-example/src/com/google/gson/examples/android/GsonProguardExampleActivity.java:43:    sb.append("Gson.toJson() example: \n");
+10 | ./examples/android-proguard-example/src/com/google/gson/examples/android/GsonProguardExampleActivity.java:45:    sb.append("  Cart JSON: ").append(gson.toJson(cart)).append('\n');
+...
+23 | ./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:52:    // when we call gson.toJson(original) below, without an explicit type, it should be invoked.

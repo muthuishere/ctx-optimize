@@ -1,0 +1,459 @@
+diff --git a/UserGuide.md b/UserGuide.md
+index 0559968..9547290 100644
+--- a/UserGuide.md
++++ b/UserGuide.md
+@@ -32,6 +32,7 @@
+      * [User Defined Exclusion Strategies](#user-defined-exclusion-strategies)
+    * [JSON Field Naming Support](#json-field-naming-support)
+    * [Sharing State Across Custom Serializers and Deserializers](#sharing-state-across-custom-serializers-and-deserializers)
++   * [Limiting Nesting Depth](#limiting-nesting-depth)
+    * [Streaming](#streaming)
+ 6. [Issues in Designing Gson](#issues-in-designing-gson)
+ 7. [Future Enhancements to Gson](#future-enhancements-to-gson)
+@@ -737,6 +738,20 @@ Sometimes you need to share state across custom serializers/deserializers ([see
+ 
+ 1 and 2 are not thread-safe options, but 3 is.
+ 
++### Limiting Nesting Depth
++
++By default Gson does not limit how deeply JSON can be nested. Use `GsonBuilder.setMaxNestingDepth(int)` to set a limit (at least 1). The depth is the number of arrays and objects that are open at the same time: `1` has depth 0, `[1]` and `{"a":1}` have depth 1, and `{"a":[{"b":1}]}` has depth 3. A document whose depth equals the limit is accepted, one level deeper is rejected.
++
++```java
++Gson gson = new GsonBuilder().setMaxNestingDepth(3).create();
++gson.fromJson("{\"a\":[{\"b\":1}]}", Object.class); // ok, depth 3
++gson.fromJson("[[[[1]]]]", Object.class); // throws JsonSyntaxException ("nesting")
++```
++
++* Reading with `fromJson` (String, `Reader` or `JsonElement`) throws a `JsonSyntaxException`; a `JsonReader` from `Gson.newJsonReader(Reader)` throws an `IOException` when opening a container beyond the limit. Values that are skipped (for example unknown fields) are not checked.
++* Writing with `toJson` or `toJsonTree` throws a `JsonIOException` if the produced JSON would be nested deeper than the limit. Collections, arrays, maps and objects serialized through reflection each count as one level.
++* The setting is kept by `Gson.newBuilder()`.
++
+ ### Streaming
+ 
+ In addition Gson's object model and data binding, you can use Gson to read from and write to a [stream](https://sites.google.com/site/gson/streaming). You can also combine streaming and object model access to get the best of both approaches.
+diff --git a/gson/src/main/java/com/google/gson/Gson.java b/gson/src/main/java/com/google/gson/Gson.java
+index 196dc90..e0c7b5a 100644
+--- a/gson/src/main/java/com/google/gson/Gson.java
++++ b/gson/src/main/java/com/google/gson/Gson.java
+@@ -16,6 +16,7 @@
+ 
+ package com.google.gson;
+ 
++import com.google.errorprone.annotations.CanIgnoreReturnValue;
+ import com.google.gson.annotations.JsonAdapter;
+ import com.google.gson.internal.ConstructorConstructor;
+ import com.google.gson.internal.Excluder;
+@@ -51,6 +52,7 @@ import java.lang.reflect.Type;
+ import java.math.BigDecimal;
+ import java.math.BigInteger;
+ import java.text.DateFormat;
++import java.util.ArrayDeque;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.HashMap;
+@@ -210,6 +212,7 @@ public final class Gson {
+   final ToNumberStrategy objectToNumberStrategy;
+   final ToNumberStrategy numberToNumberStrategy;
+   final List<ReflectionAccessFilter> reflectionFilters;
++  final int maxNestingDepth;
+ 
+   /**
+    * Constructs a Gson object with default configuration. The default configuration has the
+@@ -272,7 +275,8 @@ public final class Gson {
+         Collections.<TypeAdapterFactory>emptyList(),
+         DEFAULT_OBJECT_TO_NUMBER_STRATEGY,
+         DEFAULT_NUMBER_TO_NUMBER_STRATEGY,
+-        Collections.<ReflectionAccessFilter>emptyList());
++        Collections.<ReflectionAccessFilter>emptyList(),
++        0);
+   }
+ 
+   Gson(
+@@ -296,7 +300,8 @@ public final class Gson {
+       List<TypeAdapterFactory> factoriesToBeAdded,
+       ToNumberStrategy objectToNumberStrategy,
+       ToNumberStrategy numberToNumberStrategy,
+-      List<ReflectionAccessFilter> reflectionFilters) {
++      List<ReflectionAccessFilter> reflectionFilters,
++      int maxNestingDepth) {
+     this.excluder = excluder;
+     this.fieldNamingStrategy = fieldNamingStrategy;
+     this.instanceCreators = instanceCreators;
+@@ -319,6 +324,7 @@ public final class Gson {
+     this.objectToNumberStrategy = objectToNumberStrategy;
+     this.numberToNumberStrategy = numberToNumberStrategy;
+     this.reflectionFilters = reflectionFilters;
++    this.maxNestingDepth = maxNestingDepth;
+ 
+     List<TypeAdapterFactory> factories = new ArrayList<>();
+ 
+@@ -799,6 +805,7 @@ public final class Gson {
+    */
+   public JsonElement toJsonTree(Object src, Type typeOfSrc) {
+     JsonTreeWriter writer = new JsonTreeWriter();
++    writer.setMaxNestingDepth(maxNestingDepth);
+     toJson(src, typeOfSrc, writer);
+     return writer.get();
+   }
+@@ -1054,7 +1061,8 @@ public final class Gson {
+     if (generateNonExecutableJson) {
+       writer.write(JSON_NON_EXECUTABLE_PREFIX);
+     }
+-    JsonWriter jsonWriter = new JsonWriter(writer);
++    JsonWriter jsonWriter =
++        maxNestingDepth > 0 ? new DepthLimitedJsonWriter(writer, maxNestingDepth) : new JsonWriter(writer);
+     jsonWriter.setFormattingStyle(formattingStyle);
+     jsonWriter.setHtmlSafe(htmlSafe);
+     jsonWriter.setStrictness(strictness == null ? Strictness.LEGACY_STRICT : strictness);
+@@ -1075,7 +1083,8 @@ public final class Gson {
+    * </ul>
+    */
+   public JsonReader newJsonReader(Reader reader) {
+-    JsonReader jsonReader = new JsonReader(reader);
++    JsonReader jsonReader =
++        maxNestingDepth > 0 ? new DepthLimitedJsonReader(reader, maxNestingDepth) : new JsonReader(reader);
+     jsonReader.setStrictness(strictness == null ? Strictness.LEGACY_STRICT : strictness);
+     return jsonReader;
+   }
+@@ -1460,9 +1469,128 @@ public final class Gson {
+     if (json == null) {
+       return null;
+     }
++    if (maxNestingDepth > 0) {
++      checkTreeDepth(json, maxNestingDepth);
++    }
+     return fromJson(new JsonTreeReader(json), typeOfT);
+   }
+ 
++  private static void checkTreeDepth(JsonElement root, int maxDepth) {
++    // iterative, so that a very deep tree cannot cause a StackOverflowError here
++    ArrayDeque<JsonElement> elements = new ArrayDeque<>();
++    ArrayDeque<Integer> depths = new ArrayDeque<>();
++    elements.push(root);
++    depths.push(0);
++    while (!elements.isEmpty()) {
++      JsonElement element = elements.pop();
++      int depth = depths.pop();
++      if (element.isJsonArray() || element.isJsonObject()) {
++        depth++;
++        if (depth > maxDepth) {
++          throw new JsonSyntaxException("Maximum nesting depth of " + maxDepth + " exceeded");
++        }
++        Iterable<JsonElement> children =
++            element.isJsonArray() ? element.getAsJsonArray() : element.getAsJsonObject().asMap().values();
++        for (JsonElement child : children) {
++          elements.push(child);
++          depths.push(depth);
++        }
++      }
++    }
++  }
++
++  private static final class DepthLimitedJsonReader extends JsonReader {
++    private final int maxDepth;
++    private int depth;
++
++    DepthLimitedJsonReader(Reader in, int maxDepth) {
++      super(in);
++      this.maxDepth = maxDepth;
++    }
++
++    private void enter() throws IOException {
++      if (depth >= maxDepth) {
++        throw new IOException("Maximum nesting depth of " + maxDepth + " exceeded at path " + getPath());
++      }
++    }
++
++    @Override
++    public void beginArray() throws IOException {
++      enter();
++      super.beginArray();
++      depth++;
++    }
++
++    @Override
++    public void beginObject() throws IOException {
++      enter();
++      super.beginObject();
++      depth++;
++    }
++
++    @Override
++    public void endArray() throws IOException {
++      super.endArray();
++      depth--;
++    }
++
++    @Override
++    public void endObject() throws IOException {
++      super.endObject();
++      depth--;
++    }
++  }
++
++  private static final class DepthLimitedJsonWriter extends JsonWriter {
++    private final int maxDepth;
++    private int depth;
++
++    DepthLimitedJsonWriter(Writer out, int maxDepth) {
++      super(out);
++      this.maxDepth = maxDepth;
++    }
++
++    private void enter() {
++      if (depth >= maxDepth) {
++        throw new JsonIOException("Maximum nesting depth of " + maxDepth + " exceeded");
++      }
++    }
++
++    @CanIgnoreReturnValue
++    @Override
++    public JsonWriter beginArray() throws IOException {
++      enter();
++      super.beginArray();
++      depth++;
++      return this;
++    }
++
++    @CanIgnoreReturnValue
++    @Override
++    public JsonWriter beginObject() throws IOException {
++      enter();
++      super.beginObject();
++      depth++;
++      return this;
++    }
++
++    @CanIgnoreReturnValue
++    @Override
++    public JsonWriter endArray() throws IOException {
++      super.endArray();
++      depth--;
++      return this;
++    }
++
++    @CanIgnoreReturnValue
++    @Override
++    public JsonWriter endObject() throws IOException {
++      super.endObject();
++      depth--;
++      return this;
++    }
++  }
++
+   private static void assertFullConsumption(Object obj, JsonReader reader) {
+     try {
+       if (obj != null && reader.peek() != JsonToken.END_DOCUMENT) {
+diff --git a/gson/src/main/java/com/google/gson/GsonBuilder.java b/gson/src/main/java/com/google/gson/GsonBuilder.java
+index a8212f8..9e13e52 100644
+--- a/gson/src/main/java/com/google/gson/GsonBuilder.java
++++ b/gson/src/main/java/com/google/gson/GsonBuilder.java
+@@ -114,6 +114,7 @@ public final class GsonBuilder {
+   private ToNumberStrategy objectToNumberStrategy = DEFAULT_OBJECT_TO_NUMBER_STRATEGY;
+   private ToNumberStrategy numberToNumberStrategy = DEFAULT_NUMBER_TO_NUMBER_STRATEGY;
+   private final ArrayDeque<ReflectionAccessFilter> reflectionFilters = new ArrayDeque<>();
++  private int maxNestingDepth = 0; // 0 = no limit
+ 
+   /**
+    * Creates a GsonBuilder instance that can be used to build Gson with various configuration
+@@ -149,6 +150,7 @@ public final class GsonBuilder {
+     this.objectToNumberStrategy = gson.objectToNumberStrategy;
+     this.numberToNumberStrategy = gson.numberToNumberStrategy;
+     this.reflectionFilters.addAll(gson.reflectionFilters);
++    this.maxNestingDepth = gson.maxNestingDepth;
+   }
+ 
+   /**
+@@ -867,6 +869,33 @@ public final class GsonBuilder {
+     return this;
+   }
+ 
++  /**
++   * Sets the maximum JSON nesting depth. The depth is the number of JSON arrays and objects that
++   * are open at the same time, so {@code 1} has depth 0, {@code [1]} has depth 1 and {@code
++   * {"a":[{"b":1}]}} has depth 3. A document whose depth equals {@code maxDepth} is accepted.
++   *
++   * <p>When reading with {@code fromJson} a {@link JsonSyntaxException} is thrown for deeper data,
++   * readers created by {@link Gson#newJsonReader(java.io.Reader)} throw an {@link
++   * java.io.IOException} when opening a container beyond the limit. When writing with {@code
++   * toJson} or {@code toJsonTree} a {@link JsonIOException} is thrown if the produced JSON would be
++   * deeper. Values skipped while reading are not checked.
++   *
++   * <p>By default there is no limit.
++   *
++   * @param maxDepth the maximum nesting depth, must be at least 1
++   * @return a reference to this {@code GsonBuilder} object to fulfill the "Builder" pattern
++   * @throws IllegalArgumentException if {@code maxDepth} is less than 1
++   * @since 2.12.0
++   */
++  @CanIgnoreReturnValue
++  public GsonBuilder setMaxNestingDepth(int maxDepth) {
++    if (maxDepth < 1) {
++      throw new IllegalArgumentException("maxDepth must be at least 1 but was " + maxDepth);
++    }
++    this.maxNestingDepth = maxDepth;
++    return this;
++  }
++
+   /**
+    * Creates a {@link Gson} instance based on the current configuration. This method is free of
+    * side-effects to this {@code GsonBuilder} instance and hence can be called multiple times.
+@@ -906,7 +935,8 @@ public final class GsonBuilder {
+         factories,
+         objectToNumberStrategy,
+         numberToNumberStrategy,
+-        new ArrayList<>(reflectionFilters));
++        new ArrayList<>(reflectionFilters),
++        maxNestingDepth);
+   }
+ 
+   private static void addTypeAdaptersForDate(
+diff --git a/gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java b/gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java
+index fda2cf1..f06c7a8 100644
+--- a/gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java
++++ b/gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java
+@@ -19,6 +19,7 @@ package com.google.gson.internal.bind;
+ import com.google.errorprone.annotations.CanIgnoreReturnValue;
+ import com.google.gson.JsonArray;
+ import com.google.gson.JsonElement;
++import com.google.gson.JsonIOException;
+ import com.google.gson.JsonNull;
+ import com.google.gson.JsonObject;
+ import com.google.gson.JsonPrimitive;
+@@ -58,6 +59,20 @@ public final class JsonTreeWriter extends JsonWriter {
+   /** The name for the next JSON object value. If non-null, the top of the stack is a JsonObject. */
+   private String pendingName;
+ 
++  /** Maximum number of simultaneously open arrays and objects; {@code 0} means no limit. */
++  private int maxNestingDepth;
++
++  /** Limits the nesting depth of the created tree; {@code 0} (the default) means no limit. */
++  public void setMaxNestingDepth(int maxNestingDepth) {
++    this.maxNestingDepth = maxNestingDepth;
++  }
++
++  private void checkDepth() {
++    if (maxNestingDepth > 0 && stack.size() >= maxNestingDepth) {
++      throw new JsonIOException("Maximum nesting depth of " + maxNestingDepth + " exceeded");
++    }
++  }
++
+   /** the JSON element constructed by this writer. */
+   private JsonElement product = JsonNull.INSTANCE; // TODO: is this really what we want?;
+ 
+@@ -99,6 +114,7 @@ public final class JsonTreeWriter extends JsonWriter {
+   @CanIgnoreReturnValue
+   @Override
+   public JsonWriter beginArray() throws IOException {
++    checkDepth();
+     JsonArray array = new JsonArray();
+     put(array);
+     stack.add(array);
+@@ -122,6 +138,7 @@ public final class JsonTreeWriter extends JsonWriter {
+   @CanIgnoreReturnValue
+   @Override
+   public JsonWriter beginObject() throws IOException {
++    checkDepth();
+     JsonObject object = new JsonObject();
+     put(object);
+     stack.add(object);
+diff --git a/gson/src/test/java/com/google/gson/GsonBuilderTest.java b/gson/src/test/java/com/google/gson/GsonBuilderTest.java
+index 03cea71..b06a335 100644
+--- a/gson/src/test/java/com/google/gson/GsonBuilderTest.java
++++ b/gson/src/test/java/com/google/gson/GsonBuilderTest.java
+@@ -393,4 +393,35 @@ public class GsonBuilderTest {
+             IllegalArgumentException.class, () -> builder.setDateFormat(DateFormat.FULL, -1));
+     assertThat(e).hasMessageThat().isEqualTo("Invalid style: -1");
+   }
++
++  @Test
++  public void testSetMaxNestingDepthInvalid() {
++    GsonBuilder builder = new GsonBuilder();
++    assertThrows(IllegalArgumentException.class, () -> builder.setMaxNestingDepth(0));
++    assertThrows(IllegalArgumentException.class, () -> builder.setMaxNestingDepth(-1));
++  }
++
++  @Test
++  public void testMaxNestingDepth() {
++    GsonBuilder builder = new GsonBuilder();
++    assertThat(builder.setMaxNestingDepth(2)).isSameInstanceAs(builder);
++    Gson gson = builder.create();
++    assertThat(gson.fromJson("[[1]]", Object.class)).isNotNull();
++    JsonSyntaxException e =
++        assertThrows(JsonSyntaxException.class, () -> gson.fromJson("[[[1]]]", Object.class));
++    assertThat(e).hasMessageThat().contains("nesting");
++
++    // Not shared with other instances, and kept by newBuilder()
++    assertThat(new Gson().fromJson("[[[1]]]", Object.class)).isNotNull();
++    Gson copy = gson.newBuilder().create();
++    assertThrows(JsonSyntaxException.class, () -> copy.fromJson("[[[1]]]", Object.class));
++  }
++
++  @Test
++  public void testMaxNestingDepthJsonReader() throws IOException {
++    Gson gson = new GsonBuilder().setMaxNestingDepth(1).create();
++    JsonReader reader = gson.newJsonReader(new StringReader("[[1]]"));
++    reader.beginArray();
++    assertThrows(IOException.class, reader::beginArray);
++  }
+ }
+diff --git a/gson/src/test/java/com/google/gson/functional/ArrayTest.java b/gson/src/test/java/com/google/gson/functional/ArrayTest.java
+index a88ad9f..ab485a6 100644
+--- a/gson/src/test/java/com/google/gson/functional/ArrayTest.java
++++ b/gson/src/test/java/com/google/gson/functional/ArrayTest.java
+@@ -17,17 +17,22 @@
+ package com.google.gson.functional;
+ 
+ import static com.google.common.truth.Truth.assertThat;
++import static org.junit.Assert.assertThrows;
+ import static org.junit.Assert.fail;
+ 
+ import com.google.gson.Gson;
+ import com.google.gson.GsonBuilder;
++import com.google.gson.JsonElement;
+ import com.google.gson.JsonParseException;
++import com.google.gson.JsonParser;
++import com.google.gson.JsonSyntaxException;
+ import com.google.gson.common.TestTypes.BagOfPrimitives;
+ import com.google.gson.common.TestTypes.ClassWithObjects;
+ import com.google.gson.reflect.TypeToken;
+ import java.lang.reflect.Type;
+ import java.math.BigDecimal;
+ import java.util.ArrayList;
++import java.util.Arrays;
+ import java.util.Collection;
+ import org.junit.Before;
+ import org.junit.Test;
+@@ -296,4 +301,32 @@ public class ArrayTest {
+     assertThat(new Gson().toJson(stringArrays))
+         .isEqualTo("[[\"test1\",\"test2\"],[\"test3\",\"test4\"]]");
+   }
++
++  @Test
++  public void testMaxNestingDepthDeserialization() {
++    Gson limited = new GsonBuilder().setMaxNestingDepth(2).create();
++    assertThat(limited.fromJson("[[1]]", int[][].class)).isEqualTo(new int[][] {{1}});
++    JsonSyntaxException e =
++        assertThrows(
++            JsonSyntaxException.class, () -> limited.fromJson("[[[1]]]", int[][][].class));
++    assertThat(e).hasMessageThat().contains("nesting");
++    assertThrows(
++        JsonSyntaxException.class,
++        () -> limited.fromJson(new java.io.StringReader("[[[1]]]"), int[][][].class));
++    JsonElement tree = JsonParser.parseString("[[[1]]]");
++    e = assertThrows(JsonSyntaxException.class, () -> limited.fromJson(tree, int[][][].class));
++    assertThat(e).hasMessageThat().contains("nesting");
++  }
++
++  @Test
++  public void testMaxNestingDepthSerialization() {
++    Gson limited = new GsonBuilder().setMaxNestingDepth(2).create();
++    assertThat(limited.toJson(new int[][] {{1}})).isEqualTo("[[1]]");
++    int[][][] deep = {{{1}}};
++    assertThrows(JsonParseException.class, () -> limited.toJson(deep));
++    assertThrows(JsonParseException.class, () -> limited.toJsonTree(deep));
++    assertThrows(
++        JsonParseException.class,
++        () -> limited.toJson(Arrays.asList(Arrays.asList(Arrays.asList(1)))));
++  }
+ }

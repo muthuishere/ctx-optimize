@@ -1,0 +1,5 @@
+changing TypeToken.isAssignableFrom impacts 2 nodes (depth 2):
+  d1 TypeToken  [class]  via contains on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.isAssignableFrom
+  d2 TypeToken.java  [file]  via contains on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken
+--- text says:
+      18

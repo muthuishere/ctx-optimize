@@ -1,0 +1,8 @@
+  pixelWidth: 1920
+  pixelHeight: 1080
+81294 bytes
+  pixelWidth: 1024
+  pixelHeight: 576
+est tokens = ceil(w/28)*ceil(h/28): 1920x1080 -> 2691, 1024x576 -> 777 (estimate)
+copy: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/images/ce2e419ca34546f2-1024.png
+ce2e419ca34546f2

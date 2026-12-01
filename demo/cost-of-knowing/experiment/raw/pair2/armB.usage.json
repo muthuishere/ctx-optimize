@@ -1,0 +1,90 @@
+{
+ "label": "pair2 armB",
+ "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair2-armB/3b952a68-3443-4f0a-9d51-ac87d088ddef.jsonl",
+ "subagent_transcripts": 0,
+ "session_id": "3b952a68-3443-4f0a-9d51-ac87d088ddef",
+ "turns_deduped_assistant_messages": 15,
+ "tokens": {
+  "input": 30,
+  "output": 10541,
+  "cache_read": 452343,
+  "cache_write": 38300,
+  "cache_write_5m": 0,
+  "cache_write_1h": 38300
+ },
+ "cache_write_split_recorded": true,
+ "tool_calls": {
+  "Bash": 14
+ },
+ "tool_calls_total": 14,
+ "tool_result_bytes": {
+  "Bash": {
+   "results": 14,
+   "bytes": 37029,
+   "empty_content_results": 0
+  }
+ },
+ "wall_seconds": 73.40199995040894,
+ "first_ts": 1796126493.287,
+ "last_ts": 1796126566.689,
+ "models": {
+  "claude-sonnet-5-5": 15
+ },
+ "tokens_per_model": {
+  "claude-sonnet-5-5": {
+   "input": 30,
+   "output": 10541,
+   "cache_read": 452343,
+   "cache_write": 38300
+  }
+ },
+ "raw_lines": 122,
+ "cost": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE",
+  "usd": 0.3039,
+  "per_model": {
+   "claude-sonnet-5-5": {
+    "priced": true,
+    "usd": 0.3039042999999999
+   }
+  },
+  "price_source": "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing table, fetched 2026-12-01). The page's footnotes on cache-hit rows were not captured; re-check before quoting dollars publicly.",
+  "price_date": "2026-12-01"
+ },
+ "prefix_split": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE (prefix cost assumes the prefix was written at the 1h rate once, then read each later turn)",
+  "turns": 15,
+  "prefix_tokens_turn1": 18442,
+  "context_tokens_last_turn": 45308,
+  "context_growth_tokens": 26866,
+  "context_per_turn": [
+   18442,
+   19794,
+   22456,
+   23758,
+   27042,
+   28840,
+   31108,
+   34370,
+   35378,
+   36394,
+   39049,
+   40453,
+   43507,
+   44774,
+   45308
+  ],
+  "prefix_usd": 0.0996
+ },
+ "host_reported_cost_usd": {
+  "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
+  "usd": 0.3039043
+ },
+ "grade": {
+  "all_pass": true,
+  "score": 28,
+  "score_max": 28,
+  "behaviour_pass": 24,
+  "behaviour_fail": 0
+ }
+}

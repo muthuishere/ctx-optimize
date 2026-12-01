@@ -1,0 +1,101 @@
+{
+ "label": "pair2 armA",
+ "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair2-armA/9e4a89da-5821-49d8-a38e-fb45f189e24a.jsonl",
+ "subagent_transcripts": 0,
+ "session_id": "9e4a89da-5821-49d8-a38e-fb45f189e24a",
+ "turns_deduped_assistant_messages": 14,
+ "tokens": {
+  "input": 28,
+  "output": 12727,
+  "cache_read": 476929,
+  "cache_write": 44277,
+  "cache_write_5m": 0,
+  "cache_write_1h": 44277
+ },
+ "cache_write_split_recorded": true,
+ "tool_calls": {
+  "Bash": 11,
+  "Grep": 2,
+  "Read": 3
+ },
+ "tool_calls_total": 16,
+ "tool_result_bytes": {
+  "Bash": {
+   "results": 11,
+   "bytes": 26877,
+   "empty_content_results": 0
+  },
+  "Grep": {
+   "results": 2,
+   "bytes": 4317,
+   "empty_content_results": 0
+  },
+  "Read": {
+   "results": 3,
+   "bytes": 17751,
+   "empty_content_results": 0
+  }
+ },
+ "wall_seconds": 203.86100006103516,
+ "first_ts": 1796126489.174,
+ "last_ts": 1796126693.035,
+ "models": {
+  "claude-sonnet-5-5": 14
+ },
+ "tokens_per_model": {
+  "claude-sonnet-5-5": {
+   "input": 28,
+   "output": 12727,
+   "cache_read": 476929,
+   "cache_write": 44277
+  }
+ },
+ "raw_lines": 125,
+ "cost": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE",
+  "usd": 0.3521,
+  "per_model": {
+   "claude-sonnet-5-5": {
+    "priced": true,
+    "usd": 0.35212689999999996
+   }
+  },
+  "price_source": "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing table, fetched 2026-12-01). The page's footnotes on cache-hit rows were not captured; re-check before quoting dollars publicly.",
+  "price_date": "2026-12-01"
+ },
+ "prefix_split": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE (prefix cost assumes the prefix was written at the 1h rate once, then read each later turn)",
+  "turns": 14,
+  "prefix_tokens_turn1": 17549,
+  "context_tokens_last_turn": 51285,
+  "context_growth_tokens": 33736,
+  "context_per_turn": [
+   17549,
+   18198,
+   20750,
+   28955,
+   34788,
+   36206,
+   40042,
+   41700,
+   43705,
+   44027,
+   45733,
+   47826,
+   50470,
+   51285
+  ],
+  "prefix_usd": 0.093
+ },
+ "host_reported_cost_usd": {
+  "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
+  "usd": "MISSING"
+ },
+ "grade": {
+  "all_pass": true,
+  "score": 28,
+  "score_max": 28,
+  "behaviour_pass": 24,
+  "behaviour_fail": 0
+ }
+}

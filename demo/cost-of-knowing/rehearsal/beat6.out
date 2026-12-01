@@ -1,0 +1,12 @@
+Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/67101ce9d151623e.txt
+Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-reh.2XUWgv/store/artifacts/67101ce9d151623e.txt --from 6 --to 10
+exit status: 0
+1 | -rw-r--r--@ 1 muthuishere  staff  184  1 Dec 17:27 ./.git-blame-ignore-revs
+2 | -rw-r--r--@ 1 muthuishere  staff  3644  1 Dec 17:27 ./metrics/pom.xml
+3 | -rw-r--r--@ 1 muthuishere  staff  105  1 Dec 17:27 ./metrics/README.md
+4 | -rw-r--r--@ 1 muthuishere  staff  67881  1 Dec 17:27 ./metrics/src/main/resources/ParseBenchmarkData.zip
+5 | -rw-r--r--@ 1 muthuishere  staff  4031  1 Dec 17:27 ./metrics/src/main/java/com/google/gson/metrics/BagOfPrimitivesDeserializationBenchmark.java
+...
+11 | -rw-r--r--@ 1 muthuishere  staff  33924  1 Dec 17:27 ./UserGuide.md
+...
+16 | -rw-r--r--@ 1 muthuishere  staff  956  1 Dec 17:27 ./gson/src/test/resources/testcases-proguard.conf
