@@ -1,4 +1,4 @@
-# Session usage: MISSING
+# Session usage: pair1 armA
 
 - session id: 27a39a6e-7fb9-406d-a619-eb65dcbd44c8
 - transcript: /Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair1-armA/27a39a6e-7fb9-406d-a619-eb65dcbd44c8.jsonl (+0 subagent files)
@@ -16,7 +16,7 @@
 | cost | 0.2089 | COMPUTED-FROM-ACTUAL-USAGE |
 | host-reported cost | 0.2088785 | cross-check |
 | prefix vs growth | prefix 28864 tok, last-turn context 46767 tok (+17903), prefix cost 0.1328 USD | context of turn 1 vs last turn |
-| tests | MISSING | grading script |
+| tests | {"all_pass": true, "score": 21, "score_max": 21, "behaviour_pass": 17, "behaviour_fail": 0} | grading script |
 
 Tool result bytes returned to the model (bytes, not tokens): Bash 21670 in 6 results
 

@@ -1,5 +1,5 @@
 {
- "label": "MISSING",
+ "label": "pair1 armA",
  "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair1-armA/27a39a6e-7fb9-406d-a619-eb65dcbd44c8.jsonl",
  "subagent_transcripts": 0,
  "session_id": "27a39a6e-7fb9-406d-a619-eb65dcbd44c8",
@@ -72,5 +72,11 @@
   "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
   "usd": 0.2088785
  },
- "grade": "MISSING"
+ "grade": {
+  "all_pass": true,
+  "score": 21,
+  "score_max": 21,
+  "behaviour_pass": 17,
+  "behaviour_fail": 0
+ }
 }
