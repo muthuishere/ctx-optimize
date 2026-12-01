@@ -1,4 +1,9 @@
-# A/B experiment: gson task, ctx-optimize OFF vs ON
+# A/B experiment: gson tasks, ctx-optimize OFF vs ON
+
+**Status 2026-12-01.** Pair 1 = easy-task PILOT (task 1, PROMPT.md, 6 to 10 Bash calls, under a minute: too small to test context acquisition; kept as a recorded pilot). Pairs 2 and 3 = hardened task 2 (PROMPT-task2.md, nesting-depth feature across about 8 files, reference solution 28/28, untouched tree fails). `TASK=2 launch.sh` adds `--tools Bash,Read,Edit,Write,Grep,Glob --strict-mcp-config` to BOTH arms: without `--tools`, claude 2.1.333 in `-p` mode offers no Grep/Glob (verified from the init event of pair 1); with it the init tool list is exactly those six and no MCP tools, so Read/Grep/Glob hooks are exercised identically in both arms. Pair 1 ran without these flags.
+
+## What ON means (the pointer a real user gets)
+ON = graph pointer + store + hooks. Arm B's worktree carries what `ctx-optimize up` writes: `CLAUDE.md` and `AGENTS.md` (identical 1,945 byte block telling the agent to query the store before grep/read) and `.ctxoptimize/instructions.md` (20,582 bytes, the deep doc), plus the store and the project-only compression switch and hooks. Verified with a cheap probe that the agent in arm B sees the block ("Yes ... ctx-optimize query/card/change-plan"). Caveat: the block names `~/ctxoptimize/gson-origin/`; the real store is at `CTX_OPTIMIZE_STORE` (set in arm B's environment, so the commands work: verified `ctx-optimize query` answers from it). The prompt is word-for-word the same in both arms and never mentions ctx-optimize. If arm B never queries the graph, that is a valid result and is reported as such.
 
 One task (PROMPT.md), two arms, same pinned gson commit 828a97b, same model, flags and prompt. Matched pairs; each arm is a fresh headless `claude -p` session in its own klark worktree.
 

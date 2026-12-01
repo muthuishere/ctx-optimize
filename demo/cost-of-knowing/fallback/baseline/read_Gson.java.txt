@@ -1,0 +1,1535 @@
+     1	/*
+     2	 * Copyright (C) 2008 Google Inc.
+     3	 *
+     4	 * Licensed under the Apache License, Version 2.0 (the "License");
+     5	 * you may not use this file except in compliance with the License.
+     6	 * You may obtain a copy of the License at
+     7	 *
+     8	 * http://www.apache.org/licenses/LICENSE-2.0
+     9	 *
+    10	 * Unless required by applicable law or agreed to in writing, software
+    11	 * distributed under the License is distributed on an "AS IS" BASIS,
+    12	 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    13	 * See the License for the specific language governing permissions and
+    14	 * limitations under the License.
+    15	 */
+    16	
+    17	package com.google.gson;
+    18	
+    19	import com.google.gson.annotations.JsonAdapter;
+    20	import com.google.gson.internal.ConstructorConstructor;
+    21	import com.google.gson.internal.Excluder;
+    22	import com.google.gson.internal.GsonBuildConfig;
+    23	import com.google.gson.internal.LazilyParsedNumber;
+    24	import com.google.gson.internal.Primitives;
+    25	import com.google.gson.internal.Streams;
+    26	import com.google.gson.internal.bind.ArrayTypeAdapter;
+    27	import com.google.gson.internal.bind.CollectionTypeAdapterFactory;
+    28	import com.google.gson.internal.bind.DefaultDateTypeAdapter;
+    29	import com.google.gson.internal.bind.JsonAdapterAnnotationTypeAdapterFactory;
+    30	import com.google.gson.internal.bind.JsonTreeReader;
+    31	import com.google.gson.internal.bind.JsonTreeWriter;
+    32	import com.google.gson.internal.bind.MapTypeAdapterFactory;
+    33	import com.google.gson.internal.bind.NumberTypeAdapter;
+    34	import com.google.gson.internal.bind.ObjectTypeAdapter;
+    35	import com.google.gson.internal.bind.ReflectiveTypeAdapterFactory;
+    36	import com.google.gson.internal.bind.SerializationDelegatingTypeAdapter;
+    37	import com.google.gson.internal.bind.TypeAdapters;
+    38	import com.google.gson.internal.sql.SqlTypesSupport;
+    39	import com.google.gson.reflect.TypeToken;
+    40	import com.google.gson.stream.JsonReader;
+    41	import com.google.gson.stream.JsonToken;
+    42	import com.google.gson.stream.JsonWriter;
+    43	import com.google.gson.stream.MalformedJsonException;
+    44	import java.io.EOFException;
+    45	import java.io.IOException;
+    46	import java.io.Reader;
+    47	import java.io.StringReader;
+    48	import java.io.StringWriter;
+    49	import java.io.Writer;
+    50	import java.lang.reflect.Type;
+    51	import java.math.BigDecimal;
+    52	import java.math.BigInteger;
+    53	import java.text.DateFormat;
+    54	import java.util.ArrayList;
+    55	import java.util.Collections;
+    56	import java.util.HashMap;
+    57	import java.util.List;
+    58	import java.util.Map;
+    59	import java.util.Objects;
+    60	import java.util.concurrent.ConcurrentHashMap;
+    61	import java.util.concurrent.ConcurrentMap;
+    62	import java.util.concurrent.atomic.AtomicLong;
+    63	import java.util.concurrent.atomic.AtomicLongArray;
+    64	
+    65	/**
+    66	 * This is the main class for using Gson. Gson is typically used by first constructing a Gson
+    67	 * instance and then invoking {@link #toJson(Object)} or {@link #fromJson(String, Class)} methods on
+    68	 * it. Gson instances are Thread-safe so you can reuse them freely across multiple threads.
+    69	 *
+    70	 * <p>You can create a Gson instance by invoking {@code new Gson()} if the default configuration is
+    71	 * all you need. You can also use {@link GsonBuilder} to build a Gson instance with various
+    72	 * configuration options such as versioning support, pretty printing, custom newline, custom indent,
+    73	 * custom {@link JsonSerializer}s, {@link JsonDeserializer}s, and {@link InstanceCreator}s.
+    74	 *
+    75	 * <p>Here is an example of how Gson is used for a simple Class:
+    76	 *
+    77	 * <pre>
+    78	 * Gson gson = new Gson(); // Or use new GsonBuilder().create();
+    79	 * MyType target = new MyType();
+    80	 * String json = gson.toJson(target); // serializes target to JSON
+    81	 * MyType target2 = gson.fromJson(json, MyType.class); // deserializes json into target2
+    82	 * </pre>
+    83	 *
+    84	 * <p>If the type of the object that you are converting is a {@code ParameterizedType} (i.e. has at
+    85	 * least one type argument, for example {@code List<MyType>}) then for deserialization you must use
+    86	 * a {@code fromJson} method with {@link Type} or {@link TypeToken} parameter to specify the
+    87	 * parameterized type. For serialization specifying a {@code Type} or {@code TypeToken} is optional,
+    88	 * otherwise Gson will use the runtime type of the object. {@link TypeToken} is a class provided by
+    89	 * Gson which helps creating parameterized types. Here is an example showing how this can be done:
+    90	 *
+    91	 * <pre>
+    92	 * TypeToken&lt;List&lt;MyType&gt;&gt; listType = new TypeToken&lt;List&lt;MyType&gt;&gt;() {};
+    93	 * List&lt;MyType&gt; target = new LinkedList&lt;MyType&gt;();
+    94	 * target.add(new MyType(1, "abc"));
+    95	 *
+    96	 * Gson gson = new Gson();
+    97	 * // For serialization you normally do not have to specify the type, Gson will use
+    98	 * // the runtime type of the objects, however you can also specify it explicitly
+    99	 * String json = gson.toJson(target, listType.getType());
+   100	 *
+   101	 * // But for deserialization you have to specify the type
+   102	 * List&lt;MyType&gt; target2 = gson.fromJson(json, listType);
+   103	 * </pre>
+   104	 *
+   105	 * <p>See the <a href="https://github.com/google/gson/blob/main/UserGuide.md">Gson User Guide</a>
+   106	 * for a more complete set of examples.
+   107	 *
+   108	 * <h2 id="default-lenient">JSON Strictness handling</h2>
+   109	 *
+   110	 * For legacy reasons most of the {@code Gson} methods allow JSON data which does not comply with
+   111	 * the JSON specification when no explicit {@linkplain Strictness strictness} is set (the default).
+   112	 * To specify the strictness of a {@code Gson} instance, you should set it through {@link
+   113	 * GsonBuilder#setStrictness(Strictness)}.
+   114	 *
+   115	 * <p>For older Gson versions, which don't have the strictness mode API, the following workarounds
+   116	 * can be used:
+   117	 *
+   118	 * <h3>Serialization</h3>
+   119	 *
+   120	 * <ol>
+   121	 *   <li>Use {@link #getAdapter(Class)} to obtain the adapter for the type to be serialized
+   122	 *   <li>When using an existing {@code JsonWriter}, manually apply the writer settings of this
+   123	 *       {@code Gson} instance listed by {@link #newJsonWriter(Writer)}.<br>
+   124	 *       Otherwise, when not using an existing {@code JsonWriter}, use {@link
+   125	 *       #newJsonWriter(Writer)} to construct one.
+   126	 *   <li>Call {@link TypeAdapter#write(JsonWriter, Object)}
+   127	 * </ol>
+   128	 *
+   129	 * <h3>Deserialization</h3>
+   130	 *
+   131	 * <ol>
+   132	 *   <li>Use {@link #getAdapter(Class)} to obtain the adapter for the type to be deserialized
+   133	 *   <li>When using an existing {@code JsonReader}, manually apply the reader settings of this
+   134	 *       {@code Gson} instance listed by {@link #newJsonReader(Reader)}.<br>
+   135	 *       Otherwise, when not using an existing {@code JsonReader}, use {@link
+   136	 *       #newJsonReader(Reader)} to construct one.
+   137	 *   <li>Call {@link TypeAdapter#read(JsonReader)}
+   138	 *   <li>Call {@link JsonReader#peek()} and verify that the result is {@link JsonToken#END_DOCUMENT}
+   139	 *       to make sure there is no trailing data
+   140	 * </ol>
+   141	 *
+   142	 * Note that the {@code JsonReader} created this way is only 'legacy strict', it mostly adheres to
+   143	 * the JSON specification but allows small deviations. See {@link
+   144	 * JsonReader#setStrictness(Strictness)} for details.
+   145	 *
+   146	 * @see TypeToken
+   147	 * @author Inderjeet Singh
+   148	 * @author Joel Leitch
+   149	 * @author Jesse Wilson
+   150	 */
+   151	public final class Gson {
+   152	
+   153	  static final boolean DEFAULT_JSON_NON_EXECUTABLE = false;
+   154	  // Strictness of `null` is the legacy mode where some Gson APIs are always lenient
+   155	  static final Strictness DEFAULT_STRICTNESS = null;
+   156	  static final FormattingStyle DEFAULT_FORMATTING_STYLE = FormattingStyle.COMPACT;
+   157	  static final boolean DEFAULT_ESCAPE_HTML = true;
+   158	  static final boolean DEFAULT_SERIALIZE_NULLS = false;
+   159	  static final boolean DEFAULT_COMPLEX_MAP_KEYS = false;
+   160	  static final boolean DEFAULT_SPECIALIZE_FLOAT_VALUES = false;
+   161	  static final boolean DEFAULT_USE_JDK_UNSAFE = true;
+   162	  static final String DEFAULT_DATE_PATTERN = null;
+   163	  static final FieldNamingStrategy DEFAULT_FIELD_NAMING_STRATEGY = FieldNamingPolicy.IDENTITY;
+   164	  static final ToNumberStrategy DEFAULT_OBJECT_TO_NUMBER_STRATEGY = ToNumberPolicy.DOUBLE;
+   165	  static final ToNumberStrategy DEFAULT_NUMBER_TO_NUMBER_STRATEGY =
+   166	      ToNumberPolicy.LAZILY_PARSED_NUMBER;
+   167	
+   168	  private static final String JSON_NON_EXECUTABLE_PREFIX = ")]}'\n";
+   169	
+   170	  /**
+   171	   * This thread local guards against reentrant calls to {@link #getAdapter(TypeToken)}. In certain
+   172	   * object graphs, creating an adapter for a type may recursively require an adapter for the same
+   173	   * type! Without intervention, the recursive lookup would stack overflow. We cheat by returning a
+   174	   * proxy type adapter, {@link FutureTypeAdapter}, which is wired up once the initial adapter has
+   175	   * been created.
+   176	   *
+   177	   * <p>The map stores the type adapters for ongoing {@code getAdapter} calls, with the type token
+   178	   * provided to {@code getAdapter} as key and either {@code FutureTypeAdapter} or a regular {@code
+   179	   * TypeAdapter} as value.
+   180	   */
+   181	  @SuppressWarnings("ThreadLocalUsage")
+   182	  private final ThreadLocal<Map<TypeToken<?>, TypeAdapter<?>>> threadLocalAdapterResults =
+   183	      new ThreadLocal<>();
+   184	
+   185	  private final ConcurrentMap<TypeToken<?>, TypeAdapter<?>> typeTokenCache =
+   186	      new ConcurrentHashMap<>();
+   187	
+   188	  private final ConstructorConstructor constructorConstructor;
+   189	  private final JsonAdapterAnnotationTypeAdapterFactory jsonAdapterFactory;
+   190	
+   191	  final List<TypeAdapterFactory> factories;
+   192	
+   193	  final Excluder excluder;
+   194	  final FieldNamingStrategy fieldNamingStrategy;
+   195	  final Map<Type, InstanceCreator<?>> instanceCreators;
+   196	  final boolean serializeNulls;
+   197	  final boolean complexMapKeySerialization;
+   198	  final boolean generateNonExecutableJson;
+   199	  final boolean htmlSafe;
+   200	  final FormattingStyle formattingStyle;
+   201	  final Strictness strictness;
+   202	  final boolean serializeSpecialFloatingPointValues;
+   203	  final boolean useJdkUnsafe;
+   204	  final String datePattern;
+   205	  final int dateStyle;
+   206	  final int timeStyle;
+   207	  final LongSerializationPolicy longSerializationPolicy;
+   208	  final List<TypeAdapterFactory> builderFactories;
+   209	  final List<TypeAdapterFactory> builderHierarchyFactories;
+   210	  final ToNumberStrategy objectToNumberStrategy;
+   211	  final ToNumberStrategy numberToNumberStrategy;
+   212	  final List<ReflectionAccessFilter> reflectionFilters;
+   213	
+   214	  /**
+   215	   * Constructs a Gson object with default configuration. The default configuration has the
+   216	   * following settings:
+   217	   *
+   218	   * <ul>
+   219	   *   <li>The JSON generated by {@code toJson} methods is in compact representation. This means
+   220	   *       that all the unneeded white-space is removed. You can change this behavior with {@link
+   221	   *       GsonBuilder#setPrettyPrinting()}.
+   222	   *   <li>When the JSON generated contains more than one line, the kind of newline and indent to
+   223	   *       use can be configured with {@link GsonBuilder#setFormattingStyle(FormattingStyle)}.
+   224	   *   <li>The generated JSON omits all the fields that are null. Note that nulls in arrays are kept
+   225	   *       as is since an array is an ordered list. Moreover, if a field is not null, but its
+   226	   *       generated JSON is empty, the field is kept. You can configure Gson to serialize null
+   227	   *       values by setting {@link GsonBuilder#serializeNulls()}.
+   228	   *   <li>Gson provides default serialization and deserialization for Enums, {@link Map}, {@link
+   229	   *       java.net.URL}, {@link java.net.URI}, {@link java.util.Locale}, {@link java.util.Date},
+   230	   *       {@link java.math.BigDecimal}, and {@link java.math.BigInteger} classes. If you would
+   231	   *       prefer to change the default representation, you can do so by registering a type adapter
+   232	   *       through {@link GsonBuilder#registerTypeAdapter(Type, Object)}.
+   233	   *   <li>The default Date format is same as {@link java.text.DateFormat#DEFAULT}. This format
+   234	   *       ignores the millisecond portion of the date during serialization. You can change this by
+   235	   *       invoking {@link GsonBuilder#setDateFormat(int, int)} or {@link
+   236	   *       GsonBuilder#setDateFormat(String)}.
+   237	   *   <li>By default, Gson ignores the {@link com.google.gson.annotations.Expose} annotation. You
+   238	   *       can enable Gson to serialize/deserialize only those fields marked with this annotation
+   239	   *       through {@link GsonBuilder#excludeFieldsWithoutExposeAnnotation()}.
+   240	   *   <li>By default, Gson ignores the {@link com.google.gson.annotations.Since} annotation. You
+   241	   *       can enable Gson to use this annotation through {@link GsonBuilder#setVersion(double)}.
+   242	   *   <li>The default field naming policy for the output JSON is same as in Java. So, a Java class
+   243	   *       field {@code versionNumber} will be output as {@code "versionNumber"} in JSON. The same
+   244	   *       rules are applied for mapping incoming JSON to the Java classes. You can change this
+   245	   *       policy through {@link GsonBuilder#setFieldNamingPolicy(FieldNamingPolicy)}.
+   246	   *   <li>By default, Gson excludes {@code transient} or {@code static} fields from consideration
+   247	   *       for serialization and deserialization. You can change this behavior through {@link
+   248	   *       GsonBuilder#excludeFieldsWithModifiers(int...)}.
+   249	   *   <li>No explicit strictness is set. You can change this by calling {@link
+   250	   *       GsonBuilder#setStrictness(Strictness)}.
+   251	   * </ul>
+   252	   */
+   253	  public Gson() {
+   254	    this(
+   255	        Excluder.DEFAULT,
+   256	        DEFAULT_FIELD_NAMING_STRATEGY,
+   257	        Collections.<Type, InstanceCreator<?>>emptyMap(),
+   258	        DEFAULT_SERIALIZE_NULLS,
+   259	        DEFAULT_COMPLEX_MAP_KEYS,
+   260	        DEFAULT_JSON_NON_EXECUTABLE,
+   261	        DEFAULT_ESCAPE_HTML,
+   262	        DEFAULT_FORMATTING_STYLE,
+   263	        DEFAULT_STRICTNESS,
+   264	        DEFAULT_SPECIALIZE_FLOAT_VALUES,
+   265	        DEFAULT_USE_JDK_UNSAFE,
+   266	        LongSerializationPolicy.DEFAULT,
+   267	        DEFAULT_DATE_PATTERN,
+   268	        DateFormat.DEFAULT,
+   269	        DateFormat.DEFAULT,
+   270	        Collections.<TypeAdapterFactory>emptyList(),
+   271	        Collections.<TypeAdapterFactory>emptyList(),
+   272	        Collections.<TypeAdapterFactory>emptyList(),
+   273	        DEFAULT_OBJECT_TO_NUMBER_STRATEGY,
+   274	        DEFAULT_NUMBER_TO_NUMBER_STRATEGY,
+   275	        Collections.<ReflectionAccessFilter>emptyList());
+   276	  }
+   277	
+   278	  Gson(
+   279	      Excluder excluder,
+   280	      FieldNamingStrategy fieldNamingStrategy,
+   281	      Map<Type, InstanceCreator<?>> instanceCreators,
+   282	      boolean serializeNulls,
+   283	      boolean complexMapKeySerialization,
+   284	      boolean generateNonExecutableGson,
+   285	      boolean htmlSafe,
+   286	      FormattingStyle formattingStyle,
+   287	      Strictness strictness,
+   288	      boolean serializeSpecialFloatingPointValues,
+   289	      boolean useJdkUnsafe,
+   290	      LongSerializationPolicy longSerializationPolicy,
+   291	      String datePattern,
+   292	      int dateStyle,
+   293	      int timeStyle,
+   294	      List<TypeAdapterFactory> builderFactories,
+   295	      List<TypeAdapterFactory> builderHierarchyFactories,
+   296	      List<TypeAdapterFactory> factoriesToBeAdded,
+   297	      ToNumberStrategy objectToNumberStrategy,
+   298	      ToNumberStrategy numberToNumberStrategy,
+   299	      List<ReflectionAccessFilter> reflectionFilters) {
+   300	    this.excluder = excluder;
+   301	    this.fieldNamingStrategy = fieldNamingStrategy;
+   302	    this.instanceCreators = instanceCreators;
+   303	    this.constructorConstructor =
+   304	        new ConstructorConstructor(instanceCreators, useJdkUnsafe, reflectionFilters);
+   305	    this.serializeNulls = serializeNulls;
+   306	    this.complexMapKeySerialization = complexMapKeySerialization;
+   307	    this.generateNonExecutableJson = generateNonExecutableGson;
+   308	    this.htmlSafe = htmlSafe;
+   309	    this.formattingStyle = formattingStyle;
+   310	    this.strictness = strictness;
+   311	    this.serializeSpecialFloatingPointValues = serializeSpecialFloatingPointValues;
+   312	    this.useJdkUnsafe = useJdkUnsafe;
+   313	    this.longSerializationPolicy = longSerializationPolicy;
+   314	    this.datePattern = datePattern;
+   315	    this.dateStyle = dateStyle;
+   316	    this.timeStyle = timeStyle;
+   317	    this.builderFactories = builderFactories;
+   318	    this.builderHierarchyFactories = builderHierarchyFactories;
+   319	    this.objectToNumberStrategy = objectToNumberStrategy;
+   320	    this.numberToNumberStrategy = numberToNumberStrategy;
+   321	    this.reflectionFilters = reflectionFilters;
+   322	
+   323	    List<TypeAdapterFactory> factories = new ArrayList<>();
+   324	
+   325	    // built-in type adapters that cannot be overridden
+   326	    factories.add(TypeAdapters.JSON_ELEMENT_FACTORY);
+   327	    factories.add(ObjectTypeAdapter.getFactory(objectToNumberStrategy));
+   328	
+   329	    // the excluder must precede all adapters that handle user-defined types
+   330	    factories.add(excluder);
+   331	
+   332	    // users' type adapters
+   333	    factories.addAll(factoriesToBeAdded);
+   334	
+   335	    // type adapters for basic platform types
+   336	    factories.add(TypeAdapters.STRING_FACTORY);
+   337	    factories.add(TypeAdapters.INTEGER_FACTORY);
+   338	    factories.add(TypeAdapters.BOOLEAN_FACTORY);
+   339	    factories.add(TypeAdapters.BYTE_FACTORY);
+   340	    factories.add(TypeAdapters.SHORT_FACTORY);
+   341	    TypeAdapter<Number> longAdapter = longAdapter(longSerializationPolicy);
+   342	    factories.add(TypeAdapters.newFactory(long.class, Long.class, longAdapter));
+   343	    factories.add(
+   344	        TypeAdapters.newFactory(
+   345	            double.class, Double.class, doubleAdapter(serializeSpecialFloatingPointValues)));
+   346	    factories.add(
+   347	        TypeAdapters.newFactory(
+   348	            float.class, Float.class, floatAdapter(serializeSpecialFloatingPointValues)));
+   349	    factories.add(NumberTypeAdapter.getFactory(numberToNumberStrategy));
+   350	    factories.add(TypeAdapters.ATOMIC_INTEGER_FACTORY);
+   351	    factories.add(TypeAdapters.ATOMIC_BOOLEAN_FACTORY);
+   352	    factories.add(TypeAdapters.newFactory(AtomicLong.class, atomicLongAdapter(longAdapter)));
+   353	    factories.add(
+   354	        TypeAdapters.newFactory(AtomicLongArray.class, atomicLongArrayAdapter(longAdapter)));
+   355	    factories.add(TypeAdapters.ATOMIC_INTEGER_ARRAY_FACTORY);
+   356	    factories.add(TypeAdapters.CHARACTER_FACTORY);
+   357	    factories.add(TypeAdapters.STRING_BUILDER_FACTORY);
+   358	    factories.add(TypeAdapters.STRING_BUFFER_FACTORY);
+   359	    factories.add(TypeAdapters.newFactory(BigDecimal.class, TypeAdapters.BIG_DECIMAL));
+   360	    factories.add(TypeAdapters.newFactory(BigInteger.class, TypeAdapters.BIG_INTEGER));
+   361	    // Add adapter for LazilyParsedNumber because user can obtain it from Gson and then try to
+   362	    // serialize it again
+   363	    factories.add(
+   364	        TypeAdapters.newFactory(LazilyParsedNumber.class, TypeAdapters.LAZILY_PARSED_NUMBER));
+   365	    factories.add(TypeAdapters.URL_FACTORY);
+   366	    factories.add(TypeAdapters.URI_FACTORY);
+   367	    factories.add(TypeAdapters.UUID_FACTORY);
+   368	    factories.add(TypeAdapters.CURRENCY_FACTORY);
+   369	    factories.add(TypeAdapters.LOCALE_FACTORY);
+   370	    factories.add(TypeAdapters.INET_ADDRESS_FACTORY);
+   371	    factories.add(TypeAdapters.BIT_SET_FACTORY);
+   372	    factories.add(DefaultDateTypeAdapter.DEFAULT_STYLE_FACTORY);
+   373	    factories.add(TypeAdapters.CALENDAR_FACTORY);
+   374	
+   375	    if (SqlTypesSupport.SUPPORTS_SQL_TYPES) {
+   376	      factories.add(SqlTypesSupport.TIME_FACTORY);
+   377	      factories.add(SqlTypesSupport.DATE_FACTORY);
+   378	      factories.add(SqlTypesSupport.TIMESTAMP_FACTORY);
+   379	    }
+   380	
+   381	    factories.add(ArrayTypeAdapter.FACTORY);
+   382	    factories.add(TypeAdapters.CLASS_FACTORY);
+   383	
+   384	    // type adapters for composite and user-defined types
+   385	    factories.add(new CollectionTypeAdapterFactory(constructorConstructor));
+   386	    factories.add(new MapTypeAdapterFactory(constructorConstructor, complexMapKeySerialization));
+   387	    this.jsonAdapterFactory = new JsonAdapterAnnotationTypeAdapterFactory(constructorConstructor);
+   388	    factories.add(jsonAdapterFactory);
+   389	    factories.add(TypeAdapters.ENUM_FACTORY);
+   390	    factories.add(
+   391	        new ReflectiveTypeAdapterFactory(
+   392	            constructorConstructor,
+   393	            fieldNamingStrategy,
+   394	            excluder,
+   395	            jsonAdapterFactory,
+   396	            reflectionFilters));
+   397	
+   398	    this.factories = Collections.unmodifiableList(factories);
+   399	  }
+   400	
+   401	  /**
+   402	   * Returns a new GsonBuilder containing all custom factories and configuration used by the current
+   403	   * instance.
+   404	   *
+   405	   * @return a GsonBuilder instance.
+   406	   * @since 2.8.3
+   407	   */
+   408	  public GsonBuilder newBuilder() {
+   409	    return new GsonBuilder(this);
+   410	  }
+   411	
+   412	  /**
+   413	   * @deprecated This method by accident exposes an internal Gson class; it might be removed in a
+   414	   *     future version.
+   415	   */
+   416	  @Deprecated
+   417	  public Excluder excluder() {
+   418	    return excluder;
+   419	  }
+   420	
+   421	  /**
+   422	   * Returns the field naming strategy used by this Gson instance.
+   423	   *
+   424	   * @see GsonBuilder#setFieldNamingStrategy(FieldNamingStrategy)
+   425	   */
+   426	  public FieldNamingStrategy fieldNamingStrategy() {
+   427	    return fieldNamingStrategy;
+   428	  }
+   429	
+   430	  /**
+   431	   * Returns whether this Gson instance is serializing JSON object properties with {@code null}
+   432	   * values, or just omits them.
+   433	   *
+   434	   * @see GsonBuilder#serializeNulls()
+   435	   */
+   436	  public boolean serializeNulls() {
+   437	    return serializeNulls;
+   438	  }
+   439	
+   440	  /**
+   441	   * Returns whether this Gson instance produces JSON output which is HTML-safe, that means all HTML
+   442	   * characters are escaped.
+   443	   *
+   444	   * @see GsonBuilder#disableHtmlEscaping()
+   445	   */
+   446	  public boolean htmlSafe() {
+   447	    return htmlSafe;
+   448	  }
+   449	
+   450	  private TypeAdapter<Number> doubleAdapter(boolean serializeSpecialFloatingPointValues) {
+   451	    if (serializeSpecialFloatingPointValues) {
+   452	      return TypeAdapters.DOUBLE;
+   453	    }
+   454	    return new TypeAdapter<Number>() {
+   455	      @Override
+   456	      public Double read(JsonReader in) throws IOException {
+   457	        if (in.peek() == JsonToken.NULL) {
+   458	          in.nextNull();
+   459	          return null;
+   460	        }
+   461	        return in.nextDouble();
+   462	      }
+   463	
+   464	      @Override
+   465	      public void write(JsonWriter out, Number value) throws IOException {
+   466	        if (value == null) {
+   467	          out.nullValue();
+   468	          return;
+   469	        }
+   470	        double doubleValue = value.doubleValue();
+   471	        checkValidFloatingPoint(doubleValue);
+   472	        out.value(doubleValue);
+   473	      }
+   474	    };
+   475	  }
+   476	
+   477	  private TypeAdapter<Number> floatAdapter(boolean serializeSpecialFloatingPointValues) {
+   478	    if (serializeSpecialFloatingPointValues) {
+   479	      return TypeAdapters.FLOAT;
+   480	    }
+   481	    return new TypeAdapter<Number>() {
+   482	      @Override
+   483	      public Float read(JsonReader in) throws IOException {
+   484	        if (in.peek() == JsonToken.NULL) {
+   485	          in.nextNull();
+   486	          return null;
+   487	        }
+   488	        return (float) in.nextDouble();
+   489	      }
+   490	
+   491	      @Override
+   492	      public void write(JsonWriter out, Number value) throws IOException {
+   493	        if (value == null) {
+   494	          out.nullValue();
+   495	          return;
+   496	        }
+   497	        float floatValue = value.floatValue();
+   498	        checkValidFloatingPoint(floatValue);
+   499	        // For backward compatibility don't call `JsonWriter.value(float)` because that method has
+   500	        // been newly added and not all custom JsonWriter implementations might override it yet
+   501	        Number floatNumber = value instanceof Float ? value : floatValue;
+   502	        out.value(floatNumber);
+   503	      }
+   504	    };
+   505	  }
+   506	
+   507	  static void checkValidFloatingPoint(double value) {
+   508	    if (Double.isNaN(value) || Double.isInfinite(value)) {
+   509	      throw new IllegalArgumentException(
+   510	          value
+   511	              + " is not a valid double value as per JSON specification. To override this"
+   512	              + " behavior, use GsonBuilder.serializeSpecialFloatingPointValues() method.");
+   513	    }
+   514	  }
+   515	
+   516	  private static TypeAdapter<Number> longAdapter(LongSerializationPolicy longSerializationPolicy) {
+   517	    if (longSerializationPolicy == LongSerializationPolicy.DEFAULT) {
+   518	      return TypeAdapters.LONG;
+   519	    }
+   520	    return new TypeAdapter<Number>() {
+   521	      @Override
+   522	      public Number read(JsonReader in) throws IOException {
+   523	        if (in.peek() == JsonToken.NULL) {
+   524	          in.nextNull();
+   525	          return null;
+   526	        }
+   527	        return in.nextLong();
+   528	      }
+   529	
+   530	      @Override
+   531	      public void write(JsonWriter out, Number value) throws IOException {
+   532	        if (value == null) {
+   533	          out.nullValue();
+   534	          return;
+   535	        }
+   536	        out.value(value.toString());
+   537	      }
+   538	    };
+   539	  }
+   540	
+   541	  private static TypeAdapter<AtomicLong> atomicLongAdapter(final TypeAdapter<Number> longAdapter) {
+   542	    return new TypeAdapter<AtomicLong>() {
+   543	      @Override
+   544	      public void write(JsonWriter out, AtomicLong value) throws IOException {
+   545	        longAdapter.write(out, value.get());
+   546	      }
+   547	
+   548	      @Override
+   549	      public AtomicLong read(JsonReader in) throws IOException {
+   550	        Number value = longAdapter.read(in);
+   551	        return new AtomicLong(value.longValue());
+   552	      }
+   553	    }.nullSafe();
+   554	  }
+   555	
+   556	  private static TypeAdapter<AtomicLongArray> atomicLongArrayAdapter(
+   557	      final TypeAdapter<Number> longAdapter) {
+   558	    return new TypeAdapter<AtomicLongArray>() {
+   559	      @Override
+   560	      public void write(JsonWriter out, AtomicLongArray value) throws IOException {
+   561	        out.beginArray();
+   562	        for (int i = 0, length = value.length(); i < length; i++) {
+   563	          longAdapter.write(out, value.get(i));
+   564	        }
+   565	        out.endArray();
+   566	      }
+   567	
+   568	      @Override
+   569	      public AtomicLongArray read(JsonReader in) throws IOException {
+   570	        List<Long> list = new ArrayList<>();
+   571	        in.beginArray();
+   572	        while (in.hasNext()) {
+   573	          long value = longAdapter.read(in).longValue();
+   574	          list.add(value);
+   575	        }
+   576	        in.endArray();
+   577	        int length = list.size();
+   578	        AtomicLongArray array = new AtomicLongArray(length);
+   579	        for (int i = 0; i < length; ++i) {
+   580	          array.set(i, list.get(i));
+   581	        }
+   582	        return array;
+   583	      }
+   584	    }.nullSafe();
+   585	  }
+   586	
+   587	  /**
+   588	   * Returns the type adapter for {@code type}.
+   589	   *
+   590	   * <p>When calling this method concurrently from multiple threads and requesting an adapter for
+   591	   * the same type this method may return different {@code TypeAdapter} instances. However, that
+   592	   * should normally not be an issue because {@code TypeAdapter} implementations are supposed to be
+   593	   * stateless.
+   594	   *
+   595	   * @throws IllegalArgumentException if this Gson instance cannot serialize and deserialize {@code
+   596	   *     type}.
+   597	   */
+   598	  public <T> TypeAdapter<T> getAdapter(TypeToken<T> type) {
+   599	    Objects.requireNonNull(type, "type must not be null");
+   600	    TypeAdapter<?> cached = typeTokenCache.get(type);
+   601	    if (cached != null) {
+   602	      @SuppressWarnings("unchecked")
+   603	      TypeAdapter<T> adapter = (TypeAdapter<T>) cached;
+   604	      return adapter;
+   605	    }
+   606	
+   607	    Map<TypeToken<?>, TypeAdapter<?>> threadCalls = threadLocalAdapterResults.get();
+   608	    boolean isInitialAdapterRequest = false;
+   609	    if (threadCalls == null) {
+   610	      threadCalls = new HashMap<>();
+   611	      threadLocalAdapterResults.set(threadCalls);
+   612	      isInitialAdapterRequest = true;
+   613	    } else {
+   614	      // the key and value type parameters always agree
+   615	      @SuppressWarnings("unchecked")
+   616	      TypeAdapter<T> ongoingCall = (TypeAdapter<T>) threadCalls.get(type);
+   617	      if (ongoingCall != null) {
+   618	        return ongoingCall;
+   619	      }
+   620	    }
+   621	
+   622	    TypeAdapter<T> candidate = null;
+   623	    try {
+   624	      FutureTypeAdapter<T> call = new FutureTypeAdapter<>();
+   625	      threadCalls.put(type, call);
+   626	
+   627	      for (TypeAdapterFactory factory : factories) {
+   628	        candidate = factory.create(this, type);
+   629	        if (candidate != null) {
+   630	          call.setDelegate(candidate);
+   631	          // Replace future adapter with actual adapter
+   632	          threadCalls.put(type, candidate);
+   633	          break;
+   634	        }
+   635	      }
+   636	    } finally {
+   637	      if (isInitialAdapterRequest) {
+   638	        threadLocalAdapterResults.remove();
+   639	      }
+   640	    }
+   641	
+   642	    if (candidate == null) {
+   643	      throw new IllegalArgumentException(
+   644	          "GSON (" + GsonBuildConfig.VERSION + ") cannot handle " + type);
+   645	    }
+   646	
+   647	    if (isInitialAdapterRequest) {
+   648	      /*
+   649	       * Publish resolved adapters to all threads
+   650	       * Can only do this for the initial request because cyclic dependency TypeA -> TypeB -> TypeA
+   651	       * would otherwise publish adapter for TypeB which uses not yet resolved adapter for TypeA
+   652	       * See https://github.com/google/gson/issues/625
+   653	       */
+   654	      typeTokenCache.putAll(threadCalls);
+   655	    }
+   656	    return candidate;
+   657	  }
+   658	
+   659	  /**
+   660	   * Returns the type adapter for {@code type}.
+   661	   *
+   662	   * @throws IllegalArgumentException if this Gson instance cannot serialize and deserialize {@code
+   663	   *     type}.
+   664	   */
+   665	  public <T> TypeAdapter<T> getAdapter(Class<T> type) {
+   666	    return getAdapter(TypeToken.get(type));
+   667	  }
+   668	
+   669	  /**
+   670	   * This method is used to get an alternate type adapter for the specified type. This is used to
+   671	   * access a type adapter that is overridden by a {@link TypeAdapterFactory} that you may have
+   672	   * registered. This feature is typically used when you want to register a type adapter that does a
+   673	   * little bit of work but then delegates further processing to the Gson default type adapter. Here
+   674	   * is an example:
+   675	   *
+   676	   * <p>Let's say we want to write a type adapter that counts the number of objects being read from
+   677	   * or written to JSON. We can achieve this by writing a type adapter factory that uses the {@code
+   678	   * getDelegateAdapter} method:
+   679	   *
+   680	   * <pre>{@code
+   681	   * class StatsTypeAdapterFactory implements TypeAdapterFactory {
+   682	   *   public int numReads = 0;
+   683	   *   public int numWrites = 0;
+   684	   *   public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+   685	   *     final TypeAdapter<T> delegate = gson.getDelegateAdapter(this, type);
+   686	   *     return new TypeAdapter<T>() {
+   687	   *       public void write(JsonWriter out, T value) throws IOException {
+   688	   *         ++numWrites;
+   689	   *         delegate.write(out, value);
+   690	   *       }
+   691	   *       public T read(JsonReader in) throws IOException {
+   692	   *         ++numReads;
+   693	   *         return delegate.read(in);
+   694	   *       }
+   695	   *     };
+   696	   *   }
+   697	   * }
+   698	   * }</pre>
+   699	   *
+   700	   * This factory can now be used like this:
+   701	   *
+   702	   * <pre>{@code
+   703	   * StatsTypeAdapterFactory stats = new StatsTypeAdapterFactory();
+   704	   * Gson gson = new GsonBuilder().registerTypeAdapterFactory(stats).create();
+   705	   * // Call gson.toJson() and fromJson methods on objects
+   706	   * System.out.println("Num JSON reads: " + stats.numReads);
+   707	   * System.out.println("Num JSON writes: " + stats.numWrites);
+   708	   * }</pre>
+   709	   *
+   710	   * Note that this call will skip all factories registered before {@code skipPast}. In case of
+   711	   * multiple TypeAdapterFactories registered it is up to the caller of this function to ensure that
+   712	   * the order of registration does not prevent this method from reaching a factory they would
+   713	   * expect to reply from this call. Note that since you can not override the type adapter factories
+   714	   * for some types, see {@link GsonBuilder#registerTypeAdapter(Type, Object)}, our stats factory
+   715	   * will not count the number of instances of those types that will be read or written.
+   716	   *
+   717	   * <p>If {@code skipPast} is a factory which has neither been registered on the {@link
+   718	   * GsonBuilder} nor specified with the {@link JsonAdapter @JsonAdapter} annotation on a class,
+   719	   * then this method behaves as if {@link #getAdapter(TypeToken)} had been called. This also means
+   720	   * that for fields with {@code @JsonAdapter} annotation this method behaves normally like {@code
+   721	   * getAdapter} (except for corner cases where a custom {@link InstanceCreator} is used to create
+   722	   * an instance of the factory).
+   723	   *
+   724	   * @param skipPast The type adapter factory that needs to be skipped while searching for a
+   725	   *     matching type adapter. In most cases, you should just pass <i>this</i> (the type adapter
+   726	   *     factory from where {@code getDelegateAdapter} method is being invoked).
+   727	   * @param type Type for which the delegate adapter is being searched for.
+   728	   * @since 2.2
+   729	   */
+   730	  public <T> TypeAdapter<T> getDelegateAdapter(TypeAdapterFactory skipPast, TypeToken<T> type) {
+   731	    Objects.requireNonNull(skipPast, "skipPast must not be null");
+   732	    Objects.requireNonNull(type, "type must not be null");
+   733	
+   734	    if (jsonAdapterFactory.isClassJsonAdapterFactory(type, skipPast)) {
+   735	      skipPast = jsonAdapterFactory;
+   736	    }
+   737	
+   738	    boolean skipPastFound = false;
+   739	    for (TypeAdapterFactory factory : factories) {
+   740	      if (!skipPastFound) {
+   741	        if (factory == skipPast) {
+   742	          skipPastFound = true;
+   743	        }
+   744	        continue;
+   745	      }
+   746	
+   747	      TypeAdapter<T> candidate = factory.create(this, type);
+   748	      if (candidate != null) {
+   749	        return candidate;
+   750	      }
+   751	    }
+   752	
+   753	    if (skipPastFound) {
+   754	      throw new IllegalArgumentException("GSON cannot serialize or deserialize " + type);
+   755	    } else {
+   756	      // Probably a factory from @JsonAdapter on a field
+   757	      return getAdapter(type);
+   758	    }
+   759	  }
+   760	
+   761	  /**
+   762	   * This method serializes the specified object into its equivalent representation as a tree of
+   763	   * {@link JsonElement}s. This method should be used when the specified object is not a generic
+   764	   * type. This method uses {@link Class#getClass()} to get the type for the specified object, but
+   765	   * the {@code getClass()} loses the generic type information because of the Type Erasure feature
+   766	   * of Java. Note that this method works fine if any of the object fields are of generic type, just
+   767	   * the object itself should not be of a generic type. If the object is of generic type, use {@link
+   768	   * #toJsonTree(Object, Type)} instead.
+   769	   *
+   770	   * @param src the object for which JSON representation is to be created
+   771	   * @return JSON representation of {@code src}.
+   772	   * @since 1.4
+   773	   * @see #toJsonTree(Object, Type)
+   774	   */
+   775	  public JsonElement toJsonTree(Object src) {
+   776	    if (src == null) {
+   777	      return JsonNull.INSTANCE;
+   778	    }
+   779	    return toJsonTree(src, src.getClass());
+   780	  }
+   781	
+   782	  /**
+   783	   * This method serializes the specified object, including those of generic types, into its
+   784	   * equivalent representation as a tree of {@link JsonElement}s. This method must be used if the
+   785	   * specified object is a generic type. For non-generic objects, use {@link #toJsonTree(Object)}
+   786	   * instead.
+   787	   *
+   788	   * @param src the object for which JSON representation is to be created
+   789	   * @param typeOfSrc The specific genericized type of src. You can obtain this type by using the
+   790	   *     {@link com.google.gson.reflect.TypeToken} class. For example, to get the type for {@code
+   791	   *     Collection<Foo>}, you should use:
+   792	   *     <pre>
+   793	   * Type typeOfSrc = new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}.getType();
+   794	   * </pre>
+   795	   *
+   796	   * @return JSON representation of {@code src}.
+   797	   * @since 1.4
+   798	   * @see #toJsonTree(Object)
+   799	   */
+   800	  public JsonElement toJsonTree(Object src, Type typeOfSrc) {
+   801	    JsonTreeWriter writer = new JsonTreeWriter();
+   802	    toJson(src, typeOfSrc, writer);
+   803	    return writer.get();
+   804	  }
+   805	
+   806	  /**
+   807	   * This method serializes the specified object into its equivalent JSON representation. This
+   808	   * method should be used when the specified object is not a generic type. This method uses {@link
+   809	   * Class#getClass()} to get the type for the specified object, but the {@code getClass()} loses
+   810	   * the generic type information because of the Type Erasure feature of Java. Note that this method
+   811	   * works fine if any of the object fields are of generic type, just the object itself should not
+   812	   * be of a generic type. If the object is of generic type, use {@link #toJson(Object, Type)}
+   813	   * instead. If you want to write out the object to a {@link Writer}, use {@link #toJson(Object,
+   814	   * Appendable)} instead.
+   815	   *
+   816	   * @param src the object for which JSON representation is to be created
+   817	   * @return JSON representation of {@code src}.
+   818	   * @see #toJson(Object, Appendable)
+   819	   * @see #toJson(Object, Type)
+   820	   */
+   821	  public String toJson(Object src) {
+   822	    if (src == null) {
+   823	      return toJson(JsonNull.INSTANCE);
+   824	    }
+   825	    return toJson(src, src.getClass());
+   826	  }
+   827	
+   828	  /**
+   829	   * This method serializes the specified object, including those of generic types, into its
+   830	   * equivalent JSON representation. This method must be used if the specified object is a generic
+   831	   * type. For non-generic objects, use {@link #toJson(Object)} instead. If you want to write out
+   832	   * the object to a {@link Appendable}, use {@link #toJson(Object, Type, Appendable)} instead.
+   833	   *
+   834	   * @param src the object for which JSON representation is to be created
+   835	   * @param typeOfSrc The specific genericized type of src. You can obtain this type by using the
+   836	   *     {@link com.google.gson.reflect.TypeToken} class. For example, to get the type for {@code
+   837	   *     Collection<Foo>}, you should use:
+   838	   *     <pre>
+   839	   * Type typeOfSrc = new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}.getType();
+   840	   * </pre>
+   841	   *
+   842	   * @return JSON representation of {@code src}.
+   843	   * @see #toJson(Object, Type, Appendable)
+   844	   * @see #toJson(Object)
+   845	   */
+   846	  public String toJson(Object src, Type typeOfSrc) {
+   847	    StringWriter writer = new StringWriter();
+   848	    toJson(src, typeOfSrc, writer);
+   849	    return writer.toString();
+   850	  }
+   851	
+   852	  /**
+   853	   * This method serializes the specified object into its equivalent JSON representation and writes
+   854	   * it to the writer. This method should be used when the specified object is not a generic type.
+   855	   * This method uses {@link Class#getClass()} to get the type for the specified object, but the
+   856	   * {@code getClass()} loses the generic type information because of the Type Erasure feature of
+   857	   * Java. Note that this method works fine if any of the object fields are of generic type, just
+   858	   * the object itself should not be of a generic type. If the object is of generic type, use {@link
+   859	   * #toJson(Object, Type, Appendable)} instead.
+   860	   *
+   861	   * @param src the object for which JSON representation is to be created
+   862	   * @param writer Writer to which the JSON representation needs to be written
+   863	   * @throws JsonIOException if there was a problem writing to the writer
+   864	   * @since 1.2
+   865	   * @see #toJson(Object)
+   866	   * @see #toJson(Object, Type, Appendable)
+   867	   */
+   868	  public void toJson(Object src, Appendable writer) throws JsonIOException {
+   869	    if (src != null) {
+   870	      toJson(src, src.getClass(), writer);
+   871	    } else {
+   872	      toJson(JsonNull.INSTANCE, writer);
+   873	    }
+   874	  }
+   875	
+   876	  /**
+   877	   * This method serializes the specified object, including those of generic types, into its
+   878	   * equivalent JSON representation and writes it to the writer. This method must be used if the
+   879	   * specified object is a generic type. For non-generic objects, use {@link #toJson(Object,
+   880	   * Appendable)} instead.
+   881	   *
+   882	   * @param src the object for which JSON representation is to be created
+   883	   * @param typeOfSrc The specific genericized type of src. You can obtain this type by using the
+   884	   *     {@link com.google.gson.reflect.TypeToken} class. For example, to get the type for {@code
+   885	   *     Collection<Foo>}, you should use:
+   886	   *     <pre>
+   887	   * Type typeOfSrc = new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}.getType();
+   888	   * </pre>
+   889	   *
+   890	   * @param writer Writer to which the JSON representation of src needs to be written
+   891	   * @throws JsonIOException if there was a problem writing to the writer
+   892	   * @since 1.2
+   893	   * @see #toJson(Object, Type)
+   894	   * @see #toJson(Object, Appendable)
+   895	   */
+   896	  public void toJson(Object src, Type typeOfSrc, Appendable writer) throws JsonIOException {
+   897	    try {
+   898	      JsonWriter jsonWriter = newJsonWriter(Streams.writerForAppendable(writer));
+   899	      toJson(src, typeOfSrc, jsonWriter);
+   900	    } catch (IOException e) {
+   901	      throw new JsonIOException(e);
+   902	    }
+   903	  }
+   904	
+   905	  /**
+   906	   * Writes the JSON representation of {@code src} of type {@code typeOfSrc} to {@code writer}.
+   907	   *
+   908	   * <p>If the {@code Gson} instance has an {@linkplain GsonBuilder#setStrictness(Strictness)
+   909	   * explicit strictness setting}, this setting will be used for writing the JSON regardless of the
+   910	   * {@linkplain JsonWriter#getStrictness() strictness} of the provided {@link JsonWriter}. For
+   911	   * legacy reasons, if the {@code Gson} instance has no explicit strictness setting and the writer
+   912	   * does not have the strictness {@link Strictness#STRICT}, the JSON will be written in {@link
+   913	   * Strictness#LENIENT} mode.<br>
+   914	   * Note that in all cases the old strictness setting of the writer will be restored when this
+   915	   * method returns.
+   916	   *
+   917	   * <p>The 'HTML-safe' and 'serialize {@code null}' settings of this {@code Gson} instance
+   918	   * (configured by the {@link GsonBuilder}) are applied, and the original settings of the writer
+   919	   * are restored once this method returns.
+   920	   *
+   921	   * @param src the object for which JSON representation is to be created
+   922	   * @param typeOfSrc the type of the object to be written
+   923	   * @param writer Writer to which the JSON representation of src needs to be written
+   924	   * @throws JsonIOException if there was a problem writing to the writer
+   925	   */
+   926	  public void toJson(Object src, Type typeOfSrc, JsonWriter writer) throws JsonIOException {
+   927	    @SuppressWarnings("unchecked")
+   928	    TypeAdapter<Object> adapter = (TypeAdapter<Object>) getAdapter(TypeToken.get(typeOfSrc));
+   929	
+   930	    Strictness oldStrictness = writer.getStrictness();
+   931	    if (this.strictness != null) {
+   932	      writer.setStrictness(this.strictness);
+   933	    } else if (writer.getStrictness() == Strictness.LEGACY_STRICT) {
+   934	      // For backward compatibility change to LENIENT if writer has default strictness LEGACY_STRICT
+   935	      writer.setStrictness(Strictness.LENIENT);
+   936	    }
+   937	
+   938	    boolean oldHtmlSafe = writer.isHtmlSafe();
+   939	    boolean oldSerializeNulls = writer.getSerializeNulls();
+   940	
+   941	    writer.setHtmlSafe(htmlSafe);
+   942	    writer.setSerializeNulls(serializeNulls);
+   943	    try {
+   944	      adapter.write(writer, src);
+   945	    } catch (IOException e) {
+   946	      throw new JsonIOException(e);
+   947	    } catch (AssertionError e) {
+   948	      throw new AssertionError(
+   949	          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+   950	    } finally {
+   951	      writer.setStrictness(oldStrictness);
+   952	      writer.setHtmlSafe(oldHtmlSafe);
+   953	      writer.setSerializeNulls(oldSerializeNulls);
+   954	    }
+   955	  }
+   956	
+   957	  /**
+   958	   * Converts a tree of {@link JsonElement}s into its equivalent JSON representation.
+   959	   *
+   960	   * @param jsonElement root of a tree of {@link JsonElement}s
+   961	   * @return JSON String representation of the tree.
+   962	   * @since 1.4
+   963	   */
+   964	  public String toJson(JsonElement jsonElement) {
+   965	    StringWriter writer = new StringWriter();
+   966	    toJson(jsonElement, writer);
+   967	    return writer.toString();
+   968	  }
+   969	
+   970	  /**
+   971	   * Writes out the equivalent JSON for a tree of {@link JsonElement}s.
+   972	   *
+   973	   * @param jsonElement root of a tree of {@link JsonElement}s
+   974	   * @param writer Writer to which the JSON representation needs to be written
+   975	   * @throws JsonIOException if there was a problem writing to the writer
+   976	   * @since 1.4
+   977	   */
+   978	  public void toJson(JsonElement jsonElement, Appendable writer) throws JsonIOException {
+   979	    try {
+   980	      JsonWriter jsonWriter = newJsonWriter(Streams.writerForAppendable(writer));
+   981	      toJson(jsonElement, jsonWriter);
+   982	    } catch (IOException e) {
+   983	      throw new JsonIOException(e);
+   984	    }
+   985	  }
+   986	
+   987	  /**
+   988	   * Writes the JSON for {@code jsonElement} to {@code writer}.
+   989	   *
+   990	   * <p>If the {@code Gson} instance has an {@linkplain GsonBuilder#setStrictness(Strictness)
+   991	   * explicit strictness setting}, this setting will be used for writing the JSON regardless of the
+   992	   * {@linkplain JsonWriter#getStrictness() strictness} of the provided {@link JsonWriter}. For
+   993	   * legacy reasons, if the {@code Gson} instance has no explicit strictness setting and the writer
+   994	   * does not have the strictness {@link Strictness#STRICT}, the JSON will be written in {@link
+   995	   * Strictness#LENIENT} mode.<br>
+   996	   * Note that in all cases the old strictness setting of the writer will be restored when this
+   997	   * method returns.
+   998	   *
+   999	   * <p>The 'HTML-safe' and 'serialize {@code null}' settings of this {@code Gson} instance
+  1000	   * (configured by the {@link GsonBuilder}) are applied, and the original settings of the writer
+  1001	   * are restored once this method returns.
+  1002	   *
+  1003	   * @param jsonElement the JSON element to be written
+  1004	   * @param writer the JSON writer to which the provided element will be written
+  1005	   * @throws JsonIOException if there was a problem writing to the writer
+  1006	   */
+  1007	  public void toJson(JsonElement jsonElement, JsonWriter writer) throws JsonIOException {
+  1008	    Strictness oldStrictness = writer.getStrictness();
+  1009	    boolean oldHtmlSafe = writer.isHtmlSafe();
+  1010	    boolean oldSerializeNulls = writer.getSerializeNulls();
+  1011	
+  1012	    writer.setHtmlSafe(htmlSafe);
+  1013	    writer.setSerializeNulls(serializeNulls);
+  1014	
+  1015	    if (this.strictness != null) {
+  1016	      writer.setStrictness(this.strictness);
+  1017	    } else if (writer.getStrictness() == Strictness.LEGACY_STRICT) {
+  1018	      // For backward compatibility change to LENIENT if writer has default strictness LEGACY_STRICT
+  1019	      writer.setStrictness(Strictness.LENIENT);
+  1020	    }
+  1021	
+  1022	    try {
+  1023	      Streams.write(jsonElement, writer);
+  1024	    } catch (IOException e) {
+  1025	      throw new JsonIOException(e);
+  1026	    } catch (AssertionError e) {
+  1027	      throw new AssertionError(
+  1028	          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+  1029	    } finally {
+  1030	      writer.setStrictness(oldStrictness);
+  1031	      writer.setHtmlSafe(oldHtmlSafe);
+  1032	      writer.setSerializeNulls(oldSerializeNulls);
+  1033	    }
+  1034	  }
+  1035	
+  1036	  /**
+  1037	   * Returns a new JSON writer configured for the settings on this Gson instance.
+  1038	   *
+  1039	   * <p>The following settings are considered:
+  1040	   *
+  1041	   * <ul>
+  1042	   *   <li>{@link GsonBuilder#disableHtmlEscaping()}
+  1043	   *   <li>{@link GsonBuilder#generateNonExecutableJson()}
+  1044	   *   <li>{@link GsonBuilder#serializeNulls()}
+  1045	   *   <li>{@link GsonBuilder#setStrictness(Strictness)}. If no {@linkplain
+  1046	   *       GsonBuilder#setStrictness(Strictness) explicit strictness has been set} the created
+  1047	   *       writer will have a strictness of {@link Strictness#LEGACY_STRICT}. Otherwise, the
+  1048	   *       strictness of the {@code Gson} instance will be used for the created writer.
+  1049	   *   <li>{@link GsonBuilder#setPrettyPrinting()}
+  1050	   *   <li>{@link GsonBuilder#setFormattingStyle(FormattingStyle)}
+  1051	   * </ul>
+  1052	   */
+  1053	  public JsonWriter newJsonWriter(Writer writer) throws IOException {
+  1054	    if (generateNonExecutableJson) {
+  1055	      writer.write(JSON_NON_EXECUTABLE_PREFIX);
+  1056	    }
+  1057	    JsonWriter jsonWriter = new JsonWriter(writer);
+  1058	    jsonWriter.setFormattingStyle(formattingStyle);
+  1059	    jsonWriter.setHtmlSafe(htmlSafe);
+  1060	    jsonWriter.setStrictness(strictness == null ? Strictness.LEGACY_STRICT : strictness);
+  1061	    jsonWriter.setSerializeNulls(serializeNulls);
+  1062	    return jsonWriter;
+  1063	  }
+  1064	
+  1065	  /**
+  1066	   * Returns a new JSON reader configured for the settings on this Gson instance.
+  1067	   *
+  1068	   * <p>The following settings are considered:
+  1069	   *
+  1070	   * <ul>
+  1071	   *   <li>{@link GsonBuilder#setStrictness(Strictness)}. If no {@linkplain
+  1072	   *       GsonBuilder#setStrictness(Strictness) explicit strictness has been set} the created
+  1073	   *       reader will have a strictness of {@link Strictness#LEGACY_STRICT}. Otherwise, the
+  1074	   *       strictness of the {@code Gson} instance will be used for the created reader.
+  1075	   * </ul>
+  1076	   */
+  1077	  public JsonReader newJsonReader(Reader reader) {
+  1078	    JsonReader jsonReader = new JsonReader(reader);
+  1079	    jsonReader.setStrictness(strictness == null ? Strictness.LEGACY_STRICT : strictness);
+  1080	    return jsonReader;
+  1081	  }
+  1082	
+  1083	  /**
+  1084	   * This method deserializes the specified JSON into an object of the specified class. It is not
+  1085	   * suitable to use if the specified class is a generic type since it will not have the generic
+  1086	   * type information because of the Type Erasure feature of Java. Therefore, this method should not
+  1087	   * be used if the desired type is a generic type. Note that this method works fine if any of the
+  1088	   * fields of the specified object are generics, just the object itself should not be a generic
+  1089	   * type. For the cases when the object is of generic type, invoke {@link #fromJson(String,
+  1090	   * TypeToken)}. If you have the JSON in a {@link Reader} instead of a String, use {@link
+  1091	   * #fromJson(Reader, Class)} instead.
+  1092	   *
+  1093	   * <p>An exception is thrown if the JSON string has multiple top-level JSON elements, or if there
+  1094	   * is trailing data. Use {@link #fromJson(JsonReader, Type)} if this behavior is not desired.
+  1095	   *
+  1096	   * @param <T> the type of the desired object
+  1097	   * @param json the string from which the object is to be deserialized
+  1098	   * @param classOfT the class of T
+  1099	   * @return an object of type T from the string. Returns {@code null} if {@code json} is {@code
+  1100	   *     null} or if {@code json} is empty.
+  1101	   * @throws JsonSyntaxException if json is not a valid representation for an object of type
+  1102	   *     classOfT
+  1103	   * @see #fromJson(Reader, Class)
+  1104	   * @see #fromJson(String, TypeToken)
+  1105	   */
+  1106	  public <T> T fromJson(String json, Class<T> classOfT) throws JsonSyntaxException {
+  1107	    T object = fromJson(json, TypeToken.get(classOfT));
+  1108	    return Primitives.wrap(classOfT).cast(object);
+  1109	  }
+  1110	
+  1111	  /**
+  1112	   * This method deserializes the specified JSON into an object of the specified type. This method
+  1113	   * is useful if the specified object is a generic type. For non-generic objects, use {@link
+  1114	   * #fromJson(String, Class)} instead. If you have the JSON in a {@link Reader} instead of a
+  1115	   * String, use {@link #fromJson(Reader, Type)} instead.
+  1116	   *
+  1117	   * <p>Since {@code Type} is not parameterized by T, this method is not type-safe and should be
+  1118	   * used carefully. If you are creating the {@code Type} from a {@link TypeToken}, prefer using
+  1119	   * {@link #fromJson(String, TypeToken)} instead since its return type is based on the {@code
+  1120	   * TypeToken} and is therefore more type-safe.
+  1121	   *
+  1122	   * <p>An exception is thrown if the JSON string has multiple top-level JSON elements, or if there
+  1123	   * is trailing data. Use {@link #fromJson(JsonReader, Type)} if this behavior is not desired.
+  1124	   *
+  1125	   * @param <T> the type of the desired object
+  1126	   * @param json the string from which the object is to be deserialized
+  1127	   * @param typeOfT The specific genericized type of src
+  1128	   * @return an object of type T from the string. Returns {@code null} if {@code json} is {@code
+  1129	   *     null} or if {@code json} is empty.
+  1130	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1131	   * @see #fromJson(Reader, Type)
+  1132	   * @see #fromJson(String, Class)
+  1133	   * @see #fromJson(String, TypeToken)
+  1134	   */
+  1135	  @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
+  1136	  public <T> T fromJson(String json, Type typeOfT) throws JsonSyntaxException {
+  1137	    return (T) fromJson(json, TypeToken.get(typeOfT));
+  1138	  }
+  1139	
+  1140	  /**
+  1141	   * This method deserializes the specified JSON into an object of the specified type. This method
+  1142	   * is useful if the specified object is a generic type. For non-generic objects, use {@link
+  1143	   * #fromJson(String, Class)} instead. If you have the JSON in a {@link Reader} instead of a
+  1144	   * String, use {@link #fromJson(Reader, TypeToken)} instead.
+  1145	   *
+  1146	   * <p>An exception is thrown if the JSON string has multiple top-level JSON elements, or if there
+  1147	   * is trailing data. Use {@link #fromJson(JsonReader, TypeToken)} if this behavior is not desired.
+  1148	   *
+  1149	   * @param <T> the type of the desired object
+  1150	   * @param json the string from which the object is to be deserialized
+  1151	   * @param typeOfT The specific genericized type of src. You should create an anonymous subclass of
+  1152	   *     {@code TypeToken} with the specific generic type arguments. For example, to get the type
+  1153	   *     for {@code Collection<Foo>}, you should use:
+  1154	   *     <pre>
+  1155	   * new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}
+  1156	   * </pre>
+  1157	   *
+  1158	   * @return an object of type T from the string. Returns {@code null} if {@code json} is {@code
+  1159	   *     null} or if {@code json} is empty.
+  1160	   * @throws JsonSyntaxException if json is not a valid representation for an object of the type
+  1161	   *     typeOfT
+  1162	   * @see #fromJson(Reader, TypeToken)
+  1163	   * @see #fromJson(String, Class)
+  1164	   * @since 2.10
+  1165	   */
+  1166	  public <T> T fromJson(String json, TypeToken<T> typeOfT) throws JsonSyntaxException {
+  1167	    if (json == null) {
+  1168	      return null;
+  1169	    }
+  1170	    StringReader reader = new StringReader(json);
+  1171	    return fromJson(reader, typeOfT);
+  1172	  }
+  1173	
+  1174	  /**
+  1175	   * This method deserializes the JSON read from the specified reader into an object of the
+  1176	   * specified class. It is not suitable to use if the specified class is a generic type since it
+  1177	   * will not have the generic type information because of the Type Erasure feature of Java.
+  1178	   * Therefore, this method should not be used if the desired type is a generic type. Note that this
+  1179	   * method works fine if any of the fields of the specified object are generics, just the object
+  1180	   * itself should not be a generic type. For the cases when the object is of generic type, invoke
+  1181	   * {@link #fromJson(Reader, TypeToken)}. If you have the JSON in a String form instead of a {@link
+  1182	   * Reader}, use {@link #fromJson(String, Class)} instead.
+  1183	   *
+  1184	   * <p>An exception is thrown if the JSON data has multiple top-level JSON elements, or if there is
+  1185	   * trailing data. Use {@link #fromJson(JsonReader, Type)} if this behavior is not desired.
+  1186	   *
+  1187	   * @param <T> the type of the desired object
+  1188	   * @param json the reader producing the JSON from which the object is to be deserialized.
+  1189	   * @param classOfT the class of T
+  1190	   * @return an object of type T from the Reader. Returns {@code null} if {@code json} is at EOF.
+  1191	   * @throws JsonIOException if there was a problem reading from the Reader
+  1192	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1193	   * @since 1.2
+  1194	   * @see #fromJson(String, Class)
+  1195	   * @see #fromJson(Reader, TypeToken)
+  1196	   */
+  1197	  public <T> T fromJson(Reader json, Class<T> classOfT)
+  1198	      throws JsonSyntaxException, JsonIOException {
+  1199	    T object = fromJson(json, TypeToken.get(classOfT));
+  1200	    return Primitives.wrap(classOfT).cast(object);
+  1201	  }
+  1202	
+  1203	  /**
+  1204	   * This method deserializes the JSON read from the specified reader into an object of the
+  1205	   * specified type. This method is useful if the specified object is a generic type. For
+  1206	   * non-generic objects, use {@link #fromJson(Reader, Class)} instead. If you have the JSON in a
+  1207	   * String form instead of a {@link Reader}, use {@link #fromJson(String, Type)} instead.
+  1208	   *
+  1209	   * <p>Since {@code Type} is not parameterized by T, this method is not type-safe and should be
+  1210	   * used carefully. If you are creating the {@code Type} from a {@link TypeToken}, prefer using
+  1211	   * {@link #fromJson(Reader, TypeToken)} instead since its return type is based on the {@code
+  1212	   * TypeToken} and is therefore more type-safe.
+  1213	   *
+  1214	   * <p>An exception is thrown if the JSON data has multiple top-level JSON elements, or if there is
+  1215	   * trailing data. Use {@link #fromJson(JsonReader, Type)} if this behavior is not desired.
+  1216	   *
+  1217	   * @param <T> the type of the desired object
+  1218	   * @param json the reader producing JSON from which the object is to be deserialized
+  1219	   * @param typeOfT The specific genericized type of src
+  1220	   * @return an object of type T from the Reader. Returns {@code null} if {@code json} is at EOF.
+  1221	   * @throws JsonIOException if there was a problem reading from the Reader
+  1222	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1223	   * @since 1.2
+  1224	   * @see #fromJson(String, Type)
+  1225	   * @see #fromJson(Reader, Class)
+  1226	   * @see #fromJson(Reader, TypeToken)
+  1227	   */
+  1228	  @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
+  1229	  public <T> T fromJson(Reader json, Type typeOfT) throws JsonIOException, JsonSyntaxException {
+  1230	    return (T) fromJson(json, TypeToken.get(typeOfT));
+  1231	  }
+  1232	
+  1233	  /**
+  1234	   * This method deserializes the JSON read from the specified reader into an object of the
+  1235	   * specified type. This method is useful if the specified object is a generic type. For
+  1236	   * non-generic objects, use {@link #fromJson(Reader, Class)} instead. If you have the JSON in a
+  1237	   * String form instead of a {@link Reader}, use {@link #fromJson(String, TypeToken)} instead.
+  1238	   *
+  1239	   * <p>An exception is thrown if the JSON data has multiple top-level JSON elements, or if there is
+  1240	   * trailing data. Use {@link #fromJson(JsonReader, TypeToken)} if this behavior is not desired.
+  1241	   *
+  1242	   * @param <T> the type of the desired object
+  1243	   * @param json the reader producing JSON from which the object is to be deserialized
+  1244	   * @param typeOfT The specific genericized type of src. You should create an anonymous subclass of
+  1245	   *     {@code TypeToken} with the specific generic type arguments. For example, to get the type
+  1246	   *     for {@code Collection<Foo>}, you should use:
+  1247	   *     <pre>
+  1248	   * new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}
+  1249	   * </pre>
+  1250	   *
+  1251	   * @return an object of type T from the Reader. Returns {@code null} if {@code json} is at EOF.
+  1252	   * @throws JsonIOException if there was a problem reading from the Reader
+  1253	   * @throws JsonSyntaxException if json is not a valid representation for an object of type of
+  1254	   *     typeOfT
+  1255	   * @see #fromJson(String, TypeToken)
+  1256	   * @see #fromJson(Reader, Class)
+  1257	   * @since 2.10
+  1258	   */
+  1259	  public <T> T fromJson(Reader json, TypeToken<T> typeOfT)
+  1260	      throws JsonIOException, JsonSyntaxException {
+  1261	    JsonReader jsonReader = newJsonReader(json);
+  1262	    T object = fromJson(jsonReader, typeOfT);
+  1263	    assertFullConsumption(object, jsonReader);
+  1264	    return object;
+  1265	  }
+  1266	
+  1267	  // fromJson(JsonReader, Class) is unfortunately missing and cannot be added now without breaking
+  1268	  // source compatibility in certain cases, see
+  1269	  // https://github.com/google/gson/pull/1700#discussion_r973764414
+  1270	
+  1271	  /**
+  1272	   * Reads the next JSON value from {@code reader} and converts it to an object of type {@code
+  1273	   * typeOfT}. Returns {@code null}, if the {@code reader} is at EOF.
+  1274	   *
+  1275	   * <p>Since {@code Type} is not parameterized by T, this method is not type-safe and should be
+  1276	   * used carefully. If you are creating the {@code Type} from a {@link TypeToken}, prefer using
+  1277	   * {@link #fromJson(JsonReader, TypeToken)} instead since its return type is based on the {@code
+  1278	   * TypeToken} and is therefore more type-safe. If the provided type is a {@code Class} the {@code
+  1279	   * TypeToken} can be created with {@link TypeToken#get(Class)}.
+  1280	   *
+  1281	   * <p>Unlike the other {@code fromJson} methods, no exception is thrown if the JSON data has
+  1282	   * multiple top-level JSON elements, or if there is trailing data.
+  1283	   *
+  1284	   * <p>If the {@code Gson} instance has an {@linkplain GsonBuilder#setStrictness(Strictness)
+  1285	   * explicit strictness setting}, this setting will be used for reading the JSON regardless of the
+  1286	   * {@linkplain JsonReader#getStrictness() strictness} of the provided {@link JsonReader}. For
+  1287	   * legacy reasons, if the {@code Gson} instance has no explicit strictness setting and the reader
+  1288	   * does not have the strictness {@link Strictness#STRICT}, the JSON will be written in {@link
+  1289	   * Strictness#LENIENT} mode.<br>
+  1290	   * Note that in all cases the old strictness setting of the reader will be restored when this
+  1291	   * method returns.
+  1292	   *
+  1293	   * @param <T> the type of the desired object
+  1294	   * @param reader the reader whose next JSON value should be deserialized
+  1295	   * @param typeOfT The specific genericized type of src
+  1296	   * @return an object of type T from the JsonReader. Returns {@code null} if {@code reader} is at
+  1297	   *     EOF.
+  1298	   * @throws JsonIOException if there was a problem reading from the JsonReader
+  1299	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1300	   * @see #fromJson(Reader, Type)
+  1301	   * @see #fromJson(JsonReader, TypeToken)
+  1302	   */
+  1303	  @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
+  1304	  public <T> T fromJson(JsonReader reader, Type typeOfT)
+  1305	      throws JsonIOException, JsonSyntaxException {
+  1306	    return (T) fromJson(reader, TypeToken.get(typeOfT));
+  1307	  }
+  1308	
+  1309	  /**
+  1310	   * Reads the next JSON value from {@code reader} and converts it to an object of type {@code
+  1311	   * typeOfT}. Returns {@code null}, if the {@code reader} is at EOF. This method is useful if the
+  1312	   * specified object is a generic type. For non-generic objects, {@link #fromJson(JsonReader,
+  1313	   * Type)} can be called, or {@link TypeToken#get(Class)} can be used to create the type token.
+  1314	   *
+  1315	   * <p>Unlike the other {@code fromJson} methods, no exception is thrown if the JSON data has
+  1316	   * multiple top-level JSON elements, or if there is trailing data.
+  1317	   *
+  1318	   * <p>If the {@code Gson} instance has an {@linkplain GsonBuilder#setStrictness(Strictness)
+  1319	   * explicit strictness setting}, this setting will be used for reading the JSON regardless of the
+  1320	   * {@linkplain JsonReader#getStrictness() strictness} of the provided {@link JsonReader}. For
+  1321	   * legacy reasons, if the {@code Gson} instance has no explicit strictness setting and the reader
+  1322	   * does not have the strictness {@link Strictness#STRICT}, the JSON will be written in {@link
+  1323	   * Strictness#LENIENT} mode.<br>
+  1324	   * Note that in all cases the old strictness setting of the reader will be restored when this
+  1325	   * method returns.
+  1326	   *
+  1327	   * @param <T> the type of the desired object
+  1328	   * @param reader the reader whose next JSON value should be deserialized
+  1329	   * @param typeOfT The specific genericized type of src. You should create an anonymous subclass of
+  1330	   *     {@code TypeToken} with the specific generic type arguments. For example, to get the type
+  1331	   *     for {@code Collection<Foo>}, you should use:
+  1332	   *     <pre>
+  1333	   * new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}
+  1334	   * </pre>
+  1335	   *
+  1336	   * @return an object of type T from the JsonReader. Returns {@code null} if {@code reader} is at
+  1337	   *     EOF.
+  1338	   * @throws JsonIOException if there was a problem reading from the JsonReader
+  1339	   * @throws JsonSyntaxException if json is not a valid representation for an object of the type
+  1340	   *     typeOfT
+  1341	   * @see #fromJson(Reader, TypeToken)
+  1342	   * @see #fromJson(JsonReader, Type)
+  1343	   * @since 2.10
+  1344	   */
+  1345	  public <T> T fromJson(JsonReader reader, TypeToken<T> typeOfT)
+  1346	      throws JsonIOException, JsonSyntaxException {
+  1347	    boolean isEmpty = true;
+  1348	    Strictness oldStrictness = reader.getStrictness();
+  1349	
+  1350	    if (this.strictness != null) {
+  1351	      reader.setStrictness(this.strictness);
+  1352	    } else if (reader.getStrictness() == Strictness.LEGACY_STRICT) {
+  1353	      // For backward compatibility change to LENIENT if reader has default strictness LEGACY_STRICT
+  1354	      reader.setStrictness(Strictness.LENIENT);
+  1355	    }
+  1356	
+  1357	    try {
+  1358	      JsonToken unused = reader.peek();
+  1359	      isEmpty = false;
+  1360	      TypeAdapter<T> typeAdapter = getAdapter(typeOfT);
+  1361	      return typeAdapter.read(reader);
+  1362	    } catch (EOFException e) {
+  1363	      /*
+  1364	       * For compatibility with JSON 1.5 and earlier, we return null for empty
+  1365	       * documents instead of throwing.
+  1366	       */
+  1367	      if (isEmpty) {
+  1368	        return null;
+  1369	      }
+  1370	      throw new JsonSyntaxException(e);
+  1371	    } catch (IllegalStateException e) {
+  1372	      throw new JsonSyntaxException(e);
+  1373	    } catch (IOException e) {
+  1374	      // TODO(inder): Figure out whether it is indeed right to rethrow this as JsonSyntaxException
+  1375	      throw new JsonSyntaxException(e);
+  1376	    } catch (AssertionError e) {
+  1377	      throw new AssertionError(
+  1378	          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+  1379	    } finally {
+  1380	      reader.setStrictness(oldStrictness);
+  1381	    }
+  1382	  }
+  1383	
+  1384	  /**
+  1385	   * This method deserializes the JSON read from the specified parse tree into an object of the
+  1386	   * specified type. It is not suitable to use if the specified class is a generic type since it
+  1387	   * will not have the generic type information because of the Type Erasure feature of Java.
+  1388	   * Therefore, this method should not be used if the desired type is a generic type. Note that this
+  1389	   * method works fine if any of the fields of the specified object are generics, just the object
+  1390	   * itself should not be a generic type. For the cases when the object is of generic type, invoke
+  1391	   * {@link #fromJson(JsonElement, TypeToken)}.
+  1392	   *
+  1393	   * @param <T> the type of the desired object
+  1394	   * @param json the root of the parse tree of {@link JsonElement}s from which the object is to be
+  1395	   *     deserialized
+  1396	   * @param classOfT The class of T
+  1397	   * @return an object of type T from the JSON. Returns {@code null} if {@code json} is {@code null}
+  1398	   *     or if {@code json} is empty.
+  1399	   * @throws JsonSyntaxException if json is not a valid representation for an object of type
+  1400	   *     classOfT
+  1401	   * @since 1.3
+  1402	   * @see #fromJson(Reader, Class)
+  1403	   * @see #fromJson(JsonElement, TypeToken)
+  1404	   */
+  1405	  public <T> T fromJson(JsonElement json, Class<T> classOfT) throws JsonSyntaxException {
+  1406	    T object = fromJson(json, TypeToken.get(classOfT));
+  1407	    return Primitives.wrap(classOfT).cast(object);
+  1408	  }
+  1409	
+  1410	  /**
+  1411	   * This method deserializes the JSON read from the specified parse tree into an object of the
+  1412	   * specified type. This method is useful if the specified object is a generic type. For
+  1413	   * non-generic objects, use {@link #fromJson(JsonElement, Class)} instead.
+  1414	   *
+  1415	   * <p>Since {@code Type} is not parameterized by T, this method is not type-safe and should be
+  1416	   * used carefully. If you are creating the {@code Type} from a {@link TypeToken}, prefer using
+  1417	   * {@link #fromJson(JsonElement, TypeToken)} instead since its return type is based on the {@code
+  1418	   * TypeToken} and is therefore more type-safe.
+  1419	   *
+  1420	   * @param <T> the type of the desired object
+  1421	   * @param json the root of the parse tree of {@link JsonElement}s from which the object is to be
+  1422	   *     deserialized
+  1423	   * @param typeOfT The specific genericized type of src
+  1424	   * @return an object of type T from the JSON. Returns {@code null} if {@code json} is {@code null}
+  1425	   *     or if {@code json} is empty.
+  1426	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1427	   * @since 1.3
+  1428	   * @see #fromJson(Reader, Type)
+  1429	   * @see #fromJson(JsonElement, Class)
+  1430	   * @see #fromJson(JsonElement, TypeToken)
+  1431	   */
+  1432	  @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
+  1433	  public <T> T fromJson(JsonElement json, Type typeOfT) throws JsonSyntaxException {
+  1434	    return (T) fromJson(json, TypeToken.get(typeOfT));
+  1435	  }
+  1436	
+  1437	  /**
+  1438	   * This method deserializes the JSON read from the specified parse tree into an object of the
+  1439	   * specified type. This method is useful if the specified object is a generic type. For
+  1440	   * non-generic objects, use {@link #fromJson(JsonElement, Class)} instead.
+  1441	   *
+  1442	   * @param <T> the type of the desired object
+  1443	   * @param json the root of the parse tree of {@link JsonElement}s from which the object is to be
+  1444	   *     deserialized
+  1445	   * @param typeOfT The specific genericized type of src. You should create an anonymous subclass of
+  1446	   *     {@code TypeToken} with the specific generic type arguments. For example, to get the type
+  1447	   *     for {@code Collection<Foo>}, you should use:
+  1448	   *     <pre>
+  1449	   * new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}
+  1450	   * </pre>
+  1451	   *
+  1452	   * @return an object of type T from the JSON. Returns {@code null} if {@code json} is {@code null}
+  1453	   *     or if {@code json} is empty.
+  1454	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+  1455	   * @see #fromJson(Reader, TypeToken)
+  1456	   * @see #fromJson(JsonElement, Class)
+  1457	   * @since 2.10
+  1458	   */
+  1459	  public <T> T fromJson(JsonElement json, TypeToken<T> typeOfT) throws JsonSyntaxException {
+  1460	    if (json == null) {
+  1461	      return null;
+  1462	    }
+  1463	    return fromJson(new JsonTreeReader(json), typeOfT);
+  1464	  }
+  1465	
+  1466	  private static void assertFullConsumption(Object obj, JsonReader reader) {
+  1467	    try {
+  1468	      if (obj != null && reader.peek() != JsonToken.END_DOCUMENT) {
+  1469	        throw new JsonSyntaxException("JSON document was not fully consumed.");
+  1470	      }
+  1471	    } catch (MalformedJsonException e) {
+  1472	      throw new JsonSyntaxException(e);
+  1473	    } catch (IOException e) {
+  1474	      throw new JsonIOException(e);
+  1475	    }
+  1476	  }
+  1477	
+  1478	  /**
+  1479	   * Proxy type adapter for cyclic type graphs.
+  1480	   *
+  1481	   * <p><b>Important:</b> Setting the delegate adapter is not thread-safe; instances of {@code
+  1482	   * FutureTypeAdapter} must only be published to other threads after the delegate has been set.
+  1483	   *
+  1484	   * @see Gson#threadLocalAdapterResults
+  1485	   */
+  1486	  static class FutureTypeAdapter<T> extends SerializationDelegatingTypeAdapter<T> {
+  1487	    private TypeAdapter<T> delegate = null;
+  1488	
+  1489	    public void setDelegate(TypeAdapter<T> typeAdapter) {
+  1490	      if (delegate != null) {
+  1491	        throw new AssertionError("Delegate is already set");
+  1492	      }
+  1493	      delegate = typeAdapter;
+  1494	    }
+  1495	
+  1496	    private TypeAdapter<T> delegate() {
+  1497	      TypeAdapter<T> delegate = this.delegate;
+  1498	      if (delegate == null) {
+  1499	        // Can occur when adapter is leaked to other thread or when adapter is used for
+  1500	        // (de-)serialization
+  1501	        // directly within the TypeAdapterFactory which requested it
+  1502	        throw new IllegalStateException(
+  1503	            "Adapter for type with cyclic dependency has been used"
+  1504	                + " before dependency has been resolved");
+  1505	      }
+  1506	      return delegate;
+  1507	    }
+  1508	
+  1509	    @Override
+  1510	    public TypeAdapter<T> getSerializationDelegate() {
+  1511	      return delegate();
+  1512	    }
+  1513	
+  1514	    @Override
+  1515	    public T read(JsonReader in) throws IOException {
+  1516	      return delegate().read(in);
+  1517	    }
+  1518	
+  1519	    @Override
+  1520	    public void write(JsonWriter out, T value) throws IOException {
+  1521	      delegate().write(out, value);
+  1522	    }
+  1523	  }
+  1524	
+  1525	  @Override
+  1526	  public String toString() {
+  1527	    return "{serializeNulls:"
+  1528	        + serializeNulls
+  1529	        + ",factories:"
+  1530	        + factories
+  1531	        + ",instanceCreators:"
+  1532	        + constructorConstructor
+  1533	        + "}";
+  1534	  }
+  1535	}

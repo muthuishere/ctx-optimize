@@ -1,0 +1,5 @@
+read_Gson.java.txt      cat -n gson/src/main/java/com/google/gson/Gson.java                      (what a whole-file Read returns)
+grep_toJson.txt         rg -n toJson --glob '*.java' .
+shell_find_ls.txt       find . -type f -not -path './.git/*' -exec ls -l {} \;
+shell_javac_lint.txt    javac -Xlint:all ... all gson main sources + 2 annotation stubs (no Maven on the build machine); output captured, exit code 0 required for the host to let a hook replace it
+screenshot-1920x1080.png  generated, synthetic: gson's Gson.java rendered on a dark 1920x1080 canvas (magick), grayscale

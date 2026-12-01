@@ -1,0 +1,21 @@
+JsonArray.asList  [method]  gson/src/main/java/com/google/gson/JsonArray.java L415-L417
+  sig: public List<JsonElement> asList()
+  doc: /**
+  doc:    * Returns a mutable {@link List} view of this {@code JsonArray}. Changes to the {@code List} are
+  doc:    * visible in this {@code JsonArray} and the other way around.
+  doc:    *
+  doc:    * <p>The {@code List} does not permit {@code null} elements. Unlike {@code JsonArray}'s {@code
+  doc:    * null} handling, a {@link NullPointerException} is thrown when trying to add {@code null}. Use
+  doc:    * {@link JsonNull} for JSON null values.
+  doc:    *
+  doc:    * @return mutable {@code List} view
+  doc:    * @since 2.10
+  doc:    */
+  in: gson/src/main/java/com/google/gson/JsonArray.java::JsonArray
+  body:
+      public List<JsonElement> asList() {
+        return new NonNullElementWrapperList<>(elements);
+      }
+  unattributed callers: 56 — call sites write `.asList(...)` on a receiver whose type this store never established, so they were NOT attributed here.
+    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to gson/src/main/java/com/google/gson/JsonArray.java::JsonArray.asList
+    confirm:    grep -rn '\.asList(' .   # then check each receiver's type

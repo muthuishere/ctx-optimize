@@ -1,0 +1,41 @@
+gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java:20: error: cannot find symbol
+import com.google.gson.internal.GsonBuildConfig;
+                               ^
+  symbol:   class GsonBuildConfig
+  location: package com.google.gson.internal
+gson/src/main/java/com/google/gson/Gson.java:22: error: cannot find symbol
+import com.google.gson.internal.GsonBuildConfig;
+                               ^
+  symbol:   class GsonBuildConfig
+  location: package com.google.gson.internal
+gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java:202: error: cannot find symbol
+            + GsonBuildConfig.VERSION
+              ^
+  symbol:   variable GsonBuildConfig
+  location: class ReflectionHelper
+gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java:213: error: cannot find symbol
+            + GsonBuildConfig.VERSION
+              ^
+  symbol:   variable GsonBuildConfig
+  location: class ReflectionHelper
+gson/src/main/java/com/google/gson/Gson.java:644: error: cannot find symbol
+          "GSON (" + GsonBuildConfig.VERSION + ") cannot handle " + type);
+                     ^
+  symbol:   variable GsonBuildConfig
+  location: class Gson
+gson/src/main/java/com/google/gson/Gson.java:949: error: cannot find symbol
+          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+                                    ^
+  symbol:   variable GsonBuildConfig
+  location: class Gson
+gson/src/main/java/com/google/gson/Gson.java:1028: error: cannot find symbol
+          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+                                    ^
+  symbol:   variable GsonBuildConfig
+  location: class Gson
+gson/src/main/java/com/google/gson/Gson.java:1378: error: cannot find symbol
+          "AssertionError (GSON " + GsonBuildConfig.VERSION + "): " + e.getMessage(), e);
+                                    ^
+  symbol:   variable GsonBuildConfig
+  location: class Gson
+8 errors

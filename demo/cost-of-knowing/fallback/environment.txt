@@ -1,0 +1,4 @@
+corpus: google/gson @ 828a97be0f8d58108b140b77df8dc76b657f4a87 (249 java files)
+ctx-optimize v0.18.2 (a3eea47, 2026-11-30T19:45:53Z)
+17:27  up 4 days,  6:34, 7 users, load averages: 3.31 3.48 3.65
+2026-12-01T11:57:50Z

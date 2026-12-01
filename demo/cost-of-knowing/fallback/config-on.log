@@ -1,0 +1,8 @@
+input-compress text = on
+input-compress image = on
+claude   compress (PostToolUse, all tools): ✓ installed (/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/home/.claude/settings.json)
+claude   image shrink (PreToolUse, Read): ✓ installed (/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/home/.claude/settings.json)
+devin    compress (PostToolUse, all tools): ✓ installed (/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/xdg/devin/config.json)
+devin    image shrink (PreToolUse, read): ✓ installed (/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/xdg/devin/config.json)
+host     compress (PostToolUse, all tools): ✓ installed (host config)
+host     image shrink (PreToolUse, read): ✓ installed (host config)

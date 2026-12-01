@@ -1,4 +1,4 @@
-# Session usage: pair1 armB
+# Session usage: MISSING
 
 - session id: 84ae88e1-f6da-42e5-a3d4-f50ae6340398
 - transcript: /Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair1-armB/84ae88e1-f6da-42e5-a3d4-f50ae6340398.jsonl (+0 subagent files)
@@ -15,7 +15,8 @@
 | tool calls | 10 | Bash 10 |
 | cost | 0.2591 | COMPUTED-FROM-ACTUAL-USAGE |
 | host-reported cost | 0.2590631 | cross-check |
-| tests | {"all_pass": true, "score": 21, "score_max": 21, "behaviour_pass": 17, "behaviour_fail": 0} | grading script |
+| prefix vs growth | prefix 28909 tok, last-turn context 50334 tok (+21425), prefix cost 0.1417 USD | context of turn 1 vs last turn |
+| tests | MISSING | grading script |
 
 Tool result bytes returned to the model (bytes, not tokens): Bash 24759 in 10 results
 

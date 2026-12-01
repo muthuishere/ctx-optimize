@@ -1,0 +1,810 @@
+./extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectionsExample.java:48:    String json = gson.toJson(collection);
+./extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectionsExample.java:49:    System.out.println("Using Gson.toJson() on a raw collection: " + json);
+./extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:149: * String json = gson.toJson(diamond, Shape.class);
+./extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:306:        JsonObject jsonObject = delegate.toJsonTree(value).getAsJsonObject();
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:40:    String json = gson.toJson(expected);
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:50:      String json = gson.toJson(expected);
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:75:    String actualJson = gson.toJson(expected);
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:83:    String json = gson.toJson(null, Date.class);
+./examples/android-proguard-example/src/com/google/gson/examples/android/GsonProguardExampleActivity.java:43:    sb.append("Gson.toJson() example: \n");
+./examples/android-proguard-example/src/com/google/gson/examples/android/GsonProguardExampleActivity.java:45:    sb.append("  Cart JSON: ").append(gson.toJson(cart)).append('\n');
+./extras/src/test/java/com/google/gson/typeadapters/PostConstructAdapterFactoryTest.java:53:    String json = gson.toJson(sandwiches);
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:64:    assertThat(gson.toJson(new LocalRecordSerialization(1))).isEqualTo("{\"i\":1}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:76:    assertThat(gson.toJson(new RecordWithSerializedName(2))).isEqualTo("{\"custom-name\":2}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:104:    assertThat(gson.toJson(new RecordWithCustomAccessor(2))).isEqualTo("{\"i\":7}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:128:    assertThat(gson.toJson(new RecordWithCustomClassAdapter(1))).isEqualTo("7");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:152:    assertThat(gson.toJson(new RecordWithCustomFieldAdapter(1))).isEqualTo("{\"i\":7}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:180:    assertThat(gson.toJson(new RecordWithRegisteredAdapter(1))).isEqualTo("7");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:154:    assertThat(gson.toJson(c)).isEqualTo("{\"custom-name\":2}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:184:    assertThat(gson.toJson(new ClassWithCustomClassAdapter(1))).isEqualTo("7");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:218:    assertThat(gson.toJson(new ClassWithCustomFieldAdapter(1))).isEqualTo("{\"i\":7}");
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:252:    assertThat(gson.toJson(new ClassWithRegisteredAdapter(1))).isEqualTo("7");
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:41:        gson.toJson(original, BillingInstrument.class));
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:52:    // when we call gson.toJson(original) below, without an explicit type, it should be invoked.
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:61:        "{\"type\":\"CreditCard\",\"cvv\":234,\"ownerName\":\"Jesse\"}", gson.toJson(original));
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:78:        gson.toJson(original, BillingInstrument.class));
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:178:      gson.toJson(new CreditCard("Jesse", 456), BillingInstrument.class);
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:191:      gson.toJson(new CreditCard("Jesse", 456), BillingInstrument.class);
+./extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java:205:        gson.toJson(new BillingInstrumentWrapper(null), BillingInstrumentWrapper.class);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithPrimitiveTypesTest.java:49:    String json = gson.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithPrimitiveTypesTest.java:63:    String json = gson.toJson(proto);
+./shrinker-test/src/main/java/com/example/Main.java:68:            gson.toJson(Arrays.asList(new ClassWithAdapter(1)), typeTokenSupplier.get().getType()));
+./shrinker-test/src/main/java/com/example/Main.java:79:   * Calls {@link Gson#toJson}, but (hopefully) in a way which prevents code shrinkers from
+./shrinker-test/src/main/java/com/example/Main.java:82:  private static String toJson(Gson gson, Object obj) {
+./shrinker-test/src/main/java/com/example/Main.java:83:    return gson.toJson(same(obj));
+./shrinker-test/src/main/java/com/example/Main.java:97:        outputConsumer, "Write: Named fields", () -> toJson(gson, new ClassWithNamedFields(2)));
+./shrinker-test/src/main/java/com/example/Main.java:113:        () -> toJson(gson, new ClassWithSerializedName(2)));
+./shrinker-test/src/main/java/com/example/Main.java:129:        () -> toJson(gson, new ClassWithNoArgsConstructor()));
+./shrinker-test/src/main/java/com/example/Main.java:153:        () -> toJson(gson, new ClassWithHasArgsConstructor(2)));
+./shrinker-test/src/main/java/com/example/Main.java:228:    TestExecutor.run(outputConsumer, "Write: Enum", () -> toJson(gson, EnumClass.FIRST));
+./shrinker-test/src/main/java/com/example/Main.java:240:        () -> toJson(gson, EnumClassWithSerializedName.FIRST));
+./shrinker-test/src/main/java/com/example/Main.java:250:        outputConsumer, "Write: @Expose", () -> toJson(gson, new ClassWithExposeAnnotation()));
+./shrinker-test/src/main/java/com/example/Main.java:258:        () -> toJson(gson, new ClassWithVersionAnnotations()));
+./shrinker-test/src/main/java/com/example/Main.java:266:        () -> toJson(gson, new ClassWithJsonAdapterAnnotation(1, 2, 3, 4)));
+./extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:49:        gson.toJson(rock).replace('"', '\''));
+./extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:101:    String json = gson.toJson(listOfLists, listOfListsType);
+./extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:141:        gson.toJson(google).replace('"', '\''));
+./metrics/src/main/java/com/google/gson/metrics/SerializationBenchmark.java:48:      gson.toJson(bag);
+./metrics/src/main/java/com/google/gson/metrics/CollectionsDeserializationBenchmark.java:53:    this.json = gson.toJson(bags, LIST_TYPE);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithAnnotationsTest.java:133:    String rebuilt = gson.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithAnnotationsTest.java:181:    String rebuilt = gsonWithEnumNumbers.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithAnnotationsTest.java:187:    rebuilt = gsonWithEnumNumbers.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithAnnotationsTest.java:209:    String json = gsonWithLowerHyphen.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithComplexAndRepeatedFieldsTest.java:73:    String json = gson.toJson(proto);
+./proto/src/test/java/com/google/gson/protobuf/functional/ProtosWithComplexAndRepeatedFieldsTest.java:96:    final JsonObject json = upperCamelGson.toJsonTree(proto).getAsJsonObject();
+./metrics/src/main/java/com/google/gson/metrics/BagOfPrimitivesDeserializationBenchmark.java:45:    this.json = gson.toJson(bag);
+./gson/src/main/java/com/google/gson/JsonElement.java:57: * method {@link Gson#toJson(JsonElement)} and its overloads can be used.
+./gson/src/main/java/com/google/gson/JsonElement.java:66: * String json = adapter.toJson(value);
+./gson/src/main/java/com/google/gson/JsonElement.java:81: *   <li>{@link Gson#toJsonTree(Object)}, for example:
+./gson/src/main/java/com/google/gson/JsonElement.java:84: * JsonElement json = gson.toJsonTree(myObj);
+./gson/src/main/java/com/google/gson/JsonElement.java:92: *   <li>{@link TypeAdapter#toJsonTree(Object)}
+./gson/src/main/java/com/google/gson/JsonElement.java:408:   * intermediate {@code String} first, use {@link Gson#toJson(JsonElement, Appendable)
+./gson/src/main/java/com/google/gson/JsonElement.java:409:   * Gson.toJson(JsonElement, ...)}.
+./gson/src/main/java/com/google/gson/TypeAdapter.java:114://   String json = graphAdapter.toJson(graph);
+./gson/src/main/java/com/google/gson/TypeAdapter.java:142:  public final void toJson(Writer out, T value) throws IOException {
+./gson/src/main/java/com/google/gson/TypeAdapter.java:159:  public final String toJson(T value) {
+./gson/src/main/java/com/google/gson/TypeAdapter.java:162:      toJson(stringWriter, value);
+./gson/src/main/java/com/google/gson/TypeAdapter.java:178:  public final JsonElement toJsonTree(T value) {
+./gson/src/main/java/com/google/gson/GsonBuilder.java:266:   * System.out.println(gson.toJson(original, type));
+./gson/src/main/java/com/google/gson/GsonBuilder.java:297:   * System.out.println(gson.toJson(original, type));
+./gson/src/main/java/com/google/gson/Gson.java:67: * instance and then invoking {@link #toJson(Object)} or {@link #fromJson(String, Class)} methods on
+./gson/src/main/java/com/google/gson/Gson.java:80: * String json = gson.toJson(target); // serializes target to JSON
+./gson/src/main/java/com/google/gson/Gson.java:99: * String json = gson.toJson(target, listType.getType());
+./gson/src/main/java/com/google/gson/Gson.java:219:   *   <li>The JSON generated by {@code toJson} methods is in compact representation. This means
+./gson/src/main/java/com/google/gson/Gson.java:705:   * // Call gson.toJson() and fromJson methods on objects
+./gson/src/main/java/com/google/gson/Gson.java:768:   * #toJsonTree(Object, Type)} instead.
+./gson/src/main/java/com/google/gson/Gson.java:773:   * @see #toJsonTree(Object, Type)
+./gson/src/main/java/com/google/gson/Gson.java:775:  public JsonElement toJsonTree(Object src) {
+./gson/src/main/java/com/google/gson/Gson.java:779:    return toJsonTree(src, src.getClass());
+./gson/src/main/java/com/google/gson/Gson.java:785:   * specified object is a generic type. For non-generic objects, use {@link #toJsonTree(Object)}
+./gson/src/main/java/com/google/gson/Gson.java:798:   * @see #toJsonTree(Object)
+./gson/src/main/java/com/google/gson/Gson.java:800:  public JsonElement toJsonTree(Object src, Type typeOfSrc) {
+./gson/src/main/java/com/google/gson/Gson.java:802:    toJson(src, typeOfSrc, writer);
+./gson/src/main/java/com/google/gson/Gson.java:812:   * be of a generic type. If the object is of generic type, use {@link #toJson(Object, Type)}
+./gson/src/main/java/com/google/gson/Gson.java:813:   * instead. If you want to write out the object to a {@link Writer}, use {@link #toJson(Object,
+./gson/src/main/java/com/google/gson/Gson.java:818:   * @see #toJson(Object, Appendable)
+./gson/src/main/java/com/google/gson/Gson.java:819:   * @see #toJson(Object, Type)
+./gson/src/main/java/com/google/gson/Gson.java:821:  public String toJson(Object src) {
+./gson/src/main/java/com/google/gson/Gson.java:823:      return toJson(JsonNull.INSTANCE);
+./gson/src/main/java/com/google/gson/Gson.java:825:    return toJson(src, src.getClass());
+./gson/src/main/java/com/google/gson/Gson.java:831:   * type. For non-generic objects, use {@link #toJson(Object)} instead. If you want to write out
+./gson/src/main/java/com/google/gson/Gson.java:832:   * the object to a {@link Appendable}, use {@link #toJson(Object, Type, Appendable)} instead.
+./gson/src/main/java/com/google/gson/Gson.java:843:   * @see #toJson(Object, Type, Appendable)
+./gson/src/main/java/com/google/gson/Gson.java:844:   * @see #toJson(Object)
+./gson/src/main/java/com/google/gson/Gson.java:846:  public String toJson(Object src, Type typeOfSrc) {
+./gson/src/main/java/com/google/gson/Gson.java:848:    toJson(src, typeOfSrc, writer);
+./gson/src/main/java/com/google/gson/Gson.java:859:   * #toJson(Object, Type, Appendable)} instead.
+./gson/src/main/java/com/google/gson/Gson.java:865:   * @see #toJson(Object)
+./gson/src/main/java/com/google/gson/Gson.java:866:   * @see #toJson(Object, Type, Appendable)
+./gson/src/main/java/com/google/gson/Gson.java:868:  public void toJson(Object src, Appendable writer) throws JsonIOException {
+./gson/src/main/java/com/google/gson/Gson.java:870:      toJson(src, src.getClass(), writer);
+./gson/src/main/java/com/google/gson/Gson.java:872:      toJson(JsonNull.INSTANCE, writer);
+./gson/src/main/java/com/google/gson/Gson.java:879:   * specified object is a generic type. For non-generic objects, use {@link #toJson(Object,
+./gson/src/main/java/com/google/gson/Gson.java:893:   * @see #toJson(Object, Type)
+./gson/src/main/java/com/google/gson/Gson.java:894:   * @see #toJson(Object, Appendable)
+./gson/src/main/java/com/google/gson/Gson.java:896:  public void toJson(Object src, Type typeOfSrc, Appendable writer) throws JsonIOException {
+./gson/src/main/java/com/google/gson/Gson.java:899:      toJson(src, typeOfSrc, jsonWriter);
+./gson/src/main/java/com/google/gson/Gson.java:926:  public void toJson(Object src, Type typeOfSrc, JsonWriter writer) throws JsonIOException {
+./gson/src/main/java/com/google/gson/Gson.java:964:  public String toJson(JsonElement jsonElement) {
+./gson/src/main/java/com/google/gson/Gson.java:966:    toJson(jsonElement, writer);
+./gson/src/main/java/com/google/gson/Gson.java:978:  public void toJson(JsonElement jsonElement, Appendable writer) throws JsonIOException {
+./gson/src/main/java/com/google/gson/Gson.java:981:      toJson(jsonElement, jsonWriter);
+./gson/src/main/java/com/google/gson/Gson.java:1007:  public void toJson(JsonElement jsonElement, JsonWriter writer) throws JsonIOException {
+./gson/src/main/java/com/google/gson/annotations/SerializedName.java:57: * String json = gson.toJson(target);
+./gson/src/main/java/com/google/gson/annotations/Since.java:45: * <p>If you created Gson with {@code new Gson()}, the {@code toJson()} and {@code fromJson()}
+./gson/src/main/java/com/google/gson/annotations/Since.java:48: * toJson()} and {@code fromJson()} methods of Gson will exclude the {@code address} field since
+./gson/src/test/java/com/google/gson/DefaultMapJsonSerializerTest.java:39:    JsonElement element = gson.toJsonTree(emptyMap, emptyMap.getClass());
+./gson/src/test/java/com/google/gson/DefaultMapJsonSerializerTest.java:49:    JsonElement element = gson.toJsonTree(emptyMap, mapType);
+./gson/src/test/java/com/google/gson/DefaultMapJsonSerializerTest.java:63:    JsonElement element = gson.toJsonTree(myMap, mapType);
+./gson/src/main/java/com/google/gson/annotations/Expose.java:44: * If you created Gson with {@code new Gson()}, the {@code toJson()} and {@code fromJson()} methods
+./gson/src/main/java/com/google/gson/annotations/Expose.java:48: * toJson()} and {@code fromJson()} methods of Gson will exclude the {@code password} field. This is
+./gson/src/main/java/com/google/gson/annotations/Until.java:46: * <p>If you created Gson with {@code new Gson()}, the {@code toJson()} and {@code fromJson()}
+./gson/src/main/java/com/google/gson/annotations/Until.java:49: * toJson()} and {@code fromJson()} methods of Gson will exclude the {@code emailAddress} and {@code
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java:45:    assertThat(adapter.toJson(object).replace("\"", "'")).isEqualTo("{'a':5,'b':[1,2,null]}");
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java:52:    assertThat(adapter.toJson(map).replace('"', '\'')).isEqualTo("{'a':null}");
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java:64:    assertThat(adapter.toJson(new Object())).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/ConcurrencyTest.java:50:      String unused = gson.toJson(myObj);
+./gson/src/test/java/com/google/gson/functional/ConcurrencyTest.java:84:                  String unused = gson.toJson(myObj);
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:140:    String json = new Gson().toJson(jsonObj);
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:149:    assertThat(new Gson().toJson(jsonObj)).isEqualTo("{\"\":true}");
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:55:      gson.toJson(a);
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:66:    String json = gson.toJson(objA);
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:76:      gson.toJson(objA);
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:104:      gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:118:    assertThat(gson.toJson(a)).isNotNull();
+./gson/src/test/java/com/google/gson/JsonParserParameterizedTest.java:49:    String actualSerialized = adapter.toJson(deserialized);
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:59:      gson.toJson(new AtomicLong(0));
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:65:    assertThat(gson.toJson(null, AtomicLong.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:81:    String json = gson.toJson(atomicInt);
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:91:    String actual = gson.toJson(expected);
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:177:    assertThat(gson.toJson(instance, instanceType)).isEqualTo(expected);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:42:    assertThat(gson.toJson(value)).isEqualTo('"' + value + '"');
+./gson/src/test/java/com/google/gson/functional/StringTest.java:55:    String jsonRepresentation = gson.toJson(valueWithQuotes);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:62:    String json = gson.toJson(value);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:76:    String json = gson.toJson(value);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:90:    String json = gson.toJson(value);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:110:    String jsonRepresentation = gson.toJson(valueWithQuotes);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:126:    assertThat(gson.toJson(target)).isEqualTo("[\"abc\"]");
+./gson/src/test/java/com/google/gson/functional/StringTest.java:127:    assertThat(gson.toJson(target, String[].class)).isEqualTo("[\"abc\"]");
+./gson/src/test/java/com/google/gson/functional/StringTest.java:145:    String json = gson.toJson(value);
+./gson/src/test/java/com/google/gson/functional/StringTest.java:167:    String json = gson.toJson(value);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:126:    String unused = gson.toJson(list);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:162:      String unused = gson.toJson(ba);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:210:      gson.toJson(c, w);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:240:    String json = gson.toJson(largeObject);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:261:      gson.toJson(c, w);
+./gson/src/test/java/com/google/gson/metrics/PerformanceTest.java:291:    String json = gson.toJson(original);
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:46:    assertThat(gson.toJson(new long[] {1L}, long[].class)).isEqualTo("[1]");
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:47:    assertThat(gson.toJson(new Long[] {1L}, Long[].class)).isEqualTo("[1]");
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:56:    assertThat(gson.toJson(null, Long.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:74:    assertThat(gson.toJson(new long[] {1L}, long[].class)).isEqualTo("[\"1\"]");
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:75:    assertThat(gson.toJson(new Long[] {1L}, long[].class)).isEqualTo("[\"1\"]");
+./gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java:84:    assertThat(gson.toJson(null, Long.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/PrimitiveCharacterTest.java:41:    assertThat(gson.toJson('A')).isEqualTo("\"A\"");
+./gson/src/test/java/com/google/gson/functional/PrimitiveCharacterTest.java:42:    assertThat(gson.toJson('A', char.class)).isEqualTo("\"A\"");
+./gson/src/test/java/com/google/gson/functional/PrimitiveCharacterTest.java:43:    assertThat(gson.toJson('A', Character.class)).isEqualTo("\"A\"");
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:64:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:81:    JsonObject json = (JsonObject) gson.toJsonTree(sub);
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:90:    JsonObject json = gson.toJsonTree(sub).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:104:    JsonObject json = gson.toJsonTree(sub).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:115:    JsonObject json = gson.toJsonTree(base).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:122:    String json = gson.toJson(base);
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:129:    JsonObject json = gson.toJsonTree(base, Base.class).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:137:    String json = gson.toJson(base, Base.class);
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:145:    JsonObject json = gson.toJsonTree(base, Sub.class).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:152:    String json = gson.toJson(base, Sub.class);
+./gson/src/test/java/com/google/gson/functional/InheritanceTest.java:195:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/JsonParserTest.java:161:    writer.write(gson.toJson(expectedOne).toCharArray());
+./gson/src/test/java/com/google/gson/JsonParserTest.java:163:    writer.write(gson.toJson(expectedTwo).toCharArray());
+./gson/src/test/java/com/google/gson/GsonTest.java:315:    assertThat(adapter.toJson(null)).isEqualTo("[[\"wrapped-nested\"]]");
+./gson/src/test/java/com/google/gson/GsonTest.java:320:    assertThat(otherThreadAdapter.get().toJson(null)).isEqualTo("[[\"wrapped-nested\"]]");
+./gson/src/test/java/com/google/gson/GsonTest.java:524:    String json1 = gson.toJson(new CustomClass1());
+./gson/src/test/java/com/google/gson/GsonTest.java:528:    String json2 = gson.toJson(new CustomClass2());
+./gson/src/test/java/com/google/gson/GsonTest.java:618:    String json1 = otherGson.toJson(new CustomClass1());
+./gson/src/test/java/com/google/gson/GsonTest.java:621:    String json2 = otherGson.toJson(new CustomClass2());
+./gson/src/test/java/com/google/gson/GsonTest.java:629:    String json1 = gson.toJson(new CustomClass1());
+./gson/src/test/java/com/google/gson/GsonTest.java:632:    String json2 = gson.toJson(new CustomClass2());
+./gson/src/test/java/com/google/gson/functional/SerializedNameTest.java:31:    assertThat(gson.toJson(target)).isEqualTo("{\"name\":\"v1\",\"name1\":\"v2\"}");
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:69:      gson.toJson(new File("a"));
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:92:    String json = gson.toJson(point);
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:104:      gson.toJson(new ClassExtendingJdkClass());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:124:      gson.toJson(Thread.currentThread());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:141:      gson.toJson(new ClassExtendingJdkClass());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:175:      gson.toJson(new ClassWithStaticField());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:228:      gson.toJson(new SuperTestClass());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:240:    String json = gson.toJson(new SubTestClass());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:244:    json = gson.toJson(new OtherClass());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:270:      gson.toJson(new ExtendingClassWithPrivateField());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:298:    String json = gson.toJson(new ExtendingClassWithPrivateField());
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:434:    String json = gson.toJson(new OtherClass());
+./gson/src/test/java/com/google/gson/internal/sql/SqlTypesGsonTest.java:68:    String json = gson.toJson(instant);
+./gson/src/test/java/com/google/gson/internal/sql/SqlTypesGsonTest.java:89:      String json = gson.toJson(sqlDate, Timestamp.class);
+./gson/src/test/java/com/google/gson/internal/sql/SqlTypesGsonTest.java:101:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/internal/sql/SqlTypesGsonTest.java:115:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/internal/sql/SqlTypesGsonTest.java:140:      String json = gson.toJson(timestamp, Timestamp.class);
+./gson/src/test/java/com/google/gson/internal/bind/Java17ReflectiveTypeAdapterFactoryTest.java:75:    String serialized = gson.toJson(recordInstance);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:47:    String result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:48:    assertThat(result).isEqualTo(target.toJson());
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:52:    result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:53:    assertThat(result).isEqualTo(target.toJson());
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:60:    String result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:68:    String result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:69:    assertThat(result).isEqualTo(target.toJson());
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:73:    result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:74:    assertThat(result).isEqualTo(target.toJson());
+./gson/src/test/java/com/google/gson/functional/FieldExclusionTest.java:94:    public String toJson() {
+./gson/src/test/java/com/google/gson/functional/TypeHierarchyAdapterTest.java:66:    String json = gson.toJson(company, Company.class);
+./gson/src/test/java/com/google/gson/functional/TypeHierarchyAdapterTest.java:109:    assertThat(gson.toJson(copied, Company.class)).isEqualTo(json);
+./gson/src/test/java/com/google/gson/functional/TypeHierarchyAdapterTest.java:132:    String json = gson.toJson(manager, Manager.class);
+./gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java:188:      return gson.toJsonTree(src);
+./gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java:193:      return gson.toJsonTree(src, typeOfSrc);
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:63:    assertThat(gson.toJson(true, boolean.class)).isEqualTo("true");
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:64:    assertThat(gson.toJson(true, Boolean.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:73:    assertThat(gson.toJson(true, boolean.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:74:    assertThat(gson.toJson(true, Boolean.class)).isEqualTo("true");
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:77:    assertThat(gson.toJson(false, boolean.class)).isEqualTo("0");
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:83:    assertThat(gson.toJson("Hello", String.class)).isEqualTo("\"HELLO\"");
+./gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java:171:    String dateString = dateTypeAdapter.toJson(currentDate);
+./gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java:186:    assertThat(adapter.toJson(null)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java:207:      String json = gson.toJson(originalDate);
+./gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java:216:      String jsonAfterDeserialization = gson.toJson(deserializedDate);
+./gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java:233:    String json = adapter.toJson(new Date(0));
+./gson/src/test/java/com/google/gson/DefaultInetAddressTypeAdapterTest.java:42:    String jsonAddress = gson.toJson(address);
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:53:    JsonObject json = (JsonObject) gson.toJsonTree(target);
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:66:    JsonObject json = (JsonObject) gson.toJsonTree(target);
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:79:    JsonObject json = (JsonObject) gson.toJsonTree(target);
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:91:    JsonObject json = (JsonObject) gson.toJsonTree(target);
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:110:    JsonElement json = gson.toJsonTree(new Base());
+./gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java:54: * System.out.println(gson.toJson(original, type));
+./gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java:233:        JsonElement keyElement = keyTypeAdapter.toJsonTree(entry.getKey());
+./gson/src/test/java/com/google/gson/TypeAdapterTest.java:44:    assertThat(adapter.toJson(null)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/TypeAdapterTest.java:68:    JsonIOException e = assertThrows(JsonIOException.class, () -> adapter.toJson(1));
+./gson/src/test/java/com/google/gson/TypeAdapterTest.java:71:    e = assertThrows(JsonIOException.class, () -> adapter.toJsonTree(1));
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:127:    String json1 = gson.toJson(new CustomClass1());
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:131:    String json2 = gson.toJson(new CustomClass2());
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:140:    String json1 = gson.toJson(new CustomClass1());
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:143:    String json2 = gson.toJson(new CustomClass2());
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:172:    assertThat(gson.toJson(new HasModifiers())).isEqualTo("{\"d\":\"d\"}");
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:186:    assertThat(gson.toJson(new HasTransients())).isEqualTo("{\"a\":\"a\"}");
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:335:    String originalFormatted = builder.create().toJson(date);
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:337:    String customFormatted = builder.setDateFormat("yyyy-MM-dd").create().toJson(date);
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:341:    String resetFormatted = builder.setDateFormat(null).create().toJson(date);
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:354:    String originalFormatted = builder.create().toJson(date);
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:356:    String emptyFormatted = builder.setDateFormat("    ").create().toJson(date);
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:54:    assertThat(truckAdapter.toJson(truck).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:75:    assertThat(truckAdapter.toJson(truck).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:89:    assertThat(truckAdapter.toJson(truck).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:105:    assertThat(truckAdapter.toJson(truck).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:142:    assertThat(mapAdapter.toJson(map).replace('"', '\'')).isEqualTo("{'a':5.0,'b':10.0}");
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:156:    assertThat(arrayAdapter.toJson(new double[] {1.0, 2.0, 3.0})).isEqualTo("[1.0,2.0,3.0]");
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:170:    assertThat(arrayAdapter.toJson(array)).isEqualTo("[[1.0,2.0],[3.0]]");
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:203:      gson.toJson(truck, Truck.class);
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:220:    assertThat(gson.toJson(truck, Truck.class))
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:234:    assertThat(nodeAdapter.toJson(root).replace('"', '\''))
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterParameterizedTest.java:50:    String actualSerialized = adapter.toJson(deserialized);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:62:    gson.toJson(BLUE_MUSTANG, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:63:    gson.toJson(BLACK_BMW, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:64:    gson.toJson(RED_MIATA, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:108:    gson.toJson(BLUE_MUSTANG, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:114:    gson.toJson(BLUE_MUSTANG, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:150:      gson.toJson(BLUE_MUSTANG, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:164:      gson.toJson(BLUE_MUSTANG, Car.class, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:174:      gson.toJson(new JsonPrimitive("hello"), (JsonWriter) null);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:180:    gson.toJson(null, new JsonWriter(stringWriter));
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:205:    new Gson().toJson(contents, type, new JsonWriter(writer));
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:216:    new GsonBuilder().disableHtmlEscaping().create().toJson(contents, type, new JsonWriter(writer));
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:232:        .toJson(doubles, type, jsonWriter);
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:236:      new Gson().toJson(doubles, type, new JsonWriter(new StringWriter()));
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:61:    String result = gson.toJson(MyEnum.VALUE1);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:78:    String actualJson = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:80:    actualJson = gson.toJson(target, type);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:96:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:126:    assertThat(gson.toJson(Roshambo.ROCK)).isEqualTo("\"ROCK\"");
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:127:    assertThat(gson.toJson(EnumSet.allOf(Roshambo.class)))
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:147:    assertThat(gson.toJson(Roshambo.ROCK)).isEqualTo("\"123ROCK\"");
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:148:    assertThat(gson.toJson(EnumSet.allOf(Roshambo.class)))
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:162:    String json = gson.toJson(list);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:174:    assertThat(gson.toJson(Gender.MALE, Gender.class)).isEqualTo("\"boy\"");
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:180:    String json = gson.toJson(foo);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:193:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/EnumTest.java:250:    assertThat(gson.toJson(Color.RED)).isEqualTo("\"RED\"");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterSerializerDeserializerTest.java:49:        gson.toJson(new Computer(new User("Inderjeet Singh"), null, new User("Jesse Wilson")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterSerializerDeserializerTest.java:118:    String json = gson.toJson(new Computer2(new User2("Inderjeet Singh")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterSerializerDeserializerTest.java:159:    String json = gson.toJson(c);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterSerializerDeserializerTest.java:226:    String json = gson.toJson(new WithNullSafe(null, null, null, null));
+./gson/src/test/java/com/google/gson/functional/TypeVariableTest.java:47:    String json = gson.toJson(bar1);
+./gson/src/test/java/com/google/gson/functional/TypeVariableTest.java:59:    String json = gson.toJson(original, type);
+./gson/src/test/java/com/google/gson/functional/TypeVariableTest.java:70:    String json = gson.toJson(blue1);
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:51:    String json = gson.toJson(object);
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:63:    String json = gson.toJson(objects);
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:79:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:95:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:113:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:50:    String json = gson.toJson(new Computer(new User("Inderjeet Singh")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:59:    String json = gson.toJson(new Gizmo(new Part("Part")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:69:    String json = gson.toJson(new Computer(new User("Inderjeet Singh")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:93:    String json = gson.toJson(new Gadget(new Part("screen")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:102:    String json = gson.toJson(new Computer2(new User("Inderjeet Singh")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:262:    String toJson = gson.toJson(gadget);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:263:    assertThat(toJson).doesNotContain("PartJsonFieldAnnotationAdapter");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:279:    String json = gson.toJson(new GadgetWithOptionalPart(new Part("foo")));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:289:    String json = gson.toJson(new GadgetWithPrimitivePart(42));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:337:    String json = gson.toJson(new Gizmo2(Arrays.asList(new Part("Part"))));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:379:    String json = new Gson().toJson(obj);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:434:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:471:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:512:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:559:    assertThat(new Gson().toJson(serialized)).isEqualTo("{\"f\":\"value-custom\"}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:604:    assertThat(new Gson().toJson(serialized)).isEqualTo("{\"f\":\"value-custom\"}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:651:    String json = gson.toJson(new GetAdapterDelegation("se"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:696:    String json = gson.toJson(new WithJsonSerializer());
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:723:    String json = gson.toJson(new WithJsonDeserializer(Arrays.asList(4, 5, 6)));
+./gson/src/test/java/com/google/gson/functional/InterfaceTest.java:45:    assertThat(gson.toJson(obj)).isEqualTo(OBJ_JSON);
+./gson/src/test/java/com/google/gson/functional/InterfaceTest.java:51:    assertThat(gson.toJson(objWrapper)).isEqualTo("{\"obj\":" + OBJ_JSON + "}");
+./gson/src/test/java/com/google/gson/functional/TreeTypeAdaptersTest.java:65:    String json = gson.toJson(course, TYPE_COURSE_HISTORY);
+./gson/src/test/java/com/google/gson/functional/GsonVersionDiagnosticsTest.java:70:    AssertionError e = assertThrows(AssertionError.class, () -> gson.toJson(new TestType()));
+./gson/src/test/java/com/google/gson/functional/JavaUtilTest.java:40:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilTest.java:46:    assertThat(gson.toJson(target)).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/JavaUtilTest.java:58:    String json = gson.toJson(props);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:47:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:51:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:55:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:79:    String json1 = gson.toJson(new Version1());
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:80:    String json2 = gson.toJson(new Version1_1());
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:103:    assertThat(gson.toJson(new Version1_2())).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:122:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:142:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:146:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:150:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/VersioningTest.java:154:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:107:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:121:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:135:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:154:    assertThat(gson.toJson(new ClassWithNoFields())).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:225:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:240:    assertThat(gson.toJson(null)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:268:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:283:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:296:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:311:    String classWithObjectsJson = gson.toJson(classWithObjects);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:312:    String bagOfPrimitivesJson = gson.toJson(bagOfPrimitives);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:316:    String json = gson.toJson(classWithArray);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:369:    assertThat(gson.toJson(target)).isEqualTo("{\"children\":[]}");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:382:            gson.toJson(
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:389:    assertThat(gson.toJson(new Local())).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:408:            gson.toJson(
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:427:    assertThat(gson.toJson(new Local())).isEqualTo("\"custom-value\"");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:470:    assertThat(gson.toJson(target)).isEqualTo(target.getExpectedJson());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:478:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:491:    String json = gson.toJson(c);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:602:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:628:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:637:    assertThat(gson.toJson(product)).isEqualTo("{\"attributes\":[],\"departments\":[]}");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:638:    Product unused1 = gson.fromJson(gson.toJson(product), Product.class);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:641:    assertThat(gson.toJson(product))
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:643:    Product unused2 = gson.fromJson(gson.toJson(product), Product.class);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:646:    assertThat(gson.toJson(product))
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:649:    Product unused3 = gson.fromJson(gson.toJson(product), Product.class);
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:668:    assertThat(gson.toJson(a))
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:685:    assertThat(gson.toJson(new ClassWithStaticField())).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:693:    String json = gson.toJson(new ClassWithStaticField());
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:696:    json = gson.toJson(new ClassWithStaticFinalField());
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:48:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:59:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:70:    JsonObject json = gson.toJsonTree(target).getAsJsonObject().get("map").getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:82:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:98:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:114:    JsonObject json = gson.toJsonTree(target).getAsJsonObject().get("map").getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:37:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:47:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:57:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:67:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:77:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/FieldNamingTest.java:87:    assertThat(gson.toJson(new TestNames()).replace('\"', '\''))
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:54:    String actual = gson.toJson(null);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:57:    actual = gson.toJson(null, String.class);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:72:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:88:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:97:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:114:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:122:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:131:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:140:    String result = gson.toJson(new ClassWithMembers());
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:144:    result = gson.toJson(new ClassWithMembers());
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:152:    String result = gson.toJson(new String[] {"1", null, "3"});
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:156:    result = gson.toJson(new String[] {"1", null, "3"});
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:242:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:43:    String json = gson.toJson(original, type);
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:51:    assertThat(gson.toJson(otherMap, Map.class)).isEqualTo("{\"t\":true,\"f\":false}");
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:52:    assertThat(gson.toJson(otherMap, new TypeToken<Map<String, Boolean>>() {}.getType()))
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:69:      gson.toJson(original, new TypeToken<Map<Number, String>>() {}.getType());
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:99:    String json = gson.toJson(original, type);
+./gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:110:    String json = gson.toJson(map, type);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:52:    assertThat(gson.toJson(target)).isEqualTo("[1,2,3,4,5,6,7,8,9]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:75:    assertThat(gson.toJson(target)).isEqualTo("[]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:94:    String json = gson.toJson(array);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:110:    String json = gson.toJson(array);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:125:    String json = gson.toJson(array);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:132:    assertThat(gson.toJson(target)).isEqualTo("[\"Hello\",\"World\"]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:145:    String output = gson.toJson(s);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:178:    String json = gson.toJson(arrayOfCollection, typeToSerialize);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:196:    String json = gson.toJson(objs);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:217:    String classWithObjectsJson = gson.toJson(classWithObjects);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:218:    String bagOfPrimitivesJson = gson.toJson(bagOfPrimitives);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:221:    String json = gson.toJson(objects);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:230:    String json = gson.toJson(array);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:247:    String json = gson.toJson(items);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:255:    assertThat(gson.toJson(array)).isEqualTo("[[1,2]]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:261:    assertThat(gson.toJson(array)).isEqualTo("[[1,2],[3,4]]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:268:    assertThat(gson.toJson(array)).isEqualTo("[1,2,[\"one\",\"two\",3]]");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:296:    assertThat(new Gson().toJson(stringArrays))
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessTest.java:110:      assertThat(gson.toJson(null, clazz)).isEqualTo("\"custom-write\"");
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessTest.java:151:    String json = gson.toJson(Collections.emptyList());
+./gson/src/test/java/com/google/gson/functional/SecurityTest.java:46:    String json = gson.toJson(new BagOfPrimitives());
+./gson/src/test/java/com/google/gson/functional/SecurityTest.java:61:    String json = gson.toJson(JSON_NON_EXECUTABLE_PREFIX);
+./gson/src/test/java/com/google/gson/functional/EnumWithObfuscatedTest.java:59:    assertThat(gson.toJson(Gender.MALE, Gender.class)).isEqualTo("\"MAIL\"");
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:51:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:70:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:81:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:109:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:129:    String actual = gson.toJson(expected);
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:147:      gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:175:      gson.toJson(new ClassWithTwoFields());
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:194:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:215:    assertThat(gson.toJson(target))
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:235:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:242:    String json = gson.toJson(new ClassWithComplexFieldName(10));
+./gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java:253:    assertThat(new Gson().toJson(new AtName())).isEqualTo("{\"@foo\":\"bar\"}");
+./gson/src/test/java/com/google/gson/functional/InternationalizationTest.java:41:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/InternationalizationTest.java:64:    String json = gson.toJson(supplementaryCodePoint);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:44:    String json = gson.toJson(ints);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:51:    String json = gson.toJson(foos);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:60:    String json = gson.toJson(bar);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:63:    json = gson.toJson(bar, new TypeToken<Bar<Foo>>() {}.getType());
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:72:    String json = gson.toJson(bar);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:75:    json = gson.toJson(bar, new TypeToken<Bar<Bar<Foo>>>() {}.getType());
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:84:    String json = gson.toJson(bar);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:87:    json = gson.toJson(bar, new TypeToken<Bar<Bar<Bar<Foo>>>>() {}.getType());
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:55:    assertThat(gson.toJson(1)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:70:    assertThat(gson.toJson(1, byte.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:71:    assertThat(gson.toJson(1, Byte.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:72:    assertThat(gson.toJson(Byte.MIN_VALUE, Byte.class)).isEqualTo(Byte.toString(Byte.MIN_VALUE));
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:73:    assertThat(gson.toJson(Byte.MAX_VALUE, Byte.class)).isEqualTo(Byte.toString(Byte.MAX_VALUE));
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:75:    assertThat(gson.toJson(128, Byte.class)).isEqualTo("-128");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:76:    assertThat(gson.toJson(1.5, Byte.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:109:    assertThat(gson.toJson(1, short.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:110:    assertThat(gson.toJson(1, Short.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:111:    assertThat(gson.toJson(Short.MIN_VALUE, Short.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:113:    assertThat(gson.toJson(Short.MAX_VALUE, Short.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:116:    assertThat(gson.toJson((byte) 1, Short.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:118:    assertThat(gson.toJson(32768, Short.class)).isEqualTo("-32768");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:119:    assertThat(gson.toJson(1.5, Short.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:152:    assertThat(gson.toJson(1, int.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:153:    assertThat(gson.toJson(1, Integer.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:154:    assertThat(gson.toJson(Integer.MIN_VALUE, Integer.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:156:    assertThat(gson.toJson(Integer.MAX_VALUE, Integer.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:159:    assertThat(gson.toJson((byte) 1, Integer.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:161:    assertThat(gson.toJson(2147483648L, Integer.class)).isEqualTo("-2147483648");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:162:    assertThat(gson.toJson(1.5, Integer.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:167:    assertThat(gson.toJson(1L, long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:168:    assertThat(gson.toJson(1L, Long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:169:    assertThat(gson.toJson(Long.MIN_VALUE, Long.class)).isEqualTo(Long.toString(Long.MIN_VALUE));
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:170:    assertThat(gson.toJson(Long.MAX_VALUE, Long.class)).isEqualTo(Long.toString(Long.MAX_VALUE));
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:172:    assertThat(gson.toJson((byte) 1, Long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:174:    assertThat(gson.toJson(1.5, Long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:179:    assertThat(gson.toJson(1.5f, float.class)).isEqualTo("1.5");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:180:    assertThat(gson.toJson(1.5f, Float.class)).isEqualTo("1.5");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:181:    assertThat(gson.toJson(Float.MIN_VALUE, Float.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:183:    assertThat(gson.toJson(Float.MAX_VALUE, Float.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:186:    assertThat(gson.toJson((byte) 1, Float.class)).isEqualTo("1.0");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:188:    assertThat(gson.toJson(Long.MAX_VALUE - 10L, Float.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:192:    assertThat(gson.toJson(Double.MAX_VALUE, Float.class)).isEqualTo("Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:197:    assertThat(gson.toJson(1.5, double.class)).isEqualTo("1.5");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:198:    assertThat(gson.toJson(1.5, Double.class)).isEqualTo("1.5");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:199:    assertThat(gson.toJson(Double.MIN_VALUE, Double.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:201:    assertThat(gson.toJson(Double.MAX_VALUE, Double.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:204:    assertThat(gson.toJson((byte) 1, Double.class)).isEqualTo("1.0");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:206:    assertThat(gson.toJson(Long.MAX_VALUE - 10L, Double.class))
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:213:    assertThat(gson.toJson(target)).isEqualTo("[-9332]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:214:    assertThat(gson.toJson(target, int[].class)).isEqualTo("[-9332]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:215:    assertThat(gson.toJson(target, Integer[].class)).isEqualTo("[-9332]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:221:    assertThat(gson.toJson(value)).isEqualTo("333961828784581");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:233:    assertThat(gson.toJson(1L, long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:234:    assertThat(gson.toJson(1L, Long.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:250:    assertThat(gson.toJson(target)).isEqualTo("[-23]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:251:    assertThat(gson.toJson(target, long[].class)).isEqualTo("[-23]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:252:    assertThat(gson.toJson(target, Long[].class)).isEqualTo("[-23]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:257:    assertThat(gson.toJson(true)).isEqualTo("true");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:258:    assertThat(gson.toJson(false)).isEqualTo("false");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:272:    assertThat(gson.toJson(target)).isEqualTo("[false]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:273:    assertThat(gson.toJson(target, boolean[].class)).isEqualTo("[false]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:274:    assertThat(gson.toJson(target, Boolean[].class)).isEqualTo("[false]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:280:    String json = gson.toJson(expected);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:283:    json = gson.toJson(expected, Number.class);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:312:    assertThat(gson.toJson(-122.08234335D)).isEqualTo("-122.08234335");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:313:    assertThat(gson.toJson(122.08112002D)).isEqualTo("122.08112002");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:328:    assertThat(gson.toJson(target)).isEqualTo("[-122.08]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:329:    assertThat(gson.toJson(target, double[].class)).isEqualTo("[-122.08]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:330:    assertThat(gson.toJson(target, Double[].class)).isEqualTo("[-122.08]");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:385:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:399:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:403:    json = gson.toJson(target, BigDecimal[].class);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:411:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:426:    String actualValue = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:459:    assertThat(gson.toJson(target)).isEqualTo(target.toString());
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:472:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:476:    json = gson.toJson(target, BigInteger[].class);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:484:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:507:    String actual = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:522:    String expectedJson = gson.toJson(expected);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:525:    String actualJson = gson.toJson(serializableString, Serializable.class);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:537:      gson.toJson(nan);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:542:      gson.toJson(Double.NaN);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:552:    assertThat(gson.toJson(nan)).isEqualTo("NaN");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:553:    assertThat(gson.toJson(Double.NaN)).isEqualTo("NaN");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:566:      gson.toJson(nan);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:571:      gson.toJson(Float.NaN);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:581:    assertThat(gson.toJson(nan)).isEqualTo("NaN");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:582:    assertThat(gson.toJson(Float.NaN)).isEqualTo("NaN");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:604:      gson.toJson(infinity);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:609:      gson.toJson(Double.POSITIVE_INFINITY);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:619:    assertThat(gson.toJson(infinity)).isEqualTo("Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:620:    assertThat(gson.toJson(Double.POSITIVE_INFINITY)).isEqualTo("Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:633:      gson.toJson(infinity);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:638:      gson.toJson(Float.POSITIVE_INFINITY);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:648:    assertThat(gson.toJson(infinity)).isEqualTo("Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:649:    assertThat(gson.toJson(Float.POSITIVE_INFINITY)).isEqualTo("Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:671:      gson.toJson(negativeInfinity);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:676:      gson.toJson(Double.NEGATIVE_INFINITY);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:686:    assertThat(gson.toJson(negativeInfinity)).isEqualTo("-Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:687:    assertThat(gson.toJson(Double.NEGATIVE_INFINITY)).isEqualTo("-Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:700:      gson.toJson(negativeInfinity);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:705:      gson.toJson(Float.NEGATIVE_INFINITY);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:715:    assertThat(gson.toJson(negativeInfinity)).isEqualTo("-Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:716:    assertThat(gson.toJson(Float.NEGATIVE_INFINITY)).isEqualTo("-Infinity");
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:737:    String result = gson.toJson(15L);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:741:    result = gson.toJson(2);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:758:    String serializedForm = gson.toJson(value);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:776:    String result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:780:    result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:46:    String jsonRepresentation = gson.toJson(valueWithQuotes);
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:61:    assertThat(gson.toJson(strings))
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:68:    String jsonRepresentation = gson.toJson(objWithPrimitives);
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:83:    String escapedJsonForm = escapeHtmlGson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:84:    String nonEscapedJsonForm = noEscapeHtmlGson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/EscapingTest.java:95:    String json = gson.toJson(gson.toJson(expected));
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:34: * Functional tests for {@link Gson#toJsonTree(Object)} and {@link Gson#toJsonTree(Object,
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:51:    JsonElement json = gson.toJsonTree(bag);
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:65:    JsonElement json = gson.toJsonTree(bag, BagOfPrimitives.class);
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:79:    String json1 = gson.toJson(bag);
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:80:    JsonElement jsonElement = gson.toJsonTree(bag, SubTypeOfBagOfPrimitives.class);
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:81:    String json2 = gson.toJson(jsonElement);
+./gson/src/test/java/com/google/gson/functional/JsonTreeTest.java:88:    JsonObject jsonElement = (JsonObject) gson.toJsonTree(bag, BagOfPrimitives.class);
+./gson/src/test/java/com/google/gson/functional/DelegateTypeAdapterTest.java:56:    String json = gson.toJson(bags);
+./gson/src/test/java/com/google/gson/functional/DelegateTypeAdapterTest.java:66:    String json = gson.toJson(bags);
+./gson/src/test/java/com/google/gson/functional/ExclusionStrategyFunctionalTest.java:65:    String json = gson.toJson(src);
+./gson/src/test/java/com/google/gson/functional/ExclusionStrategyFunctionalTest.java:100:    String json = gson.toJson(src);
+./gson/src/test/java/com/google/gson/functional/ExclusionStrategyFunctionalTest.java:113:    JsonObject json = gson.toJsonTree(testObj).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/ExclusionStrategyFunctionalTest.java:132:    assertThat(gson.toJson(new SampleObjectForTest(), SampleObjectForTest.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/ExclusionStrategyFunctionalTest.java:165:    String json = gson.toJson(new SampleObjectForTest(), SampleObjectForTest.class);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:80:    assertThat(gson.toJson(target)).isEqualTo("{\"bag\":5,\"value\":25}");
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:111:    String jsonFromCustomSerializer = gson.toJson(newFooObject);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:112:    String jsonFromGson = basicGson.toJson(newFooObject);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:123:    String json = basicGson.toJson(expectedFoo);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:145:    assertThat(gson.toJson(target)).isEqualTo("{\"bag\":6,\"value\":10}");
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:186:    String json = gson.toJson(b);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:189:    json = gson.toJson(b);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:210:    String json = gson.toJson(b);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:213:    json = gson.toJson(b, Base.class);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:271:    assertThat(gson.toJson(true, boolean.class)).isEqualTo("1");
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:272:    assertThat(gson.toJson(true, Boolean.class)).isEqualTo("true");
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:312:    String json = gson.toJson(data);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:396:    String json = gson.toJson(setOfHolders, setType);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:410:    String json = gson.toJson(setOfHolders);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:440:    String json = gson.toJson(mapOfHolders, mapType);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:454:    String json = gson.toJson(mapOfHolders);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:480:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:501:    assertThat(gson.toJson(new Date(0))).isEqualTo("0");
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:502:    assertThat(gson.toJson(new java.sql.Date(0))).isEqualTo("0");
+./gson/src/test/java/com/google/gson/functional/UncategorizedTest.java:70:    String json = gson.toJson(objB);
+./gson/src/test/java/com/google/gson/functional/UncategorizedTest.java:77:    assertThat(gson.toJson(target)).doesNotContain("DEFAULT_VALUE");
+./gson/src/test/java/com/google/gson/functional/UncategorizedTest.java:83:    String json = gson.toJson(bag);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:64:    String json = gson.toJson(target, targetType);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:102:    String json = gson.toJson(list, linkedListType);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:123:    String json = gson.toJson(queue, queueType);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:143:    String json = gson.toJson(queue);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:158:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:167:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:182:    String json = gson.toJson(list, typeOfList);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:205:    assertThat(gson.toJson(target)).isEqualTo("[\"Hello\",\"World\"]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:208:    assertThat(gson.toJson(target, type)).isEqualTo("[\"Hello\",\"World\"]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:217:    assertThat(gson.toJson(target)).isEqualTo("[\"Hello\",null,\"World\"]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:220:    assertThat(gson.toJson(target, type)).isEqualTo("[\"Hello\",null,\"World\"]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:228:    assertThat(gson.toJson(target)).isEqualTo("[\"Hello\",\"World\"]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:239:    String result = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:259:    assertThat(gson.toJson(target)).isEqualTo("[1,2,3,4,5,6,7,8,9]");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:266:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:302:    String json = gson.toJson(target, collectionType);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:305:    json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:328:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:344:    String json = gson.toJson(object, HasArrayListField.class);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:362:    assertThat(gson.toJson(Arrays.asList("ab", "cd"), listOfString)).isEqualTo("\"ab;cd\"");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:408:    String json = gson.toJson(set);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:70:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:89:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:98:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:114:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:134:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:144:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:168:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:238:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:249:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:260:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:271:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:280:    String json = gson.toJson(map, type);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:297:    String json = gson.toJson(map, MyMap.class);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:355:    assertThat(gson.toJson(src, type)).isEqualTo("[1,2,3]");
+./gson/src/test/java/com/google/gson/functional/MapTest.java:369:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:381:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:392:    String json = gson.toJson(map, typeOfMap);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:420:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:442:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:451:    assertThat(gson.toJson(map)).isEqualTo("{\"\":true}");
+./gson/src/test/java/com/google/gson/functional/MapTest.java:473:    assertThat(new GsonBuilder().serializeNulls().create().toJson(map))
+./gson/src/test/java/com/google/gson/functional/MapTest.java:476:    assertThat(new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(map))
+./gson/src/test/java/com/google/gson/functional/MapTest.java:481:    assertThat(new GsonBuilder().create().toJson(map))
+./gson/src/test/java/com/google/gson/functional/MapTest.java:483:    assertThat(new GsonBuilder().setPrettyPrinting().create().toJson(map))
+./gson/src/test/java/com/google/gson/functional/MapTest.java:489:    assertThat(new Gson().toJson(map))
+./gson/src/test/java/com/google/gson/functional/MapTest.java:501:    String subTypeJson = new Gson().toJson(subType);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:506:    String json = gsonWithComplexKeys.toJson(element);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:510:    json = gson.toJson(element);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:522:    String subTypeJson = tempGson.toJson(subType);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:523:    final JsonElement baseTypeJsonElement = tempGson.toJsonTree(subType, TestTypes.Base.class);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:524:    String baseTypeJson = tempGson.toJson(baseTypeJsonElement);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:542:    String json = gson.toJson(element);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:546:    json = gson.toJson(element);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:560:    assertThat(gson.toJson(map)).isEqualTo(expected);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:563:    assertThat(gson.toJson(map)).isEqualTo(expected);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:572:    assertThat(gson.toJson(map, new TypeToken<Map<Point, String>>() {}.getType())).isEqualTo(json);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:573:    assertThat(gson.toJson(map, Map.class)).isEqualTo(json);
+./gson/src/test/java/com/google/gson/functional/MapTest.java:629:    assertThat(gson.toJson(map, type).replace('"', '\''))
+./gson/src/test/java/com/google/gson/functional/PrintFormattingTest.java:56:    String json = gson.toJson(list);
+./gson/src/test/java/com/google/gson/functional/PrintFormattingTest.java:65:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/PrintFormattingTest.java:76:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:46:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via serializer 2\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:57:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via type adapter 2\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:69:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via type adapter\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:81:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via serializer\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:93:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via serializer\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:105:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via type adapter\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:117:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via type adapter\"");
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:130:    assertThat(gson.toJson(new Foo("foo"))).isEqualTo("\"foo via non hierarchical\"");
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:57:    String json = gson.toJson(data);
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:66:    String json = gson.toJson(dataWrapper);
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:58:    gson.toJson(src, writer);
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:73:    gson.toJson(null, writer);
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:88:    gson.toJson(null, writer);
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:104:    writer.write(gson.toJson("one").toCharArray());
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:105:    writer.write(gson.toJson("two").toCharArray());
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:119:    writer.write(gson.toJson(expectedOne).toCharArray());
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:121:    writer.write(gson.toJson(expectedTwo).toCharArray());
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:151:   * {@code Gson.toJson} works correctly.
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:192:    gson.toJson(Arrays.asList("test", 123, true), appendable);
+./gson/src/test/java/com/google/gson/functional/RuntimeTypeAdapterFactoryFunctionalTest.java:50:    String json = gson.toJson(shape);
+./gson/src/test/java/com/google/gson/functional/RuntimeTypeAdapterFactoryFunctionalTest.java:55:    json = gson.toJson(shape);
+./gson/src/test/java/com/google/gson/functional/RuntimeTypeAdapterFactoryFunctionalTest.java:215:          JsonObject jsonObject = delegate.toJsonTree(value).getAsJsonObject();
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:62:    String json = gson.toJson(src, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:90:    String json = gson.toJson(src, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:122:    String json = gson.toJson(intTarget, ptIntegerType);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:126:    json = gson.toJson(stringTarget, ptStringType);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:158:    gson.toJson(src, typeOfSrc, writer);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:197:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:214:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:225:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:238:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:253:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:269:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:283:    String json = gson.toJson(objToSerialize, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:494:    String json = gson.toJson(amount);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:68:    String json = gson.toJson(createInput());
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:97:  private static String toJson(Object obj, FormattingStyle style) {
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:98:    return new GsonBuilder().setFormattingStyle(style).create().toJson(obj);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:103:    String json = toJson(createInput(), FormattingStyle.COMPACT);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:112:    String json = toJson(createInput(), FormattingStyle.PRETTY);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:129:    String json = toJson(createInput(), style);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:147:          String json = toJson(createInput(), style);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:164:    String json = toJson(createInput(), style);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:165:    String expectedJson = toJson(createInput(), FormattingStyle.PRETTY);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:178:    String json = toJson(createInput(), style);
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:179:    String expectedJson = toJson(createInput(), FormattingStyle.COMPACT);
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:75:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:87:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:117:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:135:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:161:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:196:    String json = gson.toJson(new Container());
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:223:    String json = new Gson().toJson(b);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:57:    String json = gson.toJson(listOfB, typeOfSrc);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:85:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:115:    String json = gson.toJson(ints);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:122:    String json = gson.toJson(ints);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:133:    String json = gson.toJson(list);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:145:    String json = gson.toJson(map);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:154:    String json = gson.toJson(obj);
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:167:    String json = gson.toJson(ints);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:48:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:56:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:64:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:74:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:85:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:96:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java:109:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:55:    assertThat(gson.toJson(target)).isEqualTo("{\"name\":\"v1\",\"name1\":\"v2\"}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:112:    assertThat(gson.toJson(new LocalRecord(1))).isEqualTo("{\"i-custom\":1}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:184:    assertThat(gson.toJson(new LocalRecord(null))).isEqualTo("{\"s\":\"accessor-value\"}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:201:      gson.toJson(new LocalRecord("a"));
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:216:    assertThat(gson.toJson(new EmptyRecord())).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:229:    assertThat(adapter.toJson(null)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:315:    assertThat(gson.toJson(new RecordWithStaticField())).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:323:    String json = gson.toJson(new RecordWithStaticField());
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:366:    String json = gson.toJson(new RecordWithExpose(1, 2));
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:390:    assertThat(gson.toJson(new LocalRecord(1, 2, 3.0))).isEqualTo("{\"b\":2}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:409:    assertThat(gson.toJson(new LocalRecord("a"))).isEqualTo("{\"s\":\"serializer-a\"}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:425:    String json = gson.toJson(new Allowed(1));
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:428:    var exception = assertThrows(JsonIOException.class, () -> gson.toJson(new Blocked(1)));
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:442:    var exception = assertThrows(JsonIOException.class, () -> gson.toJson(new PrivateRecord(1)));
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:460:    assertThat(gson.toJson(new PublicRecord(1))).isEqualTo("{\"i\":1}");
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:476:    assertThat(gson.toJson(new LocalRecord(1), Record.class)).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:95:        assertThrows(UnsupportedOperationException.class, () -> gson.toJson(String.class));
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:105:    assertThat(gson.toJson(String.class)).isEqualTo("\"java.lang.String\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:128:    assertThat(gson.toJson(url)).isEqualTo("\"http://google.com/\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:145:    assertThat(gson.toJson(target)).isEqualTo("{}");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:163:    assertThat(gson.toJson(uri)).isEqualTo("\"http://google.com/\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:211:    assertThat(gson.toJson(null, c)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:219:    assertThat(gson.toJson(uuid)).isEqualTo('"' + uuidValue + '"');
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:233:    assertThat(gson.toJson(target)).isEqualTo("\"en\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:246:    assertThat(gson.toJson(target)).isEqualTo("\"fr_CA\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:259:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:275:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:299:    String json = gson.toJson(target);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:317:    assertThat(gson.toJson(new BigInteger("123"), BigInteger.class)).isEqualTo("\"123\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:327:    assertThat(gson.toJson(new BigDecimal("1.1"), BigDecimal.class)).isEqualTo("\"1.1\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:336:    String json = gson.toJson(s);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:339:    json = gson.toJson(s, Set.class);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:350:    String json = gson.toJson(bits);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:362:    String json = gson.toJson(expected);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:390:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:422:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:430:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:438:    String json = gson.toJson(Calendar.getInstance());
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:468:    String json = gson.toJson(cal);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:498:      assertThat(gson.toJson(cal)).isEqualTo(json);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:517:        String json = gson.toJson(date);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:532:    assertThat(new Gson().toJson(date)).isEqualTo("\"" + expectedFormatted + "\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:547:      String json = gson.toJson(date);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:567:    String patternJson = gsonBuilder.create().toJson(date);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:570:    String styleJson = gsonBuilder.setDateFormat(style, style).create().toJson(date);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:585:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:596:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:622:    String json = gson.toJson(now);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:637:      String json = gson.toJson(dates, listOfDates);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:649:    assertThat(gson.toJson(new JsonPrimitive(5), JsonElement.class)).isEqualTo("5");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:650:    assertThat(gson.toJson(new JsonPrimitive(true), JsonElement.class)).isEqualTo("true");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:651:    assertThat(gson.toJson(new JsonPrimitive("foo"), JsonElement.class)).isEqualTo("\"foo\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:652:    assertThat(gson.toJson(new JsonPrimitive('a'), JsonElement.class)).isEqualTo("\"a\"");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:669:    assertThat(gson.toJson(JsonNull.INSTANCE, JsonElement.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:670:    assertThat(gson.toJson(JsonNull.INSTANCE, JsonNull.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:675:    assertThat(gson.toJson(null, JsonElement.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:676:    assertThat(gson.toJson(null, JsonNull.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:685:    assertThat(gson.toJson(array, JsonElement.class)).isEqualTo("[1,2,3]");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:705:    assertThat(gson.toJson(object, JsonElement.class)).isEqualTo("{\"foo\":1,\"bar\":2}");
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:767:    String json = gson.toJson(props);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:783:    String json = gson.toJson(treeSet);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:799:    String json = gson.toJson(sb);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:813:    String json = gson.toJson(sb);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:53:    String json = gson.toJson(new A("bar"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:57:    json = gson.toJson(new User("Inderjeet", "Singh"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:63:    json = gson.toJson(Foo.BAR);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:72:    String json = gson.toJson(new C("bar"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:93:    String json = gson.toJson(new A("abcd"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:108:    String json = gson.toJson(new A("abcd"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:126:    String json = gson.toJson(new A("abcd"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:135:      String json = new Gson().toJson(new ClassWithIncorrectJsonAdapter("bar"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:143:    String json = new Gson().toJson(new B("bar"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:156:    String json = gson.toJson(null, NullableClass.class);
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:159:    json = gson.toJson(new NullableClass());
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:173:    assertThat(gson.toJson(null, WithNullReturningFactory.class)).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:180:    assertThat(gson.toJson(new WithNullReturningFactory<>("b"), stringTypeArg.getType()))
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:182:    assertThat(gson.toJson(null, stringTypeArg.getType())).isEqualTo("null");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:190:    assertThat(gson.toJson(new WithNullReturningFactory<>(2), numberTypeArg.getType()))
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:377:      new Gson().toJson(new D());
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:408:    assertThat(new Gson().toJson(serialized)).isEqualTo("{\"custom\":{\"f\":\"se\"}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:464:    assertThat(new Gson().toJson(serialized)).isEqualTo("{\"custom\":{\"f\":\"se\"}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:525:    assertThat(gson.toJson(serialized)).isEqualTo("{\"custom\":{\"custom\":{\"f\":\"se\"}}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:559:    assertThat(gson.toJson(serialized)).isEqualTo("{\"custom\":{\"f\":\"se\"}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:600:    assertThat(gson.toJson(serialized)).isEqualTo("{\"custom\":{\"f\":{\"custom\":\"se-str\"}}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:650:    assertThat(gson.toJson(serialized)).isEqualTo("{\"custom\":{\"f\":{\"custom\":\"se-str\"}}}");
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:703:    String json = gson.toJson(new WithJsonSerializer());
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:731:    String json = gson.toJson(new WithJsonDeserializer("abc"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:766:    String json = gson.toJson(new CreatedByInstanceCreator());
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:795:    String json = new Gson().toJson(new CreatedByJdkUnsafe());

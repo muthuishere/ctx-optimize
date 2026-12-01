@@ -1,5 +1,5 @@
 {
- "label": "pair1 armB",
+ "label": "MISSING",
  "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair1-armB/84ae88e1-f6da-42e5-a3d4-f50ae6340398.jsonl",
  "subagent_transcripts": 0,
  "session_id": "84ae88e1-f6da-42e5-a3d4-f50ae6340398",
@@ -51,15 +51,29 @@
   "price_source": "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing table, fetched 2026-12-01). The page's footnotes on cache-hit rows were not captured; re-check before quoting dollars publicly.",
   "price_date": "2026-12-01"
  },
+ "prefix_split": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE (prefix cost assumes the prefix was written at the 1h rate once, then read each later turn)",
+  "turns": 10,
+  "prefix_tokens_turn1": 28909,
+  "context_tokens_last_turn": 50334,
+  "context_growth_tokens": 21425,
+  "context_per_turn": [
+   28909,
+   34232,
+   35211,
+   38030,
+   43279,
+   45833,
+   48092,
+   48861,
+   49521,
+   50334
+  ],
+  "prefix_usd": 0.1417
+ },
  "host_reported_cost_usd": {
   "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
   "usd": 0.2590631
  },
- "grade": {
-  "all_pass": true,
-  "score": 21,
-  "score_max": 21,
-  "behaviour_pass": 17,
-  "behaviour_fail": 0
- }
+ "grade": "MISSING"
 }

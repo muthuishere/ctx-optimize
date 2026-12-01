@@ -1,0 +1,10 @@
+change plan: JsonArray.asList  [method]  gson/src/main/java/com/google/gson/JsonArray.java L415-L417
+  sig: public List<JsonElement> asList()
+
+blast radius (depth 2, 2 shown):
+  d1 JsonArray  [class]  via contains
+  d2 JsonArray.java  [file]  via contains
+
+tests to run: none reachable in the graph — check conventions outside this module
+
+confidence: 2 extracted, 0 inferred edges; 0 co-change evidence

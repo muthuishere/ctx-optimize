@@ -1,0 +1,80 @@
+./extras/src/test/java/com/google/gson/typeadapters/PostConstructAdapterFactoryTest.java:47:            Arrays.asList(new Sandwich("white", "cheddar"), new Sandwich("whole wheat", "swiss")));
+./shrinker-test/src/main/java/com/example/Main.java:68:            gson.toJson(Arrays.asList(new ClassWithAdapter(1)), typeTokenSupplier.get().getType()));
+./shrinker-test/src/test/java/com/google/gson/it/ShrinkingIT.java:51:    return Arrays.asList(PROGUARD_RESULT_PATH, R8_RESULT_PATH);
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java:37:    assertThat(map.get("b")).isEqualTo(Arrays.asList(1.0, 2.0, null));
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java:117:    Object b = Arrays.asList(1, 2, null);
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:28:/** Tests for {@link JsonArray#asList()}. */
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:35:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:50:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:61:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:79:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:86:        Arrays.<JsonElement>asList(
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:110:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:111:    list.addAll(Arrays.asList(new JsonPrimitive(2), new JsonPrimitive(3)));
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:114:        Arrays.<JsonElement>asList(
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:137:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:150:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:164:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:175:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:192:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:211:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:232:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/JsonArrayAsListTest.java:242:    List<JsonElement> list = a.asList();
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:51:    truck.passengers = Arrays.asList(new Person("Jesse", 29), new Person("Jodie", 29));
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:68:        .isEqualTo(Arrays.asList(new Person("Jesse", 29), new Person("Jodie", 29)));
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:88:    truck.passengers = Arrays.asList((Person) null);
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:97:    assertThat(truck.passengers).isEqualTo(Arrays.asList((Person) null));
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:104:    truck.passengers = Arrays.asList(new Person("Jesse", 29), new Person("Jodie", 29));
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:116:        .isEqualTo(Arrays.asList(new Person("Jesse", -1), new Person("Jodie", -1)));
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:254:    assertThat(truck.passengers).isEqualTo(Arrays.asList(new Person("Jesse", 30)));
+./gson/src/test/java/com/google/gson/JsonParserParameterizedTest.java:32:    return Arrays.asList(
+./gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:39:    return Arrays.asList(
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:260:    Deque<String> expectedKeys = new ArrayDeque<>(Arrays.asList("foo", "bar", "1", "2"));
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:290:        Arrays.asList(
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:305:        Arrays.asList(
+./gson/src/test/java/com/google/gson/JsonObjectTest.java:327:            Arrays.asList(
+./gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java:169:        .asList()
+./gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java:445:    assertThat(parameterizedType.getActualTypeArguments()).asList().containsExactly(typeVar);
+./gson/src/main/java/com/google/gson/FieldAttributes.java:127:    return Arrays.asList(field.getAnnotations());
+./gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:132:        Arrays.asList(new Integer[][] {{1, 2}, {3, 4}, {5, 6}, {7, 8}, {9, 0}, {10}});
+./gson/src/test/java/com/google/gson/internal/LinkedTreeMapTest.java:245:    assertThat(actualList).isEqualTo(Arrays.asList(expected));
+./gson/src/test/java/com/google/gson/internal/bind/JsonTreeWriterTest.java:325:        Arrays.asList(
+./gson/src/test/java/com/google/gson/internal/GsonTypesTest.java:38:    assertThat(type.getActualTypeArguments()).asList().containsExactly(A.class);
+./gson/src/test/java/com/google/gson/internal/GsonTypesTest.java:56:    assertThat(type.getActualTypeArguments()).asList().containsExactly(A.class);
+./gson/src/test/java/com/google/gson/internal/GsonTypesTest.java:64:    assertThat(type.getActualTypeArguments()).asList().containsExactly(A.class);
+./gson/src/test/java/com/google/gson/internal/bind/JsonTreeReaderTest.java:153:        Arrays.asList(
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:43:    Collection<Integer> ints = Arrays.asList(1, 2, 3, 4, 5);
+./gson/src/test/java/com/google/gson/functional/RawSerializationTest.java:50:    Collection<Foo> foos = Arrays.asList(new Foo(1), new Foo(2));
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:337:        appendObjectsToBuilder(sb, Arrays.asList(typeParameterArray));
+./gson/src/test/java/com/google/gson/functional/TypeVariableTest.java:57:    original.map.put("f", Arrays.asList(6, 7));
+./gson/src/test/java/com/google/gson/ObjectTypeAdapterParameterizedTest.java:33:    return Arrays.asList(
+./gson/src/test/java/com/google/gson/JsonObjectAsMapTest.java:240:        Arrays.<Entry<?, ?>>asList(
+./gson/src/test/java/com/google/gson/functional/PrimitiveTest.java:976:    assertThat(deserialized).isEqualTo(Arrays.asList(true, false, true, false, false));
+./gson/src/test/java/com/google/gson/functional/TreeTypeAdaptersTest.java:60:            Arrays.asList(STUDENT1, STUDENT2));
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:201:    List<String> contents = Arrays.asList("<", ">", "&", "=", "'");
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:212:    List<String> contents = Arrays.asList("<", ">", "&", "=", "'");
+./gson/src/test/java/com/google/gson/MixedStreamTest.java:223:        Arrays.asList(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:337:    String json = gson.toJson(new Gizmo2(Arrays.asList(new Part("Part"))));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:365:          return (T) Arrays.asList(new Part("GizmoPartTypeAdapterFactory"));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:694:    assertThat(deserialized.f).isEqualTo(Arrays.asList(1, 2, 3));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:720:    assertThat(deserialized.f).isEqualTo(Arrays.asList(3, 2, 1));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:723:    String json = gson.toJson(new WithJsonDeserializer(Arrays.asList(4, 5, 6)));
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:739:        return Arrays.asList(3, 2, 1);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:103:    assertThat(target).asList().containsAnyIn(expected);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:117:    assertThat(array).asList().containsExactly((Object) null);
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:139:    assertThat(target).asList().containsExactly("Hello", "World");
+./gson/src/test/java/com/google/gson/functional/ArrayTest.java:153:    assertThat(arrayType).asList().containsExactly("hello");
+./gson/src/test/java/com/google/gson/functional/JsonParserTest.java:139:        .isEqualTo(Arrays.asList("a", null, "b", null, null));
+./gson/src/test/java/com/google/gson/functional/JsonParserTest.java:140:    assertThat(gson.fromJson("[,]", type)).isEqualTo(Arrays.asList(null, null));
+./gson/src/test/java/com/google/gson/functional/JsonParserTest.java:141:    assertThat(gson.fromJson("[a,]", type)).isEqualTo(Arrays.asList("a", null));
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:62:    Collection<Integer> target = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:258:    Collection<Integer> target = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:265:    Collection<?> target = Arrays.asList(bag1, bag1, "test");
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:300:    Collection<? extends Integer> target = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9);
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:347:    assertThat(copy.longs).isEqualTo(Arrays.asList(1L, 3L));
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:362:    assertThat(gson.toJson(Arrays.asList("ab", "cd"), listOfString)).isEqualTo("\"ab;cd\"");
+./gson/src/test/java/com/google/gson/functional/ReadersWritersTest.java:192:    gson.toJson(Arrays.asList("test", 123, true), appendable);
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:636:      List<Date> dates = Arrays.asList(new Date(0));
+./gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java:44:    map.put("a", Arrays.asList(1, 2));
+./gson/src/main/java/com/google/gson/JsonArray.java:34: * interface. A {@code List} view of it can be obtained with {@link #asList()}.
+./gson/src/main/java/com/google/gson/JsonArray.java:415:  public List<JsonElement> asList() {

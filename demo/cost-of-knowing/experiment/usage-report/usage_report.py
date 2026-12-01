@@ -140,6 +140,31 @@ def price_by_model(path, extra_paths, prices):
             "price_source": prices["source"], "price_date": prices["fetched"]}
 
 
+def prefix_split(path, prices):
+    """Fixed prefix vs per-turn growth, main transcript only. Context of a turn = input + cache_read + cache_write tokens
+    as recorded. Prefix P = context of the FIRST assistant message (system prompt, tools, CLAUDE.md, skills, task prompt).
+    Prefix cost = P written once + P re-read on every later turn; everything else is growth + output. COMPUTED from recorded usage."""
+    seen, ctx, model = {}, [], None
+    for d in load(path):
+        if d.get("type") != "assistant":
+            continue
+        m = d.get("message") or {}; u = m.get("usage") or {}
+        if m.get("model") == "<synthetic>" or not m.get("id") or not u:
+            continue
+        if m["id"] not in seen:
+            seen[m["id"]] = len(ctx); ctx.append(0)
+        ctx[seen[m["id"]]] = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+        model = m.get("model")
+    p = prices["models"].get(model)
+    if not ctx or not p:
+        return MISSING
+    P, n = ctx[0], len(ctx)
+    prefix_usd = (P * p["cache_write_1h"] + (n - 1) * P * p["cache_read"]) / 1e6
+    return {"label": "COMPUTED-FROM-ACTUAL-USAGE (prefix cost assumes the prefix was written at the 1h rate once, then read each later turn)",
+            "turns": n, "prefix_tokens_turn1": P, "context_tokens_last_turn": ctx[-1], "context_growth_tokens": ctx[-1] - P,
+            "context_per_turn": ctx, "prefix_usd": round(prefix_usd, 4)}
+
+
 def report(args):
     path = args.transcript or (find_transcript(args.session, args.config_dir) if args.session else None)
     if not path or not os.path.exists(path):
@@ -149,6 +174,7 @@ def report(args):
     a = analyse(path, sub)
     r = {"label": args.label or MISSING, "transcript": path, "subagent_transcripts": len(sub), **a}
     r["cost"] = price_by_model(path, sub, prices)
+    r["prefix_split"] = prefix_split(path, prices)
     hc = a.pop("host_cost", None); r.pop("host_cost", None)
     r["host_reported_cost_usd"] = {"label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
                                    "usd": hc.get("totalCostUSD") if hc else MISSING}
@@ -177,6 +203,7 @@ def md(r):
          "| tool calls | %d | %s |" % (r["tool_calls_total"], ", ".join("%s %d" % kv for kv in r["tool_calls"].items()) or "none"),
          "| cost | %s | %s |" % (r["cost"]["usd"], r["cost"]["label"]),
          "| host-reported cost | %s | %s |" % (r["host_reported_cost_usd"]["usd"], "cross-check"),
+         "| prefix vs growth | %s | context of turn 1 vs last turn |" % (("prefix %d tok, last-turn context %d tok (+%d), prefix cost %s USD" % (r["prefix_split"]["prefix_tokens_turn1"], r["prefix_split"]["context_tokens_last_turn"], r["prefix_split"]["context_growth_tokens"], r["prefix_split"]["prefix_usd"])) if isinstance(r["prefix_split"], dict) else MISSING),
          "| tests | %s | grading script |" % (json.dumps(r["grade"]) if isinstance(r["grade"], dict) else MISSING), "",
          "Tool result bytes returned to the model (bytes, not tokens): " + (", ".join("%s %d in %d results%s" % (k, v["bytes"], v["results"], " (%d with empty content: bytes MISSING)" % v["empty_content_results"] if v["empty_content_results"] else "") for k, v in r["tool_result_bytes"].items()) or MISSING),
          "", "Prices: %s, %s. " % (r["cost"]["price_source"], r["cost"]["price_date"])]

@@ -1,0 +1,108 @@
+Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/ee4bf25321250942.txt
+Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/ee4bf25321250942.txt --from 4 --to 39
+1 |      1	/*
+2 |      2	 * Copyright (C) 2008 Google Inc.
+3 |      3	 *
+...
+40 |     40	import com.google.gson.stream.JsonReader;
+41 |     41	import com.google.gson.stream.JsonToken;
+42 |     42	import com.google.gson.stream.JsonWriter;
+43 |     43	import com.google.gson.stream.MalformedJsonException;
+44 |     44	import java.io.EOFException;
+45 |     45	import java.io.IOException;
+46 |     46	import java.io.Reader;
+47 |     47	import java.io.StringReader;
+48 |     48	import java.io.StringWriter;
+49 |     49	import java.io.Writer;
+50 |     50	import java.lang.reflect.Type;
+51 |     51	import java.math.BigDecimal;
+52 |     52	import java.math.BigInteger;
+53 |     53	import java.text.DateFormat;
+54 |     54	import java.util.ArrayList;
+55 |     55	import java.util.Collections;
+56 |     56	import java.util.HashMap;
+57 |     57	import java.util.List;
+58 |     58	import java.util.Map;
+59 |     59	import java.util.Objects;
+60 |     60	import java.util.concurrent.ConcurrentHashMap;
+61 |     61	import java.util.concurrent.ConcurrentMap;
+...
+413 |    413	   * @deprecated This method by accident exposes an internal Gson class; it might be removed in a
+414 |    414	   *     future version.
+...
+416 |    416	  @Deprecated
+417 |    417	  public Excluder excluder() {
+...
+767 |    767	   * the object itself should not be of a generic type. If the object is of generic type, use {@link
+768 |    768	   * #toJsonTree(Object, Type)} instead.
+769 |    769	   *
+...
+1119 |   1119	   * {@link #fromJson(String, TypeToken)} instead since its return type is based on the {@code
+1120 |   1120	   * TypeToken} and is therefore more type-safe.
+1121 |   1121	   *
+1122 |   1122	   * <p>An exception is thrown if the JSON string has multiple top-level JSON elements, or if there
+1123 |   1123	   * is trailing data. Use {@link #fromJson(JsonReader, Type)} if this behavior is not desired.
+1124 |   1124	   *
+1125 |   1125	   * @param <T> the type of the desired object
+1126 |   1126	   * @param json the string from which the object is to be deserialized
+1127 |   1127	   * @param typeOfT The specific genericized type of src
+1128 |   1128	   * @return an object of type T from the string. Returns {@code null} if {@code json} is {@code
+1129 |   1129	   *     null} or if {@code json} is empty.
+1130 |   1130	   * @throws JsonSyntaxException if json is not a valid representation for an object of type typeOfT
+1131 |   1131	   * @see #fromJson(Reader, Type)
+1132 |   1132	   * @see #fromJson(String, Class)
+1133 |   1133	   * @see #fromJson(String, TypeToken)
+1134 |   1134	   */
+1135 |   1135	  @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
+1136 |   1136	  public <T> T fromJson(String json, Type typeOfT) throws JsonSyntaxException {
+1137 |   1137	    return (T) fromJson(json, TypeToken.get(typeOfT));
+1138 |   1138	  }
+1139 |   1139	
+1140 |   1140	  /**
+1141 |   1141	   * This method deserializes the specified JSON into an object of the specified type. This method
+1142 |   1142	   * is useful if the specified object is a generic type. For non-generic objects, use {@link
+1143 |   1143	   * #fromJson(String, Class)} instead. If you have the JSON in a {@link Reader} instead of a
+1144 |   1144	   * String, use {@link #fromJson(Reader, TypeToken)} instead.
+1145 |   1145	   *
+1146 |   1146	   * <p>An exception is thrown if the JSON string has multiple top-level JSON elements, or if there
+1147 |   1147	   * is trailing data. Use {@link #fromJson(JsonReader, TypeToken)} if this behavior is not desired.
+1148 |   1148	   *
+1149 |   1149	   * @param <T> the type of the desired object
+1150 |   1150	   * @param json the string from which the object is to be deserialized
+1151 |   1151	   * @param typeOfT The specific genericized type of src. You should create an anonymous subclass of
+1152 |   1152	   *     {@code TypeToken} with the specific generic type arguments. For example, to get the type
+1153 |   1153	   *     for {@code Collection<Foo>}, you should use:
+1154 |   1154	   *     <pre>
+1155 |   1155	   * new TypeToken&lt;Collection&lt;Foo&gt;&gt;(){}
+1156 |   1156	   * </pre>
+1157 |   1157	   *
+1158 |   1158	   * @return an object of type T from the string. Returns {@code null} if {@code json} is {@code
+1159 |   1159	   *     null} or if {@code json} is empty.
+1160 |   1160	   * @throws JsonSyntaxException if json is not a valid representation for an object of the type
+1161 |   1161	   *     typeOfT
+1162 |   1162	   * @see #fromJson(Reader, TypeToken)
+...
+1512 |   1512	    }
+1513 |   1513	
+1514 |   1514	    @Override
+1515 |   1515	    public T read(JsonReader in) throws IOException {
+1516 |   1516	      return delegate().read(in);
+1517 |   1517	    }
+1518 |   1518	
+1519 |   1519	    @Override
+1520 |   1520	    public void write(JsonWriter out, T value) throws IOException {
+1521 |   1521	      delegate().write(out, value);
+1522 |   1522	    }
+1523 |   1523	  }
+1524 |   1524	
+1525 |   1525	  @Override
+1526 |   1526	  public String toString() {
+1527 |   1527	    return "{serializeNulls:"
+1528 |   1528	        + serializeNulls
+1529 |   1529	        + ",factories:"
+1530 |   1530	        + factories
+1531 |   1531	        + ",instanceCreators:"
+1532 |   1532	        + constructorConstructor
+1533 |   1533	        + "}";
+1534 |   1534	  }
+1535 |   1535	}

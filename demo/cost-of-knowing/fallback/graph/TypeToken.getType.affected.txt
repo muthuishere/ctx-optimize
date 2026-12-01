@@ -1,0 +1,16 @@
+changing TypeToken.getType impacts 15 nodes (depth 2):
+  d1 ArrayTypeAdapter.create  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 CollectionTypeAdapterFactory.create  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 MapTypeAdapterFactory.create  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 ReflectiveTypeAdapterFactory.getBoundFields  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 TypeToken  [class]  via contains on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 TypeToken.isAssignableFrom  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 TypeTokenTest.testParameterizedFactory  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d1 TypeTokenTest.testTypeTokenTypeVariable  [method]  via calls on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+  d2 ArrayTypeAdapter  [class]  via contains on gson/src/main/java/com/google/gson/internal/bind/ArrayTypeAdapter.java::ArrayTypeAdapter.create
+  d2 CollectionTypeAdapterFactory  [class]  via contains on gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java::CollectionTypeAdapterFactory.create
+  d2 MapTypeAdapterFactory  [class]  via contains on gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.create
+  d2 ReflectiveTypeAdapterFactory  [class]  via contains on gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java::ReflectiveTypeAdapterFactory.getBoundFields
+  d2 ReflectiveTypeAdapterFactory.create  [method]  via calls on gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java::ReflectiveTypeAdapterFactory.getBoundFields
+  d2 TypeToken.java  [file]  via contains on gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken
+  d2 TypeTokenTest  [class]  via contains on gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java::TypeTokenTest.testParameterizedFactory

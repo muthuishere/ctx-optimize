@@ -1,0 +1,3 @@
+changing JsonArray.asList impacts 2 nodes (depth 2):
+  d1 JsonArray  [class]  via contains on gson/src/main/java/com/google/gson/JsonArray.java::JsonArray.asList
+  d2 JsonArray.java  [file]  via contains on gson/src/main/java/com/google/gson/JsonArray.java::JsonArray

@@ -1,0 +1,47 @@
+GsonBuilder.registerTypeAdapter  [method]  gson/src/main/java/com/google/gson/GsonBuilder.java L704-L731
+  sig: public GsonBuilder registerTypeAdapter(Type type, Object typeAdapter)
+  doc: /**
+  doc:    * Configures Gson for custom serialization or deserialization. This method combines the
+  doc:    * registration of an {@link TypeAdapter}, {@link InstanceCreator}, {@link JsonSerializer}, and a
+  doc:    * {@link JsonDeserializer}. It is best used when a single object {@code typeAdapter} implements
+  doc:    * all the required interfaces for custom serialization with Gson. If a type adapter was
+  doc:    * previously registered for the specified {@code type}, it is overwritten.
+  doc:    *
+  doc:    * <p>This registers the type …
+  in: gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder
+  body:
+      @CanIgnoreReturnValue
+      public GsonBuilder registerTypeAdapter(Type type, Object typeAdapter) {
+        Objects.requireNonNull(type);
+        $Gson$Preconditions.checkArgument(
+            typeAdapter instanceof JsonSerializer<?>
+                || typeAdapter instanceof JsonDeserializer<?>
+                || typeAdapter instanceof InstanceCreator<?>
+                || typeAdapter instanceof TypeAdapter<?>);
+    
+        if (isTypeObjectOrJsonElement(type)) {
+          throw new IllegalArgumentException("Cannot override built-in adapter for " + type);
+        }
+    
+        if (typeAdapter instanceof InstanceCreator<?>) {
+          instanceCreators.put(type, (InstanceCreator<?>) typeAdapter);
+        }
+        if (typeAdapter instanceof JsonSerializer<?> || typeAdapter instanceof JsonDeserializer<?>) {
+          TypeToken<?> typeToken = TypeToken.get(type);
+          factories.add(TreeTypeAdapter.newFactoryWithMatchRawType(typeToken, typeAdapter));
+        }
+        if (typeAdapter instanceof TypeAdapter<?>) {
+          @SuppressWarnings({"unchecked", "rawtypes"})
+          TypeAdapterFactory factory =
+              TypeAdapters.newFactory(TypeToken.get(type), (TypeAdapter) typeAdapter);
+          factories.add(factory);
+        }
+        return this;
+      }
+  calls (3):
+    gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.isTypeObjectOrJsonElement
+    gson/src/main/java/com/google/gson/internal/$Gson$Preconditions.java::$Gson$Preconditions.checkArgument
+    gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java::TreeTypeAdapter.newFactoryWithMatchRawType
+  unattributed callers: 8 — call sites write `.registerTypeAdapter(...)` on a receiver whose type this store never established, so they were NOT attributed here.
+    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeAdapter
+    confirm:    grep -rn '\.registerTypeAdapter(' .   # then check each receiver's type

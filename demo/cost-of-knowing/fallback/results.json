@@ -1,0 +1,382 @@
+{
+ "baseline": {
+  "basis": "est_tokens = bytes // 4, an ESTIMATE, not a tokenizer count",
+  "files": {
+   "grep_toJson.txt": {
+    "bytes": 106283,
+    "est_tokens": 26570,
+    "lines": 810
+   },
+   "read_Gson.java.txt": {
+    "bytes": 79204,
+    "est_tokens": 19801,
+    "lines": 1535
+   },
+   "shell_find_ls.txt": {
+    "bytes": 35037,
+    "est_tokens": 8759,
+    "lines": 303
+   },
+   "shell_javac_lint.txt": {
+    "bytes": 2000,
+    "est_tokens": 500,
+    "lines": 41
+   }
+  }
+ },
+ "graph": {
+  "correctness": {
+   "fn": 246,
+   "fp": 4,
+   "method": "file-level callers. Ground truth = files whose code lines contain NAME( outside comments and outside the declaration line, for methods whose simple name is defined exactly once. Graph = source files of 'calls' edges into that method node. Heuristic ground truth: textual, not a compiler.",
+   "methods_with_a_miss": 79,
+   "methods_with_all_callers_found": 217,
+   "of_which_graph_has_any_caller_edge": 122,
+   "overloaded_or_repeated_name_methods": 223,
+   "precision": 0.993,
+   "recall": 0.686,
+   "tp": 538,
+   "unique_name_methods_scored": 296,
+   "worst_misses": [
+    {
+     "extra": [],
+     "graph_files": 13,
+     "hit": 13,
+     "missed": [
+      "examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java",
+      "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+      "extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java"
+     ],
+     "symbol": "TypeToken.getType",
+     "truth_files": 48
+    },
+    {
+     "extra": [],
+     "graph_files": 6,
+     "hit": 6,
+     "missed": [
+      "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+      "extras/src/test/java/com/google/gson/interceptors/InterceptorTest.java",
+      "extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java"
+     ],
+     "symbol": "GsonBuilder.registerTypeAdapter",
+     "truth_files": 34
+    },
+    {
+     "extra": [],
+     "graph_files": 0,
+     "hit": 0,
+     "missed": [
+      "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java",
+      "gson/src/main/java/com/google/gson/GsonBuilder.java",
+      "gson/src/main/java/com/google/gson/internal/$Gson$Types.java"
+     ],
+     "symbol": "TypeToken.isAssignableFrom",
+     "truth_files": 18
+    },
+    {
+     "extra": [],
+     "graph_files": 3,
+     "hit": 3,
+     "missed": [
+      "gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java",
+      "gson/src/test/java/com/google/gson/functional/EnumTest.java",
+      "gson/src/test/java/com/google/gson/functional/ObjectTest.java"
+     ],
+     "symbol": "GsonBuilder.registerTypeHierarchyAdapter",
+     "truth_files": 11
+    },
+    {
+     "extra": [],
+     "graph_files": 16,
+     "hit": 16,
+     "missed": [
+      "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+      "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java",
+      "extras/src/test/java/com/google/gson/interceptors/InterceptorTest.java"
+     ],
+     "symbol": "Gson.getAdapter",
+     "truth_files": 23
+    },
+    {
+     "extra": [],
+     "graph_files": 0,
+     "hit": 0,
+     "missed": [
+      "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+      "extras/src/test/java/com/google/gson/interceptors/InterceptorTest.java",
+      "extras/src/test/java/com/google/gson/typeadapters/PostConstructAdapterFactoryTest.java"
+     ],
+     "symbol": "GsonBuilder.registerTypeAdapterFactory",
+     "truth_files": 7
+    },
+    {
+     "extra": [],
+     "graph_files": 0,
+     "hit": 0,
+     "missed": [
+      "gson/src/test/java/com/google/gson/GsonTest.java",
+      "gson/src/test/java/com/google/gson/functional/FormattingStyleTest.java",
+      "gson/src/test/java/com/google/gson/functional/MapTest.java"
+     ],
+     "symbol": "GsonBuilder.setPrettyPrinting",
+     "truth_files": 7
+    },
+    {
+     "extra": [],
+     "graph_files": 24,
+     "hit": 24,
+     "missed": [
+      "extras/src/test/java/com/google/gson/typeadapters/PostConstructAdapterFactoryTest.java",
+      "gson/src/test/java/com/google/gson/JsonObjectAsMapTest.java",
+      "gson/src/test/java/com/google/gson/functional/ArrayTest.java"
+     ],
+     "symbol": "JsonArray.asList",
+     "truth_files": 31
+    }
+   ]
+  },
+  "queries": [
+   {
+    "affected": {
+     "best_of_3_ms": 15.8,
+     "bytes": 2279,
+     "est_tokens": 569,
+     "lines": 16
+    },
+    "card": {
+     "best_of_3_ms": 15.2,
+     "bytes": 1505,
+     "est_tokens": 376,
+     "lines": 19
+    },
+    "change-plan": {
+     "best_of_3_ms": 16.3,
+     "bytes": 1969,
+     "est_tokens": 492,
+     "lines": 32
+    },
+    "def": "gson/src/main/java/com/google/gson/reflect/TypeToken.java:L166-L168",
+    "grep_callers": {
+     "best_of_3_ms": 9.6,
+     "bytes": 26397,
+     "est_tokens": 6599,
+     "lines": 179
+    },
+    "read_def_slice_only": {
+     "bytes": 53,
+     "est_tokens": 13,
+     "lines": 3
+    },
+    "read_whole_def_file": {
+     "bytes": 16722,
+     "est_tokens": 4180,
+     "lines": 452
+    },
+    "symbol": "TypeToken.getType"
+   },
+   {
+    "affected": {
+     "best_of_3_ms": 15.4,
+     "bytes": 308,
+     "est_tokens": 77,
+     "lines": 3
+    },
+    "card": {
+     "best_of_3_ms": 15.1,
+     "bytes": 2862,
+     "est_tokens": 715,
+     "lines": 47
+    },
+    "change-plan": {
+     "best_of_3_ms": 16.3,
+     "bytes": 463,
+     "est_tokens": 115,
+     "lines": 10
+    },
+    "def": "gson/src/main/java/com/google/gson/GsonBuilder.java:L704-L731",
+    "grep_callers": {
+     "best_of_3_ms": 10.8,
+     "bytes": 21890,
+     "est_tokens": 5472,
+     "lines": 155
+    },
+    "read_def_slice_only": {
+     "bytes": 1178,
+     "est_tokens": 294,
+     "lines": 28
+    },
+    "read_whole_def_file": {
+     "bytes": 42007,
+     "est_tokens": 10501,
+     "lines": 947
+    },
+    "symbol": "GsonBuilder.registerTypeAdapter"
+   },
+   {
+    "affected": {
+     "best_of_3_ms": 17.4,
+     "bytes": 268,
+     "est_tokens": 67,
+     "lines": 3
+    },
+    "card": {
+     "best_of_3_ms": 15.5,
+     "bytes": 1246,
+     "est_tokens": 311,
+     "lines": 21
+    },
+    "change-plan": {
+     "best_of_3_ms": 15.9,
+     "bytes": 406,
+     "est_tokens": 101,
+     "lines": 10
+    },
+    "def": "gson/src/main/java/com/google/gson/JsonArray.java:L415-L417",
+    "grep_callers": {
+     "best_of_3_ms": 10.8,
+     "bytes": 10415,
+     "est_tokens": 2603,
+     "lines": 80
+    },
+    "read_def_slice_only": {
+     "bytes": 96,
+     "est_tokens": 24,
+     "lines": 3
+    },
+    "read_whole_def_file": {
+     "bytes": 14918,
+     "est_tokens": 3729,
+     "lines": 436
+    },
+    "symbol": "JsonArray.asList"
+   }
+  ],
+  "uptime": "17:27  up 4 days,  6:34, 7 users, load averages: 3.36 3.49 3.65"
+ },
+ "image": {
+  "est_tokens_saved_pct": 71.1,
+  "estimator": "ceil(w/28)*ceil(h/28), internal/imgshrink/imgshrink.go EstTokens; an estimate, not the provider's billed count",
+  "original": {
+   "bytes": 81294,
+   "est_tokens": 2691,
+   "file": "/Users/muthuishere/.klark/worktrees/ctx-optimize/demo-cost-of-knowing/demo/cost-of-knowing/fallback/baseline/screenshot-1920x1080.png",
+   "h": 1080,
+   "sha256": "ce2e419ca34546f206add4a51adaf1e9a3b0bbe5f0cccb28eefecf41f040f2e9",
+   "w": 1920
+  },
+  "original_untouched": true,
+  "shrunk": {
+   "bytes": 145680,
+   "est_tokens": 777,
+   "file": "/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/images/ce2e419ca34546f2-1024.png",
+   "h": 576,
+   "under_store": true,
+   "w": 1024
+  }
+ },
+ "text_compression": {
+  "grep_toJson.txt": {
+   "after": {
+    "bytes": 14734,
+    "est_tokens": 3683,
+    "lines": 130
+   },
+   "artifact_identical_to_original": true,
+   "before": {
+    "bytes": 106283,
+    "est_tokens": 26570,
+    "lines": 810
+   },
+   "counts_line_present": false,
+   "hook_rc": 0,
+   "hook_wall_ms": 9.4,
+   "preview_head": [
+    "Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/89551934f47467fb.txt",
+    "Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/89551934f47467fb.txt --from 6 --to 8"
+   ],
+   "preview_lines_kept": 100,
+   "recovery": {
+    "exact": true,
+    "line_no": 406,
+    "original": "./gson/src/test/java/com/google/gson/functional/ArrayTest.java:110:    String json = gson.toJson(array);",
+    "read_lines_output": "406 | ./gson/src/test/java/com/google/gson/functional/ArrayTest.java:110:    String json = gson.toJson(array);"
+   },
+   "saved_bytes_pct": 86.1,
+   "tail_kept": "810 | ./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:795:    String json = new Gson().toJson(new Cr",
+   "tool_shape": "Grep"
+  },
+  "read_Gson.java.txt": {
+   "after": {
+    "bytes": 5592,
+    "est_tokens": 1398,
+    "lines": 108
+   },
+   "artifact_identical_to_original": true,
+   "before": {
+    "bytes": 79204,
+    "est_tokens": 19801,
+    "lines": 1535
+   },
+   "counts_line_present": false,
+   "hook_rc": 0,
+   "hook_wall_ms": 8.4,
+   "preview_head": [
+    "Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/ee4bf25321250942.txt",
+    "Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/ee4bf25321250942.txt --from 4 --to 39"
+   ],
+   "preview_lines_kept": 100,
+   "recovery": {
+    "exact": true,
+    "line_no": 770,
+    "original": "   770\t   * @param src the object for which JSON representation is to be created",
+    "read_lines_output": "770 |    770\t   * @param src the object for which JSON representation is to be created"
+   },
+   "saved_bytes_pct": 92.9,
+   "tail_kept": "1535 |   1535\t}",
+   "tool_shape": "Read"
+  },
+  "shell_find_ls.txt": {
+   "after": {
+    "bytes": 11648,
+    "est_tokens": 2912,
+    "lines": 114
+   },
+   "artifact_identical_to_original": true,
+   "before": {
+    "bytes": 35037,
+    "est_tokens": 8759,
+    "lines": 303
+   },
+   "counts_line_present": false,
+   "hook_rc": 0,
+   "hook_wall_ms": 6.7,
+   "preview_head": [
+    "Original: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/67101ce9d151623e.txt",
+    "Read specific lines: ctx-optimize read-lines /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-demo.RCIhHY/store/artifacts/67101ce9d151623e.txt --from 6 --to 10"
+   ],
+   "preview_lines_kept": 100,
+   "recovery": {
+    "exact": true,
+    "line_no": 153,
+    "original": "-rw-r--r--@ 1 muthuishere  staff  985  1 Dec 17:27 ./gson/src/main/java/com/google/gson/Strictness.java",
+    "read_lines_output": "153 | -rw-r--r--@ 1 muthuishere  staff  985  1 Dec 17:27 ./gson/src/main/java/com/google/gson/Strictness.java"
+   },
+   "saved_bytes_pct": 66.8,
+   "tail_kept": "303 | -rw-r--r--@ 1 muthuishere  staff  1954  1 Dec 17:27 ./extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectio",
+   "tool_shape": "Bash"
+  },
+  "shell_javac_lint.txt": {
+   "after": null,
+   "before": {
+    "bytes": 2000,
+    "est_tokens": 500,
+    "lines": 41
+   },
+   "hook_rc": 0,
+   "hook_wall_ms": 6.5,
+   "note": "hook passed through (no replacement): ",
+   "tool_shape": "Bash"
+  }
+ }
+}

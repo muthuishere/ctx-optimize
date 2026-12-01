@@ -1,0 +1,19 @@
+TypeToken.getType  [method]  gson/src/main/java/com/google/gson/reflect/TypeToken.java L166-L168
+  sig: public final Type getType()
+  doc: /** Gets underlying {@code Type} instance. */
+  in: gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken
+  body:
+      public final Type getType() {
+        return type;
+      }
+  called by (7):
+    gson/src/main/java/com/google/gson/internal/bind/ArrayTypeAdapter.java::ArrayTypeAdapter.create
+    gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java::CollectionTypeAdapterFactory.create
+    gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.create
+    gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java::ReflectiveTypeAdapterFactory.getBoundFields
+    gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.isAssignableFrom
+    gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java::TypeTokenTest.testParameterizedFactory
+    gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java::TypeTokenTest.testTypeTokenTypeVariable
+  unattributed callers: 14 — call sites write `.getType(...)` on a receiver whose type this store never established, so they were NOT attributed here.
+    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.getType
+    confirm:    grep -rn '\.getType(' .   # then check each receiver's type

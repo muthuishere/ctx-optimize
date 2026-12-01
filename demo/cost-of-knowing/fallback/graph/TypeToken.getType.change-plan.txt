@@ -1,0 +1,32 @@
+change plan: TypeToken.getType  [method]  gson/src/main/java/com/google/gson/reflect/TypeToken.java L166-L168
+  sig: public final Type getType()
+
+callers (7):
+  gson/src/main/java/com/google/gson/internal/bind/ArrayTypeAdapter.java::ArrayTypeAdapter.create
+  gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java::CollectionTypeAdapterFactory.create
+  gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.create
+  gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java::ReflectiveTypeAdapterFactory.getBoundFields
+  gson/src/main/java/com/google/gson/reflect/TypeToken.java::TypeToken.isAssignableFrom
+  gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java::TypeTokenTest.testParameterizedFactory
+  gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java::TypeTokenTest.testTypeTokenTypeVariable
+
+blast radius (depth 2, 12 shown):
+  d1 ArrayTypeAdapter.create  [method]  via calls
+  d1 CollectionTypeAdapterFactory.create  [method]  via calls
+  d1 MapTypeAdapterFactory.create  [method]  via calls
+  d1 ReflectiveTypeAdapterFactory.getBoundFields  [method]  via calls
+  d1 TypeToken  [class]  via contains
+  d1 TypeToken.isAssignableFrom  [method]  via calls
+  d2 ArrayTypeAdapter  [class]  via contains
+  d2 CollectionTypeAdapterFactory  [class]  via contains
+  d2 MapTypeAdapterFactory  [class]  via contains
+  d2 ReflectiveTypeAdapterFactory  [class]  via contains
+  d2 ReflectiveTypeAdapterFactory.create  [method]  via calls
+  d2 TypeToken.java  [file]  via contains
+
+tests to run (3):
+  TypeTokenTest.testParameterizedFactory  (gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java)
+  TypeTokenTest.testTypeTokenTypeVariable  (gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java)
+  TypeTokenTest  (gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java)
+
+confidence: 10 extracted, 8 inferred edges; 0 co-change evidence

@@ -1,0 +1,3 @@
+changing GsonBuilder.registerTypeAdapter impacts 2 nodes (depth 2):
+  d1 GsonBuilder  [class]  via contains on gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeAdapter
+  d2 GsonBuilder.java  [file]  via contains on gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder

@@ -1,0 +1,155 @@
+./extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:78:      gsonBuilder.registerTypeAdapter(entry.getKey(), factory);
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:35:      new GsonBuilder().registerTypeAdapter(Date.class, new UtcDateTypeAdapter()).create();
+./extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java:64:        new GsonBuilder().registerTypeAdapter(Date.class, new UtcDateTypeAdapter()).create();
+./extras/src/test/java/com/google/gson/interceptors/InterceptorTest.java:115:            .registerTypeAdapter(
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:102:            .registerTypeAdapter(
+./graal-native-image-test/src/test/java/com/google/gson/native_test/ReflectionTest.java:233:            .registerTypeAdapter(
+./graal-native-image-test/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:161:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:42:            .registerTypeAdapter(AtomicLong.class, new ExceptionTypeAdapter())
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:43:            .registerTypeAdapter(AtomicInteger.class, new AtomicIntegerTypeAdapter())
+./gson/src/test/java/com/google/gson/GsonTypeAdapterTest.java:171:      builder.registerTypeAdapter(Abstract.class, deserializer);
+./gson/src/main/java/com/google/gson/InstanceCreator.java:27: * {@link GsonBuilder#registerTypeAdapter(Type, Object)} method before Gson will be able to use
+./gson/src/main/java/com/google/gson/InstanceCreator.java:72: * Gson gson = new GsonBuilder().registerTypeAdapter(Id.class, new IdInstanceCreator()).create();
+./gson/src/main/java/com/google/gson/InstanceCreator.java:76: * @see GsonBuilder#registerTypeAdapter(Type, Object)
+./gson/src/test/java/com/google/gson/GsonTest.java:128:        original.newBuilder().registerTypeAdapter(int.class, new TestTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/GsonTest.java:483:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTest.java:505:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTest.java:544:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTest.java:566:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTest.java:580:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonTest.java:602:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:133:    miniGson = new GsonBuilder().registerTypeAdapter(Person.class, personNameAdapter).create();
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:196:    Gson gson = new GsonBuilder().registerTypeAdapter(Person.class, typeAdapter).create();
+./gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:219:    gson = new GsonBuilder().registerTypeAdapter(Person.class, typeAdapter.nullSafe()).create();
+./gson/src/test/java/com/google/gson/functional/ExposeFieldsTest.java:44:            .registerTypeAdapter(SomeInterface.class, new SomeInterfaceInstanceCreator())
+./gson/src/main/java/com/google/gson/TypeAdapter.java:92: * builder.registerTypeAdapter(Point.class, new PointAdapter());
+./gson/src/main/java/com/google/gson/TypeAdapter.java:94: * // builder.registerTypeAdapter(Point.class, new PointAdapter().nullSafe());
+./gson/src/main/java/com/google/gson/TypeAdapter.java:255:   * Gson gson = new GsonBuilder().registerTypeAdapter(Foo.class,
+./gson/src/main/java/com/google/gson/TypeAdapter.java:278:   * Gson gson = new GsonBuilder().registerTypeAdapter(Foo.class,
+./gson/src/main/java/com/google/gson/Gson.java:232:   *       through {@link GsonBuilder#registerTypeAdapter(Type, Object)}.
+./gson/src/main/java/com/google/gson/Gson.java:714:   * for some types, see {@link GsonBuilder#registerTypeAdapter(Type, Object)}, our stats factory
+./gson/src/test/java/com/google/gson/internal/bind/Java17ReflectiveTypeAdapterFactoryTest.java:65:            .registerTypeAdapter(UserPrincipal.class, new PrincipalTypeAdapter<>())
+./gson/src/test/java/com/google/gson/internal/bind/Java17ReflectiveTypeAdapterFactoryTest.java:66:            .registerTypeAdapter(GroupPrincipal.class, new PrincipalTypeAdapter<>())
+./gson/src/main/java/com/google/gson/JsonSerializer.java:24: * serializer through {@link com.google.gson.GsonBuilder#registerTypeAdapter(Type, Object)}.
+./gson/src/main/java/com/google/gson/JsonSerializer.java:60: * Gson gson = new GsonBuilder().registerTypeAdapter(Id.class, new IdSerializer()).create();
+./gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:260:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:74:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:118:            .registerTypeAdapter(ptIntegerType, new MyParameterizedTypeAdapter<Integer>())
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:119:            .registerTypeAdapter(ptStringType, new MyParameterizedTypeAdapter<String>())
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:136:            .registerTypeAdapter(ptIntegerType, new MyParameterizedTypeAdapter<Integer>())
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:137:            .registerTypeAdapter(ptStringType, new MyParameterizedTypeAdapter<String>())
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:138:            .registerTypeAdapter(ptStringType, new MyParameterizedTypeInstanceCreator<>(""))
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:139:            .registerTypeAdapter(ptIntegerType, new MyParameterizedTypeInstanceCreator<>(0))
+./gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:170:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/MapTest.java:314:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/MapTest.java:335:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/MapTest.java:540:            .registerTypeAdapter(TestTypes.Base.class, baseTypeAdapter)
+./gson/src/test/java/com/google/gson/functional/MapTest.java:545:    gson = new GsonBuilder().registerTypeAdapter(TestTypes.Base.class, baseTypeAdapter).create();
+./gson/src/test/java/com/google/gson/functional/CircularReferenceTest.java:88:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:373:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:395:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessFilterTest.java:423:            .registerTypeAdapter(
+./gson/src/main/java/com/google/gson/GsonBuilder.java:66: *     .registerTypeAdapter(Id.class, new IdTypeAdapter())
+./gson/src/main/java/com/google/gson/GsonBuilder.java:705:  public GsonBuilder registerTypeAdapter(Type type, Object typeAdapter) {
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:62:    Gson gson = new GsonBuilder().registerTypeAdapter(Boolean.class, booleanAsIntAdapter).create();
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:72:    Gson gson = new GsonBuilder().registerTypeAdapter(boolean.class, booleanAsIntAdapter).create();
+./gson/src/test/java/com/google/gson/OverrideCoreTypeAdaptersTest.java:82:    Gson gson = new GsonBuilder().registerTypeAdapter(String.class, swapCaseStringAdapter).create();
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:49:            .registerTypeAdapter(Base.class, new BaseSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:50:            .registerTypeAdapter(Sub.class, new SubSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:62:            .registerTypeAdapter(Base.class, new BaseSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:63:            .registerTypeAdapter(Sub.class, new SubSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:75:            .registerTypeAdapter(Base.class, new BaseSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:76:            .registerTypeAdapter(Sub.class, new SubSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:89:    Gson gson = new GsonBuilder().registerTypeAdapter(Base.class, new BaseSerializer()).create();
+./gson/src/test/java/com/google/gson/functional/CustomSerializerTest.java:100:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:41:            .registerTypeAdapter(Foo.class, newSerializer("serializer 1"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:42:            .registerTypeAdapter(Foo.class, newSerializer("serializer 2"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:43:            .registerTypeAdapter(Foo.class, newDeserializer("deserializer 1"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:44:            .registerTypeAdapter(Foo.class, newDeserializer("deserializer 2"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:54:            .registerTypeAdapter(Foo.class, newTypeAdapter("type adapter 1"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:55:            .registerTypeAdapter(Foo.class, newTypeAdapter("type adapter 2"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:65:            .registerTypeAdapter(Foo.class, newSerializer("serializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:66:            .registerTypeAdapter(Foo.class, newDeserializer("deserializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:67:            .registerTypeAdapter(Foo.class, newTypeAdapter("type adapter"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:77:            .registerTypeAdapter(Foo.class, newTypeAdapter("type adapter"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:78:            .registerTypeAdapter(Foo.class, newSerializer("serializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:79:            .registerTypeAdapter(Foo.class, newDeserializer("deserializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:90:            .registerTypeAdapter(Foo.class, newSerializer("serializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:91:            .registerTypeAdapter(Foo.class, newDeserializer("deserializer"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:101:            .registerTypeAdapter(Foo.class, newTypeAdapter("type adapter"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:127:            .registerTypeAdapter(Foo.class, newSerializer("non hierarchical"))
+./gson/src/test/java/com/google/gson/functional/TypeAdapterPrecedenceTest.java:128:            .registerTypeAdapter(Foo.class, newDeserializer("non hierarchical"))
+./gson/src/test/java/com/google/gson/functional/GsonVersionDiagnosticsTest.java:46:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:68:        new GsonBuilder().registerTypeAdapter(User.class, new RegisteredUserAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:79:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:128:    gsonBuilder.registerTypeAdapter(ClassWithObjects.class, new ClassWithObjectsSerializer());
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:230:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/NullObjectAndFieldTest.java:250:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ReflectionAccessTest.java:93:              .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:417:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:453:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/ObjectTest.java:501:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TreeTypeAdaptersTest.java:54:    gson = new GsonBuilder().registerTypeAdapter(Id.class, new IdTreeTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/InstanceCreatorTest.java:47:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/InstanceCreatorTest.java:65:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/InstanceCreatorTest.java:88:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/InstanceCreatorTest.java:116:    Gson gson = new GsonBuilder().registerTypeAdapter(listOfStringType, listCreator).create();
+./gson/src/test/java/com/google/gson/functional/InstanceCreatorTest.java:133:    Gson gson = new GsonBuilder().registerTypeAdapter(SortedSet.class, sortedSetCreator).create();
+./gson/src/test/java/com/google/gson/functional/JsonAdapterSerializerDeserializerTest.java:208:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CollectionTest.java:361:    Gson gson = new GsonBuilder().registerTypeAdapter(listOfString, stringListSerializer).create();
+./gson/src/test/java/com/google/gson/functional/UncategorizedTest.java:95:    Gson gson = new GsonBuilder().registerTypeAdapter(Base.class, new BaseTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:64:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:85:    Gson gson = new GsonBuilder().registerTypeAdapter(Base.class, new Deserializer()).create();
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:101:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:114:            .registerTypeAdapter(Base.class, new Deserializer())
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:131:            .registerTypeAdapter(Base.class, new Deserializer())
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:132:            .registerTypeAdapter(Base.class, new Deserializer())
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:149:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:158:            .registerTypeAdapter(Base.class, new Deserializer())
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:176:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java:185:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:50:            .registerTypeAdapter(DataHolder.class, new DataHolderDeserializer())
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:124:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:172:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:192:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:212:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomDeserializerTest.java:233:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:85:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:107:    gsonBuilder.registerTypeAdapter(
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:199:      new GsonBuilder().registerTypeAdapter(type, NULL_TYPE_ADAPTER);
+./gson/src/test/java/com/google/gson/GsonBuilderTest.java:287:              () -> gsonBuilder.registerTypeAdapter(type, NULL_TYPE_ADAPTER));
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:104:    gson = new GsonBuilder().registerTypeAdapter(Class.class, new MyClassTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:120:    gson = new GsonBuilder().registerTypeAdapter(Class.class, new MyClassTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:315:            .registerTypeAdapter(BigInteger.class, new NumberAsStringAdapter(BigInteger.class))
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:325:            .registerTypeAdapter(BigDecimal.class, new NumberAsStringAdapter(BigDecimal.class))
+./gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java:609:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:92:    Gson gson = new GsonBuilder().registerTypeAdapter(A.class, typeAdapter).create();
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:107:    Gson gson = new GsonBuilder().registerTypeAdapter(A.class, serializer).create();
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:125:    Gson gson = new GsonBuilder().registerTypeAdapter(A.class, deserializer).create();
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:545:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:576:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:620:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:634:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnClassesTest.java:762:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:64:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:87:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:134:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:152:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:173:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:197:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:228:    return new GsonBuilder().registerTypeAdapter(Foo.class, new FooTypeAdapter()).create();
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:262:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:279:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:297:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:320:            .registerTypeAdapter(
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:390:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:405:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:419:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:434:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:449:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:463:            .registerTypeAdapter(StringHolder.class, new StringHolderTypeAdapter())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:477:            .registerTypeAdapter(DataHolder.class, new DataHolderSerializer())
+./gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:488:            .registerTypeAdapter(DataHolder.class, new DataHolderDeserializer())
+./gson/src/main/java/com/google/gson/JsonDeserializer.java:24: * this deserializer through {@link GsonBuilder#registerTypeAdapter(Type, Object)}.
+./gson/src/main/java/com/google/gson/JsonDeserializer.java:62: * Gson gson = new GsonBuilder().registerTypeAdapter(Id.class, new IdDeserializer()).create();
+./gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java:87: *   .registerTypeAdapter(Map.class, new MapAsArrayTypeAdapter())
