@@ -1,0 +1,146 @@
+diff --git a/gson/src/main/java/com/google/gson/ToNumberPolicy.java b/gson/src/main/java/com/google/gson/ToNumberPolicy.java
+index 7e9f85d..fe4d0d5 100644
+--- a/gson/src/main/java/com/google/gson/ToNumberPolicy.java
++++ b/gson/src/main/java/com/google/gson/ToNumberPolicy.java
+@@ -109,5 +109,33 @@ public enum ToNumberPolicy implements ToNumberStrategy {
+             "Cannot parse " + value + "; at path " + in.getPreviousPath(), e);
+       }
+     }
++  },
++
++  /**
++   * Using this policy will ensure that numbers will be read as {@link Long} or {@link BigDecimal}
++   * values depending on how JSON numbers are represented: {@code Long} if the JSON number is an
++   * integer that fits in a {@code Long}, or otherwise a {@code BigDecimal} which keeps the digits
++   * as written (for example {@code 1.0} stays {@code 1.0}). Non-finite values accepted by a
++   * {@link JsonReader#isLenient() lenient} reader ({@code NaN}, {@code Infinity}, {@code
++   * -Infinity}) cannot be represented and cause a {@link JsonParseException}.
++   *
++   * @since 2.12.0
++   */
++  LONG_OR_BIG_DECIMAL {
++    @Override
++    public Number readNumber(JsonReader in) throws IOException, JsonParseException {
++      String value = in.nextString();
++      try {
++        return Long.parseLong(value);
++      } catch (NumberFormatException e) {
++        // Not a Long; fall through to BigDecimal
++      }
++      try {
++        return NumberLimits.parseBigDecimal(value);
++      } catch (NumberFormatException e) {
++        throw new JsonParseException(
++            "Cannot parse " + value + "; at path " + in.getPreviousPath(), e);
++      }
++    }
+   }
+ }
+diff --git a/gson/src/main/java/com/google/gson/ToNumberStrategy.java b/gson/src/main/java/com/google/gson/ToNumberStrategy.java
+index bbbd415..feecf9a 100644
+--- a/gson/src/main/java/com/google/gson/ToNumberStrategy.java
++++ b/gson/src/main/java/com/google/gson/ToNumberStrategy.java
+@@ -50,7 +50,7 @@ import java.io.IOException;
+  * </pre>
+  *
+  * <p>To overcome the precision loss, use for example {@link ToNumberPolicy#LONG_OR_DOUBLE} or
+- * {@link ToNumberPolicy#BIG_DECIMAL}.
++ * {@link ToNumberPolicy#LONG_OR_BIG_DECIMAL} or {@link ToNumberPolicy#BIG_DECIMAL}.
+  *
+  * @see ToNumberPolicy
+  * @see GsonBuilder#setObjectToNumberStrategy(ToNumberStrategy)
+diff --git a/gson/src/test/java/com/google/gson/ToNumberPolicyTest.java b/gson/src/test/java/com/google/gson/ToNumberPolicyTest.java
+index d6ce1f7..5d1ca11 100644
+--- a/gson/src/test/java/com/google/gson/ToNumberPolicyTest.java
++++ b/gson/src/test/java/com/google/gson/ToNumberPolicyTest.java
+@@ -124,6 +124,33 @@ public class ToNumberPolicyTest {
+     assertThat(e).hasMessageThat().isEqualTo("Cannot parse not-a-number; at path $");
+   }
+ 
++  @Test
++  public void testLongOrBigDecimal() throws IOException {
++    ToNumberStrategy strategy = ToNumberPolicy.LONG_OR_BIG_DECIMAL;
++    assertThat(strategy.readNumber(fromString("10"))).isEqualTo(10L);
++    assertThat(strategy.readNumber(fromString("-9223372036854775808")))
++        .isEqualTo(Long.MIN_VALUE);
++    assertThat(strategy.readNumber(fromString("9223372036854775807"))).isEqualTo(Long.MAX_VALUE);
++    assertThat(strategy.readNumber(fromString("9223372036854775808")))
++        .isEqualTo(new BigDecimal("9223372036854775808"));
++    assertThat(strategy.readNumber(fromString("10.1"))).isEqualTo(new BigDecimal("10.1"));
++    assertThat(strategy.readNumber(fromString("1.0"))).isEqualTo(new BigDecimal("1.0"));
++    assertThat(strategy.readNumber(fromString("3.141592653589793238462643383279")))
++        .isEqualTo(new BigDecimal("3.141592653589793238462643383279"));
++    assertThat(strategy.readNumber(fromString("1e400"))).isEqualTo(new BigDecimal("1e400"));
++
++    JsonParseException e =
++        assertThrows(
++            JsonParseException.class, () -> strategy.readNumber(fromString("\"not-a-number\"")));
++    assertThat(e).hasMessageThat().isEqualTo("Cannot parse not-a-number; at path $");
++
++    assertThrows(JsonParseException.class, () -> strategy.readNumber(fromStringLenient("NaN")));
++    assertThrows(
++        JsonParseException.class, () -> strategy.readNumber(fromStringLenient("Infinity")));
++    assertThrows(
++        JsonParseException.class, () -> strategy.readNumber(fromStringLenient("-Infinity")));
++  }
++
+   @Test
+   public void testNullsAreNeverExpected() throws IOException {
+     IllegalStateException e =
+@@ -165,6 +192,16 @@ public class ToNumberPolicyTest {
+         .isEqualTo(
+             "Expected a string but was NULL at line 1 column 5 path $\n"
+                 + "See https://github.com/google/gson/blob/main/Troubleshooting.md#adapter-not-null-safe");
++
++    e =
++        assertThrows(
++            IllegalStateException.class,
++            () -> ToNumberPolicy.LONG_OR_BIG_DECIMAL.readNumber(fromString("null")));
++    assertThat(e)
++        .hasMessageThat()
++        .isEqualTo(
++            "Expected a string but was NULL at line 1 column 5 path $\n"
++                + "See https://github.com/google/gson/blob/main/Troubleshooting.md#adapter-not-null-safe");
+   }
+ 
+   private static JsonReader fromString(String json) {
+diff --git a/gson/src/test/java/com/google/gson/functional/ToNumberPolicyFunctionalTest.java b/gson/src/test/java/com/google/gson/functional/ToNumberPolicyFunctionalTest.java
+index d427e71..c6852aa 100644
+--- a/gson/src/test/java/com/google/gson/functional/ToNumberPolicyFunctionalTest.java
++++ b/gson/src/test/java/com/google/gson/functional/ToNumberPolicyFunctionalTest.java
+@@ -21,6 +21,7 @@ import static org.junit.Assert.fail;
+ 
+ import com.google.gson.Gson;
+ import com.google.gson.GsonBuilder;
++import com.google.gson.JsonPrimitive;
+ import com.google.gson.ToNumberPolicy;
+ import com.google.gson.ToNumberStrategy;
+ import com.google.gson.internal.LazilyParsedNumber;
+@@ -101,6 +102,27 @@ public class ToNumberPolicyFunctionalTest {
+     assertThat(gson.fromJson("1e400", BigDecimal.class)).isEqualTo(new BigDecimal("1e400"));
+   }
+ 
++  @Test
++  public void testAsLongsOrBigDecimals() {
++    Gson gson =
++        new GsonBuilder()
++            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_BIG_DECIMAL)
++            .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_BIG_DECIMAL)
++            .create();
++    assertThat(gson.fromJson("null", Object.class)).isEqualTo(null);
++    assertThat(gson.fromJson("10", Object.class)).isEqualTo(10L);
++    assertThat(gson.fromJson("10.0", Object.class)).isEqualTo(new BigDecimal("10.0"));
++    assertThat(gson.fromJson("1e400", Object.class)).isEqualTo(new BigDecimal("1e400"));
++    assertThat(gson.fromJson("null", Number.class)).isEqualTo(null);
++    assertThat(gson.fromJson("10", Number.class)).isEqualTo(10L);
++    assertThat(gson.fromJson("10.0", Number.class)).isEqualTo(new BigDecimal("10.0"));
++    assertThat(gson.fromJson("9223372036854775808", Number.class))
++        .isEqualTo(new BigDecimal("9223372036854775808"));
++    assertThat(gson.fromJson(new JsonPrimitive(10), Object.class)).isEqualTo(10L);
++    assertThat(gson.fromJson(new JsonPrimitive(new BigDecimal("10.0")), Number.class))
++        .isEqualTo(new BigDecimal("10.0"));
++  }
++
+   @Test
+   public void testAsListOfLongsOrDoubles() {
+     Gson gson =

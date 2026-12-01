@@ -1,0 +1,7 @@
+ M gson/src/main/java/com/google/gson/ToNumberPolicy.java
+ M gson/src/main/java/com/google/gson/ToNumberStrategy.java
+ M gson/src/test/java/com/google/gson/ToNumberPolicyTest.java
+ M gson/src/test/java/com/google/gson/functional/ToNumberPolicyFunctionalTest.java
+?? .ctxoptimize/
+?? AGENTS.md
+?? CLAUDE.md

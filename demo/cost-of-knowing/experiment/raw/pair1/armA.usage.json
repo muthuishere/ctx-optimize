@@ -1,0 +1,65 @@
+{
+ "label": "pair1 armA",
+ "transcript": "/Users/muthuishere/.claude-cys/projects/-Users-muthuishere-ctxo-ab-exp-wt-pair1-armA/27a39a6e-7fb9-406d-a619-eb65dcbd44c8.jsonl",
+ "subagent_transcripts": 0,
+ "session_id": "27a39a6e-7fb9-406d-a619-eb65dcbd44c8",
+ "turns_deduped_assistant_messages": 7,
+ "tokens": {
+  "input": 14,
+  "output": 4796,
+  "cache_read": 235945,
+  "cache_write": 34324,
+  "cache_write_5m": 0,
+  "cache_write_1h": 34324
+ },
+ "cache_write_split_recorded": true,
+ "tool_calls": {
+  "Bash": 6
+ },
+ "tool_calls_total": 6,
+ "tool_result_bytes": {
+  "Bash": {
+   "results": 6,
+   "bytes": 21670,
+   "empty_content_results": 0
+  }
+ },
+ "wall_seconds": 31.05399990081787,
+ "first_ts": 1796126100.375,
+ "last_ts": 1796126131.429,
+ "models": {
+  "claude-sonnet-5-5": 7
+ },
+ "tokens_per_model": {
+  "claude-sonnet-5-5": {
+   "input": 14,
+   "output": 4796,
+   "cache_read": 235945,
+   "cache_write": 34324
+  }
+ },
+ "raw_lines": 66,
+ "cost": {
+  "label": "COMPUTED-FROM-ACTUAL-USAGE",
+  "usd": 0.2089,
+  "per_model": {
+   "claude-sonnet-5-5": {
+    "priced": true,
+    "usd": 0.2088785
+   }
+  },
+  "price_source": "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing table, fetched 2026-12-01). The page's footnotes on cache-hit rows were not captured; re-check before quoting dollars publicly.",
+  "price_date": "2026-12-01"
+ },
+ "host_reported_cost_usd": {
+  "label": "HOST-REPORTED (Claude Code cost-state line; a cross-check, not our computation)",
+  "usd": 0.2088785
+ },
+ "grade": {
+  "all_pass": true,
+  "score": 21,
+  "score_max": 21,
+  "behaviour_pass": 17,
+  "behaviour_fail": 0
+ }
+}

@@ -1,0 +1,99 @@
+no config — bootstrapping as a MULTI-MODULE repo (6 modules found; edit .ctxoptimize/config.json to curate):
+6 modules found (depth 5):
+  extras                                             (pom.xml)
+  graal-native-image-test                            (pom.xml)
+  gson                                               (pom.xml)
+  metrics                                            (pom.xml)
+  proto                                              (pom.xml)
+  shrinker-test                                      (pom.xml)
+.ctxoptimize/config.json written: 6 modules — the list is yours now (edit, add, prune)
+store ready: /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB
+.ctxoptimize/ scaffolded — commit it (config.json + instructions.md + adapters/)
+agent pointer written to CLAUDE.md + AGENTS.md — commit these too; they make agent CLIs use the store unprompted
+no local store and no remote.pull declared — gathering from source:
+gathering 7 modules (jobs=8)…
+  → graal-native-image-test
+  → .
+  → metrics
+  → proto
+  → extras
+  → shrinker-test
+  → gson
+[1/7] shrinker-test
+[2/7] proto
+[3/7] .
+[4/7] graal-native-image-test
+[5/7] metrics
+[6/7] extras
+[7/7] gson
+== extras
+code: 196 nodes, 335 edges
+manifests: 4 nodes, 4 edges
+deplink: 1 resolves_to edges
+added 207 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/extras
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== graal-native-image-test
+code: 80 nodes, 90 edges
+manifests: 5 nodes, 5 edges
+deplink: 1 resolves_to edges
+added 92 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/graal-native-image-test
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== gson
+code: 3737 nodes, 11628 edges
+manifests: 14 nodes, 14 edges
+deplink: 3 resolves_to edges
+boundaries: 2 ports, 2 edges
+added 3761 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/gson
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== metrics
+code: 107 nodes, 140 edges
+manifests: 4 nodes, 4 edges
+deplink: 7 resolves_to edges
+added 118 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/metrics
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== proto
+code: 91 nodes, 130 edges
+manifests: 7 nodes, 7 edges
+deplink: 10 resolves_to edges
+added 105 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/proto
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== shrinker-test
+code: 165 nodes, 254 edges
+manifests: 8 nodes, 8 edges
+added 181 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/shrinker-test
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== .
+code: 32 nodes, 35 edges
+manifests: 3 nodes, 9 edges
+added 265 nodes → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB
+wiki: skipped — the graph is the query source; build it any time with `ctx-optimize wiki`
+== navigator
+6 modules → /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB/navigator.md
+up: store ready — try: ctx-optimize query "<2-4 terms>"
+input-compress text = on  (project: /Users/muthuishere/ctxo-ab-exp/wt/pair1-armB/.ctxoptimize/config.json — commit it)
+input-compress image = on  (project: /Users/muthuishere/ctxo-ab-exp/wt/pair1-armB/.ctxoptimize/config.json — commit it)
+claude   compress (PostToolUse, all tools): ✓ installed (/Users/muthuishere/ctxo-ab-exp/cfg/pair1-B/home/.claude/settings.json)
+claude   image shrink (PreToolUse, Read): ✓ installed (/Users/muthuishere/ctxo-ab-exp/cfg/pair1-B/home/.claude/settings.json)
+devin    compress (PostToolUse, all tools): ✓ installed (/Users/muthuishere/ctxo-ab-exp/cfg/pair1-B/xdg/devin/config.json)
+devin    image shrink (PreToolUse, read): ✓ installed (/Users/muthuishere/ctxo-ab-exp/cfg/pair1-B/xdg/devin/config.json)
+host     compress (PostToolUse, all tools): ✓ installed (host config)
+host     image shrink (PreToolUse, read): ✓ installed (host config)
+instructions = ALL
+skills = ALL
+hooks = ALL
+input-compress text = on  (project)
+input-compress image = on  (project)
+output_delegation = off
+input-compress audit = off
+all = off
+store-max-mb = 5120
+store-auto-prune = on
+global: /Users/muthuishere/ctxo-ab-exp/store/pair1-B/config.json
+project: /Users/muthuishere/ctxo-ab-exp/wt/pair1-armB/.ctxoptimize/config.json
+store:  /Users/muthuishere/ctxo-ab-exp/store/pair1-B/gson-origin--wt-pair1-armB
+nodes:  265
+edges:  321
+remote: (none)
+fresh:  ✓ up to date with git HEAD
+index:  ✓ lookups use the index
+switches: input-compress-text=on input-compress-image=on output_delegation=off input-compress-audit=off  (audit off: no numbers are collected — ctx-optimize config input-compress audit on)

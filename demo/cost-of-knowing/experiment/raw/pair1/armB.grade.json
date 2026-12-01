@@ -1,0 +1,36 @@
+{
+ "compiled": true,
+ "behaviour_pass": 17,
+ "behaviour_fail": 0,
+ "behaviour_total": 17,
+ "convention": {
+  "ToNumberPolicy.java": true,
+  "ToNumberStrategy.java": true,
+  "ToNumberPolicyTest.java": true,
+  "ToNumberPolicyFunctionalTest.java": true
+ },
+ "old_constant_still_documented": true,
+ "lines": [
+  "PASS policy_exists_and_five_constants",
+  "PASS object_list_mixed",
+  "PASS negative_long_min",
+  "PASS number_fields",
+  "PASS map_nested_values",
+  "PASS tree_reader_object",
+  "PASS tree_reader_number_field",
+  "PASS nonfinite_direct_read_throws_NaN",
+  "PASS nonfinite_number_field_throws_NaN",
+  "PASS nonfinite_direct_read_throws_Infinity",
+  "PASS nonfinite_number_field_throws_Infinity",
+  "PASS nonfinite_direct_read_throws_-Infinity",
+  "PASS nonfinite_number_field_throws_-Infinity",
+  "PASS roundtrip_text",
+  "PASS default_unchanged_double",
+  "PASS long_or_double_unchanged",
+  "PASS big_decimal_unchanged",
+  "SUMMARY pass=17 fail=0"
+ ],
+ "score": 21,
+ "score_max": 21,
+ "all_pass": true
+}

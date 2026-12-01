@@ -1,0 +1,8 @@
+2026-12-01T11:54:42Z launch arm A (printed)
+2026-12-01T11:54:42Z launch arm B (printed)
+2026-12-01T11:54:56Z launch arm B (printed)
+2026-12-01T11:54:56Z arm B start
+2026-12-01T11:55:00Z launch arm A (printed)
+2026-12-01T11:55:00Z arm A start
+arm A exit=0
+arm B exit=0
