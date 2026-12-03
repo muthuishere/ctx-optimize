@@ -100,6 +100,7 @@ run_case() { # host arrival tech
   mkdir -p "$dir" "$ev"; (cd "$dir" && git init -q 2>/dev/null)
   local sz=1920x1080; [ "$tech" = base_small ] && sz=800x400
   magick -size $sz xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$RANDOM" "$dir/img.png"
+  case $tech in pre_card*) magick "$dir/img.png" -fill red -draw "circle 200,200 260,260" "$dir/img.png";; esac
   magick "$dir/img.png" -resize 50% "$WORK/half-$name.png"; echo "not an image" > "$WORK/garbage.txt"
   case $tech in base|base_small|clip_resize|product) mode=none;; esac
   CSET="$WORK/claude-settings.json"; DSET="$WORK/devin-cfg.json"
@@ -120,6 +121,10 @@ run_case() { # host arrival tech
             if [ "$tech" = clip_resize ]; then set_clip_png "$WORK/half-$name.png"; else set_clip_png "$dir/img.png"; fi
             k pane send-keys "$P" ctrl+v >/dev/null; sleep 2;;
   esac
+  case $tech in
+    pre_card)     prompt="Use your read tool on $dir/img.png and reply with the code written in it, briefly.";;
+    pre_card_vis) prompt="Use your read tool on $dir/img.png and tell me the colour of the circle in it, briefly.";;
+  esac
   local leftover=n/a
   if [ "$tech" = swap_kill ]; then
     kprompt "$P" "$prompt"
@@ -134,6 +139,7 @@ run_case() { # host arrival tech
   fi
   local after; after=$(fsig "$dir/img.png")
   if [ "$host" = claude ]; then DIMS=$(python3 "$HERE/dims.py" claude "$sid"); else DIMS=$(python3 "$HERE/dims.py" devin "$dir"); fi
+  case $tech in pre_card*) { echo "== $name"; k agent read "$P" --lines 25 2>/dev/null | tail -15; } >> "$OUT.answers.txt";; esac
   k agent prompt "$P" /exit >/dev/null 2>&1; sleep 2
   ORIG=$(magick identify -format "%wx%h" "$WORK/cases/$name/img.png") HOST=$host ARR=$arrival TECH=$tech BEFORE=$before AFTER=$after LEFT=$leftover DIMS="$DIMS" EVF="$ev/events.ndjson" python3 - >> "$RES" <<'PY'
 import json, os
@@ -149,6 +155,10 @@ PY
   log "done $name"
 }
 
+if [ -n "${CARD_ONLY:-}" ]; then
+  for host in claude devin; do run_case $host tool pre_card; run_case $host tool pre_card_vis; done
+  python3 "$HERE/matrix.py" "$RES" | tee "$OUT.md"; log "answers: $OUT.answers.txt"; exit 0
+fi
 for host in claude devin; do
   run_case $host tool product; run_case $host atpath product  # real product hook: expect 1024x576 (ADR 55)
   for t in base base_small pre_subst post_text pre_deny swap swap_fail swap_kill; do run_case $host tool $t; done

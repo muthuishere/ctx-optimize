@@ -34,7 +34,7 @@ def state(p):
 
 ti = d.get("tool_input") or {}
 fp = ti.get("file_path") or ti.get("path") or ""
-target = fp if fp.lower().endswith(".png") else ""
+target = fp if fp.lower().endswith((".png", ".md")) and (fp.lower().endswith(".png") or "/card/" in fp) else ""
 if ev == "UserPromptSubmit":
     m = re.search(r"@(\S+\.png)", d.get("prompt", ""))
     if m: target = m.group(1)
@@ -53,6 +53,32 @@ def restore_all():
     json.dump(m, open(MAN, "w"))
 
 out = None
+CARDDIR = CASE + "/card"
+if ev == "PreToolUse" and MODE.startswith("pre_card") and target and not os.path.abspath(target).startswith(CARDDIR):
+    # spike for ADR 56 card + variant menu: OCR first, the model picks the pixels. Dev-only, uses aos + magick.
+    import subprocess, math
+    os.makedirs(CARDDIR, exist_ok=True)
+    w, h = [int(x) for x in ihdr(target).split("x")]
+    env = dict(os.environ, AOS_NO_SKILL_AUTOINSTALL="1")
+    raw_ocr = subprocess.run(["aos", "ocr", target, "--json"], capture_output=True, text=True, env=env).stdout
+    lines = json.loads(raw_ocr[raw_ocr.find("["):] or "[]")
+    tok = lambda a, b: math.ceil(a / 28) * math.ceil(b / 28)
+    minh = min([l["h"] for l in lines] or [h])
+    rec = max(25, min(100, math.ceil(100 * 14 / minh)))
+    menu = []
+    for pct, gray in sorted({(25, True), (50, False), (100, False), (rec, False)}, key=lambda v: (v[0], not v[1])):
+        vw, vh = max(28, round(w * pct / 100 / 28) * 28), max(28, round(h * pct / 100 / 28) * 28)
+        p = target if pct == 100 else "%s/v%d%s.png" % (CARDDIR, pct, "-gray" if gray else "")
+        if pct != 100:
+            subprocess.run(["magick", target, "-resize", "%dx%d!" % (vw, vh)] + (["-colorspace", "Gray"] if gray else []) + [p], check=True)
+        else: vw, vh = w, h
+        menu.append("- %3d%%%s  %dx%d%s  ~%d tokens  %s" % (pct, " (recommended)" if pct == rec else "", vw, vh, " gray" if gray else "", tok(vw, vh), p))
+    card = "image: %s  %dx%d  %d bytes  (OCR: aos, %d lines)\n--- this is the COMPLETE text in the image, read by OCR; answer text questions from it ---\n%s\n--- the pixels: Read ONE of these only if the text above is not enough (colours, layout, shapes) ---\n%s\n" % (
+        target, w, h, os.path.getsize(target), len(lines), "\n".join(l["text"] for l in lines) or "(no text found)", "\n".join(menu))
+    cp = CARDDIR + "/card.md"; open(cp, "w").write(card)
+    ni = dict(ti, file_path=cp)
+    if "path" in ti: ni["path"] = cp
+    out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": ni}}; actions.append("card")
 tool_ev = ev in ("PreToolUse", "PostToolUse", "PostToolUseFailure")
 if ev == "PreToolUse" and target:
     if MODE == "pre_subst":
