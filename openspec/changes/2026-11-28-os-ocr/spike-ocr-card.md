@@ -1,6 +1,6 @@
 # Spike: OCR card + variant menu (ADR 56, 2026-12-03)
 
-Run: `CARD_ONLY=1 bash e2e/images/run.sh` (klark session ctx-optimize0test, branch spike/image-ocr-card). Hook: e2e/images/hook.py mode `pre_card`. It runs `aos ocr --json` (0.56 s on a 1920x1080 PNG), makes 25% gray, 25%, 50% and recommended variants with magick, writes card.md, and rewrites the Read to it. Variant paths pass through. Image: 1920x1080 with the text "IMG-NNNN" and a red circle.
+Run: `CARD_ONLY=1 bash e2e/images/run.sh` (**ran in klark session muthuoss, NOT ctx-optimize0test**: this shell had KLARK_SESSION=muthuoss exported, and run.sh honours it. The results stand; the session rule was broken. Later runs pin KLARK_SESSION=ctx-optimize0test. branch spike/image-ocr-card). Hook: e2e/images/hook.py mode `pre_card`. It runs `aos ocr --json` (0.56 s on a 1920x1080 PNG), makes 25% gray, 25%, 50% and recommended variants with magick, writes card.md, and rewrites the Read to it. Variant paths pass through. Image: 1920x1080 with the text "IMG-NNNN" and a red circle.
 
 | host | question | what happened | answer | pixels stored |
 |---|---|---|---|---|

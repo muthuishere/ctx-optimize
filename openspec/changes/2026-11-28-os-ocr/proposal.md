@@ -2,6 +2,42 @@
 
 Status: ACCEPTED 2026-12-03 (owner: "cool so we are good to start"; WSL must use Windows OCR). Earlier: DRAFT, waiting for the owner's yes. Owner direction 2026-11-28: "no need aos, we need to build similar like how aos reads" (operating-system OCR, no tesseract, no aos dependency).
 
+## FINAL SPEC (2026-12-03): this section wins over everything below it, which is history
+1. **Engine.** Import `github.com/muthuishere/aos/ocr` v0.21.0 as a Go library. Rejected: exec'ing the OS commands, pinning v0.20.0, and requiring aos on macOS/Windows.
+   - Measured: CGO_ENABLED=0 builds work on darwin/windows/linux; +214 KB to the main binary; no start-up cost (`ctx-optimize version` x20: 85.2 ms without the import vs 75.7 ms with it, i.e. noise).
+   - Every release target (incl. linux/arm64, windows/arm64) must build in `task ci`.
+2. **Keys** (global + project, like the rest of compress.*). `compress.image_ocr` is dropped; `image_mode` replaces it.
+   - `compress.image_mode = off | shrink | ocr`. Default: shrink when image compression is on. ocr stays OPT-IN until the 20-screenshot A/B.
+   - `compress.image_ocr_engine = auto | os | command`. auto = OS (macOS, Windows, **WSL → Windows OCR**), else command, else shrink.
+   - `compress.image_ocr_command` (template, {{file}} passed as one argv element, no shell)
+   - `compress.image_ocr_format = text | json | tesseract-tsv`
+   - `compress.image_ocr_timeout_ms` (default 5000)
+   - `compress.image_variants = 25,50` (+ recommended + full)
+   - `compress.image_small_floor = 25`
+   - `compress.image_gray = ` (empty = none)
+3. **Card.** A template (embedded default per host: claude, devin) that the user can override at `<store-root>/image-card.md` and `.ctxoptimize/image-card.md`.
+   - Placeholders: {{path}} {{dims}} {{bytes}} {{engine}} {{ocr_text}} {{variants}} {{recommended}}. An unknown placeholder fails at config time.
+   - The default says that the OCR is the complete text, and to read a copy only for colours/layout or when exact characters matter.
+   - OCR words/lines smaller than ~8 px or below confidence (when the engine gives one) are dropped (ocrs/tesseract read shapes as letters).
+4. **Variants.** All of them are files in `<store-root>/artifacts/images/`, **including full** (a copy of the original; a hard link where possible).
+   - The hook passes through any read inside that folder.
+   - **The card never lists the original's own path**: reading it would redirect to the card again (the loop seen in the Windows run: two card reads in a row).
+   - Recommended = smallest scale where min OCR line height ≥ 14 px, clamped to [floor, 100], rounded to multiples of 28 px, merged with an equal menu entry.
+5. **WSL (owner, 2026-12-03: "wsl must use Windows OCR").** The aos/ocr package detects WSL and runs aos.exe ≥ v0.20.0 through interop.
+   - A missing or too-old aos.exe (no `ocr` command) → `ocr-check` names the problem and the install line for Windows; the hook falls back to shrink.
+   - `install-ocr.sh` on WSL installs nothing and points at ocr-check (`OCR_FORCE_TESSERACT=1` overrides).
+   - NOT YET VERIFIED on a real WSL: the only Windows PC (muthukumara7b6b) has no WSL installed, and the aos.exe on it are 0.5.0/0.17.0, both without ocr.
+6. **Linux.** tesseract through `scripts/install-ocr.sh` (sets command + format, then runs ocr-check).
+7. **New verbs.**
+   - `ctx-optimize image card <file>` prints the rendered card
+   - `ctx-optimize config input-compress image ocr-check` runs the engine on an embedded sample, then prints engine, ms, text and any problem
+8. **Logging.** One compress.ndjson line per image: mode, engine, ms, OCR lines, recommended %, card size. A later read of a variant is logged with its %.
+9. **Done means:**
+   - `task ci` green, `task golden` untouched
+   - a real-host e2e (Claude haiku + Devin free) in klark session **ctx-optimize0test**: code question answered from the card, colour question answered from a variant, a "full" request reaching full resolution without a loop
+   - the Windows Claude run through agentbus
+   - WSL once one exists
+
 ## How aos does it (read from source, ~/muthu/gitworkspace/aos)
 - macOS: internal/engine/adapter/darwin/ocr.go. Uses cgo and the objc runtime: VNImageRequestHandler plus VNRecognizeTextRequest (accurate, language correction), lines and words with boxes. It OCRs a screen capture (CGWindowListCreateImage); for us the input is a CGImage from a FILE instead.
 - Windows: internal/engine/adapter/windows/find.go. Pure Go WinRT COM against Windows.Media.Ocr.OcrEngine (in-box since Windows 10). No cgo.

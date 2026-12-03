@@ -13,8 +13,10 @@ case "$(uname -s)" in
   Linux) ;;
   *) say "unsupported OS $(uname -s); on Windows nothing is needed"; exit 1 ;;
 esac
-if grep -qi microsoft /proc/version 2>/dev/null; then
-  say "WSL detected: OCR can use Windows OCR through aos.exe instead; installing tesseract anyway."
+if grep -qi microsoft /proc/version 2>/dev/null && [ -z "${OCR_FORCE_TESSERACT:-}" ]; then
+  say "WSL detected: ctx-optimize uses WINDOWS OCR here (through aos.exe on the Windows side); nothing to install in Linux."
+  say "check it with: ctx-optimize config input-compress image ocr-check   (OCR_FORCE_TESSERACT=1 to install tesseract anyway)"
+  exit 0
 fi
 
 if command -v tesseract >/dev/null 2>&1; then
@@ -45,9 +47,10 @@ for l in $LANGS; do
 done
 
 if command -v ctx-optimize >/dev/null 2>&1; then
-  ctx-optimize config input-compress image ocr-engine command >/dev/null 2>&1 \
+  ctx-optimize config compress.image_ocr_command "tesseract {{file}} - tsv" >/dev/null 2>&1 \
+    && ctx-optimize config compress.image_ocr_format tesseract-tsv >/dev/null 2>&1 \
     && ctx-optimize config input-compress image ocr-check \
-    || say "ctx-optimize is older than image OCR; set it later with: ctx-optimize config input-compress image ocr-engine command"
+    || say "ctx-optimize is older than image OCR; after upgrading run: ctx-optimize config input-compress image ocr-check"
 else
   say "done. Install ctx-optimize, then run: ctx-optimize config input-compress image ocr-check"
 fi
