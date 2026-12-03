@@ -155,6 +155,54 @@ PY
   log "done $name"
 }
 
+# --- ADR 56: the PRODUCT hook in image-mode ocr, real hosts. One store per case; rows come from the product's own compress.ndjson.
+OCRRES="$OUT.ocr.ndjson"; : > "$OCRRES"
+run_ocr_case() { # host kind(code|color|full)
+  local host=$1 kind=$2 name="$1-ocr-$2"
+  echo "$name" | grep -Eq -e "$CASES" || return 0
+  local dir="$WORK/cases/$name" ev="$WORK/ev/$name" st="$WORK/store-$name" code=$((RANDOM + 1000)) sid cfg key base
+  mkdir -p "$dir" "$ev" "$st"; (cd "$dir" && git init -q 2>/dev/null)
+  magick -size 1920x1080 xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$code" \
+    -fill red -draw "circle 200,200 260,260" "$dir/img.png"
+  ctxo_cell "$name"; ctxo_store_check "$st" || return
+  for kv in "on" "audit on" "image-mode ocr"; do # image + text on, measurement rows on, OCR mode on, all in THIS case's store
+    ctxo_run "$st" "$WORK/home" "$WORK/xdg" "$WORK/bin/ctx-optimize" config input-compress $kv >>"$WORK/ocr-config.log" 2>&1 || { log "config $kv failed"; cat "$WORK/ocr-config.log"; return; }
+  done
+  sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$WORK/devin-cfg-product.json" "$cfg"
+  CSET="$WORK/claude-settings-product.json"; key=$sid; [ "$host" = devin ] && key=$cfg
+  local before; before=$(fsig "$dir/img.png")
+  local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=none" --env "IMG_SUBST=" --env "IMG_HOST=$host" --env "PATH=$PRODPATH" --env "CTX_OPTIMIZE_STORE=$st"; P=$NP
+  [ -n "$P" ] || { log "SKIP $name (no pane)"; return; }
+  start_agent "$P" "$host" "$key"
+  local prompt
+  case $kind in
+    code)  prompt="Use your read tool on $dir/img.png and reply with the code written in it, briefly.";;
+    color) prompt="Use your read tool on $dir/img.png and tell me the colour of the circle in it, briefly.";;
+    full)  prompt="Use your read tool on $dir/img.png. Then read the full-resolution version of it and reply with the code written in it, briefly.";;
+  esac
+  kprompt "$P" "$prompt" --wait --timeout 180000
+  wait_event "$ev/events.ndjson" '"ev": "Stop"' 30
+  if [ "$host" = claude ]; then DIMS=$(python3 "$HERE/dims.py" claude "$sid"); else DIMS=$(python3 "$HERE/dims.py" devin "$dir"); fi
+  k agent read "$P" --lines 60 2>/dev/null > "$WORK/answer-$name.txt"; { echo "== $name"; tail -20 "$WORK/answer-$name.txt"; } >> "$OUT.answers.txt"
+  k agent prompt "$P" /exit >/dev/null 2>&1; sleep 2
+  base=1920; [ "$host" = devin ] && base=1344 # smallest width that still counts as full resolution (Devin caps what it stores itself)
+  python3 "$HERE/ocr_assert.py" "$host" "$kind" "$st" "$code" "$WORK/answer-$name.txt" "$DIMS" "$base" >> "$OCRRES" || true
+  [ "$(fsig "$dir/img.png")" = "$before" ] || log "FAIL $name: the user's image changed"
+  log "done $name: $(tail -1 "$OCRRES")"
+}
+ocr_table() { python3 - "$OCRRES" <<'PY'
+import json, sys
+print("| host | case | verdict | card rows | variants read | stored dims | OCR lines | recommended % | engine | OCR ms | failures |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
+for l in open(sys.argv[1]):
+    r = json.loads(l)
+    print("| %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s |" % (r["host"], r["case"], "PASS" if r["pass"] else "FAIL", r["card_rows"], r["variants_read"], r["stored_dims"], r["ocr_lines"], r["rec_pct"], r["engine"], r["ms"], "; ".join(r["fails"]) or "-"))
+PY
+}
+if [ -n "${OCR_ONLY:-}" ]; then
+  for host in claude devin; do for kind in code color full; do run_ocr_case $host $kind; done; done
+  ocr_table | tee "$OUT.ocr.md"; log "ocr results: $OUT.ocr.md (rows: $OCRRES, answers: $OUT.answers.txt)"; exit 0
+fi
 if [ -n "${CARD_ONLY:-}" ]; then
   for host in claude devin; do run_case $host tool pre_card; run_case $host tool pre_card_vis; done
   python3 "$HERE/matrix.py" "$RES" | tee "$OUT.md"; log "answers: $OUT.answers.txt"; exit 0
