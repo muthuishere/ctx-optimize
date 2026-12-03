@@ -57,6 +57,19 @@ type Event struct {
 	ToH          int `json:"to_h,omitempty"`
 	TokensBefore int `json:"tokens_before,omitempty"`
 	TokensAfter  int `json:"tokens_after,omitempty"`
+
+	// ADR 56 (OCR card): numbers and enums only, never text, a path or the
+	// command. Mode is off|shrink|ocr; Engine is os|command; Fallback is why an
+	// ocr-mode read became a shrink (an enum such as ocr-no-text); Pct is the
+	// copy a later read of the menu opened (100 = the full copy).
+	Mode      string `json:"mode,omitempty"`
+	Engine    string `json:"engine,omitempty"`
+	MS        int    `json:"ms,omitempty"`
+	OCRLines  int    `json:"ocr_lines,omitempty"`
+	RecPct    int    `json:"rec_pct,omitempty"`
+	CardBytes int    `json:"card_bytes,omitempty"`
+	Pct       int    `json:"pct,omitempty"`
+	Fallback  string `json:"fallback,omitempty"`
 }
 
 // ImageRow is one image decision as shown by usage --compress.

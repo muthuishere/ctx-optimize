@@ -114,6 +114,12 @@ removed after 7 days).
 ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
 
 - Nothing is auto-approved: the hook sends no `permissionDecision`, only the rewritten input.
+- **OCR card mode (ADR 56, opt-in):** `config input-compress image-mode ocr` makes the hook point a read of Claude `Read` / Devin `read` at a
+  text card in `<store>/artifacts/images/` instead: the OCR text of the image, then a menu of pixel copies (`image-variants`, default 25,50;
+  a recommended size; the full-resolution copy). A read of anything in that folder passes through, and the card never names the original's path.
+  Any failure falls back to the shrink above. The card is a template (`<store-root>/image-card.md` or `.ctxoptimize/image-card.md`, placeholders
+  `{{path}} {{dims}} {{bytes}} {{engine}} {{ocr_text}} {{variants}} {{recommended}}`; `{{path}}` is the file name only). Engines: the OS's own OCR
+  (macOS, Windows, WSL via the Windows side), or your command (`image-ocr-command`, machine config only). Check it: `config input-compress image ocr-check`.
 - Passes through untouched: an image at or under the edge, GIF/WebP, a file that is missing, corrupt, over 64 MB or over 40 megapixels, a
   relative path with no `cwd`, `~/` paths, any other tool. A hook error never fails the read.
 - Devin keeps its own cap (1344 px for a 1920x1080 original), so on Devin the saving is 1344 → 1024 on the long edge.

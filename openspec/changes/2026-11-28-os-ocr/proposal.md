@@ -38,6 +38,15 @@ Status: ACCEPTED 2026-12-03 (owner: "cool so we are good to start"; WSL must use
    - the Windows Claude run through agentbus
    - WSL once one exists
 
+## Implementation notes (2026-12-03, built on feat/image-ocr): deviations from the final spec
+- **`image_ocr_command` is machine-only.** A repo's `.ctxoptimize/config.json` is ignored for it (and `--project` refuses it): a cloned repo must never choose a program the hook runs automatically. Every other image key takes `--project`.
+- **The full copy is a COPY, never a hard link.** A link shares the user's inode: reusing it refreshes its mtime (changing the user's file) and the age-based prune judges it by the user's old mtime and could remove it before it is read. Tests pin both.
+- **`{{path}}` renders the file NAME only**, never a readable path (rule 4: no loop). The default templates for both hosts are tested for the original's absolute path.
+- **Card mode applies to `Read`/`read` only.** `view_image`-style tools cannot open a text card, so they keep getting the shrunk copy (logged as fallback `tool-not-text`).
+- **No text threshold.** Zero lines left after the small-text/confidence filter falls back to shrink (`ocr-no-text`); any threshold is the A/B's to set.
+- **Auto engine:** on a platform with an OS engine, a configured command is tried only when the OS engine reports ErrUnsupported (e.g. a WSL with no usable aos.exe).
+- Template validation happens when `image-mode ocr` is set, in `ocr-check` and in `image card`; in the hook a bad template falls back to shrink (`card-template`).
+
 ## How aos does it (read from source, ~/muthu/gitworkspace/aos)
 - macOS: internal/engine/adapter/darwin/ocr.go. Uses cgo and the objc runtime: VNImageRequestHandler plus VNRecognizeTextRequest (accurate, language correction), lines and words with boxes. It OCRs a screen capture (CGWindowListCreateImage); for us the input is a CGImage from a FILE instead.
 - Windows: internal/engine/adapter/windows/find.go. Pure Go WinRT COM against Windows.Media.Ocr.OcrEngine (in-box since Windows 10). No cgo.

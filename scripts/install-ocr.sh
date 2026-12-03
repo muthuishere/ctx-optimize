@@ -49,6 +49,7 @@ done
 if command -v ctx-optimize >/dev/null 2>&1; then
   ctx-optimize config compress.image_ocr_command "tesseract {{file}} - tsv" >/dev/null 2>&1 \
     && ctx-optimize config compress.image_ocr_format tesseract-tsv >/dev/null 2>&1 \
+    && { [ -z "${OCR_FORCE_TESSERACT:-}" ] || ctx-optimize config compress.image_ocr_engine command >/dev/null 2>&1; } \
     && ctx-optimize config input-compress image ocr-check \
     || say "ctx-optimize is older than image OCR; after upgrading run: ctx-optimize config input-compress image ocr-check"
 else

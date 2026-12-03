@@ -51,4 +51,5 @@ Everything is OFF until switched on. When the user says "turn on compression" / 
   copy at most `input-compress image-max-edge` (default 1024) px on the long edge, in `<store>/artifacts/images/`. The user's file is unchanged.
 - By hand: `ctx-optimize image shrink <file> [--edge N]` prints the path of the smaller copy (or the same path if it is already small).
   Read that path instead. For small text in a screenshot, raise the edge (`--edge 1568`) rather than reading the original.
+- OCR card (opt-in, `config input-compress image-mode ocr`): the read of a PNG/JPEG becomes a text card with the image's OCR text and a menu of pixel copies in `<store>/artifacts/images/`. Answer text questions from the card; read ONE listed copy only for colours, layout or exact characters. `ctx-optimize image card <file>` shows it; `config input-compress image ocr-check` tests the engine.
 - `@file.png` mentions and pasted images are attached before any hook runs and are NOT shrunk: read the file with your read tool instead.

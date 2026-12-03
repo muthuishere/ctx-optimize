@@ -117,6 +117,14 @@ var tuningKeys = []struct {
 	{"keep-days", "compress.keep_days", "7", "days, 0 = default", "saved outputs older than this are removed", false},
 	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first (the whole store root has its own cap: config store-max-mb)", false},
 	{"image-max-edge", "compress.image_max_edge", "1024", "pixels, 0 = default", "a read image is shrunk to this long edge", true},
+	{"image-mode", "compress.image_mode", "shrink", "off|shrink|ocr", "what the hook gives a read image: shrink = a smaller copy, ocr = an OCR card with a menu of copies (opt-in; falls back to shrink on any problem)", true},
+	{"image-ocr-engine", "compress.image_ocr_engine", "auto", "auto|os|command", "auto = the OS OCR (macOS, Windows, WSL via Windows), else your command, else shrink", true},
+	{"image-ocr-command", "compress.image_ocr_command", "(none)", "template with {{file}}", "your OCR program, e.g. \"tesseract {{file}} - tsv\"; run without a shell; machine-only (a repo cannot choose a program to run)", false},
+	{"image-ocr-format", "compress.image_ocr_format", "text", "text|json|tesseract-tsv", "how your OCR command's output is read", true},
+	{"image-ocr-timeout-ms", "compress.image_ocr_timeout_ms", "5000", "ms, 0 = default", "an OCR run longer than this falls back to shrink", true},
+	{"image-variants", "compress.image_variants", "25,50", "percentages", "pixel copies offered on the card (the recommended and the full copy are always added)", true},
+	{"image-small-floor", "compress.image_small_floor", "25", "percent, 0 = default", "the recommended copy is never smaller than this", true},
+	{"image-gray", "compress.image_gray", "(none)", "percentages", "percentages that also get a grayscale copy (fewer bytes, same tokens)", true},
 	{"smart-test-run", "compress.smart.test_run", "true", "true|false", "test-run aware preview", true},
 	{"smart-diagnostics", "compress.smart.diagnostics", "true", "true|false", "compiler/linter diagnostics preview", true},
 	{"smart-listing", "compress.smart.listing", "true", "true|false", "file-listing preview", true},
@@ -223,6 +231,9 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 	if len(rest) == 0 { // bare: everything available, self-explaining
 		printInputCompress(stdout, switches.Load(storeRoot, sc.rootDir), gc, pc)
 		return nil
+	}
+	if len(rest) == 2 && rest[0] == "image" && rest[1] == "ocr-check" {
+		return cmdOCRCheck(storeRoot, stdout)
 	}
 	if dotted, ok := tuningDotted(rest[0]); ok { // input-compress max-lines [N]
 		return configTuning(f, rest, dotted, storeRoot, gc, sc, pc, toProject, stdout)
@@ -444,6 +455,11 @@ func tuningValue(c *store.CompressConfig, dotted string) string {
 // per-result words). Read: no flag = effective (project beats global), a flag = that file only.
 func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.GlobalConfig, sc *scope, pc *project.Config, toProject bool, stdout io.Writer) error {
 	args := append([]string{dotted}, rest[1:]...)
+	if dotted == "compress.image_mode" && len(args) == 2 && args[1] == "ocr" {
+		if err := checkImageModeSet(storeRoot, pc, sc.rootDir); err != nil {
+			return err
+		}
+	}
 	if len(args) == 1 { // read
 		g := tuningValue(gc.Compress, dotted)
 		switch {

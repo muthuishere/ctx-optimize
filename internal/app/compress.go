@@ -70,6 +70,20 @@ func withProject(g *store.CompressConfig) *store.CompressConfig {
 	over(&m.LineBytes, p.LineBytes)
 	over(&m.MaxLines, p.MaxLines)
 	over(&m.ImageMaxEdge, p.ImageMaxEdge)
+	// ADR 56 image keys. image_ocr_command is deliberately NOT read from a repo:
+	// a cloned repo must never choose a program the hook runs.
+	overS := func(dst *string, v string) {
+		if v != "" {
+			*dst = v
+		}
+	}
+	overS(&m.ImageMode, p.ImageMode)
+	overS(&m.ImageOCREngine, p.ImageOCREngine)
+	overS(&m.ImageOCRFormat, p.ImageOCRFormat)
+	over(&m.ImageOCRTimeoutMS, p.ImageOCRTimeoutMS)
+	overS(&m.ImageVariants, p.ImageVariants)
+	over(&m.ImageSmallFloor, p.ImageSmallFloor)
+	overS(&m.ImageGray, p.ImageGray)
 	if p.Smart != nil {
 		s := store.CompressSmart{}
 		if m.Smart != nil {
@@ -214,9 +228,14 @@ func configCompressIn(args []string, c *store.CompressConfig, save func() error,
 		"compress.line_bytes": &c.LineBytes, "compress.max_lines": &c.MaxLines, "compress.keep_days": &c.KeepDays, "compress.max_store_mb": &c.MaxStoreMB,
 		"compress.image_max_edge": &c.ImageMaxEdge,
 	}
+	fields["compress.image_ocr_timeout_ms"] = &c.ImageOCRTimeoutMS
+	fields["compress.image_small_floor"] = &c.ImageSmallFloor
+	if sp := imageStringField(c, args[0]); sp != nil {
+		return configImageString(args, c, sp, save, label, stdout)
+	}
 	p, ok := fields[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.max_store_mb, compress.image_max_edge", args[0])
+		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.max_store_mb, compress.image_max_edge, %s", args[0], strings.Join(imageKeyNames(), ", "))
 	}
 	if len(args) == 1 {
 		fmt.Fprintln(stdout, *p)
