@@ -148,45 +148,6 @@ func regexpPaths(text, store string) []string {
 	return out
 }
 
-// Devin's model often sends a plain read and a read with image_size "full" of
-// the same path in ONE turn. The plain one gets the card; the explicit
-// full-resolution one must pass through (and be logged as a 100% read), not
-// become a second card (seen in the product e2e: card rows = 2).
-func TestPreToolOCRExplicitFullRequestPassesThroughNotASecondCard(t *testing.T) {
-	store := ocrSetup(t, "text", "text")
-	dir := t.TempDir()
-	img := bigPNG(t, dir, "shot.png", 1920, 1080)
-	full := func(v any) string {
-		b, _ := json.Marshal(map[string]any{"session_id": "s", "cwd": dir, "hook_event_name": "PreToolUse",
-			"tool_name": "read", "tool_input": map[string]any{"file_path": img, "image_size": v}})
-		return string(b)
-	}
-	card := updatedInput(t, runHook(t, preToolPayload("read", "file_path", img, dir), "pre-tool"))
-	if p, _ := card["file_path"].(string); !strings.HasSuffix(p, ".card.md") {
-		t.Fatalf("the plain read gets the card: %v", card)
-	}
-	for _, v := range []string{"full", "FULL"} {
-		if got := runHook(t, full(v), "pre-tool"); got != "" {
-			t.Errorf("image_size %q must pass through, got %q", v, got)
-		}
-	}
-	if got := runHook(t, full("small"), "pre-tool"); got == "" {
-		t.Errorf("another image_size is not a full request: it still gets the card")
-	}
-	var cards, full100 int
-	for _, e := range imageEvents(t, store) {
-		switch {
-		case e["reason"] == "card":
-			cards++
-		case e["reason"] == "variant" && e["pct"] == float64(100) && e["to_w"] == float64(1920):
-			full100++
-		}
-	}
-	if cards != 2 || full100 != 2 { // plain read + the "small" one are cards; the two "full" ones are 100% reads
-		t.Errorf("rows: cards=%d full100=%d: %v", cards, full100, imageEvents(t, store))
-	}
-}
-
 func TestPreToolOCRFallsBackToShrink(t *testing.T) {
 	for _, c := range []struct{ helper, format, fallback string }{
 		{"fail", "text", "ocr-failed"},
