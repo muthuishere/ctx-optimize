@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -229,5 +230,49 @@ func TestCodeModulesCannotReachBeyondOps(t *testing.T) {
 	rc, out, _ := runCode(t, "", "eval", `import { orient } from "ctx:orient"; typeof ops.ctx.add`, "--json")
 	if rc == 0 && strings.Contains(out, `"function"`) {
 		t.Fatalf("no write op may exist: %s", out)
+	}
+}
+
+// The "Chain" recipe agents copy from the skill reference and docs/cli.md must
+// itself survive the multi-module envelope (#53: it read q.hits and broke the
+// same way findCards did). Each copy is extracted and run against a real store.
+func TestCodeModeDocRecipeRunsInModuleScope(t *testing.T) {
+	var recipes = map[string]string{}
+	for name, p := range map[string]string{
+		"skill reference": "../skills/bundled/ctx-optimize/references/code-mode.md",
+		"docs/cli.md":     "../../docs/cli.md",
+	} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := strings.Index(string(raw), "ops.ctx.query({args: [")
+		if i < 0 {
+			t.Fatalf("%s: chain recipe not found", name)
+		}
+		start := strings.LastIndex(string(raw[:i]), "const words")
+		end := strings.Index(string(raw[i:]), "```")
+		if start < 0 || end < 0 {
+			t.Fatalf("%s: cannot extract the recipe", name)
+		}
+		recipes[name] = string(raw[start : i+end])
+	}
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	for name, prog := range recipes {
+		for _, terms := range []string{`"HandleCheckout"`, `["HandleCheckout"]`} {
+			t.Run(name+" "+terms, func(t *testing.T) {
+				t.Chdir(filepath.Join(repo, "services", "api"))
+				rc, out, errb := runCode(t, "", "run", writeProg(t, prog), "--input", `{"terms":`+terms+`}`, "--json")
+				if rc != 0 || !parseResult(t, out).OK {
+					t.Fatalf("recipe from %s failed (rc=%d): %s %s", name, rc, out, errb)
+				}
+			})
+		}
 	}
 }
