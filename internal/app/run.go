@@ -198,7 +198,7 @@ func runCommand(o runOpts, argv []string, stdin io.Reader, stdout, stderr io.Wri
 	if size > maxRunText { // never read whole into memory; the spool IS the artifact
 		fmt.Fprint(stdout, tailOf(spoolPath, runTailBytes))
 		fmt.Fprintf(stdout, "\n[ctx-optimize run: %d bytes, too large to compress; full output kept in %s]\n", size, spoolPath)
-		ev.Reason, ev.BytesShown, ev.BytesOut = "over-limit", int(size), runTailBytes
+		ev.Reason, ev.BytesShown, ev.BytesOut = "over-limit", runTailBytes, runTailBytes
 		recordRun(root, rerr, ev)
 		return code
 	}
@@ -225,7 +225,10 @@ func runCommand(o runOpts, argv []string, stdin io.Reader, stdout, stderr io.Wri
 	if d.Changed || d.Reason != "save-failed" {
 		_ = os.Remove(spoolPath)
 	}
-	ev.Reason, ev.BytesShown, ev.BytesOut = d.Reason, len(text), len(shown)
+	// BytesShown = BytesOut on purpose: what the host would have shown the model without run is unknown (Claude
+	// spills a long result to ~2 KB, Devin to a ~43 KB view, a redirected command shows nothing), so a run row never
+	// claims a saving. BytesIn keeps the full size; usage shows it on the "run:" line.
+	ev.Reason, ev.BytesShown, ev.BytesOut = d.Reason, len(shown), len(shown)
 	if text != "" {
 		ev.Lines = strings.Count(text, "\n") + 1
 	}

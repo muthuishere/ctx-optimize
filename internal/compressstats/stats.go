@@ -272,6 +272,15 @@ type SessionRow struct {
 	Recoveries int    `json:"recoveries"`
 }
 
+// RunSummary totals the rows written by `ctx-optimize run` (host "run"). They are NOT part of the saved
+// numbers: what the host would have shown without run is unknown.
+type RunSummary struct {
+	Commands   int `json:"commands"`
+	Compressed int `json:"compressed"`
+	BytesIn    int `json:"bytes_in"`  // full output of the wrapped commands
+	BytesOut   int `json:"bytes_out"` // what run printed
+}
+
 // Summary is the totals. Saved = shown - out, summed over decisions.
 // Ratio = out / shown (1 means nothing saved). EstTokensSaved = saved / 4: an
 // estimate at 4 bytes per token, not a tokenizer count.
@@ -296,6 +305,7 @@ type Summary struct {
 	FirstEvent     string         `json:"first_event,omitempty"`
 	LastEvent      string         `json:"last_event,omitempty"`
 	Images         *ImageSummary  `json:"images,omitempty"`
+	Run            *RunSummary    `json:"run,omitempty"`
 	Session        string         `json:"session_filter,omitempty"`
 	File           string         `json:"file"`
 }
@@ -366,6 +376,17 @@ func Summarize(root, session string) (*Summary, error) {
 		case "decision":
 			if session != "" && e.Session != session {
 				continue
+			}
+			if e.Host == "run" {
+				if sum.Run == nil {
+					sum.Run = &RunSummary{}
+				}
+				sum.Run.Commands++
+				sum.Run.BytesIn += e.BytesIn
+				sum.Run.BytesOut += e.BytesOut
+				if e.Outcome == "compressed" {
+					sum.Run.Compressed++
+				}
 			}
 			saved := e.BytesShown - e.BytesOut
 			sum.Decisions++

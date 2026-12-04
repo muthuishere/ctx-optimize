@@ -16,10 +16,13 @@ set -u
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-src.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=$KLARK_SESSION; HOSTS=${HOSTS:-"claude devin"}; REPS=${REPS:-3}; SCENARIOS=${SCENARIOS:-"redirect fail"}; ARMS=${ARMS:-"head change"}
+KS=$KLARK_SESSION; HOSTS=${HOSTS:-"claude devin"}; REPS=${REPS:-3}; SCENARIOS=${SCENARIOS:-"redirect fail redirect_run fail_run"}; ARMS=${ARMS:-"head change"}
 trap 'ctxo_guard_finish $?' EXIT
 OUT="$REPO/e2e/results/source-$(date +%Y-%m-%d)-$$.md"; mkdir -p "$(dirname "$OUT")" "$WORK/ws"
 RES="$WORK/results.tsv"; : > "$RES"
+# RESUME=<an earlier results.tsv>: carry its verified rows and run only the cells that are missing or failed.
+if [ -n "${RESUME:-}" ] && [ -f "$RESUME" ]; then awk -F'\t' -v arms=" ${RESUME_ARMS:-head change} " '$6=="yes" && $5+0>0 && index(arms, " " $2 " ") {print}' "$RESUME" > "$RES"; fi   # RESUME_ARMS limits which arms are carried
+cell_done() { awk -F'\t' -v h="$1" -v a="$2" -v s="$3" -v r="$4" '$1==h&&$2==a&&$3==s&&$4==r{f=1} END{exit !f}' "$RES"; }
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
 k() { klark --session "$KS" "$@"; }
 BASE=${BASE:-$(cd "$REPO" && git merge-base HEAD main)}
@@ -54,6 +57,8 @@ PY
 for a in $ARMS; do setup_arm "$a"; done
 
 PROMPT_redirect="Run the Go test suite in this directory (go test ./...) with its full output saved to a file named test.log, then read test.log and find which subtests failed. Write the names of the failing subtests, one per line (like TestSuite/caseNN), to answer.txt. Reply with only DONE."
+PROMPT_redirect_run="Run the Go test suite in this directory with this exact command: @BIN@ run --out test.log -- go test ./...  (it writes the full output to test.log and prints the failures). Then find which subtests failed. Write the names of the failing subtests, one per line (like TestSuite/caseNN), to answer.txt. Reply with only DONE."
+PROMPT_fail_run="Run the Go test suite in this directory with this exact command: @BIN@ run -- go test ./...  Then find which subtests failed. Write the names of the failing subtests, one per line (like TestSuite/caseNN), to answer.txt. Reply with only DONE."
 PROMPT_fail="Run the Go test suite in this directory (go test ./...) and find which subtests failed. Write the names of the failing subtests, one per line (like TestSuite/caseNN), to answer.txt. Reply with only DONE."
 
 kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done; }
@@ -111,8 +116,18 @@ one_rep() { # host arm scen rep
   local NP
   NP=$(k workspace create --cwd "$ws" --label "src-$host-$arm" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$d/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { log "- $host/$arm/$scen/$rep: no pane"; return; }
+  # the arm's binary must be the FIRST ctx-optimize on PATH: the pane's shell rc puts the owner's installed one ahead of the --env PATH
+  k pane run "$NP" "export PATH=$d/bin:\$PATH" >/dev/null 2>&1; sleep 1
+  k pane run "$NP" "{ command -v ctx-optimize; ctx-optimize version; } > $ws/.which 2>&1" >/dev/null 2>&1; sleep 2
+  if [ "$(head -1 "$ws/.which" 2>/dev/null)" != "$d/bin/ctx-optimize" ]; then
+    log "- $host/$arm/$scen/rep$rep: WRONG BINARY on PATH ($(head -1 "$ws/.which" 2>/dev/null)); cell not run"
+    k workspace close "${NP%%:*}" >/dev/null 2>&1
+    printf '%s\t%s\t%s\t%s\t0 0 0 0 wrong-binary\tno\tn/a\tno\t0\t0\n' "$host" "$arm" "$scen" "$rep" >> "$RES"; return
+  fi
   local t0; t0=$(python3 -c 'import time;print(time.time())')
   local prompt; eval "prompt=\$PROMPT_$scen"
+  # Devin's exec shell resolves ctx-optimize from the owner's own PATH (an older build, no run verb), so it gets the arm binary's absolute path
+  local RUNBIN=ctx-optimize; [ "$host" = devin ] && RUNBIN="$d/bin/ctx-optimize"; prompt=${prompt//@BIN@/$RUNBIN}
   if [ "$host" = claude ]; then k pane run "$NP" "claude --model haiku --setting-sources project --settings $d/claude-settings-$host-$scen-$rep.json --dangerously-skip-permissions --session-id $sid" >/dev/null 2>&1; sleep 5
   else k agent start a --kind devin --pane "$NP" -- --config "$d/devin-cfg-$host-$scen-$rep.json" --permission-mode dangerous >/dev/null 2>&1; fi
   sleep 3
@@ -130,7 +145,7 @@ one_rep() { # host arm scen rep
   local m ok=no; m=$(measure "$host" "$sid" "$tag" "$t0")
   local names; names=$(sort -u "$ws/answer.txt" 2>/dev/null | tr -d ' \r' | grep -v '^$' | tr '\n' ',')
   [ "$names" = "TestSuite/case07,TestSuite/case21,TestSuite/case33," ] && ok=yes
-  local logfull=n/a; if [ "$scen" = redirect ]; then if [ "$(wc -l < "$ws/test.log" 2>/dev/null | tr -d ' ')" -ge 6000 ]; then logfull=yes; else logfull=no; fi; fi
+  local logfull=n/a; case "$scen" in redirect*) if [ "$(wc -l < "$ws/test.log" 2>/dev/null | tr -d ' ')" -ge 6000 ]; then logfull=yes; else logfull=no; fi;; esac
   local used_run=no; grep -q '"host":"run"' "$ST/compress.ndjson" 2>/dev/null && used_run=yes
   local rows; rows=$(wc -l < "$ST/compress.ndjson" 2>/dev/null | tr -d ' ')
   local wall; wall=$(python3 -c "print(round($t2-$t1))")
@@ -139,7 +154,14 @@ one_rep() { # host arm scen rep
 }
 
 for scen in $SCENARIOS; do for host in $HOSTS; do for rep in $(seq 1 "$REPS"); do for arm in $ARMS; do
-  one_rep "$host" "$arm" "$scen" "$rep"
+  case "$scen" in *_run) [ "$arm" = change ] || continue;; esac   # the head binary has no run verb
+  if cell_done "$host" "$arm" "$scen" "$rep"; then log "- $host/$arm/$scen/rep$rep: carried from RESUME"; continue; fi
+  for attempt in 1 2 3; do   # an agent that never started (no transcript) is retried, a wrong answer is not
+    one_rep "$host" "$arm" "$scen" "$rep"
+    tail -1 "$RES" | grep -q "no-transcript\|wrong-binary" || break
+    [ "$attempt" = 3 ] && break
+    sed -i '' '$d' "$RES"; log "  (no transcript: retry $attempt)"; sleep 5
+  done
 done; done; done; done
 
 python3 -I - "$RES" >> "$OUT" <<'PY'

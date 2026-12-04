@@ -287,7 +287,7 @@ func TestRunRowsAreSummarisedPerSession(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-sum")
 	doRun(t, runOpts{}, "", "seq 1 600")
 	out, _ := runCLI(t, 0, "usage", "--compress", "--session", "sess-sum")
-	if !strings.Contains(out, "decisions 1 (compressed 1") || !strings.Contains(out, "saved 1.") {
+	if !strings.Contains(out, "decisions 1 (compressed 1") || !strings.Contains(out, "saved 0 B") || !strings.Contains(out, "run: 1 command(s), 2.2 KB of output -> ") {
 		t.Fatalf("usage --compress --session must count the run: %s", out)
 	}
 	all, _ := runCLI(t, 0, "usage", "--compress")
