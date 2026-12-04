@@ -73,7 +73,12 @@ start_agent() { # $1 pane $2 host $3 session-id-or-cfgcopy
     # not 'agent start': it drops the agent when a one-time dialog blocks startup; detection happens once the UI is up
     k pane run "$P" "claude --model haiku --setting-sources project --settings $CSET --session-id $3" >/dev/null 2>&1; sleep 4
   else
-    k agent start a --kind devin --pane "$P" -- --config "$3" --permission-mode dangerous >/dev/null 2>&1
+    # a fresh pane's shell is not ready at once: klark answers agent_pane_busy and starts nothing (the 2026-12-04 Devin "never ran" flakes were
+    # exactly this, swallowed by a >/dev/null). Retry the start until it is accepted.
+    local o j; for j in $(seq 1 20); do
+      o=$(k agent start a --kind devin --pane "$P" -- --config "$3" --permission-mode dangerous 2>&1); echo "$o" >> "$WORK/k.log"
+      echo "$o" | grep -q 'agent_pane_busy' || break; sleep 3
+    done
   fi
   sleep 3
   local i scr
@@ -186,7 +191,9 @@ run_ocr_attempt() { # host kind tag try
     full)  prompt="Use your read tool on $dir/img.png. Then read the full-resolution version of it and reply with the code written in it, briefly.";;
   esac
   if ! kprompt "$P" "$prompt" --wait --timeout 180000 || ! grep -q '"ev": "UserPromptSubmit"' "$ev/events.ndjson" 2>/dev/null; then
-    log "HARNESS FLAKE $name (try $try): the agent never ran the prompt"; k agent prompt "$P" /exit >/dev/null 2>&1; return 75
+    log "HARNESS FLAKE $name (try $try): the agent never ran the prompt"
+    { echo "== $name try $try: pane $P"; k agent list 2>&1 | cut -c1-300 | head -12; k agent read "$P" --lines 30 2>&1 | tail -30; } >> "$WORK/flake.log"
+    k agent prompt "$P" /exit >/dev/null 2>&1; return 75
   fi
   wait_event "$ev/events.ndjson" '"ev": "Stop"' 30
   if [ "$host" = claude ]; then DIMS=$(python3 "$HERE/dims.py" claude "$sid"); else DIMS=$(python3 "$HERE/dims.py" devin "$dir"); fi
