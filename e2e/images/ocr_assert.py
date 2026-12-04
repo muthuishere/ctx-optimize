@@ -21,6 +21,9 @@ if len(cards) != 1: fails.append("card rows = %d (want exactly 1)" % len(cards))
 if fallbacks: fails.append("fell back to shrink: %s" % fallbacks)
 if kind == "code":
     if "IMG-" + code not in answer: fails.append("answer lacks IMG-%s" % code)
+    # Claude's default card is text-first: the pure-text question must cost 0 image reads (owner, 2026-12-04). Devin is reported, not failed:
+    # it does not trust OCR text alone (spike + product e2e), so its pixel read on this case is a known cost the table shows.
+    if host in ("claude", "windows-claude") and variants: fails.append("read pixels on a pure-text question (variants read: %s)" % variants)
 elif kind == "color":
     if "red" not in answer.lower(): fails.append("answer lacks 'red'")
     if not variants: fails.append("no variant was read for a colour question")
@@ -33,5 +36,5 @@ elif kind == "full":
 print(json.dumps({"host": host, "case": kind, "pass": not fails, "fails": fails, "card_rows": len(cards), "variants_read": variants,
                   "stored_dims": stored, "ocr_lines": [r.get("ocr_lines") for r in cards], "rec_pct": [r.get("rec_pct") for r in cards],
                   "engine": [r.get("engine") for r in cards], "ms": [r.get("ms") for r in cards],
-                  "card_tokens_est": [r.get("tokens_after") for r in cards]}))
+                  "card_tokens_est": [r.get("tokens_after") for r in cards], "tries": int(os.environ.get("TRIES", "1"))}))
 sys.exit(1 if fails else 0)

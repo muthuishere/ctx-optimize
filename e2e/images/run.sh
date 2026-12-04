@@ -85,8 +85,9 @@ start_agent() { # $1 pane $2 host $3 session-id-or-cfgcopy
   done
   k agent wait "$P" --until idle --timeout 60000 >/dev/null 2>&1
 }
-kprompt() { # agent detection can lag right after start: retry on agent_not_found
-  local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done
+kprompt() { # agent detection can lag right after start: retry on agent_not_found; 1 = the agent never accepted the prompt (a harness flake)
+  local o i; for i in 1 2 3 4 5 6 7 8; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done
+  return 1
 }
 fsig() { echo "$(shasum -a 256 "$1" | cut -c1-16)/$(stat -f %m "$1")"; }
 wait_event() { # $1 evfile $2 regex $3 secs
@@ -157,14 +158,18 @@ PY
 
 # --- ADR 56: the PRODUCT hook in image-mode ocr, real hosts. One store per case; rows come from the product's own compress.ndjson.
 OCRRES="$OUT.ocr.ndjson"; : > "$OCRRES"
-run_ocr_case() { # host kind(code|color|full)
-  local host=$1 kind=$2 name="$1-ocr-$2"
-  echo "$name" | grep -Eq -e "$CASES" || return 0
+# One attempt of one case. rc 75 = HARNESS flake (the agent never took the prompt, so no hook ran): run_ocr_case retries it, because the
+# product was never exercised and a FAIL row would blame it. Seen 2026-12-03: devin colour and devin full, 4x agent_not_found, no events at all.
+run_ocr_attempt() { # host kind tag try
+  local host=$1 kind=$2 name="$1-ocr-$2-$3" try=$4
   local dir="$WORK/cases/$name" ev="$WORK/ev/$name" st="$WORK/store-$name" code=$((RANDOM + 1000)) sid cfg key base
+  rm -rf "$dir" "$ev" "$st"   # our own mktemp work dirs: a retry starts from nothing
   mkdir -p "$dir" "$ev" "$st"; (cd "$dir" && git init -q 2>/dev/null)
   magick -size 1920x1080 xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$code" \
     -fill red -draw "circle 200,200 260,260" "$dir/img.png"
   ctxo_cell "$name"; ctxo_store_check "$st" || return
+  # dev knob for wording experiments: an override template in THIS case's throwaway store (the product's own override path)
+  [ -n "${CARD_TEMPLATE_FILE:-}" ] && cp "$CARD_TEMPLATE_FILE" "$st/image-card.md"
   for kv in "on" "audit on" "image-mode ocr"; do # image + text on, measurement rows on, OCR mode on, all in THIS case's store
     ctxo_run "$st" "$WORK/home" "$WORK/xdg" "$WORK/bin/ctx-optimize" config input-compress $kv >>"$WORK/ocr-config.log" 2>&1 || { log "config $kv failed"; cat "$WORK/ocr-config.log"; return; }
   done
@@ -180,27 +185,39 @@ run_ocr_case() { # host kind(code|color|full)
     color) prompt="Use your read tool on $dir/img.png and tell me the colour of the circle in it, briefly.";;
     full)  prompt="Use your read tool on $dir/img.png. Then read the full-resolution version of it and reply with the code written in it, briefly.";;
   esac
-  kprompt "$P" "$prompt" --wait --timeout 180000
+  if ! kprompt "$P" "$prompt" --wait --timeout 180000 || ! grep -q '"ev": "UserPromptSubmit"' "$ev/events.ndjson" 2>/dev/null; then
+    log "HARNESS FLAKE $name (try $try): the agent never ran the prompt"; k agent prompt "$P" /exit >/dev/null 2>&1; return 75
+  fi
   wait_event "$ev/events.ndjson" '"ev": "Stop"' 30
   if [ "$host" = claude ]; then DIMS=$(python3 "$HERE/dims.py" claude "$sid"); else DIMS=$(python3 "$HERE/dims.py" devin "$dir"); fi
   k agent read "$P" --lines 60 2>/dev/null > "$WORK/answer-$name.txt"; { echo "== $name"; tail -20 "$WORK/answer-$name.txt"; } >> "$OUT.answers.txt"
   k agent prompt "$P" /exit >/dev/null 2>&1; sleep 2
   base=1920; [ "$host" = devin ] && base=1344 # smallest width that still counts as full resolution (Devin caps what it stores itself)
-  python3 "$HERE/ocr_assert.py" "$host" "$kind" "$st" "$code" "$WORK/answer-$name.txt" "$DIMS" "$base" >> "$OCRRES" || true
+  TRIES=$try python3 "$HERE/ocr_assert.py" "$host" "$kind" "$st" "$code" "$WORK/answer-$name.txt" "$DIMS" "$base" >> "$OCRRES" || true
   [ "$(fsig "$dir/img.png")" = "$before" ] || log "FAIL $name: the user's image changed"
   log "done $name: $(tail -1 "$OCRRES")"
 }
+run_ocr_case() { # host kind [repeat index]: up to 3 attempts while the harness (not the product) flakes
+  local host=$1 kind=$2 rep=${3:-1} t rc=0
+  echo "$host-ocr-$kind" | grep -Eq -e "$CASES" || return 0
+  for t in 1 2 3; do run_ocr_attempt "$host" "$kind" "r$rep" "$t"; rc=$?; [ "$rc" -ne 75 ] && return 0; done
+  python3 - "$host" "$kind" >> "$OCRRES" <<'PY'
+import json, sys
+print(json.dumps({"host": sys.argv[1], "case": sys.argv[2], "pass": False, "harness": True, "fails": ["HARNESS: the agent never ran the prompt in 3 attempts (not a product result)"],
+  "card_rows": 0, "variants_read": [], "stored_dims": [], "ocr_lines": [], "rec_pct": [], "engine": [], "ms": [], "tries": 3}))
+PY
+}
 ocr_table() { python3 - "$OCRRES" <<'PY'
 import json, sys
-print("| host | case | verdict | card rows | variants read | stored dims | OCR lines | recommended % | engine | OCR ms | failures |")
-print("|---|---|---|---|---|---|---|---|---|---|---|")
+print("| host | case | verdict | tries | card rows | variants read | stored dims | OCR lines | recommended % | engine | OCR ms | failures |")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|")
 for l in open(sys.argv[1]):
     r = json.loads(l)
-    print("| %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s |" % (r["host"], r["case"], "PASS" if r["pass"] else "FAIL", r["card_rows"], r["variants_read"], r["stored_dims"], r["ocr_lines"], r["rec_pct"], r["engine"], r["ms"], "; ".join(r["fails"]) or "-"))
+    print("| %s | %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s |" % (r["host"], r["case"], "HARNESS" if r.get("harness") else "PASS" if r["pass"] else "FAIL", r.get("tries", 1), r["card_rows"], r["variants_read"], r["stored_dims"], r["ocr_lines"], r["rec_pct"], r["engine"], r["ms"], "; ".join(r["fails"]) or "-"))
 PY
 }
 if [ -n "${OCR_ONLY:-}" ]; then
-  for host in claude devin; do for kind in code color full; do run_ocr_case $host $kind; done; done
+  for i in $(seq 1 "${REPEAT:-1}"); do for host in claude devin; do for kind in code color full; do run_ocr_case $host $kind "$i"; done; done; done
   ocr_table | tee "$OUT.ocr.md"; log "ocr results: $OUT.ocr.md (rows: $OCRRES, answers: $OUT.answers.txt)"; exit 0
 fi
 if [ -n "${CARD_ONLY:-}" ]; then

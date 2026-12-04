@@ -2,7 +2,7 @@
 # ADR 56 OCR card on WINDOWS (dev-only, not in task ci): the PRODUCT binary (windows/amd64) with Claude Code haiku, through agentbus.
 # Nothing is installed on the Windows machine and nothing is deleted there: windows_case.py works in one temp dir and never touches the
 # user's real Claude settings or ctx-optimize store. Needs: agentbus (node alive), magick, go, python3.
-# Usage: bash e2e/images/run-windows.sh          NODE=muthukumara7b6b KINDS="code color full"
+# Usage: bash e2e/images/run-windows.sh          NODE=muthukumara7b6b KINDS="code color full" REPEAT=3
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 NODE=${NODE:-muthukumara7b6b}; KINDS=${KINDS:-code color full}; ARCH=${ARCH:-amd64}
@@ -10,8 +10,8 @@ W=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-win-e2e.XXXXXX"); OUT="$REPO/e2e/results/ima
 agentbus ping "$NODE" >/dev/null 2>&1 || { echo "agentbus node $NODE is not reachable: nothing run"; exit 2; }
 ( cd "$REPO" && CGO_ENABLED=0 GOOS=windows GOARCH=$ARCH go build -o "$W/ctx-optimize.exe" ./cmd/ctx-optimize ) || exit 1
 cp "$HERE/windows_case.py" "$W/"
-for kind in $KINDS; do
-  code=$((RANDOM + 1000)); d="$W/$kind"; mkdir -p "$d"; cp "$W/ctx-optimize.exe" "$W/windows_case.py" "$d/"
+for rep in $(seq 1 "${REPEAT:-1}"); do for kind in $KINDS; do
+  code=$((RANDOM + 1000)); d="$W/$kind-r$rep"; mkdir -p "$d"; cp "$W/ctx-optimize.exe" "$W/windows_case.py" "$d/"
   magick -size 1920x1080 xc:white -fill black -font /System/Library/Fonts/Supplemental/Arial.ttf -pointsize 150 -gravity center -annotate 0 "IMG-$code" \
     -fill red -draw "circle 200,200 260,260" "$d/img.png"
   ( cd "$d" && agentbus run --node "$NODE" --shell python --file ctx-optimize.exe --file img.png --file windows_case.py --script windows_case.py \
@@ -25,8 +25,8 @@ open(d + "/answer.txt", "w").write(sec("ANSWER")); open(d + "/store/compress.ndj
 PY
   python3 "$HERE/ocr_assert.py" windows-claude "$kind" "$d/store" "$code" "$d/answer.txt" "[]" "" >> "$RES" || true
   { echo "== windows $kind"; cat "$d/out.txt"; } >> "$OUT.out.txt"
-  echo "done windows $kind: $(tail -1 "$RES")"
-done
+  echo "done windows $kind (run $rep): $(tail -1 "$RES")"
+done; done
 python3 - "$RES" <<'PY' | tee "$OUT.md"
 import json, sys
 print("| host | case | verdict | card rows | variants read | OCR lines | recommended % | engine | OCR ms | failures |")
