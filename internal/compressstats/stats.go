@@ -47,6 +47,7 @@ type Event struct {
 	Reason     string    `json:"reason,omitempty"`
 	Artifact   string    `json:"artifact,omitempty"` // artifact id (basename), never the path
 	Spilled    bool      `json:"spilled,omitempty"`  // the host spilled the output and showed a preview
+	Exit       int       `json:"exit,omitempty"`     // kind decision, host run: the wrapped command's non-zero exit status
 
 	// Kind "image" (ADR 2026-11-28-image-status): numbers of one image read.
 	// Reason is shrunk | small | unsupported | error. Tokens are the vision

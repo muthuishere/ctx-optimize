@@ -8,6 +8,13 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased]
+
+### compression at the source (issue #54, ADR 2026-12-04-compress-at-source)
+- `ctx-optimize run [--out FILE] [--append] -- <cmd> [args...]`: runs a build/test command, keeps its FULL output (a saved artifact, and FILE if given, live while it runs) and prints the same preview the post-tool hook shows (failures, verdict lines, `exit status: N`, a `read-lines` pointer). The command's own exit code is preserved (128+N for a signal, 127 if it cannot start). A failing Claude Code command is delivered by the host in full and cannot be replaced by a hook; through `run` it is already small. Nothing rewrites a command: it only acts when typed, and with input compression off (the default) it is a plain pass-through (`--out` still works).
+- Audit rows (`input-compress audit on`): `run` writes a row (host `run`, session from `CLAUDE_CODE_SESSION_ID`, non-zero `exit`); a pass-through whose command redirects its output to a file is labelled `redirected` instead of `below-threshold`, so `usage --compress --session ID` says why nothing was compressed.
+- The global instruction block, the usage card and the skill's compress reference name `run` as the alternative to `cmd > log 2>&1; tail log`.
+
 ## [0.18.2] — 2026-12-01
 
 Maintenance release; nothing changes in the commands you type.
