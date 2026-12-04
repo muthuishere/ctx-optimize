@@ -69,6 +69,37 @@ func TestEveryDefaultCardHidesTheOriginalPathAndListsOnlyOurCopies(t *testing.T)
 	}
 }
 
+// The Claude default must stay text-first (owner, 2026-12-04): the product e2e
+// showed Claude reading the 25% copy on a pure-text question whenever the card
+// invited a pixel check ("exact characters matter / OCR can misread"). The
+// loop guard sits on the full-resolution menu entry instead.
+func TestClaudeDefaultIsTextFirstAndTheLoopGuardIsOnTheFullEntry(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	src := shot(t, dir, 1400, 700)
+	n := 0
+	c, err := Build(params(root, src, &n, []imgocr.Line{{Text: "hello world", H: 40}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"exact characters", "misread", "verify", "double-check", "recommended:"} {
+		if strings.Contains(strings.ToLower(c.Text), bad) {
+			t.Errorf("the Claude card invites a pixel check (%q):\n%s", bad, c.Text)
+		}
+	}
+	if !strings.Contains(c.Text, "COMPLETE text") || !strings.Contains(c.Text, "only if the text above is not enough") {
+		t.Errorf("text-first wording missing:\n%s", c.Text)
+	}
+	var full string
+	for _, l := range strings.Split(c.Text, "\n") {
+		if strings.Contains(l, "100% full resolution") {
+			full = l
+		}
+	}
+	if !strings.Contains(full, "reading the original file again only returns this card") {
+		t.Errorf("the full entry must carry the no-loop note: %q", full)
+	}
+}
+
 func TestRecommendedMergesWithAnEqualMenuEntryAndDimsAreTiles(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	src := shot(t, dir, 1920, 1080)
@@ -78,7 +109,7 @@ func TestRecommendedMergesWithAnEqualMenuEntryAndDimsAreTiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.RecPct != 50 || strings.Count(c.Text, "50%") < 2 || strings.Count(c.Text, "-v50.png") != 1 || strings.Count(c.Text, "(recommended)") != 1 {
+	if c.RecPct != 50 || strings.Count(c.Text, "-v50.png") != 1 || strings.Count(c.Text, "(recommended)") != 1 {
 		t.Fatalf("rec=%d\n%s", c.RecPct, c.Text)
 	}
 	for _, v := range c.Variants {

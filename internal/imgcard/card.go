@@ -326,6 +326,13 @@ func menu(vs []Variant) string {
 		if v.Recommended {
 			note += "  (recommended)"
 		}
+		if v.Full {
+			// The loop guard lives on the entry, not in the card's prose: the
+			// model sees it only when it is already weighing this copy, so the
+			// text-first wording above it stays untouched. The original path
+			// itself is never listed (a read of it returns the card).
+			note += "  (the full-resolution picture; reading the original file again only returns this card)"
+		}
 		lines[i] = fmt.Sprintf("- %s  %dx%d  ~%d tokens  %s%s", v.label(), v.W, v.H, v.Tokens, v.Path, note)
 	}
 	return strings.Join(lines, "\n")
