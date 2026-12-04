@@ -16,6 +16,7 @@ OCR cards for images the agent reads (ADR 56). Opt-in: `config input-compress im
 - Any failure (no engine, a timeout, no text found, a bad card template) falls back to the ADR 55 shrink and never blocks the read; the fallback reason is a number-only row in `compress.ndjson`.
 - New settings: `image-mode`, `image-ocr-engine`, `image-ocr-command`, `image-ocr-format`, `image-ocr-timeout-ms`, `image-variants`, `image-small-floor`, `image-gray`. The card text is a template (defaults for Claude and Devin) that you can override in `<store-root>/image-card.md` or `.ctxoptimize/image-card.md`; an unknown placeholder fails when you turn the mode on or run `image card`.
 - New: `ctx-optimize image card <file> [--host claude|devin] [--json]` prints the card; `ctx-optimize config input-compress image ocr-check` runs the engine on a built-in sample and prints engine, time, text and any problem.
+- The Claude default card is text-first (the code question is answered from the OCR text with no pixel read); a Devin read with `image_size: "full"` passes through instead of becoming a second card.
 - `task ci` now cross-builds both binaries for every release target and windows/arm64 with CGO off.
 
 ## [0.18.2] — 2026-12-01

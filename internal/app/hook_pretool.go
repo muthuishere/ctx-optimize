@@ -89,6 +89,15 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if cfg.mode == "off" {
 		return
 	}
+	// An explicit full-resolution request (Devin's read tool takes image_size
+	// "full", and its model often sends it in parallel with the plain read of
+	// the same path) is answered with the original untouched, not a second
+	// card: it is what the model asked for, it cannot loop, and it is logged
+	// as a read of the 100% copy.
+	if cfg.mode == "ocr" && asksForFullImage(p.ToolInput) {
+		recordFullImageRead(args, p.SessionID, p.Transcript, path)
+		return
+	}
 	st := imageStat{mode: cfg.mode}
 	if cfg.mode == "ocr" {
 		if cardCapableTool(p.ToolName) {
@@ -215,6 +224,26 @@ func recordVariantRead(args []string, session, transcript, path string) {
 		return // the card itself, or any other file we wrote: not an image decision
 	}
 	st := imageStat{reason: "variant", pct: pct, mode: "ocr"}
+	if fh, err := os.Open(path); err == nil {
+		if c, _, err := image.DecodeConfig(fh); err == nil {
+			st.toW, st.toH = c.Width, c.Height
+		}
+		fh.Close()
+	}
+	recordImage(args, session, transcript, st)
+}
+
+// asksForFullImage is a read whose input names the full resolution itself
+// (image_size "full"), as opposed to a plain read the card may answer.
+func asksForFullImage(in map[string]any) bool {
+	s, _ := in["image_size"].(string)
+	return strings.EqualFold(strings.TrimSpace(s), "full")
+}
+
+// recordFullImageRead logs the explicit full-resolution read of the user's own
+// file as a read of the 100% copy (same row shape as a menu copy's).
+func recordFullImageRead(args []string, session, transcript, path string) {
+	st := imageStat{reason: "variant", pct: 100, mode: "ocr"}
 	if fh, err := os.Open(path); err == nil {
 		if c, _, err := image.DecodeConfig(fh); err == nil {
 			st.toW, st.toH = c.Width, c.Height
