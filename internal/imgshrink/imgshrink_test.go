@@ -203,22 +203,25 @@ func TestPerf4K(t *testing.T) {
 	src := writePNG(t, d, "k.png", 3840, 2160, false)
 	data, _ := os.ReadFile(src)
 	_ = data
-	best := time.Hour
+	best, bestWall := time.Hour, time.Hour
 	for i := 0; i < 3; i++ {
 		os.RemoveAll(Dir(d))
-		t0 := time.Now()
+		t0, c0 := time.Now(), cpuNow()
 		if r := Shrink(d, src, 1024, 0); !r.Changed {
 			t.Fatal(r.Reason)
 		}
-		if el := time.Since(t0); el < best {
+		if el := cpuNow() - c0; el < best {
 			best = el
 		}
+		if el := time.Since(t0); el < bestWall {
+			bestWall = el
+		}
 	}
-	t.Logf("4K PNG shrink best-of-3 (incl. decode+encode): %v", best)
+	t.Logf("4K PNG shrink best-of-3 (incl. decode+encode): %v CPU, %v wall", best, bestWall)
 	if os.Getenv("CI") != "" {
 		t.Skip("wall-clock ceiling is enforced locally only: shared CI runners are slow and noisy (561 ms seen on GitHub)")
 	}
 	if best > 400*time.Millisecond {
-		t.Errorf("4K shrink took %v", best)
+		t.Errorf("4K shrink took %v CPU (%v wall)", best, bestWall)
 	}
 }
