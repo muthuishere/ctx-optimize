@@ -1371,7 +1371,13 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprint(cw, query.Render(res))
 			return nil
 		}
-		fmt.Fprintf(cw, "[%s] no hits — escalating to root\n", sc.moduleName)
+		// --json owns stdout: the banner must not precede the one JSON object
+		// (it made `query --json` unparseable and Code Mode's ops.ctx.query a string).
+		if f.bools["json"] {
+			fmt.Fprintf(stderr, "[%s] no hits — escalating to root\n", sc.moduleName)
+		} else {
+			fmt.Fprintf(cw, "[%s] no hits — escalating to root\n", sc.moduleName)
+		}
 	}
 	return federatedQuery(sc, storeRoot, f, q, budget, cw, stderr, t0)
 }
@@ -2210,6 +2216,7 @@ func cmdCard(args []string, stdout io.Writer) error {
 	}
 	// Module-scope miss: don't fail — the symbol likely lives in a sibling
 	// module. Retry against the federated root graph and say where it was.
+	scopeNote := ""
 	if cerr != nil && sc != nil && sc.kind == scopeModule {
 		if len(sc.modules) == 0 {
 			var mErr error
@@ -2221,7 +2228,7 @@ func cmdCard(args []string, stdout io.Writer) error {
 		if ferr == nil {
 			if fc, ferr2 := analyze.Card(fn, fe, f.args[0], ambOpts(f)...); ferr2 == nil {
 				owner := moduleOwnerOf(sc, fc.Node.Source)
-				fmt.Fprintf(cw, "[not in %s — found in %s]\n", sc.moduleName, owner)
+				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, owner)
 				c, cerr = fc, nil
 				bodyRoot = sc.rootDir // namespaced sources resolve from the repo root
 			}
@@ -2246,7 +2253,18 @@ func cmdCard(args []string, stdout io.Writer) error {
 	st, _ := openStoreRO(f) // path resolution only — cheap; nil is fine
 	defer func() { served(st, "card", f.args[0], 1, cw, t0) }()
 	if f.bools["json"] {
+		// --json owns stdout: the escalation note rides in the object (as
+		// affected/path/change-plan do), never as a line before it.
+		if scopeNote != "" {
+			return emit(cw, struct {
+				*analyze.CardData
+				Scope string `json:"scope"`
+			}{c, scopeNote})
+		}
 		return emit(cw, c)
+	}
+	if scopeNote != "" {
+		fmt.Fprintln(cw, scopeNote)
 	}
 	if c.ResolvedVia == "fuzzy" || c.ResolvedVia == "last-segment" {
 		fmt.Fprintf(cw, "[resolved via %s → %s]\n", c.ResolvedVia, c.Node.ID)

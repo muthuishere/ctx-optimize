@@ -8,6 +8,13 @@ All notable changes to ctx-optimize. Format loosely follows
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
 embeddings, no MCP, no network except your configured remote.**
 
+## [Unreleased]
+
+### Code Mode: `findCards` works in multi-module repos (#53)
+- `ctx:find` `findCards` read `q.hits`, but from a module or the root of a multi-module repo `ops.ctx.query` answers `{scope, result: {hits}}`, so it threw on `.slice`. It now reads either shape, and also accepts the terms as an array of words.
+- `query --json` no longer prints the `[module] no hits — escalating to root` banner on stdout ahead of the JSON (it goes to stderr), and `card --json` carries the `[not in X — found in Y]` note in a `scope` field instead of a line before the object. Both were unparseable, and Code Mode handed a program a string.
+- Audit: `planEdit(s)`, `blastRadius`, `orient` and `connect` were checked against real single, module and root stores and read the right shapes. New tests pin every helper against real gathered stores.
+
 ## [0.18.2] — 2026-12-01
 
 Maintenance release; nothing changes in the commands you type.
