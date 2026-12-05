@@ -215,8 +215,9 @@ each `await`ed call resolves to the verb's JSON object, so you filter inside the
 program and only the result is printed. Nothing that writes the store is exposed.
 
 ```js
-const q = await ops.ctx.query({args: [input.terms, "--budget", "1500"]});
-const hits = q.hits.slice(0, 5);
+const words = Array.isArray(input.terms) ? input.terms.join(" ") : input.terms;
+const q = await ops.ctx.query({args: [words, "--budget", "1500"]});
+const hits = (q.result ? q.result : q).hits.slice(0, 5); // multi-module scopes answer {scope, result}
 const cards = await Promise.all(hits.map(h => ops.ctx.card({args: [h.node.label]})));
 const plan = await ops.ctx.change_plan({args: [hits[0].node.label]});
 ({symbols: cards.map(c => c.signature), plan})

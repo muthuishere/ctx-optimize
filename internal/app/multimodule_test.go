@@ -165,6 +165,45 @@ func TestQueryScopes(t *testing.T) {
 	}
 }
 
+// The escalation banner must not corrupt --json: stdout is exactly one object.
+func TestQueryJSONEscalationIsPureJSON(t *testing.T) {
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	out, errb := runCLI(t, 0, "query", "RunPayrollJob", "--json", "--path", filepath.Join(repo, "services", "api"))
+	var res struct {
+		Scope  string
+		Result struct{ Hits []json.RawMessage }
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || len(res.Result.Hits) == 0 {
+		t.Fatalf("escalated query --json must be one parseable object: %v\n%s", err, out)
+	}
+	if !strings.Contains(errb, "escalating to root") {
+		t.Errorf("the banner belongs on stderr, got stderr=%q", errb)
+	}
+}
+
+func TestCardJSONEscalationIsPureJSON(t *testing.T) {
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	out, _ := runCLI(t, 0, "card", "RunPayrollJob", "--json", "--path", filepath.Join(repo, "services", "api"))
+	var res struct {
+		Node  struct{ Label string }
+		Scope string
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Node.Label != "RunPayrollJob" {
+		t.Fatalf("escalated card --json must be one parseable object: %v\n%s", err, out)
+	}
+	if !strings.Contains(res.Scope, "found in services/worker") {
+		t.Errorf("the escalation note belongs in the scope field, got %q", res.Scope)
+	}
+}
+
 func TestCardEscalatesAcrossModules(t *testing.T) {
 	repo := fakeMonorepo(t)
 	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())

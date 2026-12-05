@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -78,6 +80,93 @@ const cards = await findCards("Greet", 3);
 	}
 }
 
+// findCards must read the hits wherever ops.ctx.query puts them: a multi-module
+// repo answers {scope, result: {hits}} from the module and the root scope
+// (issue #53), a single repo answers {hits}. Run against real gathered stores.
+func TestCodeModuleFindAcrossScopes(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	for _, c := range []struct{ name, dir, terms, want string }{
+		{"module scope", filepath.Join(repo, "services", "api"), `"HandleCheckout"`, "HandleCheckout"},
+		{"root scope", repo, `"RunPayrollJob"`, "RunPayrollJob"},
+		{"module scope escalating to a sibling", filepath.Join(repo, "services", "api"), `"RunPayrollJob"`, "RunPayrollJob"},
+		{"terms as an array", repo, `["HandleCheckout"]`, "HandleCheckout"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(c.dir)
+			v := runModuleProg(t, `import { findCards } from "ctx:find"
+const cards = await findCards(`+c.terms+`, 3);
+({cards})`)
+			var cards []struct{ Label, File string }
+			if err := json.Unmarshal(v["cards"], &cards); err != nil || len(cards) == 0 {
+				t.Fatalf("findCards returned nothing: %s", v["cards"])
+			}
+			found := false
+			for _, card := range cards {
+				found = found || card.Label == c.want
+			}
+			if !found {
+				t.Errorf("%s card missing: %s", c.want, v["cards"])
+			}
+		})
+	}
+}
+
+// Every other module helper, run in the multi-module scopes where the op
+// envelopes differ (the #53 audit): each must return real data, not throw.
+func TestCodeModulesAcrossScopes(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	for _, dir := range []string{repo, filepath.Join(repo, "services", "api")} {
+		t.Run(strings.TrimPrefix(dir, repo)+"/", func(t *testing.T) {
+			t.Chdir(dir)
+			v := runModuleProg(t, `import { planEdit, planEdits } from "ctx:edit"
+import { blastRadius } from "ctx:impact"
+import { orient, connect } from "ctx:orient"
+const one = await planEdit("HandleCheckout");
+const many = await planEdits(["HandleCheckout", "RunPayrollJob", "NoSuchSymbol"]);
+const blast = await blastRadius(["HandleCheckout", "RunPayrollJob"], 2);
+const hubs = await orient(3);
+const steps = await connect("helperApi", "HandleCheckout");
+({one, many, blast, hubs, steps})`)
+			var one struct {
+				Symbol  string
+				Callers []string
+			}
+			if err := json.Unmarshal(v["one"], &one); err != nil || one.Symbol != "HandleCheckout" || len(one.Callers) == 0 {
+				t.Errorf("planEdit = %s (%v)", v["one"], err)
+			}
+			var many struct {
+				Plans   []json.RawMessage
+				Missing []struct{ Name string }
+			}
+			if err := json.Unmarshal(v["many"], &many); err != nil || len(many.Plans) != 2 || len(many.Missing) != 1 {
+				t.Errorf("planEdits = %s (%v)", v["many"], err)
+			}
+			var blast struct{ Files []struct{ File string } }
+			if err := json.Unmarshal(v["blast"], &blast); err != nil || len(blast.Files) != 2 {
+				t.Errorf("blastRadius = %s (%v)", v["blast"], err)
+			}
+			var hubs []struct{ Label string }
+			if err := json.Unmarshal(v["hubs"], &hubs); err != nil || len(hubs) == 0 {
+				t.Errorf("orient = %s (%v)", v["hubs"], err)
+			}
+			var steps []string
+			if err := json.Unmarshal(v["steps"], &steps); err != nil || len(steps) == 0 {
+				t.Errorf("connect = %s (%v)", v["steps"], err)
+			}
+		})
+	}
+}
+
 func TestCodeModuleEdit(t *testing.T) {
 	t.Chdir(codeFixture(t))
 	v := runModuleProg(t, `import { planEdit, planEdits } from "ctx:edit"
@@ -141,5 +230,49 @@ func TestCodeModulesCannotReachBeyondOps(t *testing.T) {
 	rc, out, _ := runCode(t, "", "eval", `import { orient } from "ctx:orient"; typeof ops.ctx.add`, "--json")
 	if rc == 0 && strings.Contains(out, `"function"`) {
 		t.Fatalf("no write op may exist: %s", out)
+	}
+}
+
+// The "Chain" recipe agents copy from the skill reference and docs/cli.md must
+// itself survive the multi-module envelope (#53: it read q.hits and broke the
+// same way findCards did). Each copy is extracted and run against a real store.
+func TestCodeModeDocRecipeRunsInModuleScope(t *testing.T) {
+	var recipes = map[string]string{}
+	for name, p := range map[string]string{
+		"skill reference": "../skills/bundled/ctx-optimize/references/code-mode.md",
+		"docs/cli.md":     "../../docs/cli.md",
+	} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := strings.Index(string(raw), "ops.ctx.query({args: [")
+		if i < 0 {
+			t.Fatalf("%s: chain recipe not found", name)
+		}
+		start := strings.LastIndex(string(raw[:i]), "const words")
+		end := strings.Index(string(raw[i:]), "```")
+		if start < 0 || end < 0 {
+			t.Fatalf("%s: cannot extract the recipe", name)
+		}
+		recipes[name] = string(raw[start : i+end])
+	}
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := fakeMonorepo(t)
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	runCLI(t, 0, "init", "--scan", "--yes", "--path", repo)
+	runCLI(t, 0, "add", "--path", repo)
+
+	for name, prog := range recipes {
+		for _, terms := range []string{`"HandleCheckout"`, `["HandleCheckout"]`} {
+			t.Run(name+" "+terms, func(t *testing.T) {
+				t.Chdir(filepath.Join(repo, "services", "api"))
+				rc, out, errb := runCode(t, "", "run", writeProg(t, prog), "--input", `{"terms":`+terms+`}`, "--json")
+				if rc != 0 || !parseResult(t, out).OK {
+					t.Fatalf("recipe from %s failed (rc=%d): %s %s", name, rc, out, errb)
+				}
+			})
+		}
 	}
 }
