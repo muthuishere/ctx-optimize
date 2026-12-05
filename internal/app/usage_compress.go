@@ -70,6 +70,10 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 	fmt.Fprintf(w, "bytes shown %s -> out %s · saved %s · ratio %.3f\n",
 		human(s.BytesShown), human(s.BytesOut), human(s.BytesSaved), s.Ratio)
 	fmt.Fprintf(w, "est tokens saved ~%d (bytes/4, an estimate, not a tokenizer count)\n", s.EstTokensSaved)
+	if r := s.Run; r != nil {
+		fmt.Fprintf(w, "run: %d command(s), %s of output -> %s printed, the full copies kept as artifacts; not counted as saved (the host might have shown less)\n",
+			r.Commands, human(r.BytesIn), human(r.BytesOut))
+	}
 	if len(s.PassthroughWhy) > 0 {
 		var parts []string
 		for r, n := range s.PassthroughWhy {

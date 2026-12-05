@@ -61,7 +61,8 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 type hookRec struct {
 	root string
 	keep int
-	off  bool // audit switch off: nothing is recorded
+	cmd  string // the command line, for the "redirected" label only; never recorded
+	off  bool   // audit switch off: nothing is recorded
 	ev   compressstats.Event
 }
 
@@ -81,7 +82,7 @@ func auditOn(root string) bool {
 }
 
 func newHookRec(args []string, host, session, tool, command string) *hookRec {
-	r := &hookRec{}
+	r := &hookRec{cmd: command}
 	f := parseFlags(args)
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
@@ -131,6 +132,10 @@ func (r *hookRec) setOut(d compress.Outcome, out string) {
 	}
 	r.ev.Outcome = "passthrough"
 	r.ev.BytesOut = r.ev.BytesShown
+	// Nothing to compress because the command kept its output in a file: say so (issue #54).
+	if (d.Reason == "below-threshold" || d.Reason == "empty") && redirectsToFile(r.cmd) {
+		r.ev.Reason = "redirected"
+	}
 }
 
 // hookPostTool answers Claude Code's PostToolUse. Verified against Claude Code

@@ -63,6 +63,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// the companion's own build) always win over the bridge.
 	sources.ArmExecBridge()
 	cmd, rest := args[0], args[1:]
+	// `run` (ADR 2026-12-04-compress-at-source): everything after `--` belongs to the wrapped
+	// command, so no flag check, help scan or first-run install may look at it.
+	if cmd == "run" {
+		return cmdRun(rest, stdout, stderr, os.Stdin)
+	}
 	// A mistyped flag used to be ignored in silence, exit 0 — so
 	// `boundaries --sensitve` printed everything while the reader believed they
 	// were seeing only secrets. Reject it here, before any work, with the same
@@ -4066,6 +4071,15 @@ commands:
                               error/warning/verdict line, original line numbers and
                               "..." between omitted regions. ctx-optimize's own
                               commands (--command) always pass through unchanged
+  run [--out FILE] [--append] -- <cmd> [args...]
+                              compression at the source: runs the command, keeps its
+                              FULL output (saved artifact; --out FILE also gets it,
+                              live), prints the same preview the post-tool hook would
+                              (failures, verdict lines, exit status, read-lines
+                              pointer), exits with the command's own status. One
+                              argument is a shell line. Only acts when input
+                              compression is on; off = plain pass-through, nothing
+                              rewritten. Use it instead of: cmd > log 2>&1; tail log
   read-lines <artifact> --from N [--to M]
                               exact original lines (with their numbers) of a
                               compressed output; never recompressed

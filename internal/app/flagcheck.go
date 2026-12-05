@@ -83,6 +83,7 @@ var verbFlags = map[string][]string{
 	"search":       {"count", "ext", "files", "ndjson"},
 	"compress":     {"command", "exit-code", "file", "lines", "bytes", "line-bytes", "max-lines"},
 	"read-lines":   {"from", "to"},
+	"run":          {"out", "append"},
 	"usage":        {"compress", "session", "json"},
 	"image":        {"edge", "json", "store"},
 	"add":          {"force", "jobs", "no-adapters", "no-wiki", "rebuild", "wiki", "adapters", "all", "prune-sources", "sources", "into", "strict"},
