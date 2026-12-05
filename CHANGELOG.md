@@ -20,6 +20,16 @@ embeddings, no MCP, no network except your configured remote.**
 - Audit rows (`input-compress audit on`): `run` writes a row (host `run`, session from `CLAUDE_CODE_SESSION_ID`, non-zero `exit`); a pass-through whose command redirects its output to a file is labelled `redirected` instead of `below-threshold`, so `usage --compress --session ID` says why nothing was compressed.
 - The global instruction block, the usage card and the skill's compress reference name `run` as the alternative to `cmd > log 2>&1; tail log`.
 
+### image OCR card (ADR 56)
+OCR cards for images the agent reads (ADR 56). Opt-in: `config input-compress image-mode ocr` (default stays `shrink`, today's behaviour).
+- The read is redirected to a text CARD: the OCR text of the image first, then a menu of pixel copies (your `image-variants`, a recommended size worked out from the smallest text, and the full-resolution copy), all in `<store>/artifacts/images/`. The model reads a copy itself only for colours, layout or exact characters. A read of anything in that folder passes through untouched, and the card never names the original's path, so there is no loop.
+- OCR is the operating system's own (Apple Vision on macOS, Windows.Media.Ocr on Windows, and inside WSL the Windows OCR through aos.exe 0.20.0 or newer) via the `github.com/muthuishere/aos/ocr` library: nothing to install, no cgo. Elsewhere, or by choice, your own command: `image-ocr-command "tesseract {{file}} - tsv"` with `image-ocr-format text|json|tesseract-tsv` (run without a shell, 5 s timeout; machine-only, a repo cannot choose a program to run). Linux: `scripts/install-ocr.sh`.
+- Any failure (no engine, a timeout, no text found, a bad card template) falls back to the ADR 55 shrink and never blocks the read; the fallback reason is a number-only row in `compress.ndjson`.
+- New settings: `image-mode`, `image-ocr-engine`, `image-ocr-command`, `image-ocr-format`, `image-ocr-timeout-ms`, `image-variants`, `image-small-floor`, `image-gray`. The card text is a template (defaults for Claude and Devin) that you can override in `<store-root>/image-card.md` or `.ctxoptimize/image-card.md`; an unknown placeholder fails when you turn the mode on or run `image card`.
+- New: `ctx-optimize image card <file> [--host claude|devin] [--json]` prints the card; `ctx-optimize config input-compress image ocr-check` runs the engine on a built-in sample and prints engine, time, text and any problem.
+- The Claude default card is text-first: the code question is answered from the OCR text with no pixel read.
+- `task ci` now cross-builds both binaries for every release target and windows/arm64 with CGO off.
+
 ## [0.18.2] — 2026-12-01
 
 Maintenance release; nothing changes in the commands you type.

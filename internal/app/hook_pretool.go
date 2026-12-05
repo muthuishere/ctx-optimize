@@ -2,6 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"image"
+	_ "image/jpeg" // decoders for recordVariantRead
+	_ "image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -9,6 +13,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/compressstats"
+	"github.com/muthuishere/ctx-optimize/internal/imgcard"
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
@@ -72,9 +77,41 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if err != nil {
 		return
 	}
-	edge, keep := imageOptions(root, 0)
-	res := imgshrink.Shrink(root, path, edge, keep)
-	st := imageStat{reason: imgshrink.StatReason(res), fromW: res.FromW, fromH: res.FromH, toW: res.ToW, toH: res.ToH, bytesIn: res.BytesIn, bytesOut: res.BytesOut}
+	cfg := imageSettings(root, 0)
+	host := hookHost(f, p.Transcript)
+	// A read of anything we wrote (a menu copy, the full copy) goes through
+	// untouched, before any mode logic: this is what keeps the model's own
+	// follow-up read from being turned into a card again.
+	if imgshrink.Inside(root, path) {
+		recordVariantRead(args, p.SessionID, p.Transcript, path)
+		return
+	}
+	if cfg.mode == "off" {
+		return
+	}
+	st := imageStat{mode: cfg.mode}
+	if cfg.mode == "ocr" {
+		if cardCapableTool(p.ToolName) {
+			card, cerr := buildCard(root, path, p.Cwd, host, cfg)
+			if cerr == nil {
+				st.reason, st.engine, st.ms, st.ocrLines, st.recPct, st.cardBytes = "card", card.Engine, card.MS, card.OCRLines, card.RecPct, card.Bytes
+				st.fromW, st.fromH, st.bytesIn = card.W, card.H, card.SrcBytes
+				st.tokensAfter = card.Tokens
+				recordImage(args, p.SessionID, p.Transcript, st)
+				compress.Enforce(root, cfg.keep, storeCapMB(root), "images/"+filepath.Base(card.Path))
+				writeUpdatedInput(stdout, p.ToolInput, key, card.Path)
+				return
+			}
+			st.fallback = imgcard.ReasonOf(cerr)
+			if errors.Is(cerr, errOCRUnavailable) {
+				st.fallback = "ocr-unavailable"
+			}
+		} else {
+			st.fallback = "tool-not-text" // view_image-style tools cannot open a text card
+		}
+	}
+	res := imgshrink.Shrink(root, path, cfg.edge, cfg.keep)
+	st.reason, st.fromW, st.fromH, st.toW, st.toH, st.bytesIn, st.bytesOut = imgshrink.StatReason(res), res.FromW, res.FromH, res.ToW, res.ToH, res.BytesIn, res.BytesOut
 	if !res.Changed {
 		st.toW, st.toH = res.FromW, res.FromH
 		recordImage(args, p.SessionID, p.Transcript, st)
@@ -82,18 +119,45 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	recordImage(args, p.SessionID, p.Transcript, st)
 	// The cap counts the copy just made with everything else, oldest first.
-	compress.Enforce(root, keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
+	compress.Enforce(root, cfg.keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
+	writeUpdatedInput(stdout, p.ToolInput, key, res.Path)
+}
+
+// writeUpdatedInput answers PreToolUse with the same tool input and one path
+// replaced. No permissionDecision: the host's own permission flow still
+// applies to the (rewritten) read; we never auto-approve anything.
+func writeUpdatedInput(stdout io.Writer, in map[string]any, key, newPath string) {
 	updated := map[string]any{}
-	for k, v := range p.ToolInput {
+	for k, v := range in {
 		updated[k] = v
 	}
-	updated[key] = res.Path
-	// No permissionDecision: the host's own permission flow still applies to
-	// the (rewritten) read; we never auto-approve anything.
+	updated[key] = newPath
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PreToolUse",
 		"updatedInput":  updated,
 	}})
+}
+
+// cardCapableTool is a read tool that can open a text file (Claude Read, Devin
+// read). view_image-style tools only open images, so they get the shrunk copy.
+func cardCapableTool(name string) bool {
+	switch strings.ToLower(name) {
+	case "read", "read_file":
+		return true
+	}
+	return false
+}
+
+// hookHost names the host a hook call came from: devin when the hook is the
+// flagged Devin entry or Devin runs the Claude one, karya, else claude.
+func hookHost(f *flags, transcript string) string {
+	if f.strs["host"] == "karya" {
+		return "karya"
+	}
+	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
+		return "devin"
+	}
+	return "claude"
 }
 
 // unsupportedImagePath is an image type we deliberately pass through unchanged.
@@ -105,11 +169,16 @@ func unsupportedImagePath(p string) bool {
 	return false
 }
 
-// imageStat is one image decision's numbers (ADR 2026-11-28-image-status).
+// imageStat is one image decision's numbers (ADR 2026-11-28-image-status,
+// ADR 56). Numbers and enums only: never OCR text, a path or the command.
 type imageStat struct {
 	reason                 string
 	fromW, fromH, toW, toH int
 	bytesIn, bytesOut      int
+	mode, engine, fallback string
+	ms, ocrLines, recPct   int
+	cardBytes, pct         int
+	tokensAfter            int // > 0 overrides the estimate from the dimensions (a card is text)
 }
 
 // recordImage appends one numbers-only "image" event to compress.ndjson. It
@@ -124,18 +193,35 @@ func recordImage(args []string, session, transcript string, s imageStat) {
 	if !auditOn(root) {
 		return // measurement is off: no row, no token estimate
 	}
-	host := "claude"
-	if f.strs["host"] == "karya" {
-		host = "karya"
-	} else if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
-		host = "devin"
-	}
 	_, keep := compressOptions(f, root)
-	compressstats.Record(root, keep, compressstats.Event{Kind: "image", Host: host,
+	after := imgshrink.EstTokens(s.toW, s.toH)
+	if s.tokensAfter > 0 {
+		after = s.tokensAfter
+	}
+	compressstats.Record(root, keep, compressstats.Event{Kind: "image", Host: hookHost(f, transcript),
 		Session: compressstats.SessionID(session), Reason: s.reason,
 		FromW: s.fromW, FromH: s.fromH, ToW: s.toW, ToH: s.toH,
-		TokensBefore: imgshrink.EstTokens(s.fromW, s.fromH), TokensAfter: imgshrink.EstTokens(s.toW, s.toH),
-		BytesIn: s.bytesIn, BytesOut: s.bytesOut})
+		TokensBefore: imgshrink.EstTokens(s.fromW, s.fromH), TokensAfter: after,
+		BytesIn: s.bytesIn, BytesOut: s.bytesOut,
+		Mode: s.mode, Engine: s.engine, MS: s.ms, OCRLines: s.ocrLines, RecPct: s.recPct, CardBytes: s.cardBytes, Pct: s.pct, Fallback: s.fallback})
+}
+
+// recordVariantRead logs a read of one of the menu's copies with its
+// percentage. The cost of that copy is added (tokens_before is 0), so the
+// card's saving nets out against what the model went on to read.
+func recordVariantRead(args []string, session, transcript, path string) {
+	pct, _, ok := imgcard.VariantPct(path)
+	if !ok {
+		return // the card itself, or any other file we wrote: not an image decision
+	}
+	st := imageStat{reason: "variant", pct: pct, mode: "ocr"}
+	if fh, err := os.Open(path); err == nil {
+		if c, _, err := image.DecodeConfig(fh); err == nil {
+			st.toW, st.toH = c.Width, c.Height
+		}
+		fh.Close()
+	}
+	recordImage(args, session, transcript, st)
 }
 
 // storeCapMB is compress.max_store_mb (0 = the default).
@@ -158,17 +244,50 @@ func isImageReadTool(name string) bool {
 // imageOptions resolves compress.image_max_edge and compress.keep_days from the
 // global config; an explicit edge (> 0) wins.
 func imageOptions(root string, edge int) (int, int) {
-	keep := 0
+	c := imageSettings(root, edge)
+	return c.edge, c.keep
+}
+
+// imageCfg is every compress.image_* setting after the global and repo layers.
+type imageCfg struct {
+	mode, engine, command, format string
+	timeoutMS                     int
+	variants, gray                string
+	floor, edge, keep             int
+}
+
+// imageSettings resolves the image settings with their defaults; an explicit
+// edge (> 0) wins over compress.image_max_edge.
+func imageSettings(root string, edge int) imageCfg {
+	c := imageCfg{mode: "shrink", engine: "auto", format: "text", variants: imgcard.DefaultVariants, floor: imgcard.DefaultFloor}
 	if g, err := store.LoadGlobalConfig(root); err == nil {
-		if c := withProject(g.Compress); c != nil {
+		if cc := withProject(g.Compress); cc != nil {
 			if edge <= 0 {
-				edge = c.ImageMaxEdge
+				edge = cc.ImageMaxEdge
 			}
-			keep = c.KeepDays
+			c.keep = cc.KeepDays
+			for _, s := range []struct {
+				dst *string
+				v   string
+			}{{&c.mode, cc.ImageMode}, {&c.engine, cc.ImageOCREngine}, {&c.format, cc.ImageOCRFormat}, {&c.variants, cc.ImageVariants}} {
+				if s.v != "" {
+					*s.dst = s.v
+				}
+			}
+			c.gray = cc.ImageGray
+			c.timeoutMS = cc.ImageOCRTimeoutMS
+			if cc.ImageSmallFloor > 0 {
+				c.floor = cc.ImageSmallFloor
+			}
+		}
+		// The command comes from the machine config only, never a repo.
+		if g.Compress != nil {
+			c.command = g.Compress.ImageOCRCommand
 		}
 	}
 	if edge <= 0 {
 		edge = imgshrink.DefaultEdge
 	}
-	return edge, keep
+	c.edge = edge
+	return c
 }

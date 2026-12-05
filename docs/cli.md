@@ -294,6 +294,13 @@ unchanged, so the output is always safe to read. Deterministic (the same bytes e
 `{path, changed, reason, from, to, bytes_in, bytes_out, edge}`; put the file name before `--json`. The agent hook that does this
 automatically is in [hooks.md](hooks.md#images-the-agent-reads-adr-55).
 
+### `image card` — the OCR card the hook would give the model
+
+`ctx-optimize image card shot.png [--host claude|devin] [--json]` prints the card for an image with the current `image-*` settings (ADR 56): the OCR text,
+then a menu of pixel copies, which it writes to `<store>/artifacts/images/`. Needs an OCR engine; `ctx-optimize config input-compress image ocr-check` runs
+the engine on a built-in sample and says what is wrong when it cannot. Settings: `image-mode off|shrink|ocr`, `image-ocr-engine auto|os|command`,
+`image-ocr-command`, `image-ocr-format text|json|tesseract-tsv`, `image-ocr-timeout-ms`, `image-variants`, `image-small-floor`, `image-gray`.
+
 ### A filter that cannot possibly match says so
 
 `--kind` and `--relation` are OPEN vocabularies — adapters mint their own — so

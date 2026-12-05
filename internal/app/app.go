@@ -4091,6 +4091,11 @@ commands:
                               print the path of a copy whose long edge is at most N
                               (default compress.image_max_edge = 1024); a small, odd or
                               unreadable file is printed back unchanged. PNG/JPEG only
+  image card <file> [--host claude|devin] [--json]
+                              print the OCR card the hook would give the model for this
+                              image (ADR 56): OCR text first, then a menu of pixel copies;
+                              needs image-mode ocr's engine (see: config input-compress
+                              image ocr-check)
   hook post-tool|session-start|user-prompt|pre-tool
                               thin host adapter for lifecycle hooks, run by the host,
                               not by you: post-tool compresses any large tool

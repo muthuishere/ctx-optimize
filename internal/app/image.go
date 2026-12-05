@@ -18,8 +18,11 @@ import (
 // as one JSON object with --json (give the file first: `image shrink f.png --json`).
 func cmdImage(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
+	if len(f.args) == 2 && f.args[0] == "card" {
+		return cmdImageCard(f, stdout)
+	}
 	if len(f.args) != 2 || f.args[0] != "shrink" {
-		return fmt.Errorf("usage: image shrink <file> [--edge N] [--json]")
+		return fmt.Errorf("usage: image shrink <file> [--edge N] [--json] | image card <file> [--host claude|devin] [--json]")
 	}
 	root, err := store.Root(f.strs["store"])
 	if err != nil {

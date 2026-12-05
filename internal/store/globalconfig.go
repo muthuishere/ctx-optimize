@@ -143,14 +143,22 @@ func SaveGlobalConfig(root string, c *GlobalConfig) error {
 // CompressConfig is the machine-wide tuning of deterministic output
 // compression. Every field is optional; 0 means the default.
 type CompressConfig struct {
-	Lines        int            `json:"lines,omitempty"`          // outputs up to this many lines pass through (default 25)
-	Bytes        int            `json:"bytes,omitempty"`          // ...unless longer than this many bytes (default 8192)
-	LineBytes    int            `json:"line_bytes,omitempty"`     // a preview line longer than this is clipped (default 400)
-	MaxLines     int            `json:"max_lines,omitempty"`      // preview budget in lines (default 100, ADR 53)
-	KeepDays     int            `json:"keep_days,omitempty"`      // artifacts older than this are removed on write (default 7)
-	ImageMaxEdge int            `json:"image_max_edge,omitempty"` // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
-	MaxStoreMB   int            `json:"max_store_mb,omitempty"`   // artifact directory cap, oldest removed first (default 1024, ADR 54)
-	Smart        *CompressSmart `json:"smart,omitempty"`          // smart preview opt-outs (ADR 51); absent or true = on
+	Lines             int            `json:"lines,omitempty"`                // outputs up to this many lines pass through (default 25)
+	Bytes             int            `json:"bytes,omitempty"`                // ...unless longer than this many bytes (default 8192)
+	LineBytes         int            `json:"line_bytes,omitempty"`           // a preview line longer than this is clipped (default 400)
+	MaxLines          int            `json:"max_lines,omitempty"`            // preview budget in lines (default 100, ADR 53)
+	KeepDays          int            `json:"keep_days,omitempty"`            // artifacts older than this are removed on write (default 7)
+	ImageMaxEdge      int            `json:"image_max_edge,omitempty"`       // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
+	ImageMode         string         `json:"image_mode,omitempty"`           // off | shrink | ocr (ADR 56; default shrink, ocr is opt-in)
+	ImageOCREngine    string         `json:"image_ocr_engine,omitempty"`     // auto | os | command
+	ImageOCRCommand   string         `json:"image_ocr_command,omitempty"`    // template with {{file}}; MACHINE-ONLY: a repo's config never supplies a program to run
+	ImageOCRFormat    string         `json:"image_ocr_format,omitempty"`     // text | json | tesseract-tsv
+	ImageOCRTimeoutMS int            `json:"image_ocr_timeout_ms,omitempty"` // default 5000
+	ImageVariants     string         `json:"image_variants,omitempty"`       // menu percentages, default "25,50"
+	ImageSmallFloor   int            `json:"image_small_floor,omitempty"`    // lowest recommended percentage, default 25
+	ImageGray         string         `json:"image_gray,omitempty"`           // percentages that also get a grayscale copy; empty = none
+	MaxStoreMB        int            `json:"max_store_mb,omitempty"`         // artifact directory cap, oldest removed first (default 1024, ADR 54)
+	Smart             *CompressSmart `json:"smart,omitempty"`                // smart preview opt-outs (ADR 51); absent or true = on
 }
 
 // CompressSmart switches smart preview shapes off (false). Nil means on.

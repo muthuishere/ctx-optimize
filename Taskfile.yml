@@ -45,12 +45,24 @@ tasks:
           exit 1
         fi
 
+  cross:
+    desc: Cross-build both binaries for every release target (plus windows/arm64), CGO off — the OS OCR library must never need cgo (ADR 56)
+    cmds:
+      - |
+        for t in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+          for b in ctx-optimize ctx-optimize-adapters; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/$b || { echo "cross-build failed: $b $t" >&2; exit 1; }
+          done
+          echo "cross-build ok: $t"
+        done
+
   ci:
     desc: The gate — same as CI runs
     cmds:
       - task: lint
       - task: test
       - task: build
+      - task: cross
       - ./bin/ctx-optimize version
       - ./bin/ctx-optimize help
       - ./bin/ctx-optimize-adapters version

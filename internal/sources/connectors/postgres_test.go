@@ -361,6 +361,14 @@ func TestPostgresPerf100Tables(t *testing.T) {
 	start := time.Now()
 	b := buildPGBatch("h:5432", "big", nil, cat)
 	elapsed := time.Since(start)
+	// One wall-clock sample trips on a loaded machine (53-125 ms seen for a ~1 ms job while cross-builds ran beside the tests): re-measure, best of five.
+	for i := 0; i < 4 && elapsed > 50*time.Millisecond; i++ {
+		start = time.Now()
+		_ = buildPGBatch("h:5432", "big", nil, cat)
+		if e := time.Since(start); e < elapsed {
+			elapsed = e
+		}
+	}
 	if err := b.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}

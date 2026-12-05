@@ -286,6 +286,14 @@ func TestMySQLMappingPerf100Tables(t *testing.T) {
 	start := time.Now()
 	b := mysqlBuildBatch("h:3306", in)
 	elapsed := time.Since(start)
+	// One wall-clock sample trips on a loaded machine (53-125 ms seen for a ~1 ms job while cross-builds ran beside the tests): re-measure, best of five.
+	for i := 0; i < 4 && elapsed > 50*time.Millisecond; i++ {
+		start = time.Now()
+		_ = mysqlBuildBatch("h:3306", in)
+		if e := time.Since(start); e < elapsed {
+			elapsed = e
+		}
+	}
 	if elapsed > 50*time.Millisecond {
 		t.Errorf("100-table mapping took %v, budget 50ms", elapsed)
 	}
