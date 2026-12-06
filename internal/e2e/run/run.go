@@ -1,0 +1,314 @@
+package run
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/muthuishere/ctx-optimize/internal/e2e/host"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/proxy"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/sim"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/tape"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/wire"
+)
+
+// Mode is the traffic mode of a run.
+type Mode string
+
+const (
+	Script Mode = "script" // host -> proxy -> in-process simulator
+	Replay Mode = "replay" // host -> proxy -> tape, strict, no upstream
+	Record Mode = "record" // host -> proxy -> simulator, stores a tape (loopback upstream only)
+)
+
+// SetupCtx is what a setup hook gets: the isolated environment and a way to run a command in it.
+type SetupCtx struct {
+	Env     *host.Env
+	Adapter host.Adapter
+	// Exec runs argv with the isolated base environment (plus extra), under a timeout.
+	Exec func(extra map[string]string, argv ...string) host.Result
+}
+
+// SetupFunc is a named hook a scenario lists in "setup".
+type SetupFunc func(ctx context.Context, s *SetupCtx) error
+
+// Registry is how a project plugs scenarios and hooks into the engine.
+type Registry struct {
+	Setups map[string]SetupFunc
+	// GuardPaths adds project config paths to the tripwire (given the real home).
+	GuardPaths func(home string) []string
+}
+
+// Options configure a run.
+type Options struct {
+	Mode      Mode
+	TapeDir   string // replay reads <TapeDir>/<scenario>.<host>.jsonl, record writes it
+	Timeout   time.Duration
+	Keep      bool
+	TmpParent string
+	// NoEgressGuard disables the deny-all forward proxy in the child's environment.
+	NoEgressGuard bool
+	// StrictToolResults compares tool-result text with the tape in replay (default true in replay).
+	LooseToolResults bool
+	FaultsOverride   string
+	Registry         *Registry
+}
+
+// Result is the outcome of one scenario on one host.
+type Result struct {
+	Scenario     string          `json:"scenario"`
+	Host         string          `json:"host"`
+	HostVersion  string          `json:"host_version,omitempty"`
+	Mode         Mode            `json:"mode"`
+	Pass         bool            `json:"pass"`
+	Skipped      string          `json:"skipped,omitempty"`
+	Note         string          `json:"note,omitempty"`
+	Failures     []string        `json:"failures,omitempty"`
+	ExitCode     int             `json:"exit_code"`
+	TimedOut     bool            `json:"timed_out,omitempty"`
+	DurationMs   int64           `json:"duration_ms"`
+	ModelCalls   int             `json:"model_calls"`
+	HostUsage    host.HostUsage  `json:"host_usage"`
+	Requests     []proxy.Record  `json:"requests,omitempty"`
+	Problems     []proxy.Problem `json:"problems,omitempty"`
+	EgressDenied []string        `json:"egress_denied,omitempty"`
+	GuardPaths   int             `json:"guard_paths"`
+	GuardChanged []string        `json:"guard_changed,omitempty"`
+	TapePath     string          `json:"tape,omitempty"`
+	WorkDir      string          `json:"work_dir,omitempty"`
+	StdoutTail   string          `json:"stdout_tail,omitempty"`
+	StderrTail   string          `json:"stderr_tail,omitempty"`
+}
+
+func tail(b []byte, n int) string {
+	if len(b) <= n {
+		return string(b)
+	}
+	return "..." + string(b[len(b)-n:])
+}
+
+// TapePathFor is where a scenario/host tape lives.
+func TapePathFor(dir, scenario, hostName string) string {
+	return filepath.Join(dir, scenario+"."+hostName+".jsonl")
+}
+
+// RunOne runs one scenario on one host. It never panics on a host failure: the outcome is in Result.
+func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Result {
+	res := Result{Scenario: sc.Name, Host: ad.Name(), Mode: opt.Mode}
+	if res.Mode == "" {
+		res.Mode = Script
+		opt.Mode = Script
+	}
+	exp := sc.ExpectFor(ad.Name())
+	res.Note = exp.Note
+	if !sc.AppliesTo(ad.Name()) {
+		res.Skipped = "scenario does not target this host"
+		return res
+	}
+	if exp.Skip != "" {
+		res.Skipped = exp.Skip
+		return res
+	}
+	cap := ad.Detect(ctx)
+	res.HostVersion = cap.Version
+	if !cap.Installed {
+		res.Skipped = cap.Reason
+		if res.Skipped == "" {
+			res.Skipped = ad.Name() + " is not installed"
+		}
+		return res
+	}
+	env, err := host.NewEnv(opt.TmpParent)
+	if err != nil {
+		res.Failures = append(res.Failures, "isolated root: "+err.Error())
+		return res
+	}
+	if opt.Keep {
+		res.WorkDir = env.Root
+	} else {
+		defer env.Remove()
+	}
+	home, _ := os.UserHomeDir()
+	paths := host.StandardGuardPaths()
+	if opt.Registry != nil && opt.Registry.GuardPaths != nil {
+		paths = append(paths, opt.Registry.GuardPaths(home)...)
+	}
+	trip := host.NewTripwire(paths)
+	res.GuardPaths = trip.Paths()
+
+	norm := tape.NewNormalizer(env.Root)
+	faultSpec := sc.Faults
+	if opt.FaultsOverride != "" {
+		faultSpec = opt.FaultsOverride
+	}
+	faults, err := proxy.ParseFaults(faultSpec)
+	if err != nil {
+		res.Failures = append(res.Failures, err.Error())
+		return res
+	}
+
+	// backend per mode
+	var backend proxy.Backend
+	var replay *proxy.Replay
+	var rec *proxy.Recorder
+	simulator := sim.New(sc.Script)
+	switch opt.Mode {
+	case Script:
+		backend = simulator
+	case Record:
+		rec = &proxy.Recorder{Next: simulator, Norm: norm}
+		backend = rec
+	case Replay:
+		if opt.TapeDir == "" {
+			res.Failures = append(res.Failures, "replay needs a tape directory (--tapes)")
+			return res
+		}
+		tp := TapePathFor(opt.TapeDir, sc.Name, ad.Name())
+		f, err := os.Open(tp)
+		if err != nil {
+			res.Failures = append(res.Failures, "replay: no tape for this scenario and host: "+tp)
+			return res
+		}
+		t, err := tape.Read(f)
+		f.Close()
+		if err != nil {
+			res.Failures = append(res.Failures, "replay: "+err.Error())
+			return res
+		}
+		replay = proxy.NewReplay(t, !opt.LooseToolResults, norm)
+		backend = replay
+		res.TapePath = tp
+	default:
+		res.Failures = append(res.Failures, fmt.Sprintf("unknown mode %q", opt.Mode))
+		return res
+	}
+	var probes []string
+	probes = append(probes, exp.RequestContains...)
+	px := proxy.New(proxy.Config{Backend: backend, Faults: faults, Norm: norm, Probes: probes})
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		res.Failures = append(res.Failures, "listen: "+err.Error())
+		return res
+	}
+	srv := &http.Server{Handler: px}
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+	env.ModelURL = "http://" + ln.Addr().String()
+
+	var deny *proxy.Deny
+	if !opt.NoEgressGuard {
+		if deny, err = proxy.StartDeny(); err == nil {
+			defer deny.Close()
+			env.DenyURL = deny.URL()
+		}
+	}
+
+	timeout := opt.Timeout
+	if sc.TimeoutSec > 0 && opt.Timeout == 0 {
+		timeout = time.Duration(sc.TimeoutSec) * time.Second
+	}
+	if timeout == 0 {
+		timeout = 90 * time.Second
+	}
+
+	// setup hooks (project specific), then the adapter's provider config
+	if opt.Registry != nil || len(sc.Setup) > 0 {
+		sctx := &SetupCtx{Env: env, Adapter: ad, Exec: func(extra map[string]string, argv ...string) host.Result {
+			e := env.Base()
+			for k, v := range extra {
+				e[k] = v
+			}
+			return host.Exec(ctx, host.Cmd{Argv: argv, Env: e, Dir: env.Proj, Timeout: 60 * time.Second})
+		}}
+		for _, name := range sc.Setup {
+			fn, ok := lookupSetup(opt.Registry, name)
+			if !ok {
+				res.Failures = append(res.Failures, fmt.Sprintf("setup hook %q is not registered", name))
+				return res
+			}
+			if err := fn(ctx, sctx); err != nil {
+				res.Failures = append(res.Failures, fmt.Sprintf("setup %q: %v", name, err))
+				return res
+			}
+		}
+	}
+	launch, err := ad.Prepare(env, sc.Prompt)
+	if err != nil {
+		res.Failures = append(res.Failures, "prepare: "+err.Error())
+		return res
+	}
+	hr := host.Exec(ctx, host.Cmd{Argv: launch.Argv, Env: launch.Env, Dir: launch.Dir, Timeout: timeout})
+	res.ExitCode, res.TimedOut, res.DurationMs = hr.ExitCode, hr.TimedOut, hr.Duration.Milliseconds()
+	res.StdoutTail, res.StderrTail = tail(hr.Stdout, 600), tail(hr.Stderr, 600)
+	if launch.ParseUsage != nil {
+		res.HostUsage = launch.ParseUsage(hr.Stdout)
+	}
+	srv.Close()
+
+	res.Requests = px.Records()
+	res.ModelCalls = len(modelRecords(res.Requests))
+	res.Problems = px.Problems()
+	if replay != nil && !hr.TimedOut {
+		for _, u := range replay.Unconsumed() {
+			res.Problems = append(res.Problems, proxy.Problem{Kind: "unconsumed", Detail: u})
+		}
+	}
+	if deny != nil {
+		res.EgressDenied = deny.Denied()
+	}
+	res.GuardChanged = trip.Changed()
+
+	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)
+	for _, p := range res.Problems {
+		res.Failures = append(res.Failures, p.Kind+": "+p.Detail)
+	}
+	for _, g := range res.GuardChanged {
+		res.Failures = append(res.Failures, "tripwire: the real config "+g+" changed during the run")
+	}
+	if opt.Mode == Record && rec != nil && len(res.Failures) == 0 {
+		if opt.TapeDir == "" {
+			res.Failures = append(res.Failures, "record needs a tape directory (--tapes)")
+		} else if err := os.MkdirAll(opt.TapeDir, 0o755); err != nil {
+			res.Failures = append(res.Failures, err.Error())
+		} else {
+			wk := wire.Anthropic
+			if cap.Wire == string(wire.Responses) {
+				wk = wire.Responses
+			}
+			t := rec.Tape(tape.Header{Wire: string(wk), Host: ad.Name(), HostVersion: cap.Version,
+				Note: "recorded from the scripted simulator in a synthetic temp repo; scenario " + sc.Name})
+			tp := TapePathFor(opt.TapeDir, sc.Name, ad.Name())
+			var buf bytes.Buffer
+			if err := t.Write(&buf); err != nil {
+				res.Failures = append(res.Failures, "record: "+err.Error())
+			} else if err := os.WriteFile(tp, buf.Bytes(), 0o644); err != nil {
+				res.Failures = append(res.Failures, "record: "+err.Error())
+			} else {
+				res.TapePath = tp
+			}
+		}
+	}
+	res.Pass = len(res.Failures) == 0
+	return res
+}
+
+// JSON renders a result list (requests omitted unless asked).
+func JSON(rs []Result, withRequests bool) []byte {
+	if !withRequests {
+		cp := make([]Result, len(rs))
+		copy(cp, rs)
+		for i := range cp {
+			cp[i].Requests = nil
+		}
+		rs = cp
+	}
+	b, _ := json.MarshalIndent(rs, "", "  ")
+	return b
+}

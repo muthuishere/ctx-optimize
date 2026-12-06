@@ -1,0 +1,103 @@
+package proxy
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/muthuishere/ctx-optimize/internal/e2e/tape"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/wire"
+)
+
+// Replay is a Backend that serves a tape with NO upstream. It is strict: a model request with no
+// fixture is an HTTP 599 and a problem; a request past the recorded count for its key is a
+// problem; with StrictToolResults a tool result that differs from the recorded (normalised) one
+// is a problem; fixtures never consumed are reported by Unconsumed.
+type Replay struct {
+	Tape *tape.Tape
+	// StrictToolResults compares the normalised tool-result text with the recording.
+	StrictToolResults bool
+	Norm              *tape.Normalizer
+
+	mu     sync.Mutex
+	byKey  map[string][]int
+	cursor map[string]int
+}
+
+// NewReplay indexes a tape.
+func NewReplay(t *tape.Tape, strict bool, norm *tape.Normalizer) *Replay {
+	r := &Replay{Tape: t, StrictToolResults: strict, Norm: norm, byKey: map[string][]int{}, cursor: map[string]int{}}
+	for i, e := range t.Exchanges {
+		r.byKey[e.Key] = append(r.byKey[e.Key], i)
+	}
+	return r
+}
+
+// Serve implements Backend.
+func (r *Replay) Serve(c *Call) (*Reply, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	idxs := r.byKey[c.Key]
+	cur := r.cursor[c.Key]
+	if cur >= len(idxs) {
+		why := "no fixture"
+		if len(idxs) > 0 {
+			why = fmt.Sprintf("all %d fixture(s) already consumed", len(idxs))
+		}
+		c.Note.Problem = fmt.Sprintf("miss: %s for key %q (model call #%d)", why, c.Key, c.N)
+		return JSON(599, fmt.Sprintf(`{"error":"e2e replay: %s for key %q"}`, why, c.Key)), nil
+	}
+	e := r.Tape.Exchanges[idxs[cur]]
+	if r.StrictToolResults && len(e.ToolResults) > 0 {
+		got := make([]string, len(c.Req.ToolResults))
+		for i, t := range c.Req.ToolResults {
+			got[i] = r.Norm.Apply(t)
+		}
+		if d := diffResults(e.ToolResults, got); d != "" {
+			c.Note.Problem = fmt.Sprintf("mismatch: tool result differs from the recording at fixture #%d (key %q): %s", idxs[cur], c.Key, d)
+			return JSON(599, `{"error":"e2e replay: tool result mismatch"}`), nil
+		}
+	}
+	r.cursor[c.Key] = cur + 1
+	c.Note.Reply, c.Note.FixtureIndex = "fixture", idxs[cur]
+	var sb strings.Builder
+	for _, ch := range e.Chunks {
+		sb.WriteString(ch.Data)
+	}
+	if u, ok := wire.ScanUsage(sb.String()); ok {
+		c.Note.Usage = &u // the usage the RECORDED model reported, so usage assertions work in replay
+	}
+	return &Reply{Status: e.Status, Header: e.Header, Chunks: e.Chunks}, nil
+}
+
+func diffResults(want, got []string) string {
+	if len(want) != len(got) {
+		return fmt.Sprintf("recorded %d tool result(s), host sent %d", len(want), len(got))
+	}
+	for i := range want {
+		if want[i] == got[i] {
+			continue
+		}
+		off := 0
+		for off < len(want[i]) && off < len(got[i]) && want[i][off] == got[i][off] {
+			off++
+		}
+		return fmt.Sprintf("result %d: recorded %d bytes, got %d bytes, first difference at byte %d", i, len(want[i]), len(got[i]), off)
+	}
+	return ""
+}
+
+// Unconsumed lists the fixtures the run never asked for (a replay run must consume them all).
+func (r *Replay) Unconsumed() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for k, idxs := range r.byKey {
+		for i := r.cursor[k]; i < len(idxs); i++ {
+			out = append(out, fmt.Sprintf("fixture #%d %q", idxs[i], k))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
