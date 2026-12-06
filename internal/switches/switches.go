@@ -183,13 +183,13 @@ func readFile(path string) (Values, bool) {
 // State is the resolved view: per key the raw winning value and its source.
 type State struct {
 	Global, Project Values
-	// ProjectRaw is what the project file says, before the trust rule below dropped any
+	// ProjectRaw is what the project file says, before the machine rule (gateProject) dropped any
 	// value from Project (the CLI and the dashboard show it next to the effective value).
 	ProjectRaw Values
 	HasProject bool
 	ProjectDir string // the project root the project values came from ("" = none found)
-	// Ignored lists the gated keys whose project "on" was not honoured because the repo is
-	// not trusted and the global does not say on (ADR 2026-12-06-config-scope, decision 2).
+	// Ignored lists the gated keys whose project "on" was not honoured because the global
+	// is not explicitly on (ADR 2026-12-06-config-scope, decision 2).
 	Ignored []string
 }
 
@@ -247,7 +247,7 @@ func (v Values) with(key, val string) Values {
 	return v
 }
 
-// IgnoredProject reports whether the project's "on" for key was dropped for want of trust.
+// IgnoredProject reports whether the project's "on" for key was dropped because the global is not explicitly on.
 func (s State) IgnoredProject(key string) bool {
 	for _, k := range s.Ignored {
 		if k == key {
