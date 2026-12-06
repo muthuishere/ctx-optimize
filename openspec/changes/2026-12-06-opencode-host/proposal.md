@@ -137,3 +137,32 @@ Found in review, none breaks fail-open or corrupts a result; each errs toward le
   namespace and cannot be told apart.
 - **Unknown version.** When `opencode --version` cannot be read (timeout, failure, no version printed) the plugin is installed with a warning; it does
   nothing on a 1.x runtime, so the worst case is a plugin that sits unused.
+
+## 7. Parallel direct MCP call next to a Code Mode program (release-blocker fix, 2026-12-06)
+
+**Symptom.** The real-host e2e passed 19/19 on bdc15f9 and failed the three MCP checks on origin/main: the direct MCP call came back to the model
+whole, no `mcp` row was written, and the Code Mode inner-call check failed with it (reproduced by ctx-copilot twice, and on a pristine export).
+
+**Root cause (measured, not the registry timeout).** The plugin was instrumented on the real host (OpenCode 2.3.0, local ollama model qwen3-30b).
+In the failing session every registry read settled in 1 ms (no timeout), and the direct call was dropped one step earlier: the model emitted the
+direct call and the `execute` program in the SAME message, so the "an `execute` of this message is in flight" rule (section 3) classified the
+direct call as a Code Mode inner call and left it alone. 0ada9b4 only touched the registry read; `insideCodeMode` is byte-identical at bdc15f9,
+0ada9b4 and main. The 19/19 run happened to get sequential calls from the model; whether a model parallelises is not under our control.
+
+**Fix.** A Code Mode program can only reach tools registered with `options.codemode: true`. Observed on 2.3.0: inside a program `tools` holds
+`opencode`, `browser` and the codemode:true servers; a `codemode: false` server (`tools.e2edirect.mid_text`) and the built-ins (`tools.shell`) answer
+"Unknown tool". `ctx.tool.list()` already returns the flag (`{id, options: {namespace, codemode}}`). So with an `execute` in flight, a call whose
+registry entry says `codemode: false` is a DIRECT call the model reads whole and is compressed; `codemode: true`, or an entry the registry cannot
+place (unknown tool, read timed out), is still left alone (the conservative side). The registry is refreshed (shared read, at most once a second)
+when the flag is not yet known. The 2 s bound on each list read stays: the failure was not a slow list, and a list that never settles must not hang calls.
+
+**Tests.** `TestOpenCodePluginParallelDirectCallIsNotAnInnerCall` (failed before the change: a parallel `codemode:false` MCP call and a parallel shell
+call were left alone); real host: e2e/opencode/run.sh.
+
+## 8. Test isolation (research finding G4)
+
+`opencode run` without `--standalone` uses the shared background service, and the owner's real `opencode serve --service` listens on
+127.0.0.1:49374 (a sandboxed `opencode debug config` already failed with "Managed service port 49374 ... already in use"). Every session in
+e2e/opencode/run.sh now runs `run --standalone` with private HOME and XDG_{CONFIG,DATA,STATE,CACHE}_HOME, and the run ends with a check that the PID
+listening on the port is the same as before. Source: ctx-optimize-e2e-research/REPORT.md section 5. No Go test launches `opencode`: the version probe
+and `models` discovery are faked or skipped (`SkipCLIDiscov`) in unit tests.

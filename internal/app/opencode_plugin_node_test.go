@@ -66,7 +66,7 @@ const registry = [
   { name: "getIssue", id: "DocStore_getIssue", options: { namespace: "DocStore", codemode: false } },
   { name: "read_mcp_resource", id: "opencode_read_mcp_resource", options: { namespace: "opencode", codemode: true } },
   { name: "session_rename", id: "opencode_session_rename", options: { namespace: "opencode", codemode: true } },
-  { name: "shell", id: "shell", options: {} },
+  { name: "shell", id: "shell", options: { codemode: false } },
   // a server whose name has characters OpenCode rewrites: "my.server" registers under the namespace "my_server"
   { name: "do", id: "my_server_do", options: { namespace: "my_server", codemode: true } },
   // namespaces that are NOT MCP servers: OpenCode's own browser and console tools, and a third-party plugin's
@@ -141,6 +141,15 @@ const cases = {
   // events with no ids cannot be tracked and must not collide on an "undefined|undefined" key
   noIdsProgram: { pre: { tool: "execute", status: "completed", input: {} }, ...bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }) },
   noIdsOther: bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }),
+  // PARALLEL calls in one message (observed on the real host, 2026-12-06, local model: a direct MCP call and an execute program emitted
+  // together). Only tools registered with codemode true can be called from a program (a program sees opencode, browser, e2ecode...; a
+  // codemode:false tool and the built-ins are "Unknown tool" inside it), so with an execute in flight a codemode:false call is a DIRECT
+  // call the model reads and must be compressed; a codemode:true call is the program's inner call and is left alone.
+  parallelDirectMcp: { pre: exec("ses_6", "msg_p"), ...bigText("DocStore_getIssue", { sessionID: "ses_6", messageID: "msg_p" }) },
+  parallelShell: { pre: exec("ses_7", "msg_q"), ...Object.assign(shell(cfg.big, 0), { sessionID: "ses_7", messageID: "msg_q" }) },
+  parallelInner: { pre: exec("ses_8", "msg_r"), ...bigText("e2ebig_mid_text", { sessionID: "ses_8", messageID: "msg_r" }) },
+  // a tool the registry does not know (or whose codemode flag it cannot read) stays conservative: left alone while a program is in flight
+  parallelUnknown: { pre: exec("ses_9", "msg_s"), ...bigText("Mystery_getIssue", { sessionID: "ses_9", messageID: "msg_s" }) },
   // registry reads that never settle: fail open, then retry once the lists answer again
   hungMcp: bigText("DocStore_getIssue"),
   hungShell: shell(cfg.big, 0),
@@ -336,6 +345,27 @@ func TestOpenCodePluginFailsOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A direct call that shares a message with an in-flight Code Mode program is NOT the program's inner call when the tool is
+// registered codemode:false: the model reads it, so it is compressed. Before this the plugin treated every call of the message as
+// inner and an MCP result went to the model whole whenever the model emitted the two together (e2e/opencode MCP checks flaked).
+func TestOpenCodePluginParallelDirectCallIsNotAnInnerCall(t *testing.T) {
+	bin := openCodeBinary(t)
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	seedAllOn(root)
+	all := runOpenCodePlugin(t, bin)
+	for _, k := range []string{"parallelDirectMcp", "parallelShell"} {
+		if r := ocCase(t, all, k); !r.Changed {
+			t.Fatalf("%s: a codemode:false tool called next to a program is a direct call and must be compressed (changed=%v)", k, r.Changed)
+		}
+	}
+	for _, k := range []string{"parallelInner", "parallelUnknown", "codeInner"} {
+		if r := ocCase(t, all, k); r.Changed {
+			t.Fatalf("%s: a program's inner call (or one the registry cannot place) must be left alone (changed=%v)", k, r.Changed)
+		}
 	}
 }
 
