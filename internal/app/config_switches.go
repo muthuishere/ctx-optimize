@@ -597,6 +597,8 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 				fmt.Fprintf(stderrW, "source: project (%s)\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
 			case "global":
 				fmt.Fprintf(stderrW, "source: global (%s)\n", filepath.Join(storeRoot, "config.json"))
+			case tuningVetoed:
+				fmt.Fprintf(stderrW, "source: %s (this repo says ocr; %s)\n", tuningVetoed, filepath.Join(storeRoot, "config.json"))
 			default:
 				fmt.Fprintln(stderrW, "source: default")
 			}
@@ -618,6 +620,9 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 		}
 		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1] + " --project", Target: file,
 			BeforeHash: before, AfterHash: audit.FileHash(file)})
+		if dotted == "compress.image_mode" && args[1] == "ocr" && gc.Compress != nil && gc.Compress.ImageMode == "off" {
+			fmt.Fprintf(stdout, "note: effective value stays off — a global image-mode off is a machine veto over a project ocr (set the global to something else, or unset it, to allow this repo)\n")
+		}
 		return afterShuntMode(f, dotted, args[1], storeRoot, true, stdout)
 	}
 	file := filepath.Join(storeRoot, "config.json")
@@ -674,8 +679,17 @@ func tuningSet(c *store.CompressConfig, dotted string) bool {
 	return v != "" && v != "0"
 }
 
+// tuningVetoed is the source label of a tuning value a global setting overrode.
+const tuningVetoed = "vetoed by global off"
+
 // effectiveTuning: the repo's value when it holds one (per-result words only), else the global one.
 func effectiveTuning(gc *store.GlobalConfig, pc *project.Config, word, dotted string) (string, string) {
+	// Machine veto (ADR 2026-12-06-config-scope, 2): a repo cannot turn OCR on over a global image-mode off.
+	// withProject (what the hook uses) applies the same rule; the answer shown here must match it.
+	if dotted == "compress.image_mode" && pc != nil && pc.Compress != nil && pc.Compress.ImageMode == "ocr" &&
+		gc.Compress != nil && gc.Compress.ImageMode == "off" {
+		return "off", tuningVetoed
+	}
 	if pc != nil && tuningProj(word) && tuningSet(pc.Compress, dotted) {
 		return tuningValue(pc.Compress, dotted), "project"
 	}
