@@ -63,7 +63,10 @@ What changed is what an AGENT is told. Hooks never run a repo command, and when 
 
 - the session-start hint says the repo declares its own commands, that `ctx-optimize up` would run them, and that the agent must not run `up` or `add` itself but tell you that you can run `ctx-optimize up` yourself (a repo with none keeps the old hint: "Run `ctx-optimize up` once");
 - `status` and `fresh` say "ask the user to run: …" instead of "run: …";
+- `status` also words its index line ("rebuild: …") that way, `init` on a clone that declares a pull says "ask the user to run: ctx-optimize up", and the "adapters skipped" line says "ask the user to run `ctx-optimize adapters run`";
 - the committed pointer block and the usage card carry the same exception for fresh clones.
+
+"Declares commands" looks at the root AND at every configured module (a monorepo module's dropped adapter, `remote.pull` or sources count), so the hint is right from the root and from a module directory.
 
 ## Compatibility notes
 
@@ -73,8 +76,11 @@ Deliberate behaviour changes of this feature, each documented in the ADR:
 2. A project's `on` for those three keys is ignored unless the global is explicitly `on` (before, it applied over an unset global).
 3. `all off` (global or project) now stops the shunt gate (before, the gate ignored `all`). Audit and graph injection stay exempt.
 4. The shunt gate never routes to a repo-shipped `ctx-scout` agent (before, a `.claude/agents/ctx-scout.md` in the repo counted as an installed worker).
-5. A linked git worktree nested inside its main checkout no longer inherits the parent's `.ctxoptimize/config.json` (it uses its own, else the global scope).
-6. Agent-facing hints no longer tell an agent to run `up`/`add` in a repo that declares commands (see above).
+5. `config input-compress on --project` (and `image on`, `shunt-mode route`, …) no longer installs the machine-wide hooks; it prints the command that does (before, a project `on` silently installed them for the whole machine).
+6. `config compress.X … --project` writes the project file; it used to write the GLOBAL file.
+7. A global `image-mode off` vetoes a project `image-mode ocr`: the effective value stays off and the CLI says so (before, the project ocr won).
+8. A linked git worktree nested inside its main checkout no longer inherits the parent's `.ctxoptimize/config.json` (it uses its own, else the global scope).
+9. Agent-facing hints no longer tell an agent to run `up`/`add` in a repo that declares commands (see above).
 
 ## Migration
 
