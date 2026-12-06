@@ -1,0 +1,3 @@
+{"host": "windows-claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [null], "card_tokens_est": [240]}
+{"host": "windows-claude", "case": "color", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [null], "card_tokens_est": [240]}
+{"host": "windows-claude", "case": "full", "pass": true, "fails": [], "card_rows": 1, "variants_read": [100], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [null], "card_tokens_est": [240]}

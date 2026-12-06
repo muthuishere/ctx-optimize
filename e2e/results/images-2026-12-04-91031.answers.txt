@@ -1,0 +1,42 @@
+== devin-ocr-code-r1
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/store-devin-ocr-code-r1/artifacts/ima…
+
+ The OCR card only captured a label, not the code. Let me look at the full-resolution image.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/store-devin-ocr-code-r1/artif…
+
+ The code in the image is:
+
+
+   IMG-32663
+
+
+ (The image also contains a red circle in the top-left corner, but no other text or code.)
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/cases/devin-ocr-code-r1
+──────────────────────────────────────────────────────────────────────────── Extract and transcribe code from an ima… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-code-r2
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/cases/devin-ocr-code-
+  r2/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/store-devin-ocr-code-r2/artifacts/ima…
+
+ The OS OCR only caught a label ("IMG-4600"), not the code itself. Let me look at the actual image.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/store-devin-ocr-code-r2/artif…
+
+ The image contains no code — just a red circle and the text:
+
+
+   IMG-4600
+
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.6ucfBF/cases/devin-ocr-code-r2
+──────────────────────────────────────────────────────────────────────────── Transcribe the code shown in an image b… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)

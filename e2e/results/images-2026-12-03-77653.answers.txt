@@ -1,0 +1,21 @@
+== claude-ocr-code
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.Fdl0tz/cases/claude-ocr-code/img.png and reply
+  with the code written in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The OCR reads "IMG-24552", but OCR can misread characters, so I'll check the pixels to confirm.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-24552. I checked the pixels as well as the OCR, and they match.
+
+✻ Baked for 4s · done 2:51 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort

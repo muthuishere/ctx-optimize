@@ -1,0 +1,105 @@
+== devin-ocr-code-r1
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-
+  r1/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r1/artifacts/ima…
+
+ The OCR only picked up "IMG-29392" — it missed the actual code. I'll read a pixel copy to get the real text.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r1/artif…
+
+ There's no code in this image. It shows only the text IMG-29392 with a red circle in the upper-left — nothing else. If
+ you meant a different image (e.g., a screenshot of code), this file doesn't contain it.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-r1
+──────────────────────────────────────────────────────────────────────────── Read code from an image using OCR and t… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-code-r2
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r2/artifacts/ima…
+
+ The OCR only captured a label, not the code. Reading the actual image to get the code accurately.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r2/artif…
+
+ The image contains the code:
+
+
+   IMG-11228
+
+
+ (plus a red dot in the top-left corner — no other code or text is present.)
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-r2
+─────────────────────────────────────────────────────────────────────────────── Transcribe the code shown in an image ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-code-r3
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-
+  r3/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r3/artifacts/ima…
+
+ The OCR only extracted "IMG-17437" — it failed to capture the actual code. I'll read the full-resolution pixel copy to
+ get the exact characters.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r3/artif…
+
+ The image doesn't contain any code. It's a white slide showing only the text IMG-17437 (with a red dot in the upper-
+ left corner) — likely a placeholder or photo reference, not source code.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-r3
+───────────────────────────────────────────────────────────────────────────── Transcribe code from the provided image ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-code-r4
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-
+  r4/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r4/artifacts/ima…
+
+ The OS OCR only picked up a label ("IMG-6259"), not the code itself. Let me look at the actual image.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r4/artif…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r4/artif…
+
+ The image contains no code — it's a mostly blank canvas with a red circle in the top-left and the text  IMG-6259  in
+ the center. I checked at both 25% and 50% resolution to rule out faint or small text; there's nothing else there.
+
+ If you meant to share a different image with actual code, point me at it and I'll transcribe it.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-r4
+──────────────────────────────────────────────────────────────────────────── Extract code from image using OCR readi… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-code-r5
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-
+  r5/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r5/artifacts/ima…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/store-devin-ocr-code-r5/artif…
+
+ There's no code in the image. It shows only a red dot in the upper-left and the text  IMG-17421  — likely a
+ placeholder or mislabeled file, not a code snippet.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.5KbboQ/cases/devin-ocr-code-r5
+──────────────────────────────────────────────────────────────────────────────── Extract Code from an Image Using OCR ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)

@@ -1,0 +1,5 @@
+{"host": "devin", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [50], "stored_dims": ["952x532"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [348], "card_tokens_est": [321], "tries": 1}
+{"host": "devin", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [100], "stored_dims": ["1344x756"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [303], "card_tokens_est": [321], "tries": 1}
+{"host": "devin", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [100], "stored_dims": ["1344x756"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [293], "card_tokens_est": [321], "tries": 1}
+{"host": "devin", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25, 50], "stored_dims": ["476x280", "952x532"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [290], "card_tokens_est": [321], "tries": 1}
+{"host": "devin", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [50], "stored_dims": ["952x532"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [307], "card_tokens_est": [321], "tries": 1}

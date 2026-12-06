@@ -1,0 +1,1 @@
+{"host": "devin", "case": "full", "pass": true, "fails": [], "card_rows": 1, "variants_read": [100], "stored_dims": ["1344x756"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [286], "card_tokens_est": [297]}

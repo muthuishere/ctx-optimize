@@ -1,0 +1,1 @@
+{"host": "windows-claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [null], "card_tokens_est": [267]}

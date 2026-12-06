@@ -1,0 +1,49 @@
+== claude-tool-pre_card
+
+
+❯ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ua3Yut/cases/claude-tool-pre_card/img.png and reply with the code written
+  in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-8832.
+
+✻ Sautéed for 3s · done 12:00 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                                                                     ◐ medium · /effort
+== claude-tool-pre_card_vis
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The OCR only picked up text ("IMG-8565"), so I need the pixels to see the circle. I'll read the smaller preview.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The circle is red. It sits in the upper-left corner, above the text "IMG-8565".
+
+✻ Crunched for 4s · done 12:01 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                                                                     ◐ medium · /effort
+== devin-tool-pre_card
+== devin-tool-pre_card_vis
+
+ ✓ You're all set. Run devin to get started.
+
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.15.14
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 3d 1h)
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ua3Yut/cases/devin-tool-pre_card_vis
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❭ Ask Devin to build features, fix bugs, or work on your code
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                                                    Use /help to see all available slash commands

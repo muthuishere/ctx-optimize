@@ -1,0 +1,3 @@
+{"host": "claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [291], "card_tokens_est": [229], "tries": 1}
+{"host": "claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [310], "card_tokens_est": [229], "tries": 1}
+{"host": "claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [], "stored_dims": [], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [320], "card_tokens_est": [229], "tries": 1}

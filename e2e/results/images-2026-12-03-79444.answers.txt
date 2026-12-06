@@ -1,0 +1,106 @@
+== claude-ocr-code
+1d9e747b294a
+ ▐▛███▛█   Claude Code v2.1.335
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-code
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-code/img.png and reply
+  with the code written in it, briefly.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ The code in the image is IMG-32637. I checked the OCR text against a small pixel copy, and they match.
+
+✻ Churned for 4s · done 2:53 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent
+== claude-ocr-color
+-3f072142cf9c
+ ▐▛███▛█   Claude Code v2.1.335
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-color
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-color/img.png and tell me
+  the colour of the circle in it, briefly.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ The circle is red. It sits in the upper-left area of the image, above the "IMG-8985" text.
+
+✻ Churned for 3s · done 2:53 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort
+== claude-ocr-full
+ ▐▛███▛█   Claude Code v2.1.335
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-full
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/claude-ocr-full/img.png. Then read
+  the full-resolution version of it and reply with the code written in it, briefly.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ The image says IMG-14044. I read it at full resolution (1920x1080), and it matches the OCR. It's black text on white
+  with a red dot in the top left, and there is no code in it.
+
+✻ Churned for 4s · done 2:54 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort
+== devin-ocr-code
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 2d 22h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/devin-ocr-code/
+  img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/store-devin-ocr-code/artifacts/images…
+
+ The OS OCR only caught a filename. Let me look at the actual image — trying the 50% copy first.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/store-devin-ocr-code/artifact…
+
+ There's no code in the image. It contains only the text  IMG-9067  and a red circle on a white background.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/devin-ocr-code
+─────────────────────────────────────────────────────────────────────────────────── Transcribe Code Shown in an Image ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                               ctrl+v to paste image
+== devin-ocr-color
+== devin-ocr-full
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/store-devin-ocr-full/artifacts/images…
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/store-devin-ocr-full/artifacts/images…
+
+ The OCR card only extracted  IMG-19764 , which doesn't look like code — the user explicitly asked for the full-
+ resolution read, so I'll verify against the 100% copy.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/store-devin-ocr-full/artifact…
+
+ The code in the image is:
+
+ IMG-19764
+
+ (The image is just that text on a white background with a red dot in the top-left corner — no actual program code.)
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.KHvOxp/cases/devin-ocr-full
+──────────────────────────────────────────────────────────────────────────── Extract code from a full-resolution ima… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 30k / 262k tokens (11%)

@@ -1,0 +1,21 @@
+== devin-ocr-full
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ReKnHR/cases/devin-ocr-full/
+  img.png. Then read the full-resolution version of it and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ReKnHR/store-devin-ocr-full/artifacts/images…
+
+ The OCR only extracted a label, so let me read the full-resolution copy as you asked.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ReKnHR/store-devin-ocr-full/artifact…
+
+ The code in the image is:
+
+ IMG-10566
+
+ (The image just contains that text centered on a white background, with a red dot in the upper-left corner.)
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.ReKnHR/cases/devin-ocr-full
+──────────────────────────────────────────────────────────────────────────── Extract code from the full-resolution i… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)

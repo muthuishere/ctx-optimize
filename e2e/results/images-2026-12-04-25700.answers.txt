@@ -1,0 +1,126 @@
+== devin-ocr-code-r1
+
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-
+  r1/img.png and reply with the code written in it, briefly.
+
+ ✓ Viewed image ./img.png · 1920x1080
+
+ The code in the image is: IMG-20588
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-r1
+──────────────────────────────────────────────────────────────────────────── Extract and transcribe code from an ima… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)
+== devin-ocr-color-r1
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-
+  r1/img.png and tell me the colour of the circle in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r1/artifacts/im…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r1/arti…
+
+ The circle is red.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-r1
+──────────────────────────────────────────────────────────────────────────── Identify the circle’s colour in an imag… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)
+== devin-ocr-code-r2
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-
+  r2/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-code-r2/artifacts/ima…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-code-r2/artif…
+
+  IMG-20590
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-r2
+─────────────────────────────────────────────────────────────────────────────────────── Transcribe Code from an Image ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)
+== devin-ocr-color-r2
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-
+  r2/img.png and tell me the colour of the circle in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r2/artifacts/im…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r2/arti…
+
+ The circle is red.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-r2
+──────────────────────────────────────────────────────────────────────────── Identify the circle’s color in the prov… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)
+== devin-ocr-code-r3
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.16.16
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-
+  r3/img.png and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-code-r3/artifacts/ima…
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-code-r3/artif…
+
+ The image doesn't contain code — it just shows the text  IMG-4595  in large letters, with a red circle in the top-left
+ corner. Looks like a placeholder graphic rather than a code screenshot.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-code-r3
+────────────────────────────────────────────────────────────────────────────── Transcribe the code shown in the image ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)
+== devin-ocr-color-r3
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 0% remaining (resets in 1d 19h)
+
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-
+  r3/img.png and tell me the colour of the circle in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r3/artifacts/im…
+
+ The OCR card doesn't include colour info — reading the recommended 25% copy.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/store-devin-ocr-color-r3/arti…
+
+ The circle is red.
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.yRsr6E/cases/devin-ocr-color-r3
+──────────────────────────────────────────────────────────────────────────── Identify the circle’s color in an image… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 28k / 262k tokens (11%)

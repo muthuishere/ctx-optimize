@@ -1,0 +1,4 @@
+{"host": "claude", "arrival": "tool", "tech": "pre_card", "orig": "1920x1080", "dims": [], "restored": "yes", "events": ["SessionStart", "UserPromptSubmit", "PreToolUse(card)", "PostToolUse", "Stop"]}
+{"host": "claude", "arrival": "tool", "tech": "pre_card_vis", "orig": "1920x1080", "dims": [{"where": "user", "dims": "476x280", "b64len": 12528}], "restored": "yes", "events": ["SessionStart", "UserPromptSubmit", "PreToolUse(card)", "PostToolUse", "PreToolUse", "PostToolUse", "Stop"]}
+{"host": "devin", "arrival": "tool", "tech": "pre_card", "orig": "1920x1080", "dims": [], "restored": "yes", "events": []}
+{"host": "devin", "arrival": "tool", "tech": "pre_card_vis", "orig": "1920x1080", "dims": [], "restored": "yes", "events": ["SessionStart"]}

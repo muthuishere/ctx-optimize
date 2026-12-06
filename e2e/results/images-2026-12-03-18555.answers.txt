@@ -1,0 +1,21 @@
+== devin-ocr-full
+❭ Use your read tool on /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.lJEuBA/cases/devin-ocr-full/
+  img.png. Then read the full-resolution version of it and reply with the code written in it, briefly.
+
+ ✓ Read /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.lJEuBA/store-devin-ocr-full/artifacts/images…
+
+ The OS OCR only caught "IMG-14858" — not the code. Reading the full-resolution copy now.
+
+ ✓ Viewed image /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.lJEuBA/store-devin-ocr-full/artifact…
+
+ The image contains a red dot in the top-left corner and one line of text. The code is:
+
+
+   IMG-14858
+
+
+ ⏺ /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.lJEuBA/cases/devin-ocr-full
+──────────────────────────────────────────────────────────────────────────── Extract and briefly transcribe the code… ─
+❭ Ask Devin to build features, fix bugs, or work on your code
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2 High · bypass                                                                    Context: 29k / 262k tokens (11%)

@@ -1,0 +1,33 @@
+== windows code
+===CHECK===
+image-mode:    ocr
+engine:        auto
+card template: default (claude)
+engine used:   os
+time:          53 ms
+text:          IMG-4242
+result:        OK
+
+===CARD===
+Image: img.png  1920x1080  54831 bytes  text read by the operating system's OCR
+
+This is the COMPLETE text in the image, read by OCR. Answer questions about its text and code from it; you do not need the pixels for that.
+
+--- OCR text ---
+IMG-18980
+--- end of OCR text ---
+
+Read one of these pixel copies only for what OCR cannot give you: colours, layout, shapes, or when exact characters matter (OCR can misread). Take the smallest that answers the question; recommended: the 25% copy (476x280, ~170 tokens). Reading the original file again only returns this card: the full-resolution picture is the last entry below.
+
+- 25%  476x280  ~170 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-6cirklw4\proj\store\artifacts\images\e442bcb547e2fd9f-v25.png  (recommended)
+- 50%  952x532  ~646 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-6cirklw4\proj\store\artifacts\images\e442bcb547e2fd9f-v50.png
+- 100% full resolution  1920x1080  ~2691 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-6cirklw4\proj\store\artifacts\images\e442bcb547e2fd9f-full.png
+
+===ANSWER===
+The code in the image is **IMG-18980**. I checked the OCR text against the small pixel copy, and they match.
+
+===ROWS===
+{"ts":"2026-12-03T14:57:02.6103442+05:30","kind":"image","host":"claude","session":"fd82da20-9084-4112-9305-ede41b4cc37d","bytes_in":54831,"reason":"card","from_w":1920,"from_h":1080,"tokens_before":2691,"tokens_after":267,"mode":"ocr","engine":"os","ocr_lines":1,"rec_pct":25,"card_bytes":1068}
+{"ts":"2026-12-03T14:57:05.2790401+05:30","kind":"image","host":"claude","session":"fd82da20-9084-4112-9305-ede41b4cc37d","reason":"variant","to_w":476,"to_h":280,"tokens_after":170,"mode":"ocr","pct":25}
+
+===END===

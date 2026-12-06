@@ -1,0 +1,42 @@
+== claude-ocr-code-r1
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.7gGQSW/cases/claude-ocr-code-r1/img.png and reply
+  with the code written in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The OCR returned "IMG-19786". I'll check the image pixels to confirm, since OCR can misread characters.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-19786. I confirmed it against the image itself, not just OCR. There is also a red dot in
+  the upper left, which isn't text.
+
+✻ Cooked for 5s · done 5:22 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent
+== claude-ocr-color-r1
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.7gGQSW/cases/claude-ocr-color-r1/img.png and tell
+  me the colour of the circle in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The read returned only OCR text ("IMG-27348"), so I'll open the recommended 25% copy to see the colours.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The circle is red. It's in the upper-left area of the image, above the text "IMG-27348".
+
+✻ Worked for 4s · done 5:23 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort

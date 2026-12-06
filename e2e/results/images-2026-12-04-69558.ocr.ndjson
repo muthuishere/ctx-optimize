@@ -1,0 +1,2 @@
+{"host": "claude", "case": "code", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25], "stored_dims": ["476x280"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [294], "card_tokens_est": [241], "tries": 1}
+{"host": "claude", "case": "color", "pass": true, "fails": [], "card_rows": 1, "variants_read": [25], "stored_dims": ["476x280"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [305], "card_tokens_est": [242], "tries": 1}

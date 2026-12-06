@@ -1,0 +1,2 @@
+{"host": "devin", "arrival": "tool", "tech": "pre_card", "orig": "1920x1080", "dims": [], "restored": "yes", "events": []}
+{"host": "devin", "arrival": "tool", "tech": "pre_card_vis", "orig": "1920x1080", "dims": [{"where": "tool", "node": 48, "dims": "476x280", "b64len": 12464}], "restored": "yes", "events": ["SessionStart", "UserPromptSubmit", "PreToolUse(card)", "PostToolUse", "PreToolUse", "PostToolUse", "Stop"]}

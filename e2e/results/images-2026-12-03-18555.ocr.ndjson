@@ -1,0 +1,1 @@
+{"host": "devin", "case": "full", "pass": false, "fails": ["host stored ['1568x882'], want the full-resolution 1344x756"], "card_rows": 1, "variants_read": [100], "stored_dims": ["1568x882"], "ocr_lines": [1], "rec_pct": [25], "engine": ["os"], "ms": [301], "card_tokens_est": [297]}

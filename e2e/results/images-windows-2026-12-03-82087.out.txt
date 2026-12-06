@@ -1,0 +1,99 @@
+== windows code
+===CHECK===
+image-mode:    ocr
+engine:        auto
+card template: default (claude)
+engine used:   os
+time:          107 ms
+text:          IMG-4242
+result:        OK
+
+===CARD===
+Image: img.png  1920x1080  52548 bytes  text read by the operating system's OCR
+
+This is the COMPLETE text in the image, read by OCR. Answer questions about its text and code from it; you do not need the pixels for that.
+
+--- OCR text ---
+IMG-25595
+--- end of OCR text ---
+
+Read one of these pixel copies only for what OCR cannot give you: colours, layout, shapes, or when exact characters matter (OCR can misread). Take the smallest that answers the question; recommended: the 25% copy (476x280, ~170 tokens)
+
+- 25%  476x280  ~170 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-77s5s0nw\proj\store\artifacts\images\b1a6a84d1b2200ff-v25.png  (recommended)
+- 50%  952x532  ~646 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-77s5s0nw\proj\store\artifacts\images\b1a6a84d1b2200ff-v50.png
+- 100% full resolution  1920x1080  ~2691 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-77s5s0nw\proj\store\artifacts\images\b1a6a84d1b2200ff-full.png
+
+===ANSWER===
+The code in the image is **IMG-25595**. I checked the pixel copy as well as the OCR, and both agree.
+
+===ROWS===
+{"ts":"2026-12-03T14:53:23.0614867+05:30","kind":"image","host":"claude","session":"1308dd1b-172f-40ab-a670-b077c3d9729d","bytes_in":52548,"reason":"card","from_w":1920,"from_h":1080,"tokens_before":2691,"tokens_after":240,"mode":"ocr","engine":"os","ocr_lines":1,"rec_pct":25,"card_bytes":958}
+{"ts":"2026-12-03T14:53:25.4897371+05:30","kind":"image","host":"claude","session":"1308dd1b-172f-40ab-a670-b077c3d9729d","reason":"variant","to_w":476,"to_h":280,"tokens_after":170,"mode":"ocr","pct":25}
+
+===END===
+== windows color
+===CHECK===
+image-mode:    ocr
+engine:        auto
+card template: default (claude)
+engine used:   os
+time:          43 ms
+text:          IMG-4242
+result:        OK
+
+===CARD===
+Image: img.png  1920x1080  56656 bytes  text read by the operating system's OCR
+
+This is the COMPLETE text in the image, read by OCR. Answer questions about its text and code from it; you do not need the pixels for that.
+
+--- OCR text ---
+IMG-22860
+--- end of OCR text ---
+
+Read one of these pixel copies only for what OCR cannot give you: colours, layout, shapes, or when exact characters matter (OCR can misread). Take the smallest that answers the question; recommended: the 25% copy (476x280, ~170 tokens)
+
+- 25%  476x280  ~170 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-huay08jd\proj\store\artifacts\images\4b6fe7d6f515409a-v25.png  (recommended)
+- 50%  952x532  ~646 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-huay08jd\proj\store\artifacts\images\4b6fe7d6f515409a-v50.png
+- 100% full resolution  1920x1080  ~2691 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-huay08jd\proj\store\artifacts\images\4b6fe7d6f515409a-full.png
+
+===ANSWER===
+The circle in the image is red. It sits in the upper-left corner, above the text "IMG-22860".
+
+===ROWS===
+{"ts":"2026-12-03T14:53:33.851892+05:30","kind":"image","host":"claude","session":"fedc2e1f-5ed6-4dd5-9dae-5a17d1ad067d","bytes_in":56656,"reason":"card","from_w":1920,"from_h":1080,"tokens_before":2691,"tokens_after":240,"mode":"ocr","engine":"os","ocr_lines":1,"rec_pct":25,"card_bytes":958}
+{"ts":"2026-12-03T14:53:35.7291256+05:30","kind":"image","host":"claude","session":"fedc2e1f-5ed6-4dd5-9dae-5a17d1ad067d","reason":"variant","to_w":476,"to_h":280,"tokens_after":170,"mode":"ocr","pct":25}
+
+===END===
+== windows full
+===CHECK===
+image-mode:    ocr
+engine:        auto
+card template: default (claude)
+engine used:   os
+time:          50 ms
+text:          IMG-4242
+result:        OK
+
+===CARD===
+Image: img.png  1920x1080  55840 bytes  text read by the operating system's OCR
+
+This is the COMPLETE text in the image, read by OCR. Answer questions about its text and code from it; you do not need the pixels for that.
+
+--- OCR text ---
+IMG-29355
+--- end of OCR text ---
+
+Read one of these pixel copies only for what OCR cannot give you: colours, layout, shapes, or when exact characters matter (OCR can misread). Take the smallest that answers the question; recommended: the 25% copy (476x280, ~170 tokens)
+
+- 25%  476x280  ~170 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-yzzem6v5\proj\store\artifacts\images\8f3e7db78d0886dd-v25.png  (recommended)
+- 50%  952x532  ~646 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-yzzem6v5\proj\store\artifacts\images\8f3e7db78d0886dd-v50.png
+- 100% full resolution  1920x1080  ~2691 tokens  C:\Users\MUTHUI~1\AppData\Local\Temp\ctxo-win-yzzem6v5\proj\store\artifacts\images\8f3e7db78d0886dd-full.png
+
+===ANSWER===
+The code in the image is **IMG-29355**. The full-resolution copy confirms the OCR reading. There is also a red circle in the upper-left corner, with no other content.
+
+===ROWS===
+{"ts":"2026-12-03T14:53:43.416915+05:30","kind":"image","host":"claude","session":"6de01e5d-8bf6-46d1-b340-36d0b5c48b97","bytes_in":55840,"reason":"card","from_w":1920,"from_h":1080,"tokens_before":2691,"tokens_after":240,"mode":"ocr","engine":"os","ocr_lines":1,"rec_pct":25,"card_bytes":958}
+{"ts":"2026-12-03T14:53:44.9424814+05:30","kind":"image","host":"claude","session":"6de01e5d-8bf6-46d1-b340-36d0b5c48b97","reason":"variant","to_w":1920,"to_h":1080,"tokens_after":2691,"mode":"ocr","pct":100}
+
+===END===

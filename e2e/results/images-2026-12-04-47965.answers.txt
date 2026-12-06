@@ -1,0 +1,63 @@
+== claude-ocr-code-r1
+12-aa8034554f67
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r1
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r1/img.png and reply
+  with the code written in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-29179.
+
+✻ Crunched for 2s · done 5:24 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort
+== claude-ocr-code-r2
+73-8cbe7932e32d
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r2
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r2/img.png and reply
+  with the code written in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-27091.
+
+✻ Brewed for 2s · done 5:24 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort
+== claude-ocr-code-r3
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r3
+
+
+❯ Use your read tool on
+  /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-img.puanes/cases/claude-ocr-code-r3/img.png and reply
+  with the code written in it, briefly.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The code in the image is IMG-31373.
+
+  This comes from the OS OCR text, not a visual check of the pixels.
+
+✻ Cooked for 3s · done 5:24 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent                                        ◐ medium · /effort
