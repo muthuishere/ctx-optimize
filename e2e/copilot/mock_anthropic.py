@@ -3,7 +3,7 @@
 Turn logic: request with tools and no tool_result yet -> scripted tool_use; request whose last user msg has a tool_result -> final text.
 Requests without tools (title/summary side calls) -> short text. Logs method, path, model, stream flag, and the tool_result
 content the model would see. NEVER logs header values (a real token could be sent here)."""
-import json, sys, os, time, base64, struct
+import json, sys, os, time, base64, struct, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LOG = sys.argv[2] if len(sys.argv) > 2 else "requests.ndjson"
 SCRIPT = json.loads(os.environ.get("MOCK_SCRIPT", '{"tool":"Bash","input":{"command":"seq 1 20000","description":"print numbers"}}'))
@@ -50,7 +50,20 @@ class H(BaseHTTPRequestHandler):
                "cred_is_dummy": any((self.headers.get(h) or "").endswith("fake-key-not-real") for h in ("x-api-key", "authorization"))}
         if "count_tokens" in self.path:
             log(rec); return self._json(200, {"input_tokens": 1234})
-        if tres:
+        n_res = sum(1 for m in msgs if isinstance(m.get("content"), list) for c in m["content"] if isinstance(c, dict) and c.get("type") == "tool_result")
+        then = SCRIPT.get("then")
+        if tres and then and n_res == 1:
+            # second step of a two-step script: the model "recovers" from the preview, e.g. runs the read-lines command it names
+            c = tres[0].get("content"); txt = c if isinstance(c, str) else "".join(x.get("text", "") for x in (c or []) if isinstance(x, dict))
+            m_orig = re.search(r"Original: (\S+)", txt)
+            m_cmd = re.search(r"^Read specific lines: (.+)$", txt, re.M)
+            cmd = then["input"].get("command", "").replace("{ORIGINAL}", m_orig.group(1) if m_orig else "NO-ORIGINAL-IN-PREVIEW")
+            cmd = cmd.replace("{READCMD}", re.sub(r"--from \d+ --to \d+", "--from 1500 --to 1501", m_cmd.group(1)) if m_cmd else "echo NO-READ-COMMAND-IN-PREVIEW")
+            rec["first_result_bytes"] = len(txt); rec["then_command"] = cmd
+            names = [t.get("name") for t in body.get("tools") or []]
+            tool = then["tool"] if then["tool"] in names else next((x for x in names if x and x.lower() in ("bash", "shell", "powershell")), then["tool"])
+            blocks = [{"type": "tool_use", "id": "toolu_mock_then_%d" % n, "name": tool, "input": dict(then["input"], command=cmd)}]; stop = "tool_use"
+        elif tres:
             c = tres[0].get("content"); txt = c if isinstance(c, str) else "".join(x.get("text", "") for x in (c or []) if isinstance(x, dict))
             rec["tool_result_is_error"] = bool(tres[0].get("is_error"))
             rec["tool_result_blocks"] = [] if isinstance(c, str) else [{"type": x.get("type"), "b64_bytes": len((x.get("source") or {}).get("data", "")), "media_type": (x.get("source") or {}).get("media_type"), "dims": list(dims((x.get("source") or {}).get("data", ""))) if x.get("type") == "image" else None} for x in (c or []) if isinstance(x, dict)]

@@ -27,6 +27,13 @@ const (
 	// toolName: the built-ins whose output is data (see copilotAllowed).
 	CopilotPostMatcher = "bash|powershell|view|grep|rg|glob|web_fetch"
 
+	// CopilotPreToolPowerShell must reach "exit 0" whatever the command does: a
+	// missing binary (CommandNotFoundException), a thrown error or a non-zero exit
+	// of the native command all end at the exit, and $ErrorActionPreference is
+	// forced to a value that cannot turn a native error into a terminating one
+	// before it. (Copilot denies the tool call on any preToolUse failure.)
+	CopilotPreToolPowerShell = "$ErrorActionPreference = 'SilentlyContinue'; try { " + CopilotPreToolCommand + " } catch { } finally { exit 0 }"
+
 	copilotCompressFile = "ctx-optimize-compress.json"
 	copilotSessionFile  = "ctx-optimize.json"
 )
@@ -82,7 +89,7 @@ func copilotCompressDoc() map[string]any {
 			"preToolUse": []any{map[string]any{
 				"type": "command", "matcher": "view",
 				"bash":       CopilotPreToolCommand + " || true",
-				"powershell": CopilotPreToolCommand + "; exit 0",
+				"powershell": CopilotPreToolPowerShell,
 				"timeoutSec": 15,
 			}},
 		},
@@ -105,7 +112,7 @@ func InstallCopilotCompress() (string, bool, error) {
 		if string(old) == string(out) {
 			return p, false, nil
 		}
-		if !strings.Contains(string(old), PostToolCommand) && !strings.Contains(string(old), PreToolCommand) {
+		if !copilotFileIsOurs(old) {
 			return p, false, fmt.Errorf("%s exists and is not ctx-optimize's; leaving it alone", p)
 		}
 	}
@@ -130,6 +137,43 @@ func copilotSessionDoc() map[string]any {
 	}
 }
 
+// copilotFileIsOurs is the ownership test for the two files above: the content
+// is exactly what we write now, or it is a hooks document in which EVERY command
+// of EVERY entry starts with "ctx-optimize hook" (what earlier versions wrote).
+// A file that merely mentions ctx-optimize, or mixes in a command of the user's,
+// is not ours and is never overwritten or deleted.
+func copilotFileIsOurs(b []byte) bool {
+	for _, want := range []map[string]any{copilotCompressDoc(), copilotSessionDoc()} {
+		if out, err := marshalSettings(want); err == nil && string(out) == string(b) {
+			return true
+		}
+	}
+	var doc struct {
+		Hooks map[string][]map[string]any `json:"hooks"`
+	}
+	if json.Unmarshal(b, &doc) != nil || len(doc.Hooks) == 0 {
+		return false
+	}
+	n := 0
+	for _, entries := range doc.Hooks {
+		for _, e := range entries {
+			for _, k := range []string{"bash", "powershell", "command"} {
+				v, present := e[k]
+				if !present {
+					continue
+				}
+				s, _ := v.(string)
+				s = strings.TrimPrefix(strings.TrimSpace(s), "$ErrorActionPreference = 'SilentlyContinue'; try { ")
+				if !strings.HasPrefix(s, "ctx-optimize hook") {
+					return false
+				}
+				n++
+			}
+		}
+	}
+	return n > 0
+}
+
 // removeCopilotHookFiles deletes the files above that are ours.
 func removeCopilotHookFiles() ([]string, error) {
 	dir, err := CopilotHooksDir()
@@ -143,8 +187,7 @@ func removeCopilotHookFiles() ([]string, error) {
 		if err != nil {
 			continue
 		}
-		var doc map[string]any
-		if json.Unmarshal(b, &doc) != nil || !strings.Contains(string(b), "ctx-optimize") {
+		if !copilotFileIsOurs(b) {
 			continue // not ours
 		}
 		if err := os.Remove(p); err != nil {

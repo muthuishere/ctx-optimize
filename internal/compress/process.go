@@ -19,6 +19,17 @@ type Input struct {
 	// its 30,000-char limit and shows the first ~2 KB). A line preview then
 	// shrinks its line budget until the whole answer fits (ADR 2026-11-28-hint-first).
 	HeadBytes int
+	// ReadCmd, when set, spells the recovery command in the preview's pointer in place of the
+	// default "ctx-optimize read-lines <path> --from N --to M" (a host whose shell cannot reach the
+	// store's directory names a command that works from where it can).
+	ReadCmd func(path string, from, to int) string
+}
+
+func (in Input) readCmd(path string, from, to int) string {
+	if in.ReadCmd != nil {
+		return in.ReadCmd(path, from, to)
+	}
+	return fmt.Sprintf("ctx-optimize read-lines %s --from %d --to %d", path, from, to)
 }
 
 // ClaudeSpillHead is the budget for a Claude Bash result the host spilled:
@@ -147,7 +158,7 @@ func previewAnswer(preview string, in Input, path string, from, to int) string {
 // then the exit status and the host note, all before any numbered line.
 func writePointer(b *strings.Builder, in Input, path string, from, to int) {
 	fmt.Fprintf(b, "Original: %s\n", path)
-	fmt.Fprintf(b, "Read specific lines: ctx-optimize read-lines %s --from %d --to %d\n", path, from, to)
+	fmt.Fprintf(b, "Read specific lines: %s\n", in.readCmd(path, from, to))
 	if in.ExitCode != nil {
 		fmt.Fprintf(b, "exit status: %d\n", *in.ExitCode)
 	}
@@ -162,7 +173,7 @@ func jsonAnswer(outline string, in Input, path, pretty string, prettyLines int) 
 	var b strings.Builder // pointer first (ADR 2026-11-28-hint-first)
 	fmt.Fprintf(&b, "Original (exact bytes, one line): %s\n", path)
 	fmt.Fprintf(&b, "Pretty copy (%d lines, one value per line, same key order): %s\n", prettyLines, pretty)
-	fmt.Fprintf(&b, "Read specific lines: ctx-optimize read-lines %s --from 1 --to 100\n", pretty)
+	fmt.Fprintf(&b, "Read specific lines: %s\n", in.readCmd(pretty, 1, 100))
 	if in.ExitCode != nil {
 		fmt.Fprintf(&b, "exit status: %d\n", *in.ExitCode)
 	}

@@ -28,6 +28,16 @@ func TestResolversStayInsideTheTempRoot(t *testing.T) {
 		} else {
 			testpin.Inside(t, tag+" KaryaConfigPath", p)
 		}
+		if p, err := CopilotHome(); err != nil {
+			t.Fatal(err)
+		} else {
+			testpin.Inside(t, tag+" CopilotHome", p)
+		}
+		if p, err := CopilotHooksDir(); err != nil {
+			t.Fatal(err)
+		} else {
+			testpin.Inside(t, tag+" CopilotHooksDir", p)
+		}
 		if p, err := ClaudeSkillDir(); err != nil {
 			t.Fatal(err)
 		} else {
@@ -42,4 +52,6 @@ func TestResolversStayInsideTheTempRoot(t *testing.T) {
 	check("pinned")
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "cfg"))
 	check("custom dir")
+	t.Setenv("COPILOT_HOME", filepath.Join(t.TempDir(), "cp"))
+	check("custom COPILOT_HOME")
 }

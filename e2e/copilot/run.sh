@@ -17,6 +17,9 @@ mkdir -p "$HM" "$ST" "$XD" "$TMP" "$BIN" "$CELLS_DIR"
 ctxo_pin_claude_dir "$HM/.claude"; ctxo_pin_copilot_dir "$HM/.copilot"
 OUT=${OUT:-$REPO/e2e/results/copilot-$(date +%Y-%m-%d)-$$.md}; mkdir -p "$(dirname "$OUT")"; : > "$OUT"
 WANT=${CELLS:-.*}
+# Copilot's file scope is the working dir and the system temp dir, so on Copilot the saved originals (and shrunk images) live in
+# <tmp>/ctx-optimize-copilot-<uid>, not in the store; the store keeps only config and the audit rows.
+ARTR=$TMP/ctx-optimize-copilot-$(id -u); ARTD=$ARTR/artifacts
 MOCK_PID=""
 trap 'ctxo_rc=$?; [ -n "$MOCK_PID" ] && kill "$MOCK_PID" 2>/dev/null; echo "WORK=$WORK"; ctxo_guard_finish "$ctxo_rc"' EXIT
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
@@ -72,7 +75,7 @@ cell() {
   PORT=$((PORT+1))
   MOCK_SCRIPT="$script" python3 -I "$HERE/mock_anthropic.py" "$PORT" "$REQ" & MOCK_PID=$!
   sleep 0.7
-  : > "$ROWS"; rm -rf "$ST/artifacts"
+  : > "$ROWS"; rm -rf "$ST/artifacts" "$ARTD"
   ( cd "$CELL/proj" && env -i PATH="${CP_PATH:-$BIN:$SYSPATH}" HOME="$HM" TMPDIR="$TMP" TERM=dumb COPILOT_HOME="$HM/.copilot" XDG_CONFIG_HOME="$XD" \
       CTX_OPTIMIZE_STORE="$ST" COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic \
       COPILOT_PROVIDER_BASE_URL="http://127.0.0.1:$PORT" COPILOT_PROVIDER_API_KEY=fake-key-not-real COPILOT_MODEL=claude-sonnet-mock \
@@ -85,7 +88,7 @@ cell() {
 tr_bytes() { CK get "$REQ" tool_result_bytes; }
 tr_head() { CK get "$REQ" tool_result_head; }
 big() { tr_bytes | awk '{print ($1>13000)?"yes":"no"}'; }
-artifact_count() { find "$ST/artifacts" -maxdepth 1 -name '*.txt' 2>/dev/null | wc -l | tr -d ' '; }
+artifact_count() { find "$ARTD" -maxdepth 1 -name '*.txt' 2>/dev/null | wc -l | tr -d ' '; }
 creds_dummy() { python3 -I - "$REQ" <<'PY'
 import json, sys
 print(all(json.loads(l).get("cred_is_dummy") is True for l in open(sys.argv[1]) if '"POST"' in l))
@@ -115,13 +118,33 @@ lt "model saw a compressed result, not the raw 13.9 KB" "$(tr_bytes)" 3000
 has "the model's result carries the Original: pointer" "$(tr_head)" "Original: "
 chk "row: host copilot, compressed" "$(CK rows "$ROWS" host=copilot outcome=compressed tool=bash)" 1
 chk "row bytes_out equals what the model saw" "$(CK rowfield "$ROWS" host=copilot outcome=compressed bytes_out)" "$(tr_bytes)"
-ART=$(ls "$ST"/artifacts/*.txt 2>/dev/null | head -1)
+ART=$(ls "$ARTD"/*.txt 2>/dev/null | head -1)
 chk "artifact holds all 3000 lines" "$(wc -l < "$ART" 2>/dev/null | tr -d ' ')" 3000
-chk "read-lines recovers line 1500 exactly" "$(ctxo_store_run "$ST" "$BIN/ctx-optimize" read-lines "$ART" --from 1500 --to 1500 2>/dev/null | grep -c '^1500 | 1500$')" 1
+chk "read-lines recovers line 1500 exactly" "$(ctxo_store_run "$ST" "$BIN/ctx-optimize" read-lines "$ART" --store "$ARTR" --from 1500 --to 1500 2>/dev/null | grep -c '^1500 | 1500$')" 1
 
+# Recovery from the preview, by the MODEL, through the shell: the preview's own read-lines command must work inside Copilot's file
+# scope. (A store under the home directory, the default, is outside it: Copilot's shell is denied that path in -p, which is why the
+# saved original lives in the system temp dir on Copilot.)
+cell recover-readlines '{"tool":"bash","input":{"command":"seq 1 3000","description":"n"},"then":{"tool":"bash","input":{"command":"{READCMD}","description":"recover"}}}'
+SCOPE=other; [ "${ARTR#"$TMP"/}" != "$ARTR" ] && SCOPE=temp
+chk "recovery: the saved original is in the system temp dir (Copilot's file scope) and none is in the store" "$SCOPE/$(ls "$ARTD"/*.txt 2>/dev/null | wc -l | tr -d ' ')/$(ls "$ST"/artifacts 2>/dev/null | wc -l | tr -d ' ')" "temp/1/0"
+has "recovery: the model ran the command the preview gave it and got line 1500" "$(CK get "$REQ" tool_result_head)" "1500 | 1500"
+has "recovery: line 1501 came back too" "$(CK get "$REQ" tool_result_head)" "1501 | 1501"
+hasnt "recovery: no permission denial" "$(CK get "$REQ" tool_result_head)" "Permission denied"
+
+# a second, capture-only hook records Copilot's raw stub for the huge output (the unit-test fixture was taken this way)
+python3 -I -c "
+import json
+json.dump({'version':1,'hooks':{'postToolUse':[{'type':'command','matcher':'bash','bash':'cat > $WORK/stub-capture.json; true','timeoutSec':10}]}},open('$HM/.copilot/hooks/zz-capture.json','w'))"
 cell compress-bash-huge '{"tool":"bash","input":{"command":"seq 1 60000","description":"n"}}'
+rm -f "$HM/.copilot/hooks/zz-capture.json"
+chk "huge: Copilot's stub names a spill file in the system temp dir (the fixture shape)" "$(python3 -I -c "
+import json,re,sys
+t=json.load(open(sys.argv[1]))['toolResult']['textResultForLlm']
+m=re.search(r'Saved to: (\S+)', t)
+print('ok' if t.startswith('Output too large to read at once (') and m and re.match(r'.*/[0-9]{10,}-copilot-tool-output-[0-9]+-[0-9a-f-]{8,}\.txt$', m.group(1)) else 'no')" "$WORK/stub-capture.json" 2>&1)" ok
 lt "huge output: the model saw under 4 KB" "$(tr_bytes)" 4000
-ART=$(ls "$ST"/artifacts/*.txt 2>/dev/null | head -1)
+ART=$(ls "$ARTD"/*.txt 2>/dev/null | head -1)
 log "  (huge: row bytes_in=$(CK rowfield "$ROWS" host=copilot outcome=compressed bytes_in) bytes_shown=$(CK rowfield "$ROWS" host=copilot outcome=compressed bytes_shown) artifact lines=$(wc -l < "$ART" 2>/dev/null | tr -d ' '))"
 chk "huge output: artifact is complete (Copilot did not clip first)" "$(wc -l < "$ART" 2>/dev/null | tr -d ' ')" 60000
 

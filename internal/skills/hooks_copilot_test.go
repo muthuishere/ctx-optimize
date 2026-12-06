@@ -65,7 +65,7 @@ func TestCopilotCompressFileShapeIsFailSafeAndIdempotent(t *testing.T) {
 	}
 	// preToolUse is FAIL-CLOSED on Copilot: a missing binary or a crash denies the tool call, so the
 	// commands must always exit 0 on both shells, and only the view tool is matched.
-	if pre[0]["matcher"] != "view" || !strings.HasSuffix(pre[0]["bash"].(string), "|| true") || !strings.HasSuffix(pre[0]["powershell"].(string), "exit 0") {
+	if pre[0]["matcher"] != "view" || !strings.HasSuffix(pre[0]["bash"].(string), "|| true") || pre[0]["powershell"] != CopilotPreToolPowerShell || !strings.HasSuffix(pre[0]["powershell"].(string), "finally { exit 0 }") {
 		t.Fatalf("preToolUse entry must never fail the call: %v", pre[0])
 	}
 	for _, e := range []map[string]any{post[0], pre[0]} {
@@ -110,5 +110,71 @@ func TestCopilotCompressRefusesAForeignFileAndUninstallRemovesOnlyOurs(t *testin
 	ents, _ := os.ReadDir(dir)
 	if len(ents) != 1 {
 		t.Fatalf("only the user's file may remain: %v", ents)
+	}
+}
+
+// A user's own file that merely mentions ctx-optimize (or mixes one of our commands with theirs)
+// is neither overwritten nor deleted by install/uninstall.
+func TestCopilotOwnershipIsContentNotAMention(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COPILOT_HOME", "")
+	dir := copilotDir(t)
+	os.MkdirAll(dir, 0o755)
+	cases := map[string]string{
+		copilotSessionFile:  `{"version":1,"hooks":{"sessionStart":[{"type":"command","bash":"echo notes about ctx-optimize >> ~/log"}]}}`,
+		copilotCompressFile: `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"},{"type":"command","bash":"./my-audit.sh"}]}}`,
+	}
+	for name, body := range cases {
+		os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)
+	}
+	if _, _, err := InstallCopilotCompress(); err == nil {
+		t.Fatal("a user file mixing our command with theirs must be refused, not overwritten")
+	}
+	removed, err := RemoveHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("nothing of the user's may be removed: %v", removed)
+	}
+	for name, body := range cases {
+		if b, _ := os.ReadFile(filepath.Join(dir, name)); string(b) != body {
+			t.Fatalf("%s was modified", name)
+		}
+	}
+}
+
+// What an older ctx-optimize wrote (plain "; exit 0" PowerShell line) is still recognised as ours and upgraded in place.
+func TestCopilotOlderOwnFileIsUpgradedInPlace(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COPILOT_HOME", "")
+	dir := copilotDir(t)
+	os.MkdirAll(dir, 0o755)
+	old := `{"version":1,"hooks":{"preToolUse":[{"type":"command","matcher":"view","bash":"ctx-optimize hook pre-tool --host copilot || true","powershell":"ctx-optimize hook pre-tool --host copilot; exit 0"}]}}`
+	p := filepath.Join(dir, copilotCompressFile)
+	os.WriteFile(p, []byte(old), 0o644)
+	if _, changed, err := InstallCopilotCompress(); err != nil || !changed {
+		t.Fatalf("an older file of ours must be upgraded: changed=%v err=%v", changed, err)
+	}
+	if b, _ := os.ReadFile(p); !strings.Contains(string(b), "finally") {
+		t.Fatal("not upgraded")
+	}
+}
+
+// The PowerShell pre-tool line reaches "exit 0" through finally, whatever the command does, and
+// cannot be derailed by $ErrorActionPreference = 'Stop' set elsewhere.
+func TestCopilotPreToolPowerShellAlwaysExitsZero(t *testing.T) {
+	ps := CopilotPreToolPowerShell
+	for _, want := range []string{"$ErrorActionPreference = 'SilentlyContinue'", "try {", CopilotPreToolCommand, "} catch { }", "finally { exit 0 }"} {
+		if !strings.Contains(ps, want) {
+			t.Fatalf("%q missing from %q", want, ps)
+		}
+	}
+	if strings.Index(ps, "$ErrorActionPreference") > strings.Index(ps, CopilotPreToolCommand) {
+		t.Fatal("the error preference must be set before the command runs")
+	}
+	doc, _ := json.Marshal(copilotCompressDoc())
+	if !strings.Contains(string(doc), "finally") {
+		t.Fatal("the hook file does not carry the wrapped PowerShell line")
 	}
 }
