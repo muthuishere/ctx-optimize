@@ -906,7 +906,7 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	}
 	if skipAdapters {
 		if len(adapters) > 0 {
-			fmt.Fprintf(out, "adapters: %d skipped — run `ctx-optimize adapters run` to refresh them\n", len(adapters))
+			fmt.Fprintf(out, "adapters: %d skipped — ask the user to run `ctx-optimize adapters run` to refresh them\n", len(adapters))
 		}
 	} else {
 		for _, a := range adapters {

@@ -702,7 +702,7 @@ func cmdInit(args []string, stdout io.Writer) error {
 			if cfg.RemoteCommand("pull") != "" {
 				if s, err := openStore(f); err == nil {
 					if nodes, err := s.Nodes(); err == nil && len(nodes) == 0 {
-						fmt.Fprintln(stdout, "already configured (remote.pull declared) with no local store — nothing to init.\nrun: ctx-optimize up   (pulls the team's prebuilt graph; falls back to a local gather)")
+						fmt.Fprintln(stdout, "already configured (remote.pull declared) with no local store — nothing to init.\nthe repo declares commands that up runs, so an agent must not run it: ask the user to run: ctx-optimize up   (pulls the team's prebuilt graph; falls back to a local gather)")
 						return nil
 					}
 				}
@@ -1730,7 +1730,7 @@ func cmdStatus(args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
 	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall, declaresCommands(sc.rootDir)))
-	fmt.Fprintf(stdout, "index:  %s\n", indexLine(indexState))
+	fmt.Fprintf(stdout, "index:  %s\n", indexLine(indexState, declaresCommands(sc.rootDir)))
 	if !wikiStale.IsZero() {
 		fmt.Fprintf(stdout, "wiki:   NOT refreshed since %s — the graph is newer\n", wikiStale.Format("2006-01-02"))
 		fmt.Fprintf(stdout, "        rebuild: ctx-optimize wiki  ·  remove: ctx-optimize wiki --delete\n")
@@ -1756,14 +1756,14 @@ func cmdStatus(args []string, stdout io.Writer) error {
 
 // indexLine renders the index state, saying what a non-current index COSTS —
 // "stale" alone reads like a warning about correctness, and it is not one.
-func indexLine(state string) string {
+func indexLine(state string, declares bool) string {
 	switch state {
 	case "current":
 		return "✓ lookups use the index"
 	case "stale":
-		return "stale — lookups fall back to a full scan; rebuild: ctx-optimize add ."
+		return "stale — lookups fall back to a full scan; " + runHint(declares, "rebuild", "ctx-optimize add .")
 	default:
-		return "absent — lookups fall back to a full scan; build: ctx-optimize add ."
+		return "absent — lookups fall back to a full scan; " + runHint(declares, "build", "ctx-optimize add .")
 	}
 }
 
@@ -1902,6 +1902,9 @@ func freshnessLine(reports []freshness.Report, overall freshness.State, declares
 		return "✗ PARTIAL — the last gather did not complete; the store is INCOMPLETE"
 	case freshness.Unknown:
 		if len(reports) == 0 {
+			if declares {
+				return "(unknown — no git provenance; ask the user to run `add` in a git repo to enable)"
+			}
 			return "(unknown — no git provenance; run `add` in a git repo to enable)"
 		}
 		return "(unknown — source repo not found)"

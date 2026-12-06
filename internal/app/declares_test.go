@@ -126,3 +126,86 @@ func TestDeclaresCommands(t *testing.T) {
 		t.Error("a config with no commands declares none")
 	}
 }
+
+func monorepoWith(t *testing.T, files map[string]string) string {
+	t.Helper()
+	hostEnv(t)
+	t.Setenv("PATH", "/bin:/usr/bin")
+	repo := t.TempDir()
+	all := map[string]string{
+		".ctxoptimize/config.json": `{"name":"mono","modules":[{"path":"services/api"},{"path":"services/worker"}]}`,
+		"services/api/a.go":        "package api\n\nfunc Api() {}\n",
+		"services/worker/w.go":     "package worker\n\nfunc Work() {}\n",
+	}
+	for k, v := range files {
+		all[k] = v
+	}
+	writeRepoAt(t, repo, all)
+	return repo
+}
+
+// A monorepo module's own adapter, pull or sources run on up too: the hint must see them.
+func TestDeclaresCommandsWalksTheConfiguredModules(t *testing.T) {
+	cases := map[string]map[string]string{
+		"module dropped adapter":  {"services/api/.ctxoptimize/adapters/m.sh": "echo"},
+		"module declared adapter": {"services/worker/.ctxoptimize/config.json": `{"adapters":[{"name":"x","run":"node x.js"}]}`},
+		"module pull":             {"services/api/.ctxoptimize/config.json": `{"remote":{"pull":"make pull"}}`},
+		"module sources":          {"services/worker/.ctxoptimize/config.json": `{"sources":["PG_URL"]}`},
+	}
+	for name, files := range cases {
+		repo := monorepoWith(t, files)
+		if !declaresCommands(repo) {
+			t.Errorf("%s: from the root, the monorepo must count as declaring commands", name)
+		}
+	}
+	if repo := monorepoWith(t, nil); declaresCommands(repo) {
+		t.Error("a monorepo whose modules declare nothing declares nothing")
+	}
+}
+
+func TestSessionStartHintSeesAModuleAdapterFromTheRootAndFromAModuleDir(t *testing.T) {
+	repo := monorepoWith(t, map[string]string{"services/api/.ctxoptimize/adapters/m.sh": "echo"})
+	for _, dir := range []string{repo, filepath.Join(repo, "services", "api"), filepath.Join(repo, "services", "worker")} {
+		t.Chdir(dir)
+		out := runHookRaw(t, `{"hook_event_name":"SessionStart"}`, "session-start")
+		if strings.Contains(out, "Run `ctx-optimize up`") || !strings.Contains(out, "do not run") {
+			t.Fatalf("from %s the hint must not tell the agent to run up: %q", dir, out)
+		}
+	}
+	clean := monorepoWith(t, nil)
+	t.Chdir(filepath.Join(clean, "services", "api"))
+	if out := runHookRaw(t, `{"hook_event_name":"SessionStart"}`, "session-start"); !strings.Contains(out, "Run `ctx-optimize up` once") {
+		t.Fatalf("a clean monorepo keeps today's hint: %q", out)
+	}
+}
+
+// Every other sentence an agent reads that said "run add/up".
+func TestAgentFacingRunHintsAreGatedOnDeclaredCommands(t *testing.T) {
+	for _, st := range []string{"stale", "absent"} {
+		if got := indexLine(st, true); strings.Contains(got, "; rebuild: ") || strings.Contains(got, "; build: ") || !strings.Contains(got, "ask the user to") {
+			t.Errorf("indexLine(%s, declares): %q", st, got)
+		}
+		if got := indexLine(st, false); strings.Contains(got, "ask the user") {
+			t.Errorf("indexLine(%s, no commands) keeps today's text: %q", st, got)
+		}
+	}
+	if got := freshnessLine(nil, "unknown", true); !strings.Contains(got, "ask the user to run `add`") {
+		t.Errorf("unknown provenance: %q", got)
+	}
+	if got := freshnessLine(nil, "unknown", false); !strings.Contains(got, "; run `add`") {
+		t.Errorf("unknown provenance, no commands: %q", got)
+	}
+}
+
+func TestInitAndSkippedAdaptersNeverTellAnAgentToRun(t *testing.T) {
+	repo, _ := declaringRepo(t)
+	out, _ := runCLI(t, 0, "init", "--path", repo)
+	if strings.Contains(out, "\nrun: ctx-optimize up") || !strings.Contains(out, "ask the user to run: ctx-optimize up") {
+		t.Fatalf("init on a declaring clone:\n%s", out)
+	}
+	runCLI(t, 0, "up", "--path", repo)
+	out, _ = runCLI(t, 0, "add", "--path", repo, "--force", "--no-adapters")
+	if strings.Contains(out, "skipped — run `ctx-optimize adapters run`") || !strings.Contains(out, "ask the user to run `ctx-optimize adapters run`") {
+		t.Fatalf("skipped-adapters line:\n%s", out)
+	}
+}
