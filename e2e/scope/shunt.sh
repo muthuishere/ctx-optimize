@@ -3,9 +3,10 @@
 # 600-line file whole; whether the gate DENIES the first whole read depends on the scope the shunt switch is set in.
 #   SH1 global shunt on,    project shunt off   -> project off narrows: not denied
 #   SH2 global shunt off,   project shunt on    -> machine veto (a global explicit off beats a project on): not denied
-#   SH3 global unset,       project shunt on    -> an UNTRUSTED repo may not turn it on over an unset global: not denied
+#   SH3 global unset,       project shunt on    -> a project may not widen past an UNSET global: not denied
 #   SH4 global shunt on,    project unset       -> control: denied
-#   SH5 as SH3, after `ctx-optimize trust`      -> a trusted repo may: denied
+#   SH5 global shunt on,    project shunt on    -> harmless: denied
+#   (a repo-shipped .claude/agents/ctx-scout.md is copied into every cell's repo and never counts; the user-level worker does)
 # The hook is installed once per cell by a global `config shunt on` (that is what installs it), then the cell's scope is set;
 # an installed hook decides per repo at run time from the payload cwd. Asserts read compress.ndjson (kind=shunt rows) and
 # answer.txt (the not-denied cells must show the whole file WAS read), never what the model said; a denied cell asserts only
@@ -27,7 +28,7 @@ B="$WORK/bin/ctx-optimize"
 log "# scope shunt e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  claude $(claude --version 2>/dev/null | head -1)"
 kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done; }
 cell_conf() { case $1 in # "<global words;>|<project words;>"  (words = args after config)
-  SH1) echo "shunt on|shunt off";; SH2) echo "shunt off|shunt on";; SH3|SH5) echo "shunt unset|shunt on";; SH4) echo "shunt on|";; esac; }
+  SH1) echo "shunt on|shunt off";; SH2) echo "shunt off|shunt on";; SH3) echo "shunt unset|shunt on";; SH4) echo "shunt on|";; SH5) echo "shunt on|shunt on";; esac; }
 want_denied() { case $1 in SH1|SH2|SH3) echo 0;; *) echo 1;; esac; }
 
 run_cell() { # cell rep
@@ -46,7 +47,6 @@ PY
   (cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$B" config $g >/dev/null)
   [ -n "$p" ] && (cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$B" config $p --project >/dev/null)
   mkdir -p "$DIR/.claude/agents"; cp "$CCD"/agents/ctx-*.md "$DIR/.claude/agents/"
-  [ "$cell" = SH5 ] && (cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$B" trust >/dev/null)   # the user's approval of this repo (its shunt on and its shipped agents)
   sed "s#ctx-optimize hook #env CTX_OPTIMIZE_STORE=$ST $B hook #g" "$CCD/settings.json" > "$d/settings.json"
   local eff; eff=$(cd "$DIR" && ctxo_run "$ST" "$H" "$X" "$B" config shunt 2>/dev/null | tr -d ' \n')
   local NP; NP=$(k workspace create --cwd "$DIR" --label "scope-$cell" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
