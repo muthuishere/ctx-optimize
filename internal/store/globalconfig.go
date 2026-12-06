@@ -41,7 +41,10 @@ type GlobalConfig struct {
 	// CompressAudit is the measurement switch (ADR 2026-11-30): "on" makes the
 	// hooks write compress.ndjson rows; absent = off. Not the mutation log.
 	CompressAudit string `json:"compress_audit,omitempty"`
-	All           string `json:"all,omitempty"`
+	// GraphInjection ("on"|"off", absent = on) gates the user-prompt and
+	// session-start hooks that print the graph pointer (ADR 2026-12-06-config-scope).
+	GraphInjection string `json:"graph_injection,omitempty"`
+	All            string `json:"all,omitempty"`
 
 	// StoreMaxMB caps the WHOLE store root (ADR 2026-11-30-audit-switch-store-cap),
 	// in MB; 0 = the default 5120. StoreAutoPrune "off" stops up/add/sync from
@@ -106,6 +109,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 			ImageCompression json.RawMessage `json:"image_compression"`
 			OutputDelegation json.RawMessage `json:"output_delegation"`
 			CompressAudit    json.RawMessage `json:"compress_audit"`
+			GraphInjection   json.RawMessage `json:"graph_injection"`
 			All              json.RawMessage `json:"all"`
 		}
 		c = GlobalConfig{}
@@ -117,6 +121,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 		c.ImageCompression = switchWord(aux.ImageCompression)
 		c.OutputDelegation = switchWord(aux.OutputDelegation)
 		c.CompressAudit = switchWord(aux.CompressAudit)
+		c.GraphInjection = switchWord(aux.GraphInjection)
 		c.All = switchWord(aux.All)
 	}
 	if c.Instructions == "" && c.LegacyAgents != nil {
@@ -143,25 +148,28 @@ func SaveGlobalConfig(root string, c *GlobalConfig) error {
 // CompressConfig is the machine-wide tuning of deterministic output
 // compression. Every field is optional; 0 means the default.
 type CompressConfig struct {
-	Lines             int            `json:"lines,omitempty"`                // outputs up to this many lines pass through (default 25)
-	Bytes             int            `json:"bytes,omitempty"`                // ...unless longer than this many bytes (default 8192)
-	LineBytes         int            `json:"line_bytes,omitempty"`           // a preview line longer than this is clipped (default 400)
-	MaxLines          int            `json:"max_lines,omitempty"`            // preview budget in lines (default 100, ADR 53)
-	KeepDays          int            `json:"keep_days,omitempty"`            // artifacts older than this are removed on write (default 7)
-	ImageMaxEdge      int            `json:"image_max_edge,omitempty"`       // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
-	ImageMode         string         `json:"image_mode,omitempty"`           // off | shrink | ocr (ADR 56; default shrink, ocr is opt-in)
-	ImageOCREngine    string         `json:"image_ocr_engine,omitempty"`     // auto | os | command
-	ImageOCRCommand   string         `json:"image_ocr_command,omitempty"`    // template with {{file}}; MACHINE-ONLY: a repo's config never supplies a program to run
-	ImageOCRFormat    string         `json:"image_ocr_format,omitempty"`     // text | json | tesseract-tsv
-	ImageOCRTimeoutMS int            `json:"image_ocr_timeout_ms,omitempty"` // default 5000
-	ImageVariants     string         `json:"image_variants,omitempty"`       // menu percentages, default "25,50"
-	ImageSmallFloor   int            `json:"image_small_floor,omitempty"`    // lowest recommended percentage, default 25
-	ImageGray         string         `json:"image_gray,omitempty"`           // percentages that also get a grayscale copy; empty = none
-	MaxStoreMB        int            `json:"max_store_mb,omitempty"`         // artifact directory cap, oldest removed first (default 1024, ADR 54)
-	ShuntMode         string         `json:"shunt_mode,omitempty"`           // off | route (ADR 2026-12-06 shunt gate; default off, route is opt-in)
-	ShuntLines        int            `json:"shunt_lines,omitempty"`          // a whole read of a file over this many lines is routed to the worker (default 350)
-	ShuntBytes        int            `json:"shunt_bytes,omitempty"`          // ...or over this many bytes (default 65536; catches minified one-liners)
-	Smart             *CompressSmart `json:"smart,omitempty"`                // smart preview opt-outs (ADR 51); absent or true = on
+	Lines             int    `json:"lines,omitempty"`                // outputs up to this many lines pass through (default 25)
+	Bytes             int    `json:"bytes,omitempty"`                // ...unless longer than this many bytes (default 8192)
+	LineBytes         int    `json:"line_bytes,omitempty"`           // a preview line longer than this is clipped (default 400)
+	MaxLines          int    `json:"max_lines,omitempty"`            // preview budget in lines (default 100, ADR 53)
+	KeepDays          int    `json:"keep_days,omitempty"`            // artifacts older than this are removed on write (default 7)
+	ImageMaxEdge      int    `json:"image_max_edge,omitempty"`       // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
+	ImageMode         string `json:"image_mode,omitempty"`           // off | shrink | ocr (ADR 56; default shrink, ocr is opt-in)
+	ImageOCREngine    string `json:"image_ocr_engine,omitempty"`     // auto | os | command
+	ImageOCRCommand   string `json:"image_ocr_command,omitempty"`    // template with {{file}}; MACHINE-ONLY: a repo's config never supplies a program to run
+	ImageOCRFormat    string `json:"image_ocr_format,omitempty"`     // text | json | tesseract-tsv
+	ImageOCRTimeoutMS int    `json:"image_ocr_timeout_ms,omitempty"` // default 5000
+	ImageVariants     string `json:"image_variants,omitempty"`       // menu percentages, default "25,50"
+	ImageSmallFloor   int    `json:"image_small_floor,omitempty"`    // lowest recommended percentage, default 25
+	ImageGray         string `json:"image_gray,omitempty"`           // percentages that also get a grayscale copy; empty = none
+	// ImageGrayOff is the dashboard's stash of the grayscale menu while the toggle is off (so
+	// switching it back on restores a custom menu). The CLI never reads it but must keep it.
+	ImageGrayOff string         `json:"image_gray_off,omitempty"`
+	MaxStoreMB   int            `json:"max_store_mb,omitempty"` // artifact directory cap, oldest removed first (default 1024, ADR 54)
+	ShuntMode    string         `json:"shunt_mode,omitempty"`   // off | route (ADR 2026-12-06 shunt gate; default off, route is opt-in)
+	ShuntLines   int            `json:"shunt_lines,omitempty"`  // a whole read of a file over this many lines is routed to the worker (default 350)
+	ShuntBytes   int            `json:"shunt_bytes,omitempty"`  // ...or over this many bytes (default 65536; catches minified one-liners)
+	Smart        *CompressSmart `json:"smart,omitempty"`        // smart preview opt-outs (ADR 51); absent or true = on
 }
 
 // UnmarshalJSON reads image_gray tolerantly. An older dashboard saved it as a
@@ -172,10 +180,20 @@ func (c *CompressConfig) UnmarshalJSON(b []byte) error {
 	type plain CompressConfig
 	aux := struct {
 		*plain
-		ImageGray json.RawMessage `json:"image_gray"`
+		ImageGray    json.RawMessage `json:"image_gray"`
+		ImageGrayOff json.RawMessage `json:"image_gray_off"`
 	}{plain: (*plain)(c)}
 	if err := json.Unmarshal(b, &aux); err != nil {
 		return err
+	}
+	// image_gray_off is only the dashboard's stash string; a hand-written non-string (true) reads
+	// as absent instead of failing the whole config (ConfigWarnings reports it).
+	c.ImageGrayOff = ""
+	if len(aux.ImageGrayOff) > 0 {
+		var off string
+		if json.Unmarshal(aux.ImageGrayOff, &off) == nil {
+			c.ImageGrayOff = off
+		}
 	}
 	c.ImageGray = ""
 	if len(aux.ImageGray) == 0 {
@@ -215,6 +233,12 @@ func ConfigWarnings(root string) []string {
 		var s string
 		if json.Unmarshal(g, &s) != nil {
 			out = append(out, "config.json: compress.image_gray is not a string of percentages (an older dashboard wrote a boolean); read as "+string(g)+" — rewritten on the next config save")
+		}
+	}
+	if g, ok := raw.Compress["image_gray_off"]; ok {
+		var s string
+		if json.Unmarshal(g, &s) != nil {
+			out = append(out, "config.json: compress.image_gray_off is not a string (it is the dashboard's grayscale stash); ignored and dropped on the next config save")
 		}
 	}
 	for _, k := range []string{"smart_test_run", "smart_diagnostics"} {

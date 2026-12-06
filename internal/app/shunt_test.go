@@ -295,13 +295,14 @@ func TestShuntSafeFallbacksAllowTheOriginalCall(t *testing.T) {
 		defer e.installWorker(t)
 		wantPass(t, "no worker", read(map[string]any{"session_id": "nw"}))
 	})
-	t.Run("a repo-level ctx-scout counts", func(t *testing.T) {
+	t.Run("a repo-shipped ctx-scout is never used: only the user-level worker counts", func(t *testing.T) {
 		os.Remove(filepath.Join(e.claude, "agents", "ctx-scout.md"))
 		defer e.installWorker(t)
 		os.MkdirAll(filepath.Join(e.repo, ".claude", "agents"), 0o755)
 		os.WriteFile(filepath.Join(e.repo, ".claude", "agents", "ctx-scout.md"), []byte("x"), 0o644)
 		defer os.RemoveAll(filepath.Join(e.repo, ".claude"))
-		wantDeny(t, read(map[string]any{"session_id": "rl"}))
+		// The global gate is on (e.config) and a worker file exists, but the repo shipped it.
+		wantPass(t, "repo-shipped worker", read(map[string]any{"session_id": "rl0"}))
 	})
 	t.Run("an unwritable state dir is a possible loop: allow", func(t *testing.T) {
 		os.RemoveAll(filepath.Join(e.store, "shunt"))
@@ -353,10 +354,38 @@ func TestShuntThresholdsAreConfigurable(t *testing.T) {
 func TestShuntProjectConfigBeatsGlobal(t *testing.T) {
 	e := newShuntEnv(t)
 	big := e.file(t, "big.go", 500)
-	e.config(t, `{"compress":{"shunt_mode":"off"}}`)
-	wantPass(t, "global off", e.read(t, big, nil))
+	os.Remove(filepath.Join(e.store, "config.json")) // global unset: a project may turn the gate on
+	wantPass(t, "global unset, project unset", e.read(t, big, nil))
 	os.MkdirAll(filepath.Join(e.repo, ".ctxoptimize"), 0o755)
-	os.WriteFile(filepath.Join(e.repo, ".ctxoptimize", "config.json"), []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	proj := filepath.Join(e.repo, ".ctxoptimize", "config.json")
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	// A repo cannot switch routing on for itself over an unset global.
+	wantPass(t, "global unset, project route", e.read(t, big, nil))
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	wantDeny(t, e.read(t, big, nil)) // global explicitly on: the project's on is harmless
+	// A project off narrows a global route.
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"off"}}`), 0o644)
+	wantPass(t, "global route, project off", e.read(t, big, nil))
+}
+
+// ADR 2026-12-06-config-scope, 2 and 4: the gate is a gated switch. A GLOBAL explicit
+// off (the machine veto) or all=off beats a project route; the repo cannot widen past it.
+func TestShuntMachineVetoAndAllOff(t *testing.T) {
+	e := newShuntEnv(t)
+	big := e.file(t, "big.go", 500)
+	os.MkdirAll(filepath.Join(e.repo, ".ctxoptimize"), 0o755)
+	proj := filepath.Join(e.repo, ".ctxoptimize", "config.json")
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	e.config(t, `{"compress":{"shunt_mode":"off"}}`)
+	wantPass(t, "global shunt off vetoes a project route", e.read(t, big, nil))
+	e.config(t, `{"all":"off","compress":{"shunt_mode":"route"}}`)
+	wantPass(t, "global all=off stops the gate", e.read(t, big, nil))
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x","all":"off"}`), 0o644)
+	wantPass(t, "project all=off stops the gate", e.read(t, big, nil))
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x"}`), 0o644)
 	wantDeny(t, e.read(t, big, nil))
 }
 

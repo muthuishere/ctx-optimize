@@ -101,6 +101,34 @@ func TestInstallCompressNoHintOnceOn(t *testing.T) {
 	}
 }
 
+// The dashboard stashes a custom grayscale menu in compress.image_gray_off while the toggle is
+// off; a CLI config write must not delete it (review fix 9).
+func TestCLIConfigWriteKeepsTheGrayscaleStash(t *testing.T) {
+	hostEnv(t)
+	cfg := filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "config.json")
+	os.MkdirAll(filepath.Dir(cfg), 0o755)
+	os.WriteFile(cfg, []byte(`{"compress":{"image_gray_off":"30,60","lines":10}}`), 0o644)
+	runCLI(t, 0, "config", "input-compress", "audit", "on") // a switch write: measurement only, installs nothing
+	runCLI(t, 0, "config", "input-compress", "max-lines", "40")
+	if got := readFileStr(cfg); !strings.Contains(got, `"image_gray_off": "30,60"`) {
+		t.Fatalf("a CLI config write dropped the dashboard's grayscale stash:\n%s", got)
+	}
+}
+
+func TestCLIConfigWriteSurvivesABoolGrayscaleStash(t *testing.T) {
+	hostEnv(t)
+	cfg := filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "config.json")
+	os.MkdirAll(filepath.Dir(cfg), 0o755)
+	os.WriteFile(cfg, []byte(`{"compress":{"image_gray_off":true,"lines":10}}`), 0o644)
+	_, errOut := runCLI(t, 0, "config", "input-compress", "max-lines", "40")
+	if !strings.Contains(errOut, "image_gray_off") {
+		t.Fatalf("must warn on stderr: %q", errOut)
+	}
+	if got := readFileStr(cfg); !strings.Contains(got, `"max_lines": 40`) {
+		t.Fatalf("the write must land:\n%s", got)
+	}
+}
+
 // ---- the one command ----
 
 func TestConfigInputCompressOnInstallsHooksAndTurnsOn(t *testing.T) {
@@ -168,15 +196,20 @@ func TestConfigInputCompressTextAndImageAreIndependent(t *testing.T) {
 	}
 }
 
-func TestConfigInputCompressProjectWithNothingGlobalStillInstallsHooks(t *testing.T) {
+// A project setting never edits the machine-wide host config (ADR 2026-12-06-config-scope, 6):
+// it prints what a global on would install and the command that does it.
+func TestConfigInputCompressProjectOnDoesNotInstallHooks(t *testing.T) {
 	home := hostEnv(t)
 	withClaudeDir(t, home)
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
 	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
-	runCLI(t, 0, "config", "input-compress", "on", "--project", "--path", repo)
-	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
-		t.Fatal("hooks are user-level: --project must still install them")
+	out, _ := runCLI(t, 0, "config", "input-compress", "on", "--project", "--path", repo)
+	if strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
+		t.Fatal("hooks are machine-wide: --project must not install them")
+	}
+	if !strings.Contains(out, "machine-wide") || !strings.Contains(out, "ctx-optimize config input-compress on") {
+		t.Fatalf("--project on must say what a global on installs and how: %q", out)
 	}
 	if !strings.Contains(readFileStr(filepath.Join(repo, ".ctxoptimize", "config.json")), "input_compression") {
 		t.Fatal("project file not written")

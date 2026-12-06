@@ -9,6 +9,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/audit"
 	"github.com/muthuishere/ctx-optimize/internal/project"
+	"github.com/muthuishere/ctx-optimize/internal/projroot"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
@@ -23,15 +24,27 @@ func printSwitches(w io.Writer, st switches.State) {
 		if r.On {
 			v = "on"
 		}
-		note := r.Source
-		if r.Key != k {
-			note = "all, " + r.Source
-		}
 		if r.Source == "default" {
 			fmt.Fprintf(w, "%s = %s\n", switches.Display(k), v)
 		} else {
-			fmt.Fprintf(w, "%s = %s  (%s)\n", switches.Display(k), v, note)
+			fmt.Fprintf(w, "%s = %s  (%s)\n", switches.Display(k), v, r.Why())
 		}
+	}
+}
+
+// stderrW is where the one-line "source:" note of a single-key read goes: stdout
+// stays the bare value scripts parse, the source is still visible to a human.
+var stderrW io.Writer = os.Stderr
+
+// sourceNote prints "source: <where>" for a resolved value to stderr.
+func sourceNote(storeRoot string, st switches.State, r switches.Resolved) {
+	switch r.Source {
+	case "project":
+		fmt.Fprintf(stderrW, "source: project (%s)\n", filepath.Join(st.ProjectDir, filepath.FromSlash(projroot.RelConfig)))
+	case "global":
+		fmt.Fprintf(stderrW, "source: %s (%s)\n", r.Why(), filepath.Join(storeRoot, "config.json"))
+	default:
+		fmt.Fprintln(stderrW, "source: default")
 	}
 }
 
@@ -46,6 +59,8 @@ func switchField(gc *store.GlobalConfig, pc *project.Config, key string, toProje
 			return &pc.OutputDelegation
 		case switches.CompressAudit:
 			return &pc.CompressAudit
+		case switches.GraphInjection:
+			return &pc.GraphInjection
 		}
 		return &pc.All
 	}
@@ -58,48 +73,110 @@ func switchField(gc *store.GlobalConfig, pc *project.Config, key string, toProje
 		return &gc.OutputDelegation
 	case switches.CompressAudit:
 		return &gc.CompressAudit
+	case switches.GraphInjection:
+		return &gc.GraphInjection
 	}
 	return &gc.All
 }
 
-// configSwitch is `config <switch-key> [on|off] [--project]`.
+// shuntWord maps a switch word to the stored compress.shunt_mode and back.
+func shuntStored(v string) string {
+	switch v {
+	case "on":
+		return "route"
+	case "off":
+		return "off"
+	}
+	return ""
+}
+
+func compressOf(gc *store.GlobalConfig, pc *project.Config, toProject bool) *store.CompressConfig {
+	if toProject {
+		if pc.Compress == nil {
+			pc.Compress = &store.CompressConfig{}
+		}
+		return pc.Compress
+	}
+	if gc.Compress == nil {
+		gc.Compress = &store.CompressConfig{}
+	}
+	return gc.Compress
+}
+
+// configSwitch is `config <switch-key> [on|off|unset|inherit] [--project|--global]`.
+// unset/inherit deletes the key from that ONE file. A read prints the bare
+// effective value (stdout) and its source (stderr); with --project or --global
+// it prints what that one file holds.
 func configSwitch(f *flags, storeRoot string, gc *store.GlobalConfig, sc *scope, pc *project.Config, toProject bool, stdout io.Writer) error {
 	key := f.args[0]
 	if len(f.args) == 1 {
-		r := switches.Load(storeRoot, sc.rootDir).Effective(key)
-		if r.On {
-			fmt.Fprintln(stdout, "on")
-		} else {
-			fmt.Fprintln(stdout, "off")
+		st := switches.Load(storeRoot, sc.rootDir)
+		if f.bools["project"] || f.bools["global"] {
+			raw := st.Global.Get(key)
+			if f.bools["project"] {
+				raw = st.ProjectRaw.Get(key)
+			}
+			if raw == "" {
+				raw = "unset"
+			}
+			fmt.Fprintln(stdout, raw)
+			return nil
 		}
+		r := st.Effective(key)
+		fmt.Fprintln(stdout, onOffWord(r.On))
+		sourceNote(storeRoot, st, r)
 		return nil
 	}
-	v, err := switches.Normalize(f.args[1])
+	v, err := switches.NormalizeOrUnset(f.args[1])
 	if err != nil {
 		return err
 	}
+	set := func() {
+		if key == switches.Shunt {
+			compressOf(gc, pc, toProject).ShuntMode = shuntStored(v)
+			return
+		}
+		*switchField(gc, pc, key, toProject) = v
+	}
+	shown := v
+	if v == "" {
+		shown = "unset (inherits)"
+	}
+	var file string
 	if toProject {
-		file := filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName))
+		file = filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName))
 		before := audit.FileHash(file)
-		*switchField(gc, pc, key, true) = v
+		set()
 		if err := project.Save(sc.rootDir, pc); err != nil {
 			return err
 		}
-		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + key + "=" + v, Target: file,
+		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + key + "=" + shown + " --project", Target: file,
 			BeforeHash: before, AfterHash: audit.FileHash(file)})
-		fmt.Fprintf(stdout, "%s = %s  (project: %s — commit it)\n", switches.Display(key), v, file)
-		return nil
+		fmt.Fprintf(stdout, "%s = %s  (project: %s — commit it)\n", switches.Display(key), shown, file)
+	} else {
+		file = filepath.Join(storeRoot, "config.json")
+		before := audit.FileHash(file)
+		set()
+		if err := store.SaveGlobalConfig(storeRoot, gc); err != nil {
+			return err
+		}
+		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + key + "=" + shown, Target: file,
+			BeforeHash: before, AfterHash: audit.FileHash(file)})
+		fmt.Fprintf(stdout, "%s = %s\n", switches.Display(key), shown)
 	}
-	file := filepath.Join(storeRoot, "config.json")
-	before := audit.FileHash(file)
-	*switchField(gc, pc, key, false) = v
-	if err := store.SaveGlobalConfig(storeRoot, gc); err != nil {
-		return err
+	if v != "" && key != switches.All {
+		if why := switches.Load(storeRoot, sc.rootDir).Unreachable(key, v == "on"); why != "" {
+			fmt.Fprintf(stdout, "note: %s\n", why)
+		}
 	}
-	audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + key + "=" + v, Target: file,
-		BeforeHash: before, AfterHash: audit.FileHash(file)})
-	fmt.Fprintf(stdout, "%s = %s\n", switches.Display(key), v)
 	return nil
+}
+
+func onOffWord(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }
 
 // tuningKeys is THE table of input-compress settings: the help entry, the
@@ -246,8 +323,8 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 	if len(rest) > 0 {
 		if k, ok := switchWordKey(rest[0]); ok {
 			keys, single, rest = []string{k}, true, rest[1:]
-		} else if _, err := switches.Normalize(rest[0]); err != nil {
-			return fmt.Errorf("unknown input-compress word %q — use: on, off, %s, or a tuning key: %s", rest[0], strings.Join(switchWordNames(), ", "), strings.Join(tuningWords(), ", "))
+		} else if _, err := switches.NormalizeOrUnset(rest[0]); err != nil {
+			return fmt.Errorf("unknown input-compress word %q — use: on, off, unset, %s, or a tuning key: %s", rest[0], strings.Join(switchWordNames(), ", "), strings.Join(tuningWords(), ", "))
 		}
 	}
 	if len(rest) > 1 {
@@ -259,7 +336,7 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 			if f.bools["project"] || f.bools["global"] { // only what that one file holds
 				raw, scope := st.Global.Get(k), "global"
 				if f.bools["project"] {
-					raw, scope = st.Project.Get(k), "project"
+					raw, scope = st.ProjectRaw.Get(k), "project"
 				}
 				if raw == "" {
 					raw = "unset"
@@ -278,21 +355,26 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 			}
 			if single {
 				fmt.Fprintln(stdout, v)
+				sourceNote(storeRoot, st, r)
 			} else if r.Source == "default" {
 				fmt.Fprintf(stdout, "%s = %s\n", switches.Display(k), v)
 			} else {
-				fmt.Fprintf(stdout, "%s = %s  (%s)\n", switches.Display(k), v, r.Source)
+				fmt.Fprintf(stdout, "%s = %s  (%s)\n", switches.Display(k), v, r.Why())
 			}
 		}
 		return nil
 	}
-	val, err := switches.Normalize(rest[0])
+	val, err := switches.NormalizeOrUnset(rest[0])
 	if err != nil {
 		return err
 	}
+	word := val
+	if word == "" {
+		word = "unset"
+	}
 	for _, k := range keys {
 		g := *f
-		g.args = []string{k, val}
+		g.args = []string{k, word}
 		if err := configSwitch(&g, storeRoot, gc, sc, pc, toProject, stdout); err != nil {
 			return err
 		}
@@ -300,13 +382,24 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 	if single && keys[0] == switches.CompressAudit { // measurement only: nothing to install
 		return nil
 	}
-	return afterSwitchSet(f, storeRoot, val, stdout)
+	return afterSwitchSet(f, storeRoot, val, toProject, stdout)
 }
 
-// afterSwitchSet is the host side effect of turning compression on or off:
+// afterSwitchSet is the host side effect of turning compression on or off. Only
+// a GLOBAL on installs: a --project setting prints what a global one would install.
 // on installs the hooks that are missing; off leaves them in place (they pass
 // through with reason "disabled"). Never reached from a read.
-func afterSwitchSet(f *flags, storeRoot, val string, stdout io.Writer) error {
+func afterSwitchSet(f *flags, storeRoot, val string, toProject bool, stdout io.Writer) error {
+	if val == "" { // unset: nothing to install or remove
+		return nil
+	}
+	if toProject { // a project setting never edits the machine-wide host config (ADR 2026-12-06-config-scope, 6)
+		fmt.Fprintln(stdout, "hooks are machine-wide, so a project setting does not install them. Hooks that are already installed apply this repo's setting by the working directory.")
+		if val == "on" {
+			fmt.Fprintln(stdout, "to install them (once, for every repo): ctx-optimize config input-compress on   (or ctx-optimize install --claude --compress, and --devin)")
+		}
+		return nil
+	}
 	if val == "off" {
 		fmt.Fprintln(stdout, "hooks stay installed and pass through (reason: disabled); `ctx-optimize uninstall` removes the hook files")
 		return nil
@@ -478,6 +571,12 @@ func tuningValue(c *store.CompressConfig, dotted string) string {
 // per-result words). Read: no flag = effective (project beats global), a flag = that file only.
 func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.GlobalConfig, sc *scope, pc *project.Config, toProject bool, stdout io.Writer) error {
 	args := append([]string{dotted}, rest[1:]...)
+	if len(args) == 2 && (strings.EqualFold(args[1], "unset") || strings.EqualFold(args[1], "inherit")) {
+		args[1] = "0" // a tuning key's 0 restores the default; string keys reset on ""
+		if !strings.HasPrefix(dotted, "compress.smart.") && isStringTuning(dotted) {
+			args[1] = ""
+		}
+	}
 	if dotted == "compress.image_mode" && len(args) == 2 && args[1] == "ocr" {
 		if err := checkImageModeSet(storeRoot, pc, sc.rootDir); err != nil {
 			return err
@@ -491,8 +590,18 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 		case f.bools["global"]:
 			fmt.Fprintln(stdout, orZero(g))
 		default:
-			v, _ := effectiveTuning(gc, pc, rest[0], dotted)
+			v, src := effectiveTuning(gc, pc, rest[0], dotted)
 			fmt.Fprintln(stdout, orZero(v))
+			switch src {
+			case "project":
+				fmt.Fprintf(stderrW, "source: project (%s)\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
+			case "global":
+				fmt.Fprintf(stderrW, "source: global (%s)\n", filepath.Join(storeRoot, "config.json"))
+			case tuningVetoed:
+				fmt.Fprintf(stderrW, "source: %s (this repo says ocr; %s)\n", tuningVetoed, filepath.Join(storeRoot, "config.json"))
+			default:
+				fmt.Fprintln(stderrW, "source: default")
+			}
 		}
 		return nil
 	}
@@ -511,7 +620,10 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 		}
 		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1] + " --project", Target: file,
 			BeforeHash: before, AfterHash: audit.FileHash(file)})
-		return afterShuntMode(f, dotted, args[1], storeRoot, stdout)
+		if dotted == "compress.image_mode" && args[1] == "ocr" && gc.Compress != nil && gc.Compress.ImageMode == "off" {
+			fmt.Fprintf(stdout, "note: effective value stays off — a global image-mode off is a machine veto over a project ocr (set the global to something else, or unset it, to allow this repo)\n")
+		}
+		return afterShuntMode(f, dotted, args[1], storeRoot, true, stdout)
 	}
 	file := filepath.Join(storeRoot, "config.json")
 	before := audit.FileHash(file)
@@ -524,15 +636,19 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 	}
 	audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1], Target: file,
 		BeforeHash: before, AfterHash: audit.FileHash(file)})
-	return afterShuntMode(f, dotted, args[1], storeRoot, stdout)
+	return afterShuntMode(f, dotted, args[1], storeRoot, false, stdout)
 }
 
 // afterShuntMode is the host side effect of shunt-mode route: install the Claude
 // gate hook (once, idempotent) and say plainly whether the worker it routes to
 // exists. off leaves the hook installed and passing through. Never reached
 // from a read.
-func afterShuntMode(f *flags, dotted, val, storeRoot string, stdout io.Writer) error {
+func afterShuntMode(f *flags, dotted, val, storeRoot string, toProject bool, stdout io.Writer) error {
 	if dotted != "compress.shunt_mode" || val != "route" {
+		return nil
+	}
+	if toProject {
+		fmt.Fprintln(stdout, "the shunt hook is machine-wide, so a project setting does not install it. To install it (once): ctx-optimize config shunt on   — and ctx-optimize delegate claude on for the ctx-scout worker it routes to.")
 		return nil
 	}
 	return ensureShuntHook(f, storeRoot, stdout)
@@ -563,8 +679,17 @@ func tuningSet(c *store.CompressConfig, dotted string) bool {
 	return v != "" && v != "0"
 }
 
+// tuningVetoed is the source label of a tuning value a global setting overrode.
+const tuningVetoed = "vetoed by global off"
+
 // effectiveTuning: the repo's value when it holds one (per-result words only), else the global one.
 func effectiveTuning(gc *store.GlobalConfig, pc *project.Config, word, dotted string) (string, string) {
+	// Machine veto (ADR 2026-12-06-config-scope, 2): a repo cannot turn OCR on over a global image-mode off.
+	// withProject (what the hook uses) applies the same rule; the answer shown here must match it.
+	if dotted == "compress.image_mode" && pc != nil && pc.Compress != nil && pc.Compress.ImageMode == "ocr" &&
+		gc.Compress != nil && gc.Compress.ImageMode == "off" {
+		return "off", tuningVetoed
+	}
 	if pc != nil && tuningProj(word) && tuningSet(pc.Compress, dotted) {
 		return tuningValue(pc.Compress, dotted), "project"
 	}

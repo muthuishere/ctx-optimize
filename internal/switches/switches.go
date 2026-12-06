@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/muthuishere/ctx-optimize/internal/projroot"
 )
 
 // Key names, as typed in `ctx-optimize config <key> on|off`.
@@ -20,11 +22,34 @@ const (
 	// CompressAudit is the measurement switch (ADR 2026-11-30-audit-switch-store-cap):
 	// whether the hooks write compress.ndjson rows. NOT the mutation log (audit.ndjson).
 	CompressAudit = "compress_audit"
-	All           = "all"
+	// Shunt is the PreToolUse routing gate (ADR 2026-12-06-shunt-gate). Its stored
+	// form is compress.shunt_mode (route = on, off = off), so existing configs
+	// keep working; it is a switch here so all=off and the machine veto reach it.
+	Shunt = "shunt"
+	// GraphInjection is the user-prompt / session-start hooks printing the graph
+	// pointer (ADR 2026-12-06-config-scope). The one switch that is ON by default.
+	GraphInjection = "graph_injection"
+	All            = "all"
 )
 
 // Keys lists the switches in display order.
-var Keys = []string{InputCompression, ImageCompression, OutputDelegation, CompressAudit, All}
+var Keys = []string{InputCompression, ImageCompression, OutputDelegation, CompressAudit, Shunt, GraphInjection, All}
+
+// Gated reports the switches that install, execute, route or write to the
+// user's files. A GLOBAL explicit off on one of these beats a project on: a repo
+// may narrow such a feature but never widen past a stated machine decision.
+func Gated(key string) bool {
+	return key == OutputDelegation || key == CompressAudit || key == Shunt
+}
+
+// defaultOn: only the graph pointer ships on (it did before it was a switch).
+func defaultOn(key string) bool { return key == GraphInjection }
+
+// exemptFromAllOn: all=on never enables these (audit is its own switch; shunt
+// is opt-in routing; the graph pointer is on already).
+func exemptFromAllOn(key string) bool {
+	return key == CompressAudit || key == Shunt || key == GraphInjection
+}
 
 // IsKey reports whether name is one of the switch keys.
 func IsKey(name string) bool {
@@ -47,12 +72,28 @@ func Normalize(v string) (string, error) {
 	return "", fmt.Errorf("invalid value %q — use on or off", v)
 }
 
+// NormalizeOrUnset is Normalize plus the inherit words: "unset" and "inherit"
+// (any case) return "" meaning "delete the key from this scope".
+func NormalizeOrUnset(v string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "unset", "inherit":
+		return "", nil
+	}
+	n, err := Normalize(v)
+	if err != nil {
+		return "", fmt.Errorf("invalid value %q — use on, off, or unset (inherit)", v)
+	}
+	return n, nil
+}
+
 // Values is one scope's raw values: "" (unset), "on" or "off".
 type Values struct {
 	InputCompression string
 	ImageCompression string
 	OutputDelegation string
 	CompressAudit    string
+	Shunt            string
+	GraphInjection   string
 	All              string
 }
 
@@ -67,6 +108,10 @@ func (v Values) Get(key string) string {
 		return v.OutputDelegation
 	case CompressAudit:
 		return v.CompressAudit
+	case Shunt:
+		return v.Shunt
+	case GraphInjection:
+		return v.GraphInjection
 	case All:
 		return v.All
 	}
@@ -98,6 +143,29 @@ func (r raw) norm(key string) string {
 	return ""
 }
 
+// shuntWord reads compress.shunt_mode as a switch word: route = on, off = off.
+func (r raw) shuntWord() string {
+	b, ok := r["compress"]
+	if !ok {
+		return ""
+	}
+	var c map[string]json.RawMessage
+	if json.Unmarshal(b, &c) != nil {
+		return ""
+	}
+	var mode string
+	if json.Unmarshal(c["shunt_mode"], &mode) != nil {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "route":
+		return "on"
+	case "off":
+		return "off"
+	}
+	return ""
+}
+
 func readFile(path string) (Values, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -108,38 +176,93 @@ func readFile(path string) (Values, bool) {
 		return Values{}, false // unreadable config never disables anything
 	}
 	return Values{InputCompression: r.norm(InputCompression), ImageCompression: r.norm(ImageCompression),
-		OutputDelegation: r.norm(OutputDelegation), CompressAudit: r.norm(CompressAudit), All: r.norm(All)}, true
+		OutputDelegation: r.norm(OutputDelegation), CompressAudit: r.norm(CompressAudit),
+		Shunt: r.shuntWord(), GraphInjection: r.norm(GraphInjection), All: r.norm(All)}, true
 }
 
 // State is the resolved view: per key the raw winning value and its source.
 type State struct {
 	Global, Project Values
-	HasProject      bool
+	// ProjectRaw is what the project file says, before the machine rule (gateProject) dropped any
+	// value from Project (the CLI and the dashboard show it next to the effective value).
+	ProjectRaw Values
+	HasProject bool
+	ProjectDir string // the project root the project values came from ("" = none found)
+	// Ignored lists the gated keys whose project "on" was not honoured because the global
+	// is not explicitly on (ADR 2026-12-06-config-scope, decision 2).
+	Ignored []string
 }
 
 // Load reads <storeRoot>/config.json and the nearest .ctxoptimize/config.json
-// walking up from startDir ("" skips the project scope).
+// walking up from startDir ("" skips the project scope). The walk is
+// projroot.Find, the one resolver every project read and write shares.
 func Load(storeRoot, startDir string) State {
 	var s State
 	s.Global, _ = readFile(filepath.Join(storeRoot, "config.json"))
 	if startDir == "" {
 		return s
 	}
-	dir, err := filepath.Abs(startDir)
-	if err != nil {
-		return s
+	if dir, ok := projroot.Find(startDir); ok {
+		// An unreadable project config never disables anything: it reads as unset.
+		s.Project, s.HasProject = readFile(filepath.Join(dir, filepath.FromSlash(projroot.RelConfig)))
+		s.ProjectDir = dir
+		s.ProjectRaw = s.Project
+		s.gateProject()
 	}
-	for {
-		if v, ok := readFile(filepath.Join(dir, ".ctxoptimize", "config.json")); ok {
-			s.Project, s.HasProject = v, true
-			return s
+	return s
+}
+
+// gateProject applies the machine rule: a project may turn on a gated key (output delegation,
+// audit, shunt routing) only when the global explicitly says on. With the global unset the
+// project's on is dropped (it reads as unset), so a fresh clone cannot switch on file writes
+// or routing for itself. With a global on it changes nothing; with a global off the machine
+// veto already decides. A project off, or any value for a plain key, is untouched.
+func (s *State) gateProject() {
+	for _, k := range []string{OutputDelegation, CompressAudit, Shunt} {
+		if s.Project.Get(k) == "on" && s.Global.Get(k) == "" {
+			s.Project = s.Project.with(k, "")
+			s.Ignored = append(s.Ignored, k)
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return s
-		}
-		dir = parent
 	}
+}
+
+// with returns v with one key replaced.
+func (v Values) with(key, val string) Values {
+	switch key {
+	case InputCompression:
+		v.InputCompression = val
+	case ImageCompression:
+		v.ImageCompression = val
+	case OutputDelegation:
+		v.OutputDelegation = val
+	case CompressAudit:
+		v.CompressAudit = val
+	case Shunt:
+		v.Shunt = val
+	case GraphInjection:
+		v.GraphInjection = val
+	case All:
+		v.All = val
+	}
+	return v
+}
+
+// IgnoredProject reports whether the project's "on" for key was dropped because the global is not explicitly on.
+func (s State) IgnoredProject(key string) bool {
+	for _, k := range s.Ignored {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// IgnoredNote is the one-line warning for an ignored project value (empty when none).
+func (s State) IgnoredNote(key string) string {
+	if !s.IgnoredProject(key) {
+		return ""
+	}
+	return fmt.Sprintf("this repo sets %s on, but the machine setting is not on, so that is ignored — a project can only turn it on when the global says on (ctx-optimize config %s on)", Display(key), Display(key))
 }
 
 // Resolved is one key's effective answer.
@@ -148,6 +271,8 @@ type Resolved struct {
 	Source string // default | global | project
 	// Key is the key that decided it (the feature itself, or "all").
 	Key string
+	// Vetoes: a project on was overridden by the global explicit off of a gated key.
+	Vetoes bool
 }
 
 // own resolves a single key in isolation: project, else global, else "" (unset).
@@ -161,30 +286,71 @@ func (s State) own(key string) (string, string) {
 	return "", "default"
 }
 
-// Effective resolves one key. Everything ships dark (ADR 2026-11-29-switches-
-// default-off): nothing set means off. all=off beats every key; an explicit
-// key value (on or off) beats all=on; an unset key follows all=on.
+// Effective resolves one key (ADR 2026-12-06-config-scope, decision 2). In order:
+//  1. all=off in either scope (global first) turns every key off — audit and graph
+//     injection excepted: audit is its own switch; the graph pointer was never covered
+//     by all=off (ADR: unchanged), only its own explicit graph-injection off stops it.
+//  2. machine veto: a GLOBAL explicit off on a gated key (Gated) wins over a project on.
+//  3. the project's explicit value, then the global explicit value.
+//  4. all=on enables an unset key, except audit, shunt and graph injection.
+//  5. the default: off, except graph injection (on).
 func (s State) Effective(key string) Resolved {
-	if key == CompressAudit { // measurement is its own switch: "all" (on or off) never touches it
-		if v, src := s.own(key); v != "" {
-			return Resolved{On: v == "on", Source: src, Key: key}
-		}
-		return Resolved{On: false, Source: "default", Key: key}
-	}
 	allV, allSrc := s.own(All)
 	if key == All {
 		return Resolved{On: allV == "on", Source: allSrc, Key: All}
 	}
-	if allV == "off" {
+	if key != CompressAudit && key != GraphInjection && allV == "off" {
 		return Resolved{On: false, Source: allSrc, Key: All}
+	}
+	if Gated(key) && s.Global.Get(key) == "off" {
+		return Resolved{On: false, Source: "global", Key: key, Vetoes: s.Project.Get(key) == "on"}
 	}
 	if v, src := s.own(key); v != "" {
 		return Resolved{On: v == "on", Source: src, Key: key}
 	}
-	if allV == "on" {
+	if allV == "on" && !exemptFromAllOn(key) {
 		return Resolved{On: true, Source: allSrc, Key: All}
 	}
-	return Resolved{On: false, Source: "default", Key: key}
+	return Resolved{On: defaultOn(key), Source: "default", Key: key}
+}
+
+// Why says in one phrase what decided a resolved value, for the CLI and the dashboard.
+func (r Resolved) Why() string {
+	switch {
+	case r.Vetoes:
+		return "vetoed by global off"
+	case r.Key == All && r.Source != "default":
+		return "all, " + r.Source
+	case r.Source == "default":
+		return "default"
+	}
+	return r.Source
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+// Unreachable explains, when a scope's explicit value want would NOT be the
+// effective value, why (empty when it takes effect). It is the warning printed
+// after `config <key> on --project` under a global all=off or a machine veto.
+func (s State) Unreachable(key string, want bool) string {
+	r := s.Effective(key)
+	if r.On == want {
+		return ""
+	}
+	switch {
+	case want && s.IgnoredProject(key):
+		return "effective value stays off — " + s.IgnoredNote(key)
+	case r.Vetoes:
+		return fmt.Sprintf("effective value stays %s — a global %s = off is a machine veto over a project on (unset it, or turn it on globally, to allow this repo)", onOff(r.On), Display(key))
+	case r.Key == All:
+		return fmt.Sprintf("effective value stays %s — all=%s (%s) overrides it", onOff(r.On), onOff(r.On), r.Source)
+	}
+	return fmt.Sprintf("effective value stays %s (%s)", onOff(r.On), r.Source)
 }
 
 // Enabled is the hot-path question: is this feature on from startDir?
@@ -203,6 +369,8 @@ func Display(key string) string {
 		return "input-compress image"
 	case CompressAudit:
 		return "input-compress audit"
+	case GraphInjection:
+		return "graph-injection"
 	}
 	return key
 }

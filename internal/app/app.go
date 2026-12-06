@@ -38,6 +38,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/graphfilter"
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/project"
+	"github.com/muthuishere/ctx-optimize/internal/projroot"
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -62,6 +63,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// ctx-optimize-adapters companion. In-process registrations (test stubs,
 	// the companion's own build) always win over the bridge.
 	sources.ArmExecBridge()
+	stderrW = stderr // the one-line "source:" note of a single-key config read
 	cmd, rest := args[0], args[1:]
 	// `run` (ADR 2026-12-04-compress-at-source): everything after `--` belongs to the wrapped
 	// command, so no flag check, help scan or first-run install may look at it.
@@ -199,7 +201,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "install":
 		err = cmdInstall(rest, stdout)
 	case "hook-context":
-		err = cmdHookContext(rest, stdout)
+		if a, on := graphHookGate(rest, os.Stdin); on {
+			err = cmdHookContext(a, stdout)
+		}
 	case "hook": // lifecycle hooks, opt-in via install (ADR 40); never fails the host
 		err = cmdHook(rest, stdout, os.Stdin)
 	case "update":
@@ -658,9 +662,9 @@ func upCore(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "store was gathered from another checkout (%s) — full re-gather from this one, adapters INCLUDED:\n", reports[0].Foreign)
 		addArgs = append(addArgs, "--force")
 	} else if overall == freshness.Partial {
-		fmt.Fprintf(stdout, "store is incomplete (%s) — full re-gather, adapters INCLUDED:\n", freshnessLine(reports, overall))
+		fmt.Fprintf(stdout, "store is incomplete (%s) — full re-gather, adapters INCLUDED:\n", freshnessLine(reports, overall, false))
 	} else {
-		fmt.Fprintf(stdout, "store is stale (%s) — fast re-gather, adapter scripts skipped:\n", freshnessLine(reports, overall))
+		fmt.Fprintf(stdout, "store is stale (%s) — fast re-gather, adapter scripts skipped:\n", freshnessLine(reports, overall, false))
 		addArgs = append(addArgs, "--no-adapters")
 	}
 	if err := cmdAdd(addArgs, stdout, strings.NewReader("")); err != nil {
@@ -698,7 +702,7 @@ func cmdInit(args []string, stdout io.Writer) error {
 			if cfg.RemoteCommand("pull") != "" {
 				if s, err := openStore(f); err == nil {
 					if nodes, err := s.Nodes(); err == nil && len(nodes) == 0 {
-						fmt.Fprintln(stdout, "already configured (remote.pull declared) with no local store — nothing to init.\nrun: ctx-optimize up   (pulls the team's prebuilt graph; falls back to a local gather)")
+						fmt.Fprintln(stdout, "already configured (remote.pull declared) with no local store — nothing to init.\nthe repo declares commands that up runs, so an agent must not run it: ask the user to run: ctx-optimize up   (pulls the team's prebuilt graph; falls back to a local gather)")
 						return nil
 					}
 				}
@@ -823,16 +827,28 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		return err
 	}
 	for _, w := range store.ConfigWarnings(storeRoot) {
-		fmt.Fprintln(os.Stderr, "warning: "+w)
+		fmt.Fprintln(stderrW, "warning: "+w)
 	}
 	// Nearest project config, git-style upward walk from --path/cwd.
 	sc, err := resolveScope(f)
 	if err != nil {
 		return err
 	}
+	// A project may turn on output delegation, audit or shunt only when the global says on.
+	if st := switches.Load(storeRoot, sc.rootDir); len(st.Ignored) > 0 {
+		for _, k := range st.Ignored {
+			fmt.Fprintf(stderrW, "warning: %s\n", st.IgnoredNote(k))
+		}
+	}
 	pcfg := sc.cfg
 	if pcfg == nil {
 		pcfg = &project.Config{}
+		// A --project write with no project config yet goes to the repo root (the git
+		// checkout top), never to the subdirectory the command happened to run in
+		// (ADR 2026-12-06-config-scope, 7). Reads are unaffected.
+		if f.bools["project"] {
+			sc.rootDir = projroot.WriteRoot(sc.dir)
+		}
 	}
 	type key struct {
 		validate func(string) error
@@ -874,6 +890,14 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	// compress.* are numeric tuning knobs for `compress` (ADR 2026-11-26),
 	// global only; they live beside the enumerated keys but are not enumerated.
 	if len(f.args) >= 1 && strings.HasPrefix(f.args[0], "compress.") {
+		// --project never writes the global file, and a read shows the effective value
+		// and its source (ADR 2026-12-06-config-scope, 9). A flagless global write keeps its form.
+		if word := tuningWordForDotted(f.args[0]); word != "" && (toProject || len(f.args) == 1) {
+			return configTuning(f, append([]string{word}, f.args[1:]...), f.args[0], storeRoot, gcfg, sc, pcfg, toProject, stdout)
+		}
+		if toProject {
+			return fmt.Errorf("unknown compress key %q for --project — see: ctx-optimize config input-compress", f.args[0])
+		}
 		file := filepath.Join(storeRoot, "config.json")
 		before := audit.FileHash(file)
 		if err := configCompress(f.args, gcfg, storeRoot, stdout); err != nil {
@@ -886,6 +910,12 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && f.args[0] == "graph-injection" { // the spoken word for graph_injection
+		f.args[0] = switches.GraphInjection
+	}
+	if len(f.args) >= 1 && (f.args[0] == "autosync" || f.args[0] == "wiki") {
+		return configScopeKey(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+	}
 	if len(f.args) >= 1 && isStoreWord(f.args[0]) {
 		return configStoreVerb(f, storeRoot, gcfg, toProject, stdout)
 	}
@@ -896,9 +926,16 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		if err := configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout); err != nil {
 			return err
 		}
-		if len(f.args) >= 2 && f.args[0] != switches.OutputDelegation && f.args[0] != switches.CompressAudit {
-			if v, _ := switches.Normalize(f.args[1]); v != "" {
-				return afterSwitchSet(f, storeRoot, v, stdout)
+		if len(f.args) >= 2 {
+			v, _ := switches.Normalize(f.args[1])
+			switch f.args[0] {
+			case switches.OutputDelegation, switches.CompressAudit, switches.GraphInjection:
+			case switches.Shunt: // the gate hook installs only from a global on
+				if v == "on" {
+					return afterShuntMode(f, "compress.shunt_mode", "route", storeRoot, toProject, stdout)
+				}
+			default:
+				return afterSwitchSet(f, storeRoot, v, toProject, stdout)
 			}
 		}
 		return nil
@@ -914,10 +951,13 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			}
 		}
 		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
+		printScopeKeys(stdout, gcfg, pcfg)
 		fmt.Fprintf(stdout, "store-max-mb = %d\nstore-auto-prune = %s\n", storeCapBytes(gcfg)>>20, map[bool]string{true: "on", false: "off"}[storeAutoPruneOn(gcfg)])
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
+		} else {
+			fmt.Fprintf(stdout, "project: none found (a --project write goes to %s)\n", filepath.Join(projroot.WriteRoot(sc.dir), filepath.FromSlash(project.FileName)))
 		}
 		return nil
 	case 1, 2:
@@ -1689,8 +1729,8 @@ func cmdStatus(args []string, stdout io.Writer) error {
 		defer fmt.Fprintf(stdout, "switches:%s  %s\n", swLine, hint)
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
-	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall))
-	fmt.Fprintf(stdout, "index:  %s\n", indexLine(indexState))
+	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall, declaresCommands(sc.rootDir)))
+	fmt.Fprintf(stdout, "index:  %s\n", indexLine(indexState, declaresCommands(sc.rootDir)))
 	if !wikiStale.IsZero() {
 		fmt.Fprintf(stdout, "wiki:   NOT refreshed since %s — the graph is newer\n", wikiStale.Format("2006-01-02"))
 		fmt.Fprintf(stdout, "        rebuild: ctx-optimize wiki  ·  remove: ctx-optimize wiki --delete\n")
@@ -1716,14 +1756,14 @@ func cmdStatus(args []string, stdout io.Writer) error {
 
 // indexLine renders the index state, saying what a non-current index COSTS —
 // "stale" alone reads like a warning about correctness, and it is not one.
-func indexLine(state string) string {
+func indexLine(state string, declares bool) string {
 	switch state {
 	case "current":
 		return "✓ lookups use the index"
 	case "stale":
-		return "stale — lookups fall back to a full scan; rebuild: ctx-optimize add ."
+		return "stale — lookups fall back to a full scan; " + runHint(declares, "rebuild", "ctx-optimize add .")
 	default:
-		return "absent — lookups fall back to a full scan; build: ctx-optimize add ."
+		return "absent — lookups fall back to a full scan; " + runHint(declares, "build", "ctx-optimize add .")
 	}
 }
 
@@ -1818,7 +1858,17 @@ func freshnessReports(s *store.Store, checkout string) ([]freshness.Report, fres
 }
 
 // freshnessLine renders a one-line human verdict for status / fresh.
-func freshnessLine(reports []freshness.Report, overall freshness.State) string {
+// runHint phrases a next step for whoever reads the line. When the repo declares commands
+// (remote.pull, adapters, sources) `up`/`add` run them, so an agent reading this is told to ask the
+// user rather than to run it (ADR 2026-12-06-config-scope, decision 10).
+func runHint(declares bool, verb, cmd string) string {
+	if declares {
+		return "ask the user to " + strings.ToLower(verb) + ": " + cmd
+	}
+	return verb + ": " + cmd
+}
+
+func freshnessLine(reports []freshness.Report, overall freshness.State, declares bool) string {
 	// Said first and regardless of the git verdict, because git freshness
 	// cannot see it: a store can be exactly at HEAD and still answer in a
 	// vocabulary the binary has stopped using. A reqsume store ended up holding
@@ -1834,7 +1884,7 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 	for _, r := range reports {
 		if r.Dated {
 			return "! DATED — this store's boundary answers came from a DIFFERENT rule set. " +
-				"Run: ctx-optimize add . --force (a plain `add` skips an unchanged tree)"
+				runHint(declares, "Run", "ctx-optimize add . --force") + " (a plain `add` skips an unchanged tree)"
 		}
 	}
 	switch overall {
@@ -1845,24 +1895,27 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 		// leaves the reader unable to judge whether their question is affected.
 		for _, r := range reports {
 			if len(r.Partial) > 0 {
-				return fmt.Sprintf("✗ PARTIAL — the last gather failed %d lane(s): %s; the store is INCOMPLETE. Re-run: ctx-optimize add .",
-					len(r.Partial), strings.Join(r.Partial, "; "))
+				return fmt.Sprintf("✗ PARTIAL — the last gather failed %d lane(s): %s; the store is INCOMPLETE. %s",
+					len(r.Partial), strings.Join(r.Partial, "; "), runHint(declares, "Re-run", "ctx-optimize add ."))
 			}
 		}
 		return "✗ PARTIAL — the last gather did not complete; the store is INCOMPLETE"
 	case freshness.Unknown:
 		if len(reports) == 0 {
+			if declares {
+				return "(unknown — no git provenance; ask the user to run `add` in a git repo to enable)"
+			}
 			return "(unknown — no git provenance; run `add` in a git repo to enable)"
 		}
 		return "(unknown — source repo not found)"
 	default: // stale
 		for _, r := range reports {
 			if r.State == freshness.Stale && r.Foreign != "" {
-				return fmt.Sprintf("✗ STALE — this store was gathered from %s, not from this checkout (%s); run: ctx-optimize up", r.Foreign, r.Path)
+				return fmt.Sprintf("✗ STALE — this store was gathered from %s, not from this checkout (%s); %s", r.Foreign, r.Path, runHint(declares, "run", "ctx-optimize up"))
 			}
 			if r.State == freshness.Stale {
-				return fmt.Sprintf("✗ STALE — store at %s, repo now at %s; run: ctx-optimize add .",
-					shortSHA(r.StoreHead), shortSHA(r.CurrentHead))
+				return fmt.Sprintf("✗ STALE — store at %s, repo now at %s; %s",
+					shortSHA(r.StoreHead), shortSHA(r.CurrentHead), runHint(declares, "run", "ctx-optimize add ."))
 			}
 		}
 		return "✗ STALE"
@@ -1902,7 +1955,7 @@ func cmdFresh(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	} else {
-		fmt.Fprintln(stdout, freshnessLine(reports, overall))
+		fmt.Fprintln(stdout, freshnessLine(reports, overall, declaresCommands(sc.rootDir)))
 	}
 	return freshness.ExitCode(overall)
 }
@@ -3909,6 +3962,17 @@ commands:
 {{STORE_HELP}}
                               output_delegation|all on|off — more switches
                               (absent = OFF; all off wins)
+                              <switch> on|off|unset|inherit [--project|--global]
+                              — every switch (input-compress text|image|audit,
+                              output_delegation, shunt, graph-injection, all);
+                              unset removes the key from that ONE file. A read
+                              prints the value (stdout) and its source (stderr).
+                              A global off on shunt, audit or output_delegation
+                              is a machine veto a project cannot override.
+                              A --project setting never installs hooks (they
+                              are machine-wide); it prints the command that does
+                              autosync off|lazy|block|unset, wiki on|off|unset
+                              (wiki is --project only)
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

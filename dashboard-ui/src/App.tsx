@@ -7,6 +7,7 @@ import Onboard from './screens/Onboard'
 import Query from './screens/Query'
 import ViewerShell from './screens/ViewerShell'
 import Settings from './screens/Settings'
+import Scope from './screens/Scope'
 import Compression from './screens/Compression'
 import ImageSettings from './screens/ImageSettings'
 import DelegateHostsPanel from './screens/DelegateHostsPanel'
@@ -33,6 +34,7 @@ const TABS: [string, string][] = [
   ['compression', 'Compression'],
   ['image', 'Image'],
   ['delegate', 'Delegate'],
+  ['scope', 'Scope'],
   ['settings', 'Settings'],
   ['changes', 'Changes'],
 ]
@@ -93,6 +95,7 @@ export default function App() {
           {route === 'compression' && <Compression />}
           {route === 'image' && <ImageSettings />}
           {route === 'delegate' && <DelegateHostsPanel initialHost={arg || 'claude'} />}
+          {route === 'scope' && <Scope />}
           {route === 'settings' && <Settings />}
           {route === 'changes' && <Changes />}
         </ErrorBoundary>

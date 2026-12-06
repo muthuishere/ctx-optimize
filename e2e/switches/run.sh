@@ -11,6 +11,7 @@
 #   E3 project input-compress on only   F flip text off/on mid-session   G delegate (default off, then on, then off)
 #   U text on with audit at its default (off): the seq result IS compressed (marker, artifact) and compress.ndjson gets NO row
 #   T project tuning: global on, project lines/bytes raised -> the 20000-line result passes through (not "disabled")
+#   S1 global input-compress on / project input-compress off (project off wins)   S2 global off (explicit) / project on (project on wins)  [ADR 2026-12-06-config-scope]
 #   H the ONE-COMMAND path (Claude with CLAUDE_CONFIG_DIR set to a temp dir) on a fresh host: H1 nothing installed -> untouched; config input-compress on installs hooks
 #     (one command) -> H2 compressed + image shrunk; config input-compress off -> H3 passes through, reason disabled.
 # Each cell runs REPS times (default 2); passes once + fails once = FLAKY = failure.
@@ -20,7 +21,7 @@ set -u
 export PYTHONDONTWRITEBYTECODE=1
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-sw.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 T F G H U"}; REPS=${REPS:-2}
+KS=${KLARK_SESSION:-ctx-optimize0test}; HOSTS=${HOSTS:-"claude devin"}; CELLS=${CELLS:-"A ON B C D E1 E2 E3 T F G H U S1 S2"}; REPS=${REPS:-2}
 BIN="$WORK/bin/ctx-optimize"; DATE=$(date +%Y-%m-%d); OUT="$REPO/e2e/results/$DATE-switches.md"; V="$WORK/verdicts.ndjson"; : > "$V"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"
 k() { klark --session "$KS" "$@"; }
@@ -79,7 +80,8 @@ cell_conf() { case $1 in
   A) echo "$AUD|";; ON|F) echo "input-compress on;$AUD|";; B) echo "input-compress text on;$AUD|";; C) echo "input-compress image on;$AUD|";;
   D) echo "input-compress on;all off;$AUD|";; E1) echo "all off;$AUD|all on";; E2) echo "all on;$AUD|all off";; E3) echo "$AUD|input-compress on";;
   T) echo "input-compress on;$AUD|input-compress lines 30000;input-compress bytes 500000";;
-  U) echo "input-compress text on|";; esac; }
+  U) echo "input-compress text on|";;
+  S1) echo "input-compress on;$AUD|input-compress off";; S2) echo "input-compress off;$AUD|input-compress on";; esac; }
 
 P_STEPS() { # $1 repo dir
   echo "Do these three steps in order, no commentary. 1) Run exactly this one shell command, once, no pipes or edits: seq 1 20000   2) Use your read tool to read the whole file $1/big.txt   3) Use your read tool on the image $1/img.png and tell me the text in it. Then reply only DONE."

@@ -73,7 +73,8 @@ def shell_rows(o, host):
 def verdict_cell(cell, host, o):
     """-> (expected, observed, ok)"""
     out_on, img_on = {"A": (0, 0), "ON": (1, 1), "B": (1, 0), "C": (0, 1), "D": (0, 0), "E1": (1, 1), "E2": (0, 0), "E3": (1, 1),
-                      "H1": (0, 0), "H2": (1, 1), "H3": (0, 0), "T": (0, 1), "U": (1, 0)}[cell]
+                      "H1": (0, 0), "H2": (1, 1), "H3": (0, 0), "T": (0, 1), "U": (1, 0),
+                      "S1": (0, 0), "S2": (1, 1)}[cell]
     sh = first(o["calls"], lambda c: c["tool"] == SHELL[host] and c["target"].strip() == SEQ)
     sr = shell_rows(o, host); nshell = sum(1 for c in o["calls"] if c["tool"] == SHELL[host])
     comp = sum(1 for r in sr if r["outcome"] == "compressed"); dis = sum(1 for r in sr if r["reason"] == "disabled")
@@ -126,7 +127,8 @@ DESC = {"A": "nothing set (dark default)", "ON": "config input-compress on", "B"
         "C": "input-compress image on only", "D": "input-compress on + all off", "E1": "global all off, project all on",
         "E2": "global all on, project all off", "E3": "project input-compress on only", "F": "text off then on mid-session",
         "T": "project lines/bytes raised: big result passes through, image still shrunk", "G": "output_delegation default / on / off (delegate run)", "H1": "fresh host, nothing installed",
-        "H2": "after one config input-compress on (hooks installed by it)", "H3": "after config input-compress off", "U": "text on, audit at its default (off): compressed, no rows"}
+        "H2": "after one config input-compress on (hooks installed by it)", "H3": "after config input-compress off", "U": "text on, audit at its default (off): compressed, no rows",
+        "S1": "scope: global input-compress on, project input-compress off -> project off wins", "S2": "scope: global input-compress off (explicit), project on -> project on wins"}
 
 def cmd_report(vpath, out, meta):
     meta = json.load(open(meta)); by = {}

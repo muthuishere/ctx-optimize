@@ -53,6 +53,30 @@ var runnerByExt = map[string]string{
 	".sh":  "sh",
 }
 
+// AllAdapters merges declared (config) and discovered (dropped-script) adapters
+// for a repo, declared names winning.
+func AllAdapters(base string) ([]Adapter, error) {
+	pc, err := Load(base)
+	if err != nil {
+		return nil, err
+	}
+	adapters := append([]Adapter{}, pc.Adapters...)
+	declared := map[string]bool{}
+	for _, a := range adapters {
+		declared[a.Name] = true
+	}
+	discovered, err := DiscoverAdapters(base)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range discovered {
+		if !declared[a.Name] {
+			adapters = append(adapters, a)
+		}
+	}
+	return adapters, nil
+}
+
 // DiscoverAdapters lists the runnable scripts in .ctxoptimize/adapters/,
 // sorted by name. "They can change and do files there": dropping a script in
 // IS the registration — no config entry needed.
@@ -198,6 +222,7 @@ type Config struct {
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
 	CompressAudit    string `json:"compress_audit,omitempty"`
+	GraphInjection   string `json:"graph_injection,omitempty"` // on|off; absent = inherit (default on)
 	All              string `json:"all,omitempty"`
 
 	// Per-result compression tuning for this repo (config input-compress <word> <n> --project);
@@ -448,6 +473,15 @@ const deepDoc = "  <deep-doc>The FULL usage card — verify discipline, store-vs
 	"  buckets/queues/APIs by env-var name), remote push/pull, `up` — is committed at\n" +
 	"  `.ctxoptimize/instructions.md`. Read it before deeper store work.</deep-doc>\n"
 
+// noStoreLine is the fresh-clone sentence of the pointer block, committed into the repo, so it
+// is static and correct for both cases: a repo that declares commands (remote.pull, adapters,
+// sources) is never told to run up by an agent (ADR 2026-12-06-config-scope, decision 10).
+func noStoreLine(name string) string {
+	return "  <no-local-store>Fresh clone with nothing at `~/ctxoptimize/" + name + "/`? If `.ctxoptimize/config.json` declares remote.pull, adapters or sources,\n" +
+		"  `ctx-optimize up` would run those commands: do NOT run `up` or `add` yourself — tell the user they can run `ctx-optimize up`, and read the code normally meanwhile.\n" +
+		"  A repo with none of them: run `ctx-optimize up` (rebuilds in seconds).</no-local-store>\n"
+}
+
 func pointerBlock(name string, modules int) string {
 	if modules > 0 {
 		return pointerBegin + "\n" +
@@ -464,8 +498,7 @@ func pointerBlock(name string, modules int) string {
 			"  Output is parsed fact with exact file:line — cite it directly, do NOT re-verify in source.\n" +
 			"  Exhaustive literal-string sweeps stay grep's job.</use>\n" +
 			deepDoc +
-			"  <no-local-store>Fresh clone with nothing at `~/ctxoptimize/" + name + "/`? Run `ctx-optimize up` —\n" +
-			"  it pulls the team's prebuilt store when the config declares one, otherwise rebuilds every module store in seconds.</no-local-store>\n" +
+			noStoreLine(name) +
 			"</ctx-optimize>\n" +
 			pointerEnd + "\n"
 	}
@@ -481,8 +514,7 @@ func pointerBlock(name string, modules int) string {
 		"  NOT re-verify in source; open a file only for a body the store didn't show. Exhaustive literal-string\n" +
 		"  sweeps stay grep's job.</use>\n" +
 		deepDoc +
-		"  <no-local-store>Fresh clone with nothing at `~/ctxoptimize/" + name + "/`? Run `ctx-optimize up` —\n" +
-		"  it pulls the team's prebuilt store when the config declares one, otherwise rebuilds in seconds.</no-local-store>\n" +
+		noStoreLine(name) +
 		"</ctx-optimize>\n" +
 		pointerEnd + "\n"
 }

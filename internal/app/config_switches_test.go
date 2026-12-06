@@ -41,7 +41,7 @@ func TestConfigSwitchCLIRoundTrip(t *testing.T) {
 	if o, _ := runCLI(t, 0, "config", "input_compression", "--path", repo); strings.TrimSpace(o) != "on" {
 		t.Fatalf("get: %q", o)
 	}
-	if _, e := runCLI(t, 1, "config", "all", "maybe"); !strings.Contains(e, "on or off") {
+	if _, e := runCLI(t, 1, "config", "all", "maybe"); !strings.Contains(e, "on, off, or unset") {
 		t.Fatalf("bad value: %q", e)
 	}
 	b, _ := os.ReadFile(filepath.Join(root, "audit.ndjson"))

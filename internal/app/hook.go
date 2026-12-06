@@ -42,9 +42,13 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	case "post-tool":
 		hookPostTool(rest, stdout, stdin)
 	case "session-start":
-		hookSessionStart(rest, stdout)
+		if a, on := graphHookGate(rest, stdin); on {
+			hookSessionStart(a, stdout)
+		}
 	case "user-prompt":
-		_ = cmdHookContext(rest, stdout)
+		if a, on := graphHookGate(rest, stdin); on {
+			_ = cmdHookContext(a, stdout)
+		}
 	case "post-compaction":
 		hookPostCompaction(stdin)
 	case "pointer":
@@ -460,10 +464,19 @@ func hookSessionStart(args []string, stdout io.Writer) {
 			return
 		}
 	}
+	msg := "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
+		"Run `ctx-optimize up` once (seconds), then use `ctx-optimize query|card|change-plan` instead of grep-and-read."
+	// `up` runs what the repo declares (remote.pull, adapters, sources). Whether to run those is
+	// the user's call, so the agent is never told to run it (ADR 2026-12-06-config-scope, decision 10).
+	if declaresCommands(sc.rootDir) {
+		msg = "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
+			"The repo declares its own commands (remote.pull, adapters or sources) that `ctx-optimize up` would run, " +
+			"so do not run `up` or `add` yourself: tell the user they can run `ctx-optimize up` themselves to build it. " +
+			"Until then, read the code normally."
+	}
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "SessionStart",
-		"additionalContext": "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
-			"Run `ctx-optimize up` once (seconds), then use `ctx-optimize query|card|change-plan` instead of grep-and-read.",
+		"hookEventName":     "SessionStart",
+		"additionalContext": msg,
 	}})
 }
 

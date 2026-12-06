@@ -116,7 +116,7 @@ export default function ImageSettings() {
                   <td><b>Max edge</b></td>
                   <td>
                     <select value={cfg.image_max_edge} onChange={(e) => void save({ ...cfg, image_max_edge: Number(e.target.value) })}>
-                      {[768, 1092, 1568, 2048].map((n) => <option key={n} value={n}>{n} px</option>)}
+                      {Array.from(new Set([768, 1024, 1092, 1568, 2048, cfg.image_max_edge])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} px</option>)}
                     </select>
                   </td>
                   <td className="k">Maximum width/height when shrinking</td>

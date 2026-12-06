@@ -18,7 +18,8 @@ func put(t *testing.T, path, body string) {
 func TestAbsentIsOff(t *testing.T) {
 	st := Load(t.TempDir(), t.TempDir())
 	for _, k := range Keys {
-		if r := st.Effective(k); r.On || r.Source != "default" {
+		// Everything ships dark except the graph pointer, which was on before it was a switch.
+		if r := st.Effective(k); r.On != (k == GraphInjection) || r.Source != "default" {
 			t.Errorf("%s: %+v", k, r)
 		}
 	}
