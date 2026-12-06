@@ -1,6 +1,6 @@
 # ADR 2026-12-06 config scope — every optimization switchable ON/OFF globally and per project, with a machine-level veto
 
-Status: PROPOSED, built on branch feat/ctx-config-scope (ADR first, then code; the 2026-12-06 task brief stands in for the owner sign-off on the veto/trust rules below). Local commits only: no push, no PR, no release.
+Status: IMPLEMENTED on branch feat/ctx-config-scope (ADR first, then code; the 2026-12-06 task brief stands in for the owner sign-off on the veto/trust rules below); `task ci` green; real-host e2e passed (Evidence). Local commits only: no push, no PR, no release.
 Audit: `.klark-audit.md` (verdict FIX, 12 gaps, checked against HEAD 101c3d5). P0 (gap 1, the dashboard corrupting the global config) already landed as 2d42dab so it can be cherry-picked into v0.20.0.
 Builds on: 2026-11-29-switches-default-off, 2026-11-30-audit-switch-store-cap, 2026-12-06-shunt-gate, ADR 55/56 (image), 2026-11-29-worktree-aware-store (scope boundary).
 
@@ -85,3 +85,9 @@ No config rewrite. A config written by the P0 dashboard shape is repaired by the
 
 ## Test plan
 Unit: `switches` precedence table (veto, all=off, unset, shunt, graph default-on), `projroot` (nested dirs, nested linked worktree, no-config write root), trust hashing. Integration (hermetic, host config pinned): config verbs with --project never writing global, project on printing instead of installing, hooks honouring the payload cwd for text/image/shunt/graph, up skipping untrusted pull/adapters/sources, dashboard scope API. Real host (klark session ctx-optimize0test, Claude + Devin): project off vs global on and the reverse, for text, image and shunt.
+
+## Evidence (2026-12-06, commit f209eea + e2e scripts)
+- `task ci` green (vet, test, build, smoke). New tests: `internal/switches/scope_test.go` (precedence table, 21 rows), `internal/projroot`, `internal/app/config_scope_test.go`, `trust_test.go`, `internal/dashboard/scope_test.go`.
+- Behaviour changes to existing tests, deliberate: `TestShuntProjectConfigBeatsGlobal` (a global explicit `shunt_mode: off` now vetoes a project `route`; split into an unset-global case and `TestShuntMachineVetoAndAllOff`), `TestConfigInputCompressProjectWithNothingGlobalStillInstallsHooks` (now asserts `--project` does NOT install), the `config all maybe` message, and the absent-switch table (graph injection is on by default).
+- Real host, klark session ctx-optimize0test, Claude Code 2.1.337 and Devin 3000.16.16 (`e2e/switches` cells S1 S2, `e2e/scope/shunt.sh`): text + image, global on / project off: pass-through on both hosts (reason disabled, image left at the host's own size); global off (explicit) / project on: compressed and image shrunk to 1024 on both hosts. Shunt on Claude: global on / project off: not denied; global off / project on: not denied (machine veto); global unset / project on: denied; global on, project unset: denied (control). Devin is not wired to the shunt gate (the binary answers only for Claude Code), so there is no Devin shunt cell. One SH3 run in three had the model not write its answer after the denial; the cell asserts the denial only (a denied lead may route to ctx-scout).
+- Not done: delegate project scope (documented as out of scope, decision 1); `remote push` is not trust-gated (the user types it).
