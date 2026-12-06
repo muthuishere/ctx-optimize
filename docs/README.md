@@ -6,6 +6,7 @@ the 60-second tour.
 
 | Doc | Read it when |
 |---|---|
+| [config-scope.md](config-scope.md) | you want every optimization switchable globally and per project, the machine veto, and the `trust` step |
 | [cli.md](cli.md) | you want the full verb reference — every command, when to use it, why that one |
 | [monorepos.md](monorepos.md) | your repo has many modules, or linked git worktrees — per-module stores, the navigator, scope rules, how `up` reconciles the declared module set, worktree store reuse and `store gc` |
 | [hooks.md](hooks.md) | you want big tool results and images shrunk before the agent reads them — `config input-compress on`, tuning, `read-lines`, `usage --compress` |

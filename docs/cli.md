@@ -86,7 +86,8 @@ ctx-optimize config input-compress image on|off   # image shrinking only
 ctx-optimize config input-compress audit on|off   # the measurement rows behind usage --compress; OFF by default (not the mutation log)
 ctx-optimize config store-max-mb 5120            # cap for the WHOLE store root (default 5120 MB, 0 = default, machine-wide)
 ctx-optimize config store-auto-prune on|off      # up / add / sync enforce that cap by themselves (default on)
-ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level)
+ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level, a project setting never installs them)
+ctx-optimize config input-compress text unset --project  # inherit again (unset|inherit work on every switch; see config-scope.md)
 ctx-optimize config input-compress on --global    # the machine-wide default (same as no flag)
 ctx-optimize config input-compress                # every setting: value, default, range, source; usage; where results are
 ctx-optimize config input-compress max-lines 100  # a setting (add --project for this repo; keep-days and max-store-mb are machine-only); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, shunt-mode, shunt-lines, shunt-bytes, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
@@ -102,6 +103,8 @@ file. `--project` and `--global` together is an error. The explicit verbs you ty
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
 Manual path: `install --claude --compress` (also `--devin`, `--copilot`) installs only the hooks and prints `run: ctx-optimize config input-compress on`. Copilot's hook file lives in `$COPILOT_HOME/hooks` (default `~/.copilot/hooks`); details and limits: [hooks.md](hooks.md#github-copilot-cli-adr-2026-12-06-copilot-host).
 OpenCode (v2): `config input-compress on` also writes the managed plugin `<config>/plugins/ctx-optimize.js` when OpenCode is found and `hooks` is `ALL`; `install --opencode --compress` does it by hand. A 1.x runtime is refused with a message, a user file of the same name is never overwritten. Details and limits: [hooks.md](hooks.md#opencode-adr-2026-12-06-opencode-host).
+
+**Scope, precedence, the machine veto for gated switches (shunt, audit, output delegation), the `trust` step for repo-declared commands and the dashboard Scope tab:** [config-scope.md](config-scope.md).
 
 **Audit (measurement) is its own switch, off by default (v0.18.1).** `config input-compress audit on` makes the hooks write the `compress.ndjson` rows that `usage --compress`, `status` and the dashboard read. Off, the hooks build and write nothing for it and compression is unchanged; `usage --compress` then says "audit is OFF" and prints the command instead of showing old rows as current (older rows stay readable). `all on|off` never touches it. It is not the mutation log: `audit.ndjson` (`ctx-optimize log`: who changed which config or store) is always on.
 (`output_delegation` and `all` are the other two switches; `delegate run` refuses while off.)

@@ -16,6 +16,7 @@ func TestMain(m *testing.M) {
 		return
 	}
 	cleanup := testpin.Pin()
+	trustBypass = true // see trust.go; trust_test.go switches it off per test
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

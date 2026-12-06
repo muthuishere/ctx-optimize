@@ -353,10 +353,35 @@ func TestShuntThresholdsAreConfigurable(t *testing.T) {
 func TestShuntProjectConfigBeatsGlobal(t *testing.T) {
 	e := newShuntEnv(t)
 	big := e.file(t, "big.go", 500)
-	e.config(t, `{"compress":{"shunt_mode":"off"}}`)
-	wantPass(t, "global off", e.read(t, big, nil))
+	os.Remove(filepath.Join(e.store, "config.json")) // global unset: a project may turn the gate on
+	wantPass(t, "global unset, project unset", e.read(t, big, nil))
 	os.MkdirAll(filepath.Join(e.repo, ".ctxoptimize"), 0o755)
-	os.WriteFile(filepath.Join(e.repo, ".ctxoptimize", "config.json"), []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	proj := filepath.Join(e.repo, ".ctxoptimize", "config.json")
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	wantDeny(t, e.read(t, big, nil))
+	// A project off narrows a global route.
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"off"}}`), 0o644)
+	wantPass(t, "global route, project off", e.read(t, big, nil))
+}
+
+// ADR 2026-12-06-config-scope, 2 and 4: the gate is a gated switch. A GLOBAL explicit
+// off (the machine veto) or all=off beats a project route; the repo cannot widen past it.
+func TestShuntMachineVetoAndAllOff(t *testing.T) {
+	e := newShuntEnv(t)
+	big := e.file(t, "big.go", 500)
+	os.MkdirAll(filepath.Join(e.repo, ".ctxoptimize"), 0o755)
+	proj := filepath.Join(e.repo, ".ctxoptimize", "config.json")
+	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	e.config(t, `{"compress":{"shunt_mode":"off"}}`)
+	wantPass(t, "global shunt off vetoes a project route", e.read(t, big, nil))
+	e.config(t, `{"all":"off","compress":{"shunt_mode":"route"}}`)
+	wantPass(t, "global all=off stops the gate", e.read(t, big, nil))
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x","all":"off"}`), 0o644)
+	wantPass(t, "project all=off stops the gate", e.read(t, big, nil))
+	e.config(t, `{"compress":{"shunt_mode":"route"}}`)
+	os.WriteFile(proj, []byte(`{"name":"x"}`), 0o644)
 	wantDeny(t, e.read(t, big, nil))
 }
 

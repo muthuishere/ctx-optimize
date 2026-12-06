@@ -38,6 +38,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/graphfilter"
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/project"
+	"github.com/muthuishere/ctx-optimize/internal/projroot"
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -62,6 +63,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// ctx-optimize-adapters companion. In-process registrations (test stubs,
 	// the companion's own build) always win over the bridge.
 	sources.ArmExecBridge()
+	stderrW = stderr // the one-line "source:" note of a single-key config read
 	cmd, rest := args[0], args[1:]
 	// `run` (ADR 2026-12-04-compress-at-source): everything after `--` belongs to the wrapped
 	// command, so no flag check, help scan or first-run install may look at it.
@@ -190,6 +192,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdRemote(rest, stdout)
 	case "config":
 		err = cmdConfig(rest, stdout)
+	case "trust": // approve the commands a repo's config declares (ADR 2026-12-06-config-scope, 10)
+		err = cmdTrust(rest, stdout)
 	case "model":
 		err = cmdModel(rest, stdout, stderr)
 	case "delegate":
@@ -199,7 +203,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "install":
 		err = cmdInstall(rest, stdout)
 	case "hook-context":
-		err = cmdHookContext(rest, stdout)
+		if a, on := graphHookGate(rest, os.Stdin); on {
+			err = cmdHookContext(a, stdout)
+		}
 	case "hook": // lifecycle hooks, opt-in via install (ADR 40); never fails the host
 		err = cmdHook(rest, stdout, os.Stdin)
 	case "update":
@@ -524,8 +530,11 @@ func upCore(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Repo-declared commands (remote.pull, adapters, sources) run only for an approved
+	// repo (ADR 2026-12-06-config-scope, 10); the graph itself still builds.
+	trustGate(f, storeRoot, []string{sc.rootDir}, stdout)
 	// Flag pass-through for the gather lanes.
-	pass := []string{}
+	pass := []string{"--trust-checked=1"} // the gate above already ran (and printed) for this repo
 	if p := f.strs["path"]; p != "" {
 		pass = append(pass, "--path", p)
 	}
@@ -603,6 +612,10 @@ func upCore(args []string, stdout io.Writer) error {
 			return err
 		}
 		pull := pc.RemoteCommand("pull")
+		if pull != "" && !dirTrusted(storeRoot, sc.rootDir) {
+			fmt.Fprintln(stdout, "remote.pull not run (untrusted repo command) — gathering from source instead")
+			pull = ""
+		}
 		reuseFirst := false
 		if pull != "" && hasReuseSource(storeRoot, sc.rootKey, sc.rootDir) {
 			// A pulled graph describes the team's checkout, not this worktree's;
@@ -833,6 +846,12 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	pcfg := sc.cfg
 	if pcfg == nil {
 		pcfg = &project.Config{}
+		// A --project write with no project config yet goes to the repo root (the git
+		// checkout top), never to the subdirectory the command happened to run in
+		// (ADR 2026-12-06-config-scope, 7). Reads are unaffected.
+		if f.bools["project"] {
+			sc.rootDir = projroot.WriteRoot(sc.dir)
+		}
 	}
 	type key struct {
 		validate func(string) error
@@ -874,6 +893,14 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	// compress.* are numeric tuning knobs for `compress` (ADR 2026-11-26),
 	// global only; they live beside the enumerated keys but are not enumerated.
 	if len(f.args) >= 1 && strings.HasPrefix(f.args[0], "compress.") {
+		// --project never writes the global file, and a read shows the effective value
+		// and its source (ADR 2026-12-06-config-scope, 9). A flagless global write keeps its form.
+		if word := tuningWordForDotted(f.args[0]); word != "" && (toProject || len(f.args) == 1) {
+			return configTuning(f, append([]string{word}, f.args[1:]...), f.args[0], storeRoot, gcfg, sc, pcfg, toProject, stdout)
+		}
+		if toProject {
+			return fmt.Errorf("unknown compress key %q for --project — see: ctx-optimize config input-compress", f.args[0])
+		}
 		file := filepath.Join(storeRoot, "config.json")
 		before := audit.FileHash(file)
 		if err := configCompress(f.args, gcfg, storeRoot, stdout); err != nil {
@@ -886,6 +913,12 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
+	if len(f.args) >= 1 && f.args[0] == "graph-injection" { // the spoken word for graph_injection
+		f.args[0] = switches.GraphInjection
+	}
+	if len(f.args) >= 1 && (f.args[0] == "autosync" || f.args[0] == "wiki") {
+		return configScopeKey(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
+	}
 	if len(f.args) >= 1 && isStoreWord(f.args[0]) {
 		return configStoreVerb(f, storeRoot, gcfg, toProject, stdout)
 	}
@@ -896,9 +929,16 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		if err := configSwitch(f, storeRoot, gcfg, sc, pcfg, toProject, stdout); err != nil {
 			return err
 		}
-		if len(f.args) >= 2 && f.args[0] != switches.OutputDelegation && f.args[0] != switches.CompressAudit {
-			if v, _ := switches.Normalize(f.args[1]); v != "" {
-				return afterSwitchSet(f, storeRoot, v, stdout)
+		if len(f.args) >= 2 {
+			v, _ := switches.Normalize(f.args[1])
+			switch f.args[0] {
+			case switches.OutputDelegation, switches.CompressAudit, switches.GraphInjection:
+			case switches.Shunt: // the gate hook installs only from a global on
+				if v == "on" {
+					return afterShuntMode(f, "compress.shunt_mode", "route", storeRoot, toProject, stdout)
+				}
+			default:
+				return afterSwitchSet(f, storeRoot, v, toProject, stdout)
 			}
 		}
 		return nil
@@ -914,10 +954,13 @@ func cmdConfig(args []string, stdout io.Writer) error {
 			}
 		}
 		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
+		printScopeKeys(stdout, gcfg, pcfg)
 		fmt.Fprintf(stdout, "store-max-mb = %d\nstore-auto-prune = %s\n", storeCapBytes(gcfg)>>20, map[bool]string{true: "on", false: "off"}[storeAutoPruneOn(gcfg)])
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
+		} else {
+			fmt.Fprintf(stdout, "project: none found (a --project write goes to %s)\n", filepath.Join(projroot.WriteRoot(sc.dir), filepath.FromSlash(project.FileName)))
 		}
 		return nil
 	case 1, 2:
@@ -1033,6 +1076,17 @@ func cmdAdd(args []string, stdout io.Writer, stdin io.Reader) error {
 	storeRoot, err := store.Root(f.strs["store"])
 	if err != nil {
 		return err
+	}
+	if f.strs["trust-checked"] == "" { // up already ran the gate for this repo
+		gateDirs := []string{sc.rootDir}
+		if len(sc.modules) > 0 {
+			if tasks, terr := planTasks(sc.rootDir, sc.rootKey, sc.modules, map[string]bool{}); terr == nil {
+				for _, t := range tasks {
+					gateDirs = append(gateDirs, t.base)
+				}
+			}
+		}
+		trustGate(f, storeRoot, gateDirs, stdout)
 	}
 	// --rebuild: drop the store first, then gather into an empty one. The
 	// blunt instrument for "resync from scratch". It exists because Replace is
@@ -3909,6 +3963,22 @@ commands:
 {{STORE_HELP}}
                               output_delegation|all on|off — more switches
                               (absent = OFF; all off wins)
+                              <switch> on|off|unset|inherit [--project|--global]
+                              — every switch (input-compress text|image|audit,
+                              output_delegation, shunt, graph-injection, all);
+                              unset removes the key from that ONE file. A read
+                              prints the value (stdout) and its source (stderr).
+                              A global off on shunt, audit or output_delegation
+                              is a machine veto a project cannot override.
+                              A --project setting never installs hooks (they
+                              are machine-wide); it prints the command that does
+                              autosync off|lazy|block|unset, wiki on|off|unset
+                              (wiki is --project only)
+  trust [--status|--revoke]   approve the commands this repo's config declares
+                              (remote.pull, adapters, sources): up/add run them
+                              only for an approved repo; --trust on up/add
+                              approves in one step; a changed script needs a
+                              new approval. Hooks never run repo commands
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

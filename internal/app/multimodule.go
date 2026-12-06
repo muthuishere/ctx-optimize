@@ -751,6 +751,19 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// B0: a linked worktree with no record for this base yet starts from a
 	// sibling store when git proves the paths are the same (worktree_reuse.go).
 	advs, _ := repoAdapters(absBase)
+	if !skipAdapters && len(advs) > 0 {
+		// Adapter scripts a repo ships run only for an approved repo (ADR 2026-12-06-config-scope, 10).
+		root := ""
+		if g != nil && g.storeRoot != "" {
+			root = g.storeRoot
+		} else if r, err := store.Root(""); err == nil {
+			root = r
+		}
+		if root == "" || !dirTrusted(root, absBase) { // no store root to hold an approval: fail closed
+			fmt.Fprintf(out, "adapters skipped (untrusted repo commands) — %s\n", untrustedHint)
+			skipAdapters = true
+		}
+	}
 	adaptersSkipped := skipAdapters && len(advs) > 0
 	if !force && !hasPrev && sigErr == nil && curSig != "" && g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, adaptersSkipped, out) {
 		prev, hasPrev = recordedSource(s, absBase)

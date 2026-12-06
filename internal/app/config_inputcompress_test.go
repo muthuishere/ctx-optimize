@@ -168,15 +168,20 @@ func TestConfigInputCompressTextAndImageAreIndependent(t *testing.T) {
 	}
 }
 
-func TestConfigInputCompressProjectWithNothingGlobalStillInstallsHooks(t *testing.T) {
+// A project setting never edits the machine-wide host config (ADR 2026-12-06-config-scope, 6):
+// it prints what a global on would install and the command that does it.
+func TestConfigInputCompressProjectOnDoesNotInstallHooks(t *testing.T) {
 	home := hostEnv(t)
 	withClaudeDir(t, home)
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
 	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
-	runCLI(t, 0, "config", "input-compress", "on", "--project", "--path", repo)
-	if !strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
-		t.Fatal("hooks are user-level: --project must still install them")
+	out, _ := runCLI(t, 0, "config", "input-compress", "on", "--project", "--path", repo)
+	if strings.Contains(readFileStr(filepath.Join(home, ".claude", "settings.json")), "hook post-tool") {
+		t.Fatal("hooks are machine-wide: --project must not install them")
+	}
+	if !strings.Contains(out, "machine-wide") || !strings.Contains(out, "ctx-optimize config input-compress on") {
+		t.Fatalf("--project on must say what a global on installs and how: %q", out)
 	}
 	if !strings.Contains(readFileStr(filepath.Join(repo, ".ctxoptimize", "config.json")), "input_compression") {
 		t.Fatal("project file not written")

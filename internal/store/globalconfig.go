@@ -41,7 +41,10 @@ type GlobalConfig struct {
 	// CompressAudit is the measurement switch (ADR 2026-11-30): "on" makes the
 	// hooks write compress.ndjson rows; absent = off. Not the mutation log.
 	CompressAudit string `json:"compress_audit,omitempty"`
-	All           string `json:"all,omitempty"`
+	// GraphInjection ("on"|"off", absent = on) gates the user-prompt and
+	// session-start hooks that print the graph pointer (ADR 2026-12-06-config-scope).
+	GraphInjection string `json:"graph_injection,omitempty"`
+	All            string `json:"all,omitempty"`
 
 	// StoreMaxMB caps the WHOLE store root (ADR 2026-11-30-audit-switch-store-cap),
 	// in MB; 0 = the default 5120. StoreAutoPrune "off" stops up/add/sync from
@@ -106,6 +109,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 			ImageCompression json.RawMessage `json:"image_compression"`
 			OutputDelegation json.RawMessage `json:"output_delegation"`
 			CompressAudit    json.RawMessage `json:"compress_audit"`
+			GraphInjection   json.RawMessage `json:"graph_injection"`
 			All              json.RawMessage `json:"all"`
 		}
 		c = GlobalConfig{}
@@ -117,6 +121,7 @@ func LoadGlobalConfig(root string) (*GlobalConfig, error) {
 		c.ImageCompression = switchWord(aux.ImageCompression)
 		c.OutputDelegation = switchWord(aux.OutputDelegation)
 		c.CompressAudit = switchWord(aux.CompressAudit)
+		c.GraphInjection = switchWord(aux.GraphInjection)
 		c.All = switchWord(aux.All)
 	}
 	if c.Instructions == "" && c.LegacyAgents != nil {

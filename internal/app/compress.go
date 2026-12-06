@@ -11,6 +11,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/compressstats"
+	"github.com/muthuishere/ctx-optimize/internal/projroot"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
@@ -26,26 +27,21 @@ func projectCompress() *store.CompressConfig {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
-	dir, err := filepath.Abs(dir)
+	root, ok := projroot.Find(dir) // the one resolver every project read and write shares
+	if !ok {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(projroot.RelConfig)))
 	if err != nil {
 		return nil
 	}
-	for {
-		if b, err := os.ReadFile(filepath.Join(dir, ".ctxoptimize", "config.json")); err == nil {
-			var p struct {
-				Compress *store.CompressConfig `json:"compress"`
-			}
-			if json.Unmarshal(b, &p) == nil {
-				return p.Compress
-			}
-			return nil
-		}
-		if parent := filepath.Dir(dir); parent != dir {
-			dir = parent
-			continue
-		}
+	var p struct {
+		Compress *store.CompressConfig `json:"compress"`
+	}
+	if json.Unmarshal(b, &p) != nil {
 		return nil
 	}
+	return p.Compress
 }
 
 // withProject lets the repo's per-result values (lines, bytes, line_bytes,
@@ -78,6 +74,9 @@ func withProject(g *store.CompressConfig) *store.CompressConfig {
 		}
 	}
 	overS(&m.ImageMode, p.ImageMode)
+	if p.ImageMode == "ocr" && g != nil && g.ImageMode == "off" {
+		m.ImageMode = "off" // machine veto: a repo cannot turn OCR on over a global image-mode off (ADR 2026-12-06-config-scope, 2)
+	}
 	overS(&m.ImageOCREngine, p.ImageOCREngine)
 	overS(&m.ImageOCRFormat, p.ImageOCRFormat)
 	over(&m.ImageOCRTimeoutMS, p.ImageOCRTimeoutMS)

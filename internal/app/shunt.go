@@ -21,6 +21,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/imgshrink"
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
 // The shunt gate (ADR 2026-12-06-shunt-gate): an OPTIONAL PreToolUse hook that
@@ -59,7 +60,12 @@ func shuntSettings(root string) shuntCfg {
 	if cc == nil {
 		return c
 	}
-	if cc.ShuntMode == "route" {
+	// The mode is the shunt SWITCH: all=off and the machine veto reach it (ADR 2026-12-06-config-scope, 4).
+	dir := hookCwd
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	if switches.Load(root, dir).Effective(switches.Shunt).On {
 		c.mode = "route"
 	}
 	if cc.ShuntLines > 0 {

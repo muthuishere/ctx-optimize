@@ -198,6 +198,7 @@ type Config struct {
 	ImageCompression string `json:"image_compression,omitempty"`
 	OutputDelegation string `json:"output_delegation,omitempty"`
 	CompressAudit    string `json:"compress_audit,omitempty"`
+	GraphInjection   string `json:"graph_injection,omitempty"` // on|off; absent = inherit (default on)
 	All              string `json:"all,omitempty"`
 
 	// Per-result compression tuning for this repo (config input-compress <word> <n> --project);

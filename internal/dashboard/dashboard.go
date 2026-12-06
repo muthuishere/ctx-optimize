@@ -149,6 +149,7 @@ func NewHandler(root string, ops *Ops) http.Handler {
 	mux.HandleFunc("/api/delegate-hosts", s.handleDelegateHosts)
 	mux.HandleFunc("/api/delegate-hosts/audit", s.handleDelegateHostAudit)
 	mux.HandleFunc("/api/input-compress", s.handleInputCompress)
+	mux.HandleFunc("/api/scope", s.handleScope)
 	mux.HandleFunc("/api/usage", s.handleUsage)
 	mux.HandleFunc("/api/stores", s.handleStores)
 	mux.HandleFunc("/api/setup", s.handleSetup)
