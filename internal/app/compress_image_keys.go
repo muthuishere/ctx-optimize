@@ -56,6 +56,8 @@ func validateImageValue(key, v string) error {
 	switch key {
 	case "compress.image_mode":
 		return oneOf(key, v, "off", "shrink", "ocr")
+	case "compress.shunt_mode":
+		return oneOf(key, v, "off", "route")
 	case "compress.image_ocr_engine":
 		return oneOf(key, v, "auto", "os", "command")
 	case "compress.image_ocr_format":

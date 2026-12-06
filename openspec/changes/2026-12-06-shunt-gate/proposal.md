@@ -1,0 +1,84 @@
+# ADR 2026-12-06 shunt gate — optional PreToolUse gates that route a large Read or file-dump to the cheaper worker
+
+Status: DRAFT -> built on branch feat/ctx-shunt (ADR written first, then measured, then built; the 2026-12-06 task brief stands in for the owner sign-off). Ships dark. Local commits only: no push, no PR, no release.
+Builds on: 2026-12-05-host-native-subagent-routing (the cheaper-worker roles), 2026-11-30-audit-switch-store-cap (the audit switch), ADR 55/56 (the PreToolUse image hook this sits beside).
+Reference: Spotify's `shunt` plugin, spotify/portal-ai-plugins @ plugins/shunt (read 2026-12-06).
+
+## What Spotify's shunt does (read from the source, not the README)
+Three layers: two PreToolUse hooks (hard gate), two scripts that call a worker, two skills that tell the model when to call the scripts.
+
+| | `check-file-size` (matcher `Read`) | `check-bash-read` (matcher `Bash`) |
+|---|---|---|
+| Threshold | `SHUNT_MIN_LINES`, default **350** lines (`wc -l`); a non-numeric value falls back to 350 | same variable and default |
+| Gates | a `Read` with **neither `offset` nor `limit`** on an existing file over the threshold | a command line that starts with `cat`, `head`, `tail`, `less` or `more` and whose first non-flag argument is an existing file over the threshold |
+| Passes | `offset` or `limit` set; file at or under the threshold; missing file or empty path (Read reports the error) | any command containing `|` or `>` (a pipe or a redirect, anywhere in the string); no path found; missing file; file under threshold; every other command (`grep`, `git`, ...) |
+| Does instead | **blocks**: `{"decision":"block","reason":"File is N lines (threshold: T). Use the /bulk-reader skill to delegate this read ... If you need exact content for editing, re-read with an offset/limit"}` | **blocks** with the same pointer to `/bulk-reader` |
+| The worker | not the hook: the skill runs `bulk-read --question Q --paths F...`, which wraps each file in `<file path=...>` tags and makes ONE `aika:invoke-chat` call to a mode named `bulk-reader` (Spotify's Portal/AiKA model, temperature 0.2, "structured bullets only"). The corpus goes to the worker; Claude sees only the answer. | same |
+| Summarises? | The hook never summarises. The worker does, on request. | same |
+| Not gated | code writing is a second skill (`code-writer`) with no hook. | |
+
+Reported benchmark (their 162K-line Java monorepo): 4,014-line file 33,684 -> 5,737 tokens (82 %), 7,408-line source+test pair 75,990 -> 4,148 (94 %), 1,281-line cross-service 16,221 -> 821 (94 %); mean 90 %.
+
+Defects visible in the source (we do not copy them):
+1. `head -5 big.go` and `tail -20 big.log` are **blocked** (flags are stripped, only the line count of the file is tested). Those are targeted reads.
+2. A pipe or a redirect anywhere (even `cat big.go && rm x > /dev/null`) disables the check, and `cat big.go` after `cd dir &&` is not recognised (the command must START with `cat`).
+3. Line count only: a minified 4 MB one-line file is "0 lines" and passes.
+4. The gate cannot tell the lead from the worker: a hook fires inside the subagent too (Claude Code documents `agent_id` / `agent_type` on the hook input for this), so a worker that is a Claude subagent would be blocked from reading the file it was sent to read.
+5. If the worker is not set up (no portal-cli, no mode), the hook still blocks. There is no fallback to the original call.
+6. `{"decision":"block"}` is the deprecated PreToolUse shape; the current one is `hookSpecificOutput.permissionDecision`.
+
+## Problem
+A lead frontier model (Opus/Sonnet) reads a 2,000-line file whole to answer one question. Every byte is billed at the lead's price, every turn after it, until compaction. ADR 2026-12-05 already gives the lead cheaper tiered subagents (`ctx-scout`, haiku, read-only) and a measured -67.9 % cost across three scenarios, but nothing stops the lead from reading directly: routing is advisory (a fixed pointer in SessionStart). Spotify shows a hard gate raises uptake because the model is told, at the moment of the expensive call, what to do instead.
+
+## Decision
+### 1. Two optional PreToolUse gates, one command: `ctx-optimize hook shunt`
+Installed only when the user sets `config input-compress shunt-mode route` (Claude Code: one `PreToolUse` entry, matcher `Read|Bash`, command `ctx-optimize hook shunt`, in `$CLAUDE_CONFIG_DIR/settings.json`). Off by default; the installed entry is a pass-through while the mode is `off`. `uninstall` already removes every `ctx-optimize hook *` entry.
+
+**Read gate.** A `Read` is gated only when ALL hold: no `offset`, no `limit`, no `pages`; the path is a regular file; its size is over `shunt-bytes` OR its line count is over `shunt-lines`; the extension is not an image, `.pdf` or `.ipynb` (those have their own handling and the image hook owns them); the file is not under the ctx-optimize store (artifacts, image cards: a deliberate recovery read); the file is not one we denied earlier in this session (see 4).
+
+**Bash gate.** A command is gated only when it is ONE simple command (no `| & ; < > \` $ ( )`, no newline, no `&&`) of the form `cat|less|more|head|tail|bat|nl [flags] FILE...` and at least one FILE is a regular file over the threshold, AND the form is a dump: `cat`/`less`/`more`/`bat`/`nl` always; `head`/`tail` only with an explicit count over `shunt-lines` (`head -n 4000 f`); a bare `head f` / `tail f` (10 lines), `head -n 20 f`, `tail -f`, `sed -n 10,40p f` and `grep PATTERN f` are targeted and pass. A command with a pipe or redirect is **never** gated, which is Spotify's rule kept (it is a deliberate filter), but because the gate only fires on a single simple command the escape hatches in defect 2 are closed by being conservative: anything we cannot parse passes.
+
+Thresholds: `shunt-lines` default **350** (Spotify's value, kept so the comparison is like for like), `shunt-bytes` default **65536** (about 16k tokens; this is what catches minified one-liners).
+
+### 2. What it does instead: deny with a route to the existing cheaper worker, never call a model
+The gate itself makes NO model call and dials nothing (the main binary's doctrine). It answers `hookSpecificOutput.permissionDecision: "deny"` with a reason that names the file, its size, the threshold and the route:
+
+> ctx-optimize shunt: PATH is 4,014 lines (limit 350). Delegate this read: start the `ctx-scout` subagent (Agent tool, subagent_type ctx-scout) with the file path and your specific question; it returns a short file:line brief. For exact content (editing) read a range: Read with offset and limit are never gated. Reading the same file whole again in this session is allowed.
+
+The worker is the **existing** read-only haiku role `ctx-scout` from `delegate claude on` (internal/delegatehost). Nothing is redesigned: no new role, no new model setting, no new worker loop. The external `delegate run` loop (a user-configured model, an agent loop with write tools) is NOT used: it is a heavy, write-capable worker for implementation, and calling it from a hook would be an automatic model dial.
+
+### 3. Safe fallback: allow the original call whenever the route is not real
+The gate allows (prints nothing, the host runs the original call) when: the mode is not `route`; the config is unreadable or any value is malformed; the host is not Claude Code (Devin also reads Claude hooks but its tool is `read`, the matcher is case-sensitive, and the binary also checks the host: **Devin behaviour is unchanged**); `agent_id` is present on the input (the call is the worker's own, defect 4); no `ctx-scout` agent file exists under `$CLAUDE_CONFIG_DIR/agents` or the repo's `.claude/agents` (nothing to route to: defect 5); the file cannot be statted; or anything throws. `config input-compress shunt-mode route` prints a warning when no `ctx-scout` exists, naming `ctx-optimize delegate claude on`.
+
+### 4. Deny once, then allow
+The first whole read of a file in a session is denied; a second whole read of the same file in the same session is allowed. The state is a set of path hashes per session under `<store>/shunt/` (never a path, never content), pruned with the artifact retention. This is the safety net for every unforeseen loop (a worker host we did not anticipate, a model that genuinely needs the whole file): the cost of a wrong deny is one extra turn, never a stuck session.
+
+### 5. Config keys (compress.* style, `config input-compress <word> [value] [--project|--global]`)
+| word | key | default | |
+|---|---|---|---|
+| `shunt-mode` | `compress.shunt_mode` | `off` | `off|route`; setting `route` installs the Claude hook, `off` leaves it as pass-through |
+| `shunt-lines` | `compress.shunt_lines` | 350 | lines; 0 = default |
+| `shunt-bytes` | `compress.shunt_bytes` | 65536 | bytes; 0 = default |
+
+All three may be set per repo (`--project`). `input-compress on|off` does not touch them: the gate is a separate, explicit opt-in, and `all` never switches it on.
+
+### 6. Audit: reuse compress.ndjson, behind the existing audit switch
+Each decision (denied or passed with a reason) appends one numbers-only row: `kind: "shunt"`, host, session, tool (`Read` | `Bash`), lines, bytes_in (file size), tokens_before (bytes/4 estimate of what the lead was spared), reason (`denied`, `allowed-repeat`, `no-worker`, `subagent`, `targeted`, `small`, `not-file`, ...). No path, no command. Nothing is recorded while audit is off. `usage --compress` prints one `shunt:` line (denied N, about T tokens of reads redirected, passes by reason). It is NOT counted into "saved": the lead's saving is only real if the worker's brief is cheaper than the read, which is what the benchmark measures.
+
+## Rejected
+- **Calling a model from the hook** (summarise the file inside the gate and return the summary as the reason): an automatic model dial from a hook breaks the "no model call unless the user typed the verb" doctrine, adds seconds of latency to every gated read, and cannot ask the lead's question (the hook does not know it). The subagent gets the question.
+- **`updatedInput` rewriting a big Read into a ranged Read** (add `limit`): silently returns a truncated file the model believes is whole.
+- **Using `delegate run`** as the worker: see 2.
+- **Gating Grep/Glob/WebFetch/MCP results**: already handled by size at PostToolUse (ADR 54); a PreToolUse gate cannot know the size.
+- **A code-writer gate** (Spotify's second skill, unenforced there too): out of scope.
+- **On by default**: everything ships dark (ADR 2026-11-29-switches-default-off).
+
+## Limits (stated)
+- Only Claude Code is wired. Devin's tool names and deny shape were not verified in this session (and Devin has no `ctx-scout`); it passes through. Karya, Codex, Copilot: not wired.
+- The saving exists only when the lead then delegates and the brief is smaller than the file. A lead that ignores the reason pays one wasted turn plus the repeat read (deny once, then allow): the benchmark measures this, it is not assumed.
+- Claude Code must be restarted to load a newly installed hook entry (settings are read at session start).
+- `wc -l`-style line counting reads the file (bounded: counting stops past the threshold, and a file over `shunt-bytes` is decided from its size without reading it).
+
+## Verification plan
+Unit tests (hermetic: temp HOME/CLAUDE_CONFIG_DIR/store): every row of the gate table (targeted read passes, offset/limit pass, small passes, image/pdf pass, large denies, minified one-liner denies, store path passes, repeat passes, subagent passes, no ctx-scout passes, devin passes, mode off passes, malformed config passes, `head -5`/`tail -20`/`sed -n`/`grep` pass, `cat big` denies, `cat big | grep` passes, `cd d && cat big` passes), deny JSON shape, audit row only when audit is on and holds no path, installer idempotent and removed by uninstall, config keys validate and round-trip, image hook and PostToolUse compression byte-identical with shunt on and off. `task ci` green.
+Benchmark: the same real task, with and without the gate, on Claude haiku in the ctx-optimize0test klark session, best of 3; primary tokens, worker tokens, total cost, latency. Real-host runs are allowed ONLY in that session; if it is down the benchmark is reported as a blocker with the script ready.

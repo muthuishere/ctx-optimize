@@ -51,6 +51,8 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 		hookPointer(stdout)
 	case "pre-tool":
 		hookPreTool(rest, stdout, stdin) // ADR 55: shrink an image the agent reads
+	case "shunt":
+		hookShunt(rest, stdout, stdin) // ADR 2026-12-06: optional large-read gate (off by default)
 	case "routing-pointer":
 		hookRoutingPointer(stdout) // ADR 2026-12-05: fixed-text cache-safe delegation pointer
 	}
