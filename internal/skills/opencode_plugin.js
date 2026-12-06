@@ -93,7 +93,7 @@ const withTimeout = (p) =>
       },
     );
   });
-const registry = { names: new Map(), servers: new Set(), at: -Infinity, inflight: undefined };
+const registry = { names: new Map(), codemode: new Map(), servers: new Set(), at: -Infinity, inflight: undefined };
 function refresh(ctx) {
   if (registry.inflight) return registry.inflight;
   registry.inflight = (async () => {
@@ -104,7 +104,9 @@ function refresh(ctx) {
     if (Array.isArray(tools)) {
       for (const t of tools) {
         const id = isObject(t) ? (typeof t.id === "string" ? t.id : t.name) : undefined;
-        if (typeof id === "string") registry.names.set(id, isObject(t.options) && typeof t.options.namespace === "string" ? t.options.namespace : "");
+        if (typeof id !== "string") continue;
+        registry.names.set(id, isObject(t.options) && typeof t.options.namespace === "string" ? t.options.namespace : "");
+        if (isObject(t.options) && typeof t.options.codemode === "boolean") registry.codemode.set(id, t.options.codemode);
       }
     }
     const rows = Array.isArray(servers) ? servers : isObject(servers) && Array.isArray(servers.data) ? servers.data : [];
@@ -114,6 +116,11 @@ function refresh(ctx) {
     registry.inflight = undefined;
   });
   return registry.inflight;
+}
+// Wait for (or start) a registry read when something the call needs is still unknown: one shared read, at most once a second.
+async function ensureRegistry(ctx) {
+  if (registry.inflight) await registry.inflight;
+  else if (now() - registry.at >= 1000) await refresh(ctx);
 }
 async function isMcp(ctx, e) {
   if (typeof e.tool !== "string" || BUILTIN.has(e.tool)) return false;
@@ -127,14 +134,17 @@ async function isMcp(ctx, e) {
   if (proven()) return true;
   const ns = namespace();
   if (ns === "") return false; // a registered tool without a namespace is never MCP
-  if (registry.inflight) await registry.inflight;
-  else if (now() - registry.at >= 1000) await refresh(ctx);
+  await ensureRegistry(ctx);
   return proven();
 }
 // Code Mode (the default route for MCP tools): the model writes a program inside the "execute" tool and
 // the program's inner calls fire execute.after too, in the SAME shape as a direct call, with the program
-// reading the result. 2.3.0 sets no codemode flag, so a call is treated as inner while an "execute" call
-// of the same message is in flight (conservative: a parallel direct call in that message is left alone too).
+// reading the result. 2.3.0 sets no codemode flag on the event, so a call is a candidate inner call while an
+// "execute" call of the same message is in flight. A program can only reach tools registered with
+// options.codemode true (OBSERVED on 2.3.0: it sees opencode, browser and the codemode:true servers; a
+// codemode:false server and the built-ins are "Unknown tool" inside it), so a candidate whose registry entry says
+// codemode false is a DIRECT call the model reads whole: compress it (a model may emit a direct call and a program
+// in one message). Unknown (not in the registry, or the read timed out) stays conservative: left alone.
 // execute.after does not fire on an abort (or when a later plugin's execute.before fails), so an entry can
 // leak: it is dropped when the session moves on to another message, and after EXECUTE_TTL_MS in any case.
 const EXECUTE_TTL_MS = 15 * 60 * 1000;
@@ -165,11 +175,13 @@ function noteAfter(e) {
   if (v && v.count > 1) executing.set(k, { count: v.count - 1, at: v.at });
   else executing.delete(k);
 }
-function insideCodeMode(e) {
+async function insideCodeMode(ctx, e) {
   if (e.codemode === true) return true;
   sweep(e);
   const k = callKey(e);
-  return e.tool !== "execute" && !!k && executing.has(k);
+  if (e.tool === "execute" || !k || !executing.has(k)) return false;
+  if (!registry.codemode.has(e.tool)) await ensureRegistry(ctx);
+  return registry.codemode.get(e.tool) !== false;
 }
 const isImageItem = (p) => isObject(p) && p.type === "file" && typeof p.mime === "string" && p.mime.startsWith("image/");
 
@@ -203,7 +215,8 @@ async function imageSwap(e, parts, cwd) {
 // onAfter applies the binary's decision to one completed call. Errors never arrive
 // here as a result (status "error"), and a Code Mode inner call is left alone (see insideCodeMode).
 async function onAfter(ctx, e, cwd) {
-  if (!isObject(e) || e.status !== "completed" || !isObject(e.result) || insideCodeMode(e)) return;
+  if (!isObject(e) || e.status !== "completed" || !isObject(e.result)) return;
+  if (await insideCodeMode(ctx, e)) return;
   const parts = partsOf(e.result.content);
   if (!parts || parts.length === 0) return;
   if (e.tool === "read" && parts.some(isImageItem)) {

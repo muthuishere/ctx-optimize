@@ -137,3 +137,39 @@ Found in review, none breaks fail-open or corrupts a result; each errs toward le
   namespace and cannot be told apart.
 - **Unknown version.** When `opencode --version` cannot be read (timeout, failure, no version printed) the plugin is installed with a warning; it does
   nothing on a 1.x runtime, so the worst case is a plugin that sits unused.
+
+## 7. Parallel direct MCP call next to a Code Mode program (release-blocker fix, 2026-12-06)
+
+**Symptom.** The real-host e2e passed 19/19 on bdc15f9 and failed the three MCP checks on origin/main: the direct MCP call came back to the model
+whole, no `mcp` row was written, and the Code Mode inner-call check failed with it (reproduced by ctx-copilot twice, and on a pristine export).
+
+**Root cause (measured, not the registry timeout).** The plugin was instrumented on the real host (OpenCode 2.3.0, local ollama model qwen3-30b).
+In the failing session every registry read settled in 1 ms (no timeout), and the direct call was dropped one step earlier: the model emitted the
+direct call and the `execute` program in the SAME message, so the "an `execute` of this message is in flight" rule (section 3) classified the
+direct call as a Code Mode inner call and left it alone. 0ada9b4 only touched the registry read; `insideCodeMode` is byte-identical at bdc15f9,
+0ada9b4 and main. The 19/19 run happened to get sequential calls from the model; whether a model parallelises is not under our control.
+
+**Fix.** A Code Mode program can only reach tools registered with `options.codemode: true`. Observed on 2.3.0: inside a program `tools` holds
+`opencode`, `browser` and the codemode:true servers; a `codemode: false` server (`tools.e2edirect.mid_text`) and the built-ins (`tools.shell`) answer
+"Unknown tool". `ctx.tool.list()` already returns the flag (`{id, options: {namespace, codemode}}`). So with an `execute` in flight, a call whose
+registry entry says `codemode: false` is a DIRECT call the model reads whole and is compressed; `codemode: true`, or an entry the registry cannot
+place (unknown tool, read timed out), is still left alone (the conservative side). The registry is refreshed (shared read, at most once a second)
+when the flag is not yet known. The 2 s bound on each list read stays: the failure was not a slow list, and a list that never settles must not hang calls.
+
+**Tests.** `TestOpenCodePluginParallelDirectCallIsNotAnInnerCall` (failed before the change: a parallel `codemode:false` MCP call and a parallel shell
+call were left alone); real host: e2e/opencode/run.sh.
+
+**Known gap (codemode:true tool called directly).** A `codemode:true` tool is registered for programs, and OpenCode does not offer it as a direct tool: asked
+to call `e2ecode_mid_text` directly, the local model used the `codemode:false` `e2edirect_mid_text` instead, and every `e2ecode_mid_text` event seen on the real host
+had an `execute` in flight. Not observed on 2.3.0, so no direct call of such a tool has been seen. If a build ever lets the model call one directly in the same
+message as a program, it is indistinguishable from the program's inner call and stays uncompressed by design (the conservative side). With no `execute`
+in flight it is compressed as any other call.
+
+(Runner isolation, research finding G4, is carried by feat/ctx-copilot f7a8185, not by this change.)
+
+**Evidence.** Before the fix, on 101c3d5 plus debug logging only (not committed): e2e/opencode/run.sh 16/19, the three MCP checks failing, the plugin log
+showing `onAfter e2edirect_mid_text completed inCM true` and the registry read settled in 1-2 ms. After the fix, rebased onto feat/ctx-copilot f7a8185 and
+run with its isolated runner, on the committed tree 3875cec, with the local ollama model qwen3:30b-a3b-instruct-2507-q4_K_M (the default free model is
+unavailable on this machine), in klark session ctx-optimize0test: 20/20 (`e2e/results/opencode-2026-12-06-20397.md`), owner's service PID 13093 on
+127.0.0.1:49374 the same before and after, guard "real ~/ctxoptimize config, audit log, Claude and Devin settings UNCHANGED"; `task ci` green. Model ordering
+varies run to run (parallel or sequential calls); the unit test pins the parallel case deterministically.

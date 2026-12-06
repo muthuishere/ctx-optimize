@@ -25,6 +25,9 @@ embeddings, no MCP, no network except your configured remote.**
 - `ctx-optimize delegate opencode on|off|status|models`: managed `ctx-*.md` subagent files with provider-qualified models (none hard-coded; no model = inherit).
 - Platform limitations are listed in docs/hooks.md (v2 plugin API only, background shell, Code Mode, no audit). Verified on a real OpenCode v2.3.0 session with a free local model (19 of 19, including MCP direct and Code Mode, and failure paths): see the ADR evidence and `e2e/results/`. OpenCode keeps only the last 2000 lines of a shell result before the hook sees it. A 1.x `opencode` that shadows the installer's v2 on PATH no longer blocks the install (the version probe runs only what `exec.LookPath` and `~/.opencode/bin` resolve, with a 3 s cap that kills the process group and reads at most 4 KB; an unreadable version installs with a warning). The plugin's MCP registry reads are raced against a 2 s timeout so a hung list never blocks tool calls.
 
+### OpenCode: parallel direct MCP call next to a Code Mode program (release-blocker fix)
+- A direct MCP call that the model emits in the same message as an `execute` program was treated as the program's inner call and went to the model uncompressed. A program can only reach `codemode: true` tools, so with an `execute` in flight a call to a `codemode: false` tool (or a built-in) is now compressed; a tool the registry cannot place is still left alone. The registry-read timeout was not the cause (ADR 2026-12-06-opencode-host section 7).
+
 ## [0.19.0] — 2026-12-06
 
 Highlights:
