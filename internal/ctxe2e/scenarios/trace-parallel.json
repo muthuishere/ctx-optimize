@@ -1,0 +1,50 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "trace-parallel",
+  "description": "execution trace: two shell calls in ONE model turn (parallel), both delivered back",
+  "prompt": "run the scripted steps",
+  "timeout_sec": 120,
+  "script": {
+    "steps": [
+      {
+        "parallel": [
+          {
+            "shell": "echo parallel-one"
+          },
+          {
+            "shell": "echo parallel-two"
+          }
+        ]
+      },
+      {
+        "text": "MOCK-DONE trace-parallel"
+      }
+    ]
+  },
+  "expect": {
+    "min_requests": 2,
+    "trace": {
+      "sources": [
+        "proxy",
+        "native",
+        "harness"
+      ],
+      "no_unexpected_tools": true,
+      "require": [
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell",
+          "attr": {
+            "e2e.parallel_width": "2"
+          },
+          "min": 2,
+          "max": 2
+        },
+        {
+          "type": "tool.result.delivered",
+          "min": 2
+        }
+      ]
+    }
+  }
+}

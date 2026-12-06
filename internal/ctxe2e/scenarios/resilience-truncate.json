@@ -1,0 +1,30 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "resilience-truncate",
+  "description": "the first model response is cut after 300 bytes with no terminating chunk: does each host retry and finish",
+  "prompt": "run the scripted command",
+  "script": {
+    "steps": [
+      {
+        "shell": "echo hi"
+      }
+    ]
+  },
+  "faults": "truncate@1:300",
+  "modes": [
+    "script"
+  ],
+  "timeout_sec": 20,
+  "expect": {
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "min_requests": 2,
+    "tool_results": [
+      {
+        "index": 0,
+        "contains": [
+          "hi"
+        ]
+      }
+    ]
+  }
+}

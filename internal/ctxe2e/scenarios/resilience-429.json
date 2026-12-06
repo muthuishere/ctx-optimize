@@ -1,0 +1,30 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "resilience-429",
+  "description": "the first model request answers 429 (Retry-After 0): does each host retry and finish",
+  "prompt": "run the scripted command",
+  "script": {
+    "steps": [
+      {
+        "shell": "echo hi"
+      }
+    ]
+  },
+  "faults": "429@1",
+  "modes": [
+    "script"
+  ],
+  "timeout_sec": 20,
+  "expect": {
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "min_requests": 2,
+    "tool_results": [
+      {
+        "index": 0,
+        "contains": [
+          "hi"
+        ]
+      }
+    ]
+  }
+}

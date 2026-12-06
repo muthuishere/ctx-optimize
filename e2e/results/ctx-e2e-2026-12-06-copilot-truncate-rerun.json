@@ -1,0 +1,21 @@
+[
+  {
+    "scenario": "resilience-truncate",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "script",
+    "pass": true,
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 3068,
+    "model_calls": 3,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  }
+]

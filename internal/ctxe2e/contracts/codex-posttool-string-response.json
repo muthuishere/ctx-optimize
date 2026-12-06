@@ -1,0 +1,39 @@
+{
+  "schema": "e2e.contract/v1",
+  "name": "codex-posttool-string-response",
+  "description": "Codex PostToolUse: tool_response is a STRING (not an object). Pins today's behaviour so the day a Codex adapter ships, this flips in a reviewed diff",
+  "host": "codex",
+  "host_version": "0.170.0",
+  "event": "PostToolUse",
+  "setup": [
+    "ctxo.compress"
+  ],
+  "argv": [
+    "ctx-optimize",
+    "hook",
+    "post-tool"
+  ],
+  "payload": {
+    "session_id": "${UUID:1}",
+    "turn_id": "${UUID:2}",
+    "transcript_path": "${ROOT}/home/.codex/sessions/rollout.jsonl",
+    "cwd": "${ROOT}/proj",
+    "hook_event_name": "PostToolUse",
+    "model": "mock-model",
+    "permission_mode": "bypassPermissions",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "seq 1 3000"
+    },
+    "tool_response": "Chunk ID: abc123\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 3474\nOutput:\n${LINES:3000}",
+    "tool_use_id": "call_mock_1"
+  },
+  "expect": {
+    "note": "KNOWN GAP (research G1): unknown-shape passthrough, no compression for Codex on main",
+    "exit_code": 0,
+    "stdout_empty": true,
+    "checks": [
+      "ctxo.row-reason=unknown-shape"
+    ]
+  }
+}

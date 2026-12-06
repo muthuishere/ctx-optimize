@@ -1,0 +1,51 @@
+{
+  "schema": "e2e.contract/v1",
+  "name": "devin-posttool-exec",
+  "description": "Devin PostToolUse (tool exec, output wrapped in a shell banner): the fallback for a host with no fake-model path",
+  "host": "devin",
+  "host_version": "3000.15.14",
+  "event": "PostToolUse",
+  "setup": [
+    "ctxo.compress"
+  ],
+  "argv": [
+    "ctx-optimize",
+    "hook",
+    "post-tool"
+  ],
+  "payload": {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "exec",
+    "tool_input": {
+      "command": "make"
+    },
+    "tool_response": {
+      "success": true,
+      "output": "Output from command in shell c2f130:\n${LINES:3000}\nExit code: 0",
+      "error": null
+    },
+    "tool_use_id": "call-1",
+    "session_id": "s",
+    "prompt_id": "p"
+  },
+  "expect": {
+    "note": "shape from internal/app/hook_devin_test.go, captured from devin 3000.15.14; not re-captured on 3000.16.16 (no fake-model path)",
+    "exit_code": 0,
+    "stdout_empty": false,
+    "stdout_max_bytes": 3000,
+    "stdout_json": [
+      {
+        "path": "hookSpecificOutput.hookEventName",
+        "equals": "PostToolUse"
+      },
+      {
+        "path": "hookSpecificOutput.updatedToolOutput.output",
+        "contains": "Original:",
+        "max_bytes": 2000
+      }
+    ],
+    "checks": [
+      "ctxo.row-outcome=compressed"
+    ]
+  }
+}

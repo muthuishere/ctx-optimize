@@ -1,0 +1,36 @@
+{
+  "schema": "e2e.contract/v1",
+  "name": "copilot-posttool-camelcase",
+  "description": "Copilot CLI postToolUse: camelCase payload (toolName, toolArgs, toolResult.textResultForLlm). Pins today's behaviour for issue #48",
+  "host": "copilot",
+  "host_version": "1.0.117",
+  "event": "postToolUse",
+  "setup": [
+    "ctxo.compress"
+  ],
+  "argv": [
+    "ctx-optimize",
+    "hook",
+    "post-tool"
+  ],
+  "payload": {
+    "sessionId": "${UUID:1}",
+    "timestamp": 1796537924210,
+    "cwd": "${ROOT}/proj",
+    "toolCallId": "toolu_mock_1",
+    "toolName": "bash",
+    "toolArgs": {
+      "command": "seq 1 3000",
+      "description": "print numbers"
+    },
+    "toolResult": {
+      "resultType": "success",
+      "textResultForLlm": "${LINES:3000}"
+    }
+  },
+  "expect": {
+    "note": "KNOWN GAP (issue #48): Copilot's payload shape is not parsed by post-tool; its modifiedResult output contract is unimplemented",
+    "exit_code": 0,
+    "stdout_empty": true
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schema": "e2e.contract/v1",
+  "name": "claude-posttool-large-bash",
+  "description": "Claude Code PostToolUse for a 3,000-line Bash result: the compress hook must answer with a replacement",
+  "host": "claude",
+  "host_version": "2.1.337",
+  "event": "PostToolUse",
+  "setup": [
+    "ctxo.compress"
+  ],
+  "argv": [
+    "ctx-optimize",
+    "hook",
+    "post-tool"
+  ],
+  "payload": {
+    "session_id": "${UUID:1}",
+    "transcript_path": "${ROOT}/claude/projects/p/${UUID:1}.jsonl",
+    "cwd": "${ROOT}/proj",
+    "prompt_id": "${UUID:2}",
+    "permission_mode": "bypassPermissions",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "seq 1 3000",
+      "description": "print numbers"
+    },
+    "tool_response": {
+      "stdout": "${LINES:3000}",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_use_id": "toolu_mock_1",
+    "duration_ms": 19
+  },
+  "expect": {
+    "note": "shape captured by the 2026-12-06 fake-model run",
+    "exit_code": 0,
+    "stdout_empty": false,
+    "stdout_max_bytes": 3000,
+    "stdout_json": [
+      {
+        "path": "hookSpecificOutput.hookEventName",
+        "equals": "PostToolUse"
+      },
+      {
+        "path": "hookSpecificOutput.updatedToolOutput",
+        "contains": "Original:",
+        "max_bytes": 2000
+      }
+    ],
+    "checks": [
+      "ctxo.row-outcome=compressed"
+    ]
+  }
+}
