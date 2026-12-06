@@ -96,7 +96,7 @@ parameter, `shell` tool, `exit_code`/`status` fields), `internal/app/hook_pretoo
 ## 5. Evidence: real-host e2e (2026-12-06)
 
 `e2e/opencode/run.sh`, klark session `ctx-optimize0test` (the first 15 checks ran in the `ctx-optimize-test` stand-in), OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
-no paid API), commit `6bd9a21` plus the plugin, test and script changes of the fix commit. Result file: `e2e/results/opencode-2026-12-06-18818.md` (19 of 19; re-run after the re-review finding that MCP was never detected on the real event shape). The guard
+no paid API), commit `bdc15f9` (the committed tree). Result file: `e2e/results/opencode-2026-12-06-55895.md` (19 of 19; re-run after the re-review finding that MCP was never detected on the real event shape). The guard
 confirmed the real `~/ctxoptimize` config, audit log and the Claude/Devin settings were unchanged.
 
 | check | observed |

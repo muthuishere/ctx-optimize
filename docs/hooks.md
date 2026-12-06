@@ -160,7 +160,7 @@ or a bad reply leaves OpenCode's own result untouched. Override the binary with 
 - `audit` for `delegate opencode` reports nothing: OpenCode sessions are SQLite and the main binary has no database driver.
 - OpenCode itself keeps only the **last 2000 lines** of a shell result (the rest is in its own `shell/*.out`) before the hook runs, so the saved artifact holds that tail, and the preview says so. The OCR card uses the Claude wording.
 - Reading a saved artifact (`~/ctxoptimize/<repo>/artifacts/...`, outside the project): verified on a real OpenCode 2.3.0 `run` that both `ctx-optimize read-lines` (shell) and the read tool work with no `external_directory` rule set. In an interactive session with a stricter permission rule OpenCode may ask for that path; `read-lines` stays the first choice in the preview.
-- Verified on a real OpenCode v2.3.0 session (klark `ctx-optimize0test`, free local model, 19 of 19 checks: shell, failing command, image, artifact reads, MCP direct and Code Mode, binary missing, bad config, tool error). Evidence: ADR 2026-12-06-opencode-host section 5 and `e2e/results/opencode-2026-12-06-18818.md`. Re-run: `KLARK_SESSION=ctx-optimize0test MODEL=<provider/model> bash e2e/opencode/run.sh`.
+- Verified on a real OpenCode v2.3.0 session (klark `ctx-optimize0test`, free local model, 19 of 19 checks: shell, failing command, image, artifact reads, MCP direct and Code Mode, binary missing, bad config, tool error). Evidence: ADR 2026-12-06-opencode-host section 5 and `e2e/results/opencode-2026-12-06-55895.md`. Re-run: `KLARK_SESSION=ctx-optimize0test MODEL=<provider/model> bash e2e/opencode/run.sh`.
 
 **Install, defaults, examples (OpenCode).**
 ```sh
