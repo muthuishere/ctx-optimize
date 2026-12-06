@@ -49,7 +49,6 @@ if [ "$FULL" = 1 ]; then
   ctxo_run "$ST0" "$H" "$X" "$B" config input-compress shunt-mode route >>"$WORK/on/install.log" 2>&1
   { echo "- ON (FULL): delegate claude status: $(ctxo_run "$ST0" "$H" "$X" "$B" delegate claude status 2>&1 | tr '\n' ' ' | cut -c1-400)"; } >>"$LOGF"
   ls "$WORK/on/ccd/agents" 2>/dev/null | tr '\n' ' ' | sed 's/^/  workers installed: /' | tee -a "$LOGF"; echo
-  log "  ON hooks in settings: $(grep -o 'hook [a-z-]*' "$WORK/on/claude-settings.json" 2>/dev/null | sort -u | tr '\n' ',') shunt-mode=$(ctxo_run "$ST0" "$H" "$X" "$B" config input-compress shunt-mode 2>/dev/null | tr -d ' \n')"
   for w in scout builder researcher verifier; do printf '  ctx-%s model: %s\n' "$w" "$(sed -n 's/^model: *//p' "$WORK/on/ccd/agents/ctx-$w.md" 2>/dev/null | head -1)"; done | tee -a "$LOGF"
   grep -o '"CLAUDE_CODE_SUBAGENT_[A-Z]*": *"[^"]*"' "$WORK/on/ccd/settings.json" | sed 's/^/  env /' | tee -a "$LOGF"
 fi
@@ -57,6 +56,7 @@ sed "s#ctx-optimize hook #env CTX_OPTIMIZE_STORE=${ST0} $B hook #g" "$WORK/on/cc
 if grep -q 'hook post-tool' "$WORK/on/claude-settings.json"; then
   log "- ON: hooks installed ($(grep -c 'hook ' "$WORK/on/claude-settings.json") hook commands); config: $(ctxo_run "$ST0" "$H" "$X" "$B" config 2>&1 | grep -E 'input-compress (text|image|audit)' | tr '\n' ';')"
 else log "- ON: HOOK SETUP FAILED: $(head -5 "$WORK/on/install.log")"; exit 1; fi
+[ "$FULL" = 1 ] && log "  ON hooks in settings: $(grep -o 'hook [a-z-]*' "$WORK/on/claude-settings.json" | sort -u | tr '\n' ',') shunt-mode=$(ctxo_run "$ST0" "$H" "$X" "$B" config input-compress shunt-mode 2>/dev/null | tr -d ' \n')"
 echo '{}' > "$WORK/off-settings.json"
 
 # ---- fixtures ----

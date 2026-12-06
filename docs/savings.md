@@ -1,5 +1,22 @@
 # What does ctx-optimize save? (measured 2026-12-06)
 
+## Update, full product on Claude Code (Sonnet 5.5 lead, 2026-12-06): still no net saving on short tasks
+
+The batches below used an older build (hooks, instruction block and graph only: no worker routing, no large-read gate). We re-ran the same five tasks with the **full product on** (`delegate claude on` workers, `shunt-mode route`, everything else as before), Sonnet 5.5 lead, 3 reps per arm per task, 30 sessions, all answers correct, with the workers' transcripts now counted (the old script read the lead only). Report, method, every cell and raw rows: [e2e/results/savings-claude-full-2026-12-06.md](../e2e/results/savings-claude-full-2026-12-06.md).
+
+| sum of the five task medians | OFF | ON (full) | ON vs OFF |
+|---|---|---|---|
+| prompt tokens | 801k | 848k | -6% (ON more) |
+| list-price cost | $0.4084 | $0.4381 | -7% (ON more) |
+
+- ON cost more on 4 of 5 tasks at the median (the screenshot was +4% cheaper); ON used more prompt tokens on 4 of 5. The one token win is code navigation (+13% median, +35% best of 3), where the lead ran `ctx-optimize card` instead of several greps.
+- Tool-result bytes fell 72% (screenshot), 77% (noisy suite) and 49% (edit), and none of that reached the token or cost columns.
+- **The extra parts never engaged:** the Sonnet lead dispatched 0 workers and triggered 0 shunt denials in 15 ON sessions (it answered every task itself, with grep and small reads). The gate was checked armed afterwards. So on these tasks the full product costs the same as the older build; the routing and gate are for tasks that read large files whole or fan out, which this suite does not contain (see the shunt results in `e2e/results/shunt-*`).
+- Same size as the older batches (their sums of medians: -5% and +0% tokens, -7% and -4% cost); per-task differences between runs are inside the spread between the two old batches.
+- What would change the answer, not measured: long sessions, whole-read and fan-out tasks, other lead models, answer quality on hard questions. Nothing here supports quoting a token or cost saving for short Claude Code tasks.
+
+**Older batches (older build, no routing, no gate), kept as measured:**
+
 **Short answer: on short agent tasks, about nothing on Claude Code and slightly negative on cost. On OpenCode it splits: a real saving (about half the prompt tokens) when a command dumps a huge result, and a 20-50% cost on tasks whose results are small. The wins are in specific shapes of work.**
 Full tables, method, list prices and raw rows: [e2e/results/savings-2026-12-06.md](../e2e/results/savings-2026-12-06.md). Runner: `e2e/savings/run.sh`.
 

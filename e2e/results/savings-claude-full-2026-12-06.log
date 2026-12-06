@@ -1,0 +1,76 @@
+# savings run claude-full-2026-12-06  worktree 3ab4f4c  work /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.zkFZBq
+uptime: 19:53  up 1 day, 10:10, 6 users, load averages: 6.62 6.91 5.85
+FULL=1  ctx-optimize source: 3ab4f4c1491a6ac59805636da6e021f738f03c44
+claude 2.1.337 (Claude Code) · models=sonnet reps=3 tasks=noisy nav log image edit budget=$12
+gin corpus: /Users/muthuishere/ctx-bench-arena/multilang/corpora/go-gin @ 75ccf94d605a05fe24817fc2f166f6f2959d5cea
+- ON (FULL): delegate claude status: Host:            claude (installed=true) Main model:      (unset) (effort=(unset)) Subagent model:  sonnet (effort=medium, force=false) Routing hook:    true Managed agents:  [ctx-builder ctx-researcher ctx-scout ctx-verifier] User agents:     [] 
+  workers installed: ctx-builder.md ctx-researcher.md ctx-scout.md ctx-verifier.md   ON hooks in settings:  shunt-mode=route
+  ctx-scout model: haiku
+  ctx-builder model: sonnet
+  ctx-researcher model: sonnet
+  ctx-verifier model: sonnet
+  env "CLAUDE_CODE_SUBAGENT_EFFORT": "medium"
+  env "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+- ON: hooks installed (4 hook commands); config: input-compress text = on  (global);input-compress image = on  (global);input-compress audit = on  (global);
+  load at end of cell: 6.29 6.82 5.86
+- noisy/sonnet/OFF/rep1: [150080 269 4 9285 ok 0.08265 0 claude-sonnet-5-5 150080 269 0.08265 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=9s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$0.08265
+  load at end of cell: 6.80 6.88 5.92
+- noisy/sonnet/ON/rep1: [193127 332 5 2149 ok 0.09009 1 claude-sonnet-5-5 193127 332 0.09009 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=13s hook_rows=4 shunt_denied=0 shunt_rows=0 spent=$0.17274
+  load at end of cell: 6.84 6.99 6.07
+- nav/sonnet/OFF/rep1: [177019 288 5 999 ok 0.07495 0 claude-sonnet-5-5 177019 288 0.07495 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=10s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$0.24769000000000002
+  load at end of cell: 7.18 7.04 6.12
+- nav/sonnet/ON/rep1: [154560 265 4 2186 ok 0.08561 1 claude-sonnet-5-5 154560 265 0.08561 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=9s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$0.33330000000000004
+  load at end of cell: 6.67 6.93 6.11
+- log/sonnet/OFF/rep1: [141793 300 4 659 ok 0.07117 0 claude-sonnet-5-5 141793 300 0.07117 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=10s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$0.40447000000000005
+  load at end of cell: 10.06 7.76 6.45
+- log/sonnet/ON/rep1: [152793 266 4 659 ok 0.08259 1 claude-sonnet-5-5 152793 266 0.08259 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=10s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$0.48706000000000005
+  load at end of cell: 9.74 7.91 6.55
+- image/sonnet/OFF/rep1: [114927 284 3 203201 ok 0.08533 0 claude-sonnet-5-5 114927 284 0.08533 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=6s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$0.5723900000000001
+  load at end of cell: 17.85 9.80 7.26
+- image/sonnet/ON/rep1: [115641 282 3 56064 ok 0.08137 1 claude-sonnet-5-5 115641 282 0.08137 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$0.6537600000000001
+  load at end of cell: 43.31 20.36 11.59
+- edit/sonnet/OFF/rep1: [254348 1082 7 4094 ok 0.09965 0 claude-sonnet-5-5 254348 1082 0.09965 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=17s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$0.7534100000000001
+  load at end of cell: 30.85 20.05 11.85
+- edit/sonnet/ON/rep1: [231940 634 6 2090 ok 0.09840 1 claude-sonnet-5-5 231940 634 0.09840 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=13s hook_rows=5 shunt_denied=0 shunt_rows=0 spent=$0.8518100000000002
+  load at end of cell: 20.00 18.52 11.62
+- noisy/sonnet/ON/rep2: [193193 354 5 2149 ok 0.09041 1 claude-sonnet-5-5 193193 354 0.09041 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=13s hook_rows=4 shunt_denied=0 shunt_rows=0 spent=$0.9422200000000002
+  load at end of cell: 15.18 17.52 11.50
+- noisy/sonnet/OFF/rep2: [150099 270 4 9285 ok 0.08268 0 claude-sonnet-5-5 150099 270 0.08268 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.0249000000000001
+  load at end of cell: 9.92 15.94 11.17
+- nav/sonnet/ON/rep2: [193298 313 5 2242 ok 0.09000 1 claude-sonnet-5-5 193298 313 0.09000 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=10s hook_rows=4 shunt_denied=0 shunt_rows=0 spent=$1.1149000000000002
+  load at end of cell: 14.63 15.06 11.25
+- nav/sonnet/OFF/rep2: [177014 288 5 999 ok 0.07495 0 claude-sonnet-5-5 177014 288 0.07495 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=11s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.1898500000000003
+  load at end of cell: 7.52 12.84 10.81
+- log/sonnet/ON/rep2: [152797 268 4 659 ok 0.08262 1 claude-sonnet-5-5 152797 268 0.08262 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=9s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$1.2724700000000002
+  load at end of cell: 6.78 12.24 10.65
+- log/sonnet/OFF/rep2: [141717 266 4 659 ok 0.07069 0 claude-sonnet-5-5 141717 266 0.07069 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.3431600000000001
+  load at end of cell: 6.43 11.62 10.49
+- image/sonnet/ON/rep2: [115638 282 3 56064 ok 0.08137 1 claude-sonnet-5-5 115638 282 0.08137 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$1.42453
+  load at end of cell: 16.58 13.45 11.18
+- image/sonnet/OFF/rep2: [114747 198 3 203031 ok 0.08376 0 claude-sonnet-5-5 114747 198 0.08376 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=8s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.5082900000000001
+  load at end of cell: 16.03 14.41 11.83
+- edit/sonnet/ON/rep2: [278692 1110 7 5126 ok 0.11482 1 claude-sonnet-5-5 278692 1110 0.11482 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=16s hook_rows=4 shunt_denied=0 shunt_rows=0 spent=$1.62311
+  load at end of cell: 11.29 14.01 12.00
+- edit/sonnet/OFF/rep2: [217568 1009 6 4106 ok 0.09468 0 claude-sonnet-5-5 217568 1009 0.09468 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=15s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.7177900000000002
+  load at end of cell: 8.32 12.03 11.43
+- noisy/sonnet/OFF/rep3: [150088 269 4 9285 ok 0.08266 0 claude-sonnet-5-5 150088 269 0.08266 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=9s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.80045
+  load at end of cell: 8.44 11.73 11.35
+- noisy/sonnet/ON/rep3: [153466 295 4 1580 ok 0.08417 1 claude-sonnet-5-5 153466 295 0.08417 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=8s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$1.8846200000000002
+  load at end of cell: 9.19 11.13 11.15
+- nav/sonnet/OFF/rep3: [176599 288 5 999 ok 0.07458 0 claude-sonnet-5-5 176599 288 0.07458 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=12s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$1.9592000000000003
+  load at end of cell: 8.64 10.85 11.05
+- nav/sonnet/ON/rep3: [114974 188 3 1534 ok 0.07887 1 claude-sonnet-5-5 114974 188 0.07887 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=8s hook_rows=2 shunt_denied=0 shunt_rows=0 spent=$2.0380700000000003
+  load at end of cell: 9.51 10.87 11.05
+- log/sonnet/OFF/rep3: [178220 468 5 1208 ok 0.07808 0 claude-sonnet-5-5 178220 468 0.07808 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=11s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$2.11615
+  load at end of cell: 7.90 10.30 10.84
+- log/sonnet/ON/rep3: [152469 268 4 659 ok 0.08227 1 claude-sonnet-5-5 152469 268 0.08227 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=11s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$2.19842
+  load at end of cell: 7.97 10.10 10.75
+- image/sonnet/OFF/rep3: [114678 284 3 203201 ok 0.08498 0 claude-sonnet-5-5 114678 284 0.08498 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$2.2834
+  load at end of cell: 7.19 9.74 10.59
+- image/sonnet/ON/rep3: [115398 282 3 56064 ok 0.08103 1 claude-sonnet-5-5 115398 282 0.08103 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=7s hook_rows=3 shunt_denied=0 shunt_rows=0 spent=$2.36443
+  load at end of cell: 8.92 9.86 10.57
+- edit/sonnet/OFF/rep3: [141694 461 4 1218 ok 0.07403 0 claude-sonnet-5-5 141694 461 0.07403 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=10s hook_rows=0 shunt_denied=0 shunt_rows=0 spent=$2.43846
+  load at end of cell: 9.30 9.84 10.53
+- edit/sonnet/ON/rep3: [193009 867 5 1907 ok 0.09675 1 claude-sonnet-5-5 193009 867 0.09675 0 0 0 0.00000 0 - 0 0] answer_ok=yes wall=15s hook_rows=4 shunt_denied=0 shunt_rows=0 spent=$2.53521
+
+results: /Users/muthuishere/.klark/worktrees/ctx-optimize/ctx-claude-bench/e2e/results/savings-claude-full-2026-12-06.tsv   work dir kept: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.zkFZBq   spent $2.53521   uptime: 20:19  up 1 day, 10:35, 6 users, load averages: 9.30 9.84 10.53
