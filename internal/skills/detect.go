@@ -19,7 +19,7 @@ import (
 // `ctx-optimize install --claude|--codex` is the repair.
 
 // readsClaudeSkills lists the clients served by ~/.claude/skills.
-var readsClaudeSkills = map[string]bool{"claude": true, "devin": true, "copilot": true}
+var readsClaudeSkills = map[string]bool{"claude": true, "devin": true, "copilot": true, "opencode": true}
 
 // SkillDirFor is the single skill directory that serves one client.
 func SkillDirFor(plat string) (string, error) {

@@ -149,6 +149,32 @@ func copilotOurCommands() map[string]bool {
 	}
 }
 
+// copilotEntryKeysAreOurs: besides the command lines, an entry of ours carries only the keys we write,
+// with the values we write. An env, cwd, a changed timeoutSec, a different matcher or any key we do not
+// write is the user's own customisation of an entry, so the file is theirs.
+func copilotEntryKeysAreOurs(e map[string]any) bool {
+	for k, v := range e {
+		switch k {
+		case "bash", "powershell", "command": // checked against copilotOurCommands by the caller
+		case "type":
+			if v != "command" {
+				return false
+			}
+		case "matcher":
+			if v != CopilotPostMatcher && v != "view" {
+				return false
+			}
+		case "timeoutSec":
+			if n, ok := v.(float64); !ok || (n != 30 && n != 15) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // copilotFileIsOurs is the ownership test for the two files above: the content is exactly what we
 // write now, or it is a hooks document in which EVERY entry carries at least one of bash/powershell/
 // command and every one of those is exactly one of our command lines. A file that merely mentions
@@ -158,6 +184,15 @@ func copilotFileIsOurs(b []byte) bool {
 	for _, want := range []map[string]any{copilotCompressDoc(), copilotSessionDoc()} {
 		if out, err := marshalSettings(want); err == nil && string(out) == string(b) {
 			return true
+		}
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(b, &top) != nil {
+		return false
+	}
+	for k := range top {
+		if k != "version" && k != "hooks" {
+			return false // a key of the user's at the top level
 		}
 	}
 	var doc struct {
@@ -172,6 +207,9 @@ func copilotFileIsOurs(b []byte) bool {
 			return false
 		}
 		for _, e := range entries {
+			if !copilotEntryKeysAreOurs(e) {
+				return false
+			}
 			n := 0
 			for _, k := range []string{"bash", "powershell", "command"} {
 				v, present := e[k]

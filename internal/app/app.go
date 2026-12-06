@@ -3496,7 +3496,7 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	ensureShortAlias(stdout)
 	f := parseFlags(args)
 	plats := []string{}
-	for _, p := range []string{"claude", "codex", "copilot", "devin", "karya"} {
+	for _, p := range []string{"claude", "codex", "copilot", "devin", "karya", "opencode"} {
 		if f.bools[p] {
 			plats = append(plats, p)
 		}
@@ -3507,6 +3507,9 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			if skills.OnPath(p) {
 				plats = append(plats, p)
 			}
+		}
+		if skills.OpenCodeFound() { // its binary is often off PATH (~/.opencode/bin)
+			plats = append(plats, "opencode")
 		}
 	}
 	doSkills := f.bools["skills"] || !f.bools["hooks"]
@@ -3614,6 +3617,11 @@ func cmdInstall(args []string, stdout io.Writer) error {
 				// ~/.agents/skills natively, and the opt-in --compress lane below
 				// writes ~/.karya/karya.json (hooks = ALL only).
 				hookNote = "✓ covered — reads AGENTS.md + ~/.agents/skills natively"
+			case plat == "opencode":
+				// OpenCode has no prompt/session hook of ours either: it reads AGENTS.md
+				// and ~/.claude/skills natively, and the opt-in --compress lane below
+				// writes its plugin (hooks = ALL only; ADR 2026-12-06-opencode-host).
+				hookNote = "✓ covered — reads AGENTS.md + ~/.claude/skills natively"
 			case !allowedHooks[plat]:
 				hookNote = fmt.Sprintf("skipped (config hooks = %s)", strings.ToUpper(orAll(hooksChoice)))
 			case plat == "claude":
@@ -3625,7 +3633,7 @@ func cmdInstall(args []string, stdout io.Writer) error {
 				p, changed, err = skills.InstallCopilotHook()
 				note = " · sessionStart (its prompt event can't inject context)"
 			}
-			if plat != "devin" && plat != "karya" && allowedHooks[plat] {
+			if plat != "devin" && plat != "karya" && plat != "opencode" && allowedHooks[plat] {
 				switch {
 				case err != nil:
 					hookNote = fmt.Sprintf("skipped (%v)", err)
@@ -3763,7 +3771,7 @@ func cmdUpdate(args []string, stdout io.Writer) error {
 			bin = p // npm may have moved the platform package; the launcher knows
 		}
 		sub := []string{"install"}
-		for _, p := range []string{"claude", "codex", "copilot", "devin", "karya", "skills", "hooks"} {
+		for _, p := range []string{"claude", "codex", "copilot", "devin", "karya", "opencode", "skills", "hooks"} {
 			if f.bools[p] {
 				sub = append(sub, "--"+p)
 			}
@@ -4164,7 +4172,7 @@ commands:
                               CTX_SCOPE_PREFIX (module scope), CTX_DIRECTION.
                               cwd = repo root; non-zero exit fails the verb
   install                     skills + hooks for every agent CLI detected; report per platform
-    --claude|--codex|--copilot|--devin   select platforms · --skills / --hooks narrow scope
+    --claude|--codex|--copilot|--devin|--opencode   select platforms · --skills / --hooks narrow scope
                               ALSO writes the global always-on rule into
                               ~/.claude/CLAUDE.md + ~/.codex/AGENTS.md. The
                               FIRST run of any verb on a terminal installs the

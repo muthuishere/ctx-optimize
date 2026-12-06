@@ -183,11 +183,16 @@ func TestCopilotPreToolPowerShellAlwaysExitsZero(t *testing.T) {
 // hooks event with no entries is not ours, in install and in uninstall.
 func TestCopilotChainedOrCommandlessEntriesAreNotOurs(t *testing.T) {
 	cases := map[string]string{
-		"chained after ours":         `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot; my-linter"}]}}`,
-		"chained before ours":        `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"my-linter && ctx-optimize hook post-tool --host copilot"}]}}`,
-		"an entry without a command": `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"},{"type":"prompt","text":"hi"}]}}`,
-		"an empty event":             `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"}],"sessionEnd":[]}}`,
-		"powershell chained":         `{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"ctx-optimize hook pre-tool --host copilot || true","powershell":"ctx-optimize hook pre-tool --host copilot; Remove-Item x"}]}}`,
+		"chained after ours":                  `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot; my-linter"}]}}`,
+		"chained before ours":                 `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"my-linter && ctx-optimize hook post-tool --host copilot"}]}}`,
+		"an entry without a command":          `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"},{"type":"prompt","text":"hi"}]}}`,
+		"an empty event":                      `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"}],"sessionEnd":[]}}`,
+		"our command plus the user's env":     `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot","env":{"X":"1"}}]}}`,
+		"our command plus the user's cwd":     `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot","cwd":"/work"}]}}`,
+		"our command with the user's timeout": `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot","timeoutSec":120}]}}`,
+		"our command with the user's matcher": `{"version":1,"hooks":{"postToolUse":[{"type":"command","matcher":"bash","bash":"ctx-optimize hook post-tool --host copilot"}]}}`,
+		"a top-level key of the user's":       `{"version":1,"note":"mine","hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"}]}}`,
+		"powershell chained":                  `{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"ctx-optimize hook pre-tool --host copilot || true","powershell":"ctx-optimize hook pre-tool --host copilot; Remove-Item x"}]}}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

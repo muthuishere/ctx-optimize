@@ -37,7 +37,8 @@ func Pin() func() {
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(r, "xdg"))
 	os.Setenv("CLAUDE_CONFIG_DIR", "")
 	os.Setenv("KARYA_SETTINGS", "")
-	os.Setenv("COPILOT_HOME", "") // empty: the resolver falls back to HOME/.copilot, inside the tree
+	os.Setenv("COPILOT_HOME", "")        // empty: the resolver falls back to HOME/.copilot, inside the tree
+	os.Setenv("OPENCODE_CONFIG_DIR", "") // empty: the resolver falls back to XDG_CONFIG_HOME/opencode, inside the tree
 	os.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(r, "store"))
 	os.MkdirAll(filepath.Join(r, "home"), 0o755)
 	return func() {

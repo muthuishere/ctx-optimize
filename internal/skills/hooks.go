@@ -395,6 +395,11 @@ func RemoveHooks() ([]string, error) {
 			removed = append(removed, kp)
 		}
 	}
+	if p, ok, err := RemoveOpenCodePlugin(); err != nil {
+		return removed, err
+	} else if ok {
+		removed = append(removed, p)
+	}
 	cps, err := removeCopilotHookFiles()
 	removed = append(removed, cps...)
 	if err != nil {

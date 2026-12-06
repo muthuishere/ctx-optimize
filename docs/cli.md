@@ -101,6 +101,7 @@ Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` w
 file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
 Manual path: `install --claude --compress` (also `--devin`, `--copilot`) installs only the hooks and prints `run: ctx-optimize config input-compress on`. Copilot's hook file lives in `$COPILOT_HOME/hooks` (default `~/.copilot/hooks`); details and limits: [hooks.md](hooks.md#github-copilot-cli-adr-2026-12-06-copilot-host).
+OpenCode (v2): `config input-compress on` also writes the managed plugin `<config>/plugins/ctx-optimize.js` when OpenCode is found and `hooks` is `ALL`; `install --opencode --compress` does it by hand. A 1.x runtime is refused with a message, a user file of the same name is never overwritten. Details and limits: [hooks.md](hooks.md#opencode-adr-2026-12-06-opencode-host).
 
 **Audit (measurement) is its own switch, off by default (v0.18.1).** `config input-compress audit on` makes the hooks write the `compress.ndjson` rows that `usage --compress`, `status` and the dashboard read. Off, the hooks build and write nothing for it and compression is unchanged; `usage --compress` then says "audit is OFF" and prints the command instead of showing old rows as current (older rows stay readable). `all on|off` never touches it. It is not the mutation log: `audit.ndjson` (`ctx-optimize log`: who changed which config or store) is always on.
 (`output_delegation` and `all` are the other two switches; `delegate run` refuses while off.)
@@ -128,6 +129,8 @@ ctx-optimize delegate claude status [--json]
 ctx-optimize delegate claude audit [--days 14] [--json]
 ctx-optimize delegate copilot models|setup|on|off|status|audit   # GitHub Copilot CLI: managed ctx-*.agent.md files in $COPILOT_HOME/agents (see delegate.md)
 ```
+
+OpenCode: `ctx-optimize delegate opencode models|setup|on|off|status|audit` (same flags; models are `provider/model`, a role with none inherits the lead's; `audit` is empty).
 
 **When**: you want your lead session on a frontier model (e.g. Opus `high`) while routing subagents (`ctx-scout` Haiku, `ctx-builder`/`ctx-researcher`/`ctx-verifier` Sonnet) and untyped spawns to cheaper tiers. Strictly idempotent, ledger-backed uninstall (`off`), dynamic model discovery (aliases auto-upgrade across model versions), and explicit `restart_required` reporting. Full details: [delegate.md](delegate.md).
 
