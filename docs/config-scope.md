@@ -33,7 +33,7 @@ For one switch, from a directory, first match wins:
 4. `all = on` enables an unset plain switch (never shunt, audit or the graph pointer).
 5. The default.
 
-So a fresh clone cannot switch on file writes, output delegation or shunt routing (and shunt never routes to a ctx-scout agent the repo ships unless the repo is trusted). Text and image compression follow rule 3 both ways (global off, on for this repo is a supported setup). For everything that installs, executes, routes or writes to your files, a global off is final. Want a hard stop for everything on this machine: `ctx-optimize config all off`.
+So a fresh clone cannot switch on file writes, output delegation or shunt routing (and shunt never routes to a ctx-scout agent the repo ships unless the repo is trusted). Text and image compression follow rule 3 both ways (global off, on for this repo is a supported setup). For everything that installs, executes, routes or writes to your files, a global off is final. `ctx-optimize config all off` is the master off for text and image compression, output delegation and shunt, not a hard stop for everything: measurement rows (audit) keep their own switch and still write if `input-compress audit` is on (turn it off to stop them), and the graph pointer is only silenced by `graph-injection off`.
 
 The CLI explains instead of staying silent: setting a project `on` that cannot take effect prints `note: effective value stays off — …`, and the listing shows the cause (`off  (all, global)`, `off  (vetoed by global off)`).
 
