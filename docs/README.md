@@ -9,6 +9,7 @@ the 60-second tour.
 | [cli.md](cli.md) | you want the full verb reference — every command, when to use it, why that one |
 | [monorepos.md](monorepos.md) | your repo has many modules, or linked git worktrees — per-module stores, the navigator, scope rules, how `up` reconciles the declared module set, worktree store reuse and `store gc` |
 | [hooks.md](hooks.md) | you want big tool results and images shrunk before the agent reads them — `config input-compress on`, tuning, `read-lines`, `usage --compress` |
+| [delegate.md](delegate.md) | you want host-native subagent routing (`delegate claude setup\|on\|off\|status\|audit`) or a bounded external worker loop (`delegate run\|verify`) |
 | [remote-github.md](remote-github.md) | you want the team to share one prebuilt store — GitHub repo as the remote (recommended), S3, or any script |
 | [sources.md](sources.md) | a database / bucket / queue / external API should be part of the graph — the env-var-URL contract, credentials, the resolution ladder |
 | [adapters.md](adapters.md) | something has no native connector — drop-in scripts, the `--json` door, composing with `capture` |

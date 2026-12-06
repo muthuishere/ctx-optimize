@@ -7,6 +7,9 @@ import Onboard from './screens/Onboard'
 import Query from './screens/Query'
 import ViewerShell from './screens/ViewerShell'
 import Settings from './screens/Settings'
+import Compression from './screens/Compression'
+import ImageSettings from './screens/ImageSettings'
+import DelegateHostsPanel from './screens/DelegateHostsPanel'
 import Changes from './screens/Changes'
 
 // Hash routing keeps the app a single embedded file server: only "/" is ever
@@ -27,6 +30,9 @@ const TABS: [string, string][] = [
   ['onboard', 'Onboard'],
   ['query', 'Query'],
   ['viewer', 'Viewer'],
+  ['compression', 'Compression'],
+  ['image', 'Image'],
+  ['delegate', 'Delegate'],
   ['settings', 'Settings'],
   ['changes', 'Changes'],
 ]
@@ -84,6 +90,9 @@ export default function App() {
           {route === 'onboard' && <Onboard />}
           {route === 'query' && <Query initialModule={arg} />}
           {route === 'viewer' && <ViewerShell initialModule={arg} />}
+          {route === 'compression' && <Compression />}
+          {route === 'image' && <ImageSettings />}
+          {route === 'delegate' && <DelegateHostsPanel initialHost={arg || 'claude'} />}
           {route === 'settings' && <Settings />}
           {route === 'changes' && <Changes />}
         </ErrorBoundary>

@@ -37,6 +37,7 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compressstats"
+	"github.com/muthuishere/ctx-optimize/internal/delegatehost"
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -68,6 +69,8 @@ type Ops struct {
 	// `manifests add`. global routes it to the machine dir; otherwise path's
 	// repo dir. source is a name (scaffold) or a github/json URL (fetch).
 	AddPack func(axis, path, source string, global bool, out io.Writer) error
+	// DelegateRegistry overrides the default host adapter registry (used in tests).
+	DelegateRegistry func() (*delegatehost.Registry, error)
 }
 
 // Module is one store folder as listed by /api/modules. Multi-module repos
@@ -143,6 +146,9 @@ func NewHandler(root string, ops *Ops) http.Handler {
 	mux.HandleFunc("/api/scene", s.handleScene)
 	mux.HandleFunc("/api/repo/scene", s.handleRepoScene)
 	mux.HandleFunc("/api/query", s.handleQuery)
+	mux.HandleFunc("/api/delegate-hosts", s.handleDelegateHosts)
+	mux.HandleFunc("/api/delegate-hosts/audit", s.handleDelegateHostAudit)
+	mux.HandleFunc("/api/input-compress", s.handleInputCompress)
 	mux.HandleFunc("/api/usage", s.handleUsage)
 	mux.HandleFunc("/api/stores", s.handleStores)
 	mux.HandleFunc("/api/setup", s.handleSetup)

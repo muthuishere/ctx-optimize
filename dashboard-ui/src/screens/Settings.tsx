@@ -224,6 +224,15 @@ export default function Settings() {
         )}
         {syncLog && <pre className="stream">{syncLog}</pre>}
       </div>
+      <div className="card">
+        <h3>Dedicated Feature Settings</h3>
+        <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+          <a href="#/compression"><button>Compression (#/compression)</button></a>
+          <a href="#/image"><button>Image / OCR (#/image)</button></a>
+          <a href="#/delegate/claude"><button>Delegate: Claude (#/delegate/claude)</button></a>
+          <a href="#/delegate/devin"><button>Delegate: Devin (#/delegate/devin)</button></a>
+        </div>
+      </div>
     </div>
   )
 }

@@ -322,3 +322,4 @@ Measurement is separate and also OFF by default: `ctx-optimize config input-comp
   fast lane (no adapter scripts) · `add .` full gather · `adapters run` slow
   lane · `fresh` gate
 - `./references/push-pull.md` — share/publish/import the store across the team
+- `./references/hosts/<host>.md` — **host-native subagent/model routing** (`ctx-optimize delegate <host> models|setup|on|off|status|audit`). Detect the active host FIRST (`CLAUDECODE` → `claude`, `DEVIN_*` → `devin`, or user-named host) and read **only** that host's file (`claude.md` or `devin.md`); never load another host's doc. Always report `restart_required` to the user after `on`/`off`.

@@ -10,6 +10,13 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### host-native subagent routing (`delegate <host>`, ADR 2026-12-05)
+- New expandable `internal/delegatehost` package (`HostAdapter` interface) with Phase 1 Claude Code adapter (`ctx-optimize delegate hosts`, `ctx-optimize delegate claude models|setup|on|off|status|audit`).
+- Dynamic model discovery (`claude models`) reads live models from `settings.json` + recent session logs and defaults to stable family aliases (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) so future model upgrades work without config edits.
+- Strictly idempotent `on` and ledger-backed `off`: sets `env.CLAUDE_CODE_SUBAGENT_MODEL` / `CLAUDE_CODE_SUBAGENT_EFFORT`, installs 4 marker-managed subagents (`ctx-scout`, `ctx-builder`, `ctx-researcher`, `ctx-verifier`), installs fixed-text cache-safe `SessionStart` hook (`ctx-optimize hook routing-pointer`), optionally fixes inverted `advisorModel` (`--fix-advisor`), persists choices in `~/ctxoptimize/delegate-hosts.json`, and reports `restart_required`.
+- Bundled skill updated with lazy-loaded host references (`references/hosts/claude.md`, `references/hosts/devin.md`) so each CLI loads only its own instructions.
+- Live 3-scenario A/B benchmark in isolated worktree (`spikes/delegate-hosts-2026-12-05/AB_RESULTS.md`): -67.9% cost, -47.7% wall time, -81.8% Opus output tokens.
+
 ### Code Mode: `findCards` works in multi-module repos (#53)
 - `ctx:find` `findCards` read `q.hits`, but from a module or the root of a multi-module repo `ops.ctx.query` answers `{scope, result: {hits}}`, so it threw on `.slice`. It now reads either shape, and also accepts the terms as an array of words.
 - `query --json` no longer prints the `[module] no hits — escalating to root` banner on stdout ahead of the JSON (it goes to stderr), and `card --json` carries the `[not in X — found in Y]` note in a `scope` field instead of a line before the object. Both were unparseable, and Code Mode handed a program a string.

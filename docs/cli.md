@@ -116,6 +116,20 @@ ctx-optimize model test decision|completion  # ONE explicit call to your configu
 (sample: `config.example.yaml`) and want to prove it works. No other verb calls
 a model. Full schema, credential rules and limits: [model.md](model.md).
 
+### `delegate <host>` — host-native subagent & model routing (opt-in)
+
+```sh
+ctx-optimize delegate hosts [--json]
+ctx-optimize delegate claude models [--json]
+ctx-optimize delegate claude setup
+ctx-optimize delegate claude on [--dry-run] [--subagent-model M] [--subagent-effort E] [--force-model] [--fix-advisor]
+ctx-optimize delegate claude off [--dry-run]
+ctx-optimize delegate claude status [--json]
+ctx-optimize delegate claude audit [--days 14] [--json]
+```
+
+**When**: you want your lead session on a frontier model (e.g. Opus `high`) while routing subagents (`ctx-scout` Haiku, `ctx-builder`/`ctx-researcher`/`ctx-verifier` Sonnet) and untyped spawns to cheaper tiers. Strictly idempotent, ledger-backed uninstall (`off`), dynamic model discovery (aliases auto-upgrade across model versions), and explicit `restart_required` reporting. Full details: [delegate.md](delegate.md).
+
 ---
 
 ## Gather

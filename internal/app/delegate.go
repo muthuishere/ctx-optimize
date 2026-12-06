@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
+	"github.com/muthuishere/ctx-optimize/internal/delegatehost"
 	"github.com/muthuishere/ctx-optimize/internal/model"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
@@ -31,6 +32,10 @@ const delegateUsage = "usage: ctx-optimize delegate <status | run --task-file FI
 // delegate again.
 func cmdDelegate(args []string, stdout, stderr io.Writer) error {
 	f := parseFlags(args)
+	// Host-native delegation routing (ADR 2026-12-05): explicit per host (e.g. `delegate claude ...`, `delegate hosts`).
+	if len(f.args) > 0 && (f.args[0] == "hosts" || delegatehost.IsKnownHost(f.args[0])) {
+		return cmdDelegateHost(args, stdout, stderr)
+	}
 	// verify and snapshot are local, model-free and need no config.
 	if len(f.args) > 0 && (f.args[0] == "verify" || f.args[0] == "snapshot") {
 		return cmdDelegateVerify(f, stdout)
