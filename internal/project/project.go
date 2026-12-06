@@ -53,6 +53,30 @@ var runnerByExt = map[string]string{
 	".sh":  "sh",
 }
 
+// AllAdapters merges declared (config) and discovered (dropped-script) adapters
+// for a repo, declared names winning.
+func AllAdapters(base string) ([]Adapter, error) {
+	pc, err := Load(base)
+	if err != nil {
+		return nil, err
+	}
+	adapters := append([]Adapter{}, pc.Adapters...)
+	declared := map[string]bool{}
+	for _, a := range adapters {
+		declared[a.Name] = true
+	}
+	discovered, err := DiscoverAdapters(base)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range discovered {
+		if !declared[a.Name] {
+			adapters = append(adapters, a)
+		}
+	}
+	return adapters, nil
+}
+
 // DiscoverAdapters lists the runnable scripts in .ctxoptimize/adapters/,
 // sorted by name. "They can change and do files there": dropping a script in
 // IS the registration — no config entry needed.

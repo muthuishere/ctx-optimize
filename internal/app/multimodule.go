@@ -576,27 +576,7 @@ func gatherMerged(base string, dirs, excludes []string, extract func(string, []s
 
 // repoAdapters merges declared (config) and discovered (dropped-script)
 // adapters for a repo, declared names winning.
-func repoAdapters(base string) ([]project.Adapter, error) {
-	pc, err := project.Load(base)
-	if err != nil {
-		return nil, err
-	}
-	adapters := append([]project.Adapter{}, pc.Adapters...)
-	declared := map[string]bool{}
-	for _, a := range adapters {
-		declared[a.Name] = true
-	}
-	discovered, err := project.DiscoverAdapters(base)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range discovered {
-		if !declared[a.Name] {
-			adapters = append(adapters, a)
-		}
-	}
-	return adapters, nil
-}
+func repoAdapters(base string) ([]project.Adapter, error) { return project.AllAdapters(base) }
 
 // gatherInto runs the standard gather (markdown + code + manifests + git +
 // adapters) into the given store. base is the rel-path root for node IDs; dirs
