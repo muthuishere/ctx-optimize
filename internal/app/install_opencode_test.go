@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/muthuishere/ctx-optimize/internal/skills"
 )
 
 func openCodePluginFile(home string) string {
@@ -116,6 +119,7 @@ func TestInstallOpenCodeRefusesAV1Runtime(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\necho 1.17.5\n"), 0o755)
 	t.Setenv("PATH", bin)
+	t.Cleanup(skills.SetOpenCodeProbeTimeout(30 * time.Second)) // the verdict must not depend on process start speed under load
 	rc, out, _ := runWithStdin(t, "", "install", "--opencode", "--compress")
 	if rc != 0 || !strings.Contains(out, "1.x runtime") || !strings.Contains(out, "not installed") {
 		t.Fatalf("must say why, clearly:\nrc=%d %s", rc, out)

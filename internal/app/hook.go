@@ -505,8 +505,11 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		// compression and the image shrink / OCR card); OpenCode reads AGENTS.md and
 		// ~/.claude/skills natively, so there is no session-check hook.
 		if compressOn {
-			p, changed, err := skills.InstallOpenCodePlugin()
+			p, changed, warn, err := skills.InstallOpenCodePluginChecked()
 			out = append(out, lifecycleNote("compress + image (plugin, execute.after, all tools)", p, changed, err))
+			if warn != "" {
+				out = append(out, "opencode warning: "+warn)
+			}
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — reads AGENTS.md and ~/.claude/skills natively")

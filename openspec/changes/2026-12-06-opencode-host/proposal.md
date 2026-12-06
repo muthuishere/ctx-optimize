@@ -121,3 +121,19 @@ turns compression and audit on in its throwaway store first (`e2e/compress/run.s
 Findings that changed the script, not the product: the pane shell's PATH can resolve an older 1.x `opencode` (Homebrew), so the script runs the
 v2 binary by absolute path; an isolated config does not auto-discover the ollama provider, so the script declares it; completion is detected
 by a file marker, not by scraping the pane (the typed command contains the marker text).
+
+## 6. Known gaps (accepted for now, follow-up)
+
+Found in review, none breaks fail-open or corrupts a result; each errs toward leaving a result uncompressed or toward a smaller saving:
+
+- **Code Mode entry dropped early.** The in-flight `execute` entry is cleared when an event for the same session arrives with a different `messageID`
+  (and an event without ids cannot be tracked). A program whose session emits such an event while it still runs loses its protection for the rest of
+  that program: a later inner call could be compressed.
+- **TTL is not refreshed.** A program running longer than 15 minutes loses its entry at the TTL (same effect as above).
+- **Server status is ignored.** `ctx.mcp.list()` rows are matched by name only; a failed or disabled server still counts as a configured server.
+- **A server named `opencode`.** Its namespace collides with OpenCode's own built-in namespace; its tools are matched as MCP only through the server list
+  and would be indistinguishable from the built-ins by namespace.
+- **Name rewrite collisions.** OpenCode rewrites characters outside `[A-Za-z0-9_-]` in a server name to `_`; two servers (`a.b`, `a_b`) share one
+  namespace and cannot be told apart.
+- **Unknown version.** When `opencode --version` cannot be read (timeout, failure, no version printed) the plugin is installed with a warning; it does
+  nothing on a 1.x runtime, so the worst case is a plugin that sits unused.

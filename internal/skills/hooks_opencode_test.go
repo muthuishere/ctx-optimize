@@ -14,8 +14,16 @@ func openCodeDir(t *testing.T) string {
 	t.Helper()
 	d := filepath.Join(t.TempDir(), "oc")
 	t.Setenv("OPENCODE_CONFIG_DIR", d)
-	t.Setenv("PATH", t.TempDir()) // hermetic: never run a real opencode --version
+	t.Setenv("PATH", t.TempDir())      // hermetic: never run a real opencode --version
+	setProbeTimeout(t, 30*time.Second) // a probe that must succeed never races a loaded machine's clock
 	return d
+}
+
+func setProbeTimeout(t *testing.T, d time.Duration) {
+	t.Helper()
+	old := openCodeVersionTimeout
+	openCodeVersionTimeout = d
+	t.Cleanup(func() { openCodeVersionTimeout = old })
 }
 
 func TestOpenCodeConfigDirResolution(t *testing.T) {
@@ -244,9 +252,9 @@ func TestOpenCodeVersionProbeNeverRunsARelativePathEntry(t *testing.T) {
 
 // A binary that backgrounds a long sleep (holding its stdout open) must not stretch the 3 s cap.
 func TestOpenCodeVersionProbeIsCappedEvenWithABackgroundChild(t *testing.T) {
-	openCodeDir(t)
+	openCodeDir(t) // generous probe timeout: the result must come from the process ending, not from the cap, so load cannot flip it
 	bin := t.TempDir()
-	script := "#!/bin/sh\nsleep 12 &\necho opencode v2.3.0\n"
+	script := "#!/bin/sh\nsleep 60 &\necho opencode v2.3.0\n"
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -254,8 +262,8 @@ func TestOpenCodeVersionProbeIsCappedEvenWithABackgroundChild(t *testing.T) {
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	start := time.Now()
 	major, raw, ok := OpenCodeMajor()
-	if took := time.Since(start); took > 5*time.Second {
-		t.Fatalf("the probe took %v; the cap is 3 s", took)
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("the probe waited for the background sleep: %v", took)
 	}
 	if !ok || major != 2 || !strings.Contains(raw, "2.3.0") {
 		t.Fatalf("the version it printed before the timeout must count: %d %q %v", major, raw, ok)
@@ -265,8 +273,9 @@ func TestOpenCodeVersionProbeIsCappedEvenWithABackgroundChild(t *testing.T) {
 // A binary that hangs without printing anything is killed at the cap (process group included).
 func TestOpenCodeVersionProbeKillsAHangingBinaryAtTheCap(t *testing.T) {
 	openCodeDir(t)
+	setProbeTimeout(t, 600*time.Millisecond)
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\nsleep 12\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\nsleep 60\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", t.TempDir())
@@ -275,7 +284,54 @@ func TestOpenCodeVersionProbeKillsAHangingBinaryAtTheCap(t *testing.T) {
 	if _, _, ok := OpenCodeMajor(); ok {
 		t.Fatal("a binary that printed nothing has no version")
 	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Fatalf("the probe took %v; the cap is 3 s", took)
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("the probe took %v; it must be killed at its cap", took)
+	}
+}
+
+// A binary that never stops printing is read for 4 KB at most and killed at once (not buffered, not waited for).
+func TestOpenCodeVersionProbeReadsAtMost4KBAndKillsAChattyBinary(t *testing.T) {
+	openCodeDir(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\nexec yes 1.2.3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	start := time.Now()
+	if major, raw, ok := OpenCodeMajor(); ok {
+		t.Fatalf("endless output is not a version line: %d %d bytes", major, len(raw))
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("a chatty binary must be killed at the cap, took %v", took)
+	}
+}
+
+// The refusal message carries the first line of the version text, capped, never the whole output.
+func TestOpenCodeV1ErrorCapsTheVersionText(t *testing.T) {
+	long := "1.17.5 " + strings.Repeat("x", 5000) + "\nsecond line"
+	msg := openCodeV1Error(long).Error()
+	if len(msg) > 600 || strings.Contains(msg, "second line") || !strings.Contains(msg, "1.17.5") {
+		t.Fatalf("message must show a capped first line only (%d bytes)", len(msg))
+	}
+}
+
+// DECISION: an opencode whose version cannot be read installs the plugin WITH A WARNING (the plugin does nothing on a
+// 1.x runtime); it is not refused and not silent.
+func TestOpenCodeUnreadableVersionInstallsWithAWarning(t *testing.T) {
+	d := openCodeDir(t)
+	setProbeTimeout(t, 500*time.Millisecond)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\nsleep 12\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	_, changed, warn, err := InstallOpenCodePluginChecked()
+	if err != nil || !changed || !strings.Contains(warn, "could not read the version") {
+		t.Fatalf("changed=%v warn=%q err=%v", changed, warn, err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "plugins", "ctx-optimize.js")); err != nil {
+		t.Fatal(err)
 	}
 }

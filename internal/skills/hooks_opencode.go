@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,26 +117,75 @@ func openCodeCandidates() []string {
 	return out
 }
 
-// openCodeVersionTimeout caps one `opencode --version` probe, including a background child that holds its stdout.
-const openCodeVersionTimeout = 3 * time.Second
+// openCodeVersionTimeout caps one `opencode --version` probe, including a background child that holds its
+// stdout. A variable so tests do not depend on wall-clock speed.
+var openCodeVersionTimeout = 3 * time.Second
 
-// OpenCodeMajor runs `opencode --version` (3 s cap each, whole process group killed on timeout) on each
-// candidate and returns the HIGHEST major, so a 1.x that shadows a v2 binary on PATH does not block the
-// install. ok is false when there is no binary or no output has a version; the plugin is then
-// installed (a config directory alone is not evidence of a 1.x runtime). The decision is documented in
-// docs/hooks.md: this adapter supports the v2 plugin API only and REFUSES a 1.x-only machine.
+// SetOpenCodeProbeTimeout changes the probe cap and returns a function that restores it. For tests, which must not
+// depend on how fast a loaded machine starts a process.
+func SetOpenCodeProbeTimeout(d time.Duration) (restore func()) {
+	old := openCodeVersionTimeout
+	openCodeVersionTimeout = d
+	return func() { openCodeVersionTimeout = old }
+}
+
+// openCodeVersionMaxBytes is all of a probe's stdout that is ever read: a real version line is a few bytes.
+const openCodeVersionMaxBytes = 4096
+
+// probeVersion runs `bin --version` and returns what it printed first (at most openCodeVersionMaxBytes), or
+// ok=false when it failed, printed more than the cap (not a version line), or printed nothing in time.
+// stdout goes to our own pipe, so a background child holding it cannot stall us: when the command ends (or the
+// cap or the timeout hits) the whole process group is killed, which closes the pipe.
+func probeVersion(bin string) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), openCodeVersionTimeout)
+	defer cancel()
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return "", false
+	}
+	defer pr.Close()
+	cmd := exec.CommandContext(ctx, bin, "--version")
+	cmd.Stdout = pw
+	ownProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		pw.Close()
+		return "", false
+	}
+	pw.Close()
+	type res struct {
+		b        []byte
+		overflow bool
+	}
+	got := make(chan res, 1)
+	go func() {
+		b, _ := io.ReadAll(io.LimitReader(pr, openCodeVersionMaxBytes+1))
+		over := len(b) > openCodeVersionMaxBytes
+		if over {
+			cancel() // chatty binary: stop it now (kills the group)
+		}
+		got <- res{b, over}
+	}()
+	werr := cmd.Wait()
+	timedOut := ctx.Err() != nil
+	killGroup(cmd) // a background child may still hold the pipe
+	r := <-got
+	if r.overflow || (werr != nil && !timedOut && !errors.Is(werr, exec.ErrWaitDelay)) {
+		return "", false // a failing or chatty binary says nothing; a timeout or a lingering child keeps what it printed first
+	}
+	return strings.TrimSpace(string(r.b)), true
+}
+
+// OpenCodeMajor runs `opencode --version` on each candidate and returns the HIGHEST major, so a 1.x that
+// shadows a v2 binary on PATH does not block the install. ok is false when there is no binary or no probe
+// produced a version. DECISION (documented in docs/hooks.md): an unknown version installs the plugin
+// with a warning, because the plugin does nothing on a 1.x runtime (it checks for ctx.tool.hook); only a
+// machine whose HIGHEST version is below 2 is refused.
 func OpenCodeMajor() (major int, raw string, ok bool) {
 	for _, bin := range openCodeCandidates() {
-		ctx, cancel := context.WithTimeout(context.Background(), openCodeVersionTimeout)
-		cmd := exec.CommandContext(ctx, bin, "--version")
-		ownProcessGroup(cmd)
-		out, err := cmd.Output()
-		timedOut := ctx.Err() != nil
-		cancel()
-		if err != nil && !timedOut && !errors.Is(err, exec.ErrWaitDelay) { // a failing binary says nothing; a timeout or a lingering child still leaves the version it printed first
+		r, good := probeVersion(bin)
+		if !good {
 			continue
 		}
-		r := strings.TrimSpace(string(out))
 		m := openCodeVersionRE.FindStringSubmatch(r)
 		if m == nil {
 			continue
@@ -148,8 +198,15 @@ func OpenCodeMajor() (major int, raw string, ok bool) {
 	return major, raw, ok
 }
 
-// ErrOpenCodeV1 is returned when the installed OpenCode is a 1.x runtime.
+// ErrOpenCodeV1 is returned when the installed OpenCode is a 1.x runtime. The version text in the message is
+// the first line only, capped.
 func openCodeV1Error(raw string) error {
+	if i := strings.IndexAny(raw, "\r\n"); i >= 0 {
+		raw = raw[:i]
+	}
+	if len(raw) > 40 {
+		raw = raw[:40] + "..."
+	}
 	return fmt.Errorf("OpenCode %s is a 1.x runtime: it loads plugins as an object of tool.execute.* hooks, while this plugin uses the v2 API (ctx.tool.hook); not installed. Upgrade OpenCode to 2.x, or see docs/hooks.md#opencode-adr-2026-12-06-opencode-host", raw)
 }
 
@@ -160,13 +217,32 @@ func OpenCodePluginSource() []byte { return append([]byte(nil), openCodePlugin..
 // no-op, an older managed copy is replaced, a file without our marker is never
 // touched (the user's own plugin of that name).
 func InstallOpenCodePlugin() (string, bool, error) {
+	p, changed, _, err := InstallOpenCodePluginChecked()
+	return p, changed, err
+}
+
+// InstallOpenCodePluginChecked is InstallOpenCodePlugin plus a warning when an opencode binary exists but its
+// version could not be read (timed out, failed, or printed no version): the plugin is installed anyway, because it
+// does nothing on a 1.x runtime, and the caller says so.
+func InstallOpenCodePluginChecked() (path string, changed bool, warn string, err error) {
 	p, err := OpenCodePluginPath()
 	if err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
-	if major, raw, ok := OpenCodeMajor(); ok && major < 2 {
-		return p, false, openCodeV1Error(raw)
+	major, raw, ok := OpenCodeMajor()
+	if ok && major < 2 {
+		return p, false, "", openCodeV1Error(raw)
 	}
+	if !ok {
+		if c := openCodeCandidates(); len(c) > 0 {
+			warn = "could not read the version of " + c[0] + " (timed out or no version printed): plugin installed anyway; it does nothing on a 1.x runtime"
+		}
+	}
+	path, changed, err = writeOpenCodePlugin(p)
+	return path, changed, warn, err
+}
+
+func writeOpenCodePlugin(p string) (string, bool, error) {
 	old, err := os.ReadFile(p)
 	switch {
 	case err == nil:

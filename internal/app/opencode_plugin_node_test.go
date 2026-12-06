@@ -78,13 +78,16 @@ const registry = [
 const servers = { location: { directory: cfg.cwd }, data: [{ name: "e2ebig", status: { status: "connected" } }, { name: "DocStore", status: { status: "connected" } }, { name: "my.server", status: { status: "connected" } }] };
 let mcpCalls = 0;
 let listCalls = 0;
-const list = async () => { listCalls++; await new Promise((r) => setTimeout(r, 20)); if (cfg.listMode === "throws") throw new Error("no list"); return registry; };
-const mcp = { list: async () => { mcpCalls++; await new Promise((r) => setTimeout(r, 20)); return servers; } };
+let hang = cfg.listMode === "hangs"; // a list call that never settles, until a case says "recover"
+const never = () => new Promise(() => {});
+const list = async () => { listCalls++; if (hang) return never(); await new Promise((r) => setTimeout(r, 20)); if (cfg.listMode === "throws") throw new Error("no list"); return registry; };
+const mcp = { list: async () => { mcpCalls++; if (hang) return never(); await new Promise((r) => setTimeout(r, 20)); return servers; } };
 await plugin.setup({ location: { directory: cfg.cwd }, mcp, tool: { list, hook: async (name, cb) => { hooks.push([name, cb]); return { dispose() {} }; } } });
 const after = hooks.find((h) => h[0] === "execute.after")[1];
 const before = hooks.find((h) => h[0] === "execute.before")[1];
 let clock = Date.now();
 plugin._internal.setNow(() => clock);
+plugin._internal.setListTimeout(cfg.listTimeout || 2000);
 const out = { registered: hooks.map((h) => h[0]), id: plugin.id };
 const text = (s) => ({ type: "text", text: s });
 const shell = (body, exitCode, extra = {}) => ({
@@ -138,6 +141,10 @@ const cases = {
   // events with no ids cannot be tracked and must not collide on an "undefined|undefined" key
   noIdsProgram: { pre: { tool: "execute", status: "completed", input: {} }, ...bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }) },
   noIdsOther: bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }),
+  // registry reads that never settle: fail open, then retry once the lists answer again
+  hungMcp: bigText("DocStore_getIssue"),
+  hungShell: shell(cfg.big, 0),
+  recoveredMcp: { recover: true, ...bigText("e2ebig_mid_text") },
 };
 // two first-time MCP calls at once share ONE registry read (no call is skipped while the first one is loading)
 {
@@ -149,6 +156,7 @@ const cases = {
 for (const [k, e] of Object.entries(cases)) {
   if (e.pre) { await before(e.pre); delete e.pre; }
   if (e.clock) { clock += e.clock; delete e.clock; }
+  if (e.recover) { hang = false; clock += 2000; delete e.recover; }
   const snapshot = JSON.stringify(e.result ?? null);
   await after(e);
   out[k] = { changed: JSON.stringify(e.result ?? null) !== snapshot, result: e.result ?? null };
@@ -183,6 +191,11 @@ func (r ocResult) parts(t *testing.T) []ocPart {
 
 func runOpenCodePlugin(t *testing.T, bin string, listMode ...string) map[string]json.RawMessage {
 	t.Helper()
+	return runOpenCodePluginT(t, bin, 0, listMode...)
+}
+
+func runOpenCodePluginT(t *testing.T, bin string, listTimeout int, listMode ...string) map[string]json.RawMessage {
+	t.Helper()
 	dir := t.TempDir()
 	plugin := filepath.Join(dir, "plugin.mjs")
 	src, err := os.ReadFile("../skills/opencode_plugin.js")
@@ -198,7 +211,7 @@ func runOpenCodePlugin(t *testing.T, bin string, listMode ...string) map[string]
 	if len(listMode) > 0 {
 		lm = listMode[0]
 	}
-	cfg, _ := json.Marshal(map[string]any{"plugin": "file://" + plugin, "cwd": dir, "big": manyLines(600), "listMode": lm,
+	cfg, _ := json.Marshal(map[string]any{"plugin": "file://" + plugin, "cwd": dir, "big": manyLines(600), "listMode": lm, "listTimeout": listTimeout,
 		"imagePath": img, "imageB64": base64.StdEncoding.EncodeToString(raw)})
 	cfgPath := filepath.Join(dir, "cfg.json")
 	script := filepath.Join(dir, "drive.mjs")
@@ -265,7 +278,7 @@ func TestOpenCodePluginAgainstTheRealBinary(t *testing.T) {
 	}
 	// MCP, on the REAL 2.3.0 event shape (no info, no codemode): found through ctx.tool.list()
 	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource", "newInfoMcp", "mcpRewrittenName", "afterCodeMode", "afterCodeError",
-		"nextMessageSameSession", "backToTheAbortedMessage", "ttlLater", "noIdsProgram", "noIdsOther"} {
+		"nextMessageSameSession", "backToTheAbortedMessage", "ttlLater", "noIdsProgram", "noIdsOther", "hungMcp", "recoveredMcp"} {
 		if r := ocCase(t, all, k); !r.Changed || !strings.Contains(one(r), "Original: ") {
 			t.Fatalf("%s: an MCP result must be compressed: %+v", k, r)
 		}
@@ -344,5 +357,28 @@ func TestOpenCodePluginWithoutAToolListLeavesMcpAlone(t *testing.T) {
 	}
 	if r := ocCase(t, all, "shellBig"); !r.Changed {
 		t.Fatal("built-ins do not need the list")
+	}
+}
+
+// A registry read (ctx.tool.list / ctx.mcp.list) that never settles must not hang tool calls: it is raced against a timeout,
+// the MCP result is left alone meanwhile, and a later refresh retries.
+func TestOpenCodePluginSurvivesRegistryReadsThatNeverSettle(t *testing.T) {
+	bin := openCodeBinary(t)
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	seedAllOn(root)
+	all := runOpenCodePluginT(t, bin, 50, "hangs") // a node process that hangs would fail the test by timeout: the run must finish
+	for _, k := range []string{"mcpBig", "mcpDirect", "hungMcp", "browserBig"} {
+		if r := ocCase(t, all, k); r.Changed {
+			t.Fatalf("%s: with a hanging registry the result is left alone: %+v", k, r)
+		}
+	}
+	for _, k := range []string{"shellBig", "hungShell", "readText", "mcpResource"} {
+		if r := ocCase(t, all, k); !r.Changed {
+			t.Fatalf("%s: built-ins and the by-name MCP-resource tools do not need the registry", k)
+		}
+	}
+	if r := ocCase(t, all, "recoveredMcp"); !r.Changed {
+		t.Fatalf("once the lists answer again the next refresh must retry and find the server: %+v", r)
 	}
 }

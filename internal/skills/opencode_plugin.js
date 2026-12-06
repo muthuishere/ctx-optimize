@@ -76,13 +76,30 @@ const BUILTIN = new Set(["shell", "read", "glob", "grep", "webfetch"]);
 const MCP_RESOURCE_TOOLS = new Set(["opencode_list_mcp_resources", "opencode_read_mcp_resource"]);
 const normalizeServer = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "_");
 let now = () => Date.now();
+// Each registry read is raced against this timeout: a list call that never settles must not hang every later
+// tool call (fail open). On timeout the answer is "unknown" (the result is left alone) and a later refresh retries.
+let listTimeoutMs = 2000;
+const withTimeout = (p) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), listTimeoutMs);
+    Promise.resolve(p).then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
 const registry = { names: new Map(), servers: new Set(), at: -Infinity, inflight: undefined };
 function refresh(ctx) {
   if (registry.inflight) return registry.inflight;
   registry.inflight = (async () => {
     const [tools, servers] = await Promise.all([
-      Promise.resolve().then(() => ctx.tool.list()).catch(() => undefined),
-      Promise.resolve().then(() => ctx.mcp.list()).catch(() => undefined),
+      withTimeout(Promise.resolve().then(() => ctx.tool.list())),
+      withTimeout(Promise.resolve().then(() => ctx.mcp.list())),
     ]);
     if (Array.isArray(tools)) {
       for (const t of tools) {
@@ -244,5 +261,5 @@ const plugin = {
   },
 };
 // Exposed for the adapter's own tests (node, a fake ctx); OpenCode reads id and setup only.
-plugin._internal = { onAfter, run, partsOf, setNow: (f) => { now = f; } };
+plugin._internal = { onAfter, run, partsOf, setNow: (f) => { now = f; }, setListTimeout: (ms) => { listTimeoutMs = ms; } };
 export default plugin;
