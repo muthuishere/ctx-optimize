@@ -11,6 +11,9 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
+// grayStash holds the grayscale menu while the toggle is off, so switching it back on restores it.
+const grayStash = "image_gray_off"
+
 type inputCompressState struct {
 	TextOn           bool   `json:"text_on"`
 	ImageOn          bool   `json:"image_on"`
@@ -158,33 +161,70 @@ func (s *server) handleInputCompressPut(w http.ResponseWriter, r *http.Request) 
 	smart("diagnostics", body.SmartDiagnostics, cur.SmartDiagnostics)
 	if body.ImageGray != cur.ImageGray {
 		if body.ImageGray {
-			if v, _ := comp["image_variants"].(string); v != "" {
+			// Back on: restore what was there before it was switched off (a custom "30"
+			// must not come back as the default menu), else the default grayscale menu.
+			if v, _ := comp[grayStash].(string); v != "" {
 				comp["image_gray"] = v
 			} else {
 				comp["image_gray"] = store.DefaultImageGray
 			}
+			delete(comp, grayStash)
 		} else {
+			if v, _ := comp["image_gray"].(string); v != "" {
+				comp[grayStash] = v
+			}
 			delete(comp, "image_gray")
 		}
 		changed = true
 	}
-	// Repair what an older dashboard wrote: a boolean image_gray (the loader read
-	// it already) and the flat smart_* keys nothing ever read.
+	// Repair what an older dashboard wrote. Evidence of it: a non-string image_gray or flat
+	// smart_* keys. Then: a boolean image_gray becomes the real string, a flat smart_*=false
+	// moves to compress.smart.* (true was the default: dropped), and the two values that
+	// dashboard invented (lines 60, image_max_edge 1092 — the CLI's defaults are 25 and 1024)
+	// stop being live settings the user never chose.
+	corrupted := false
 	if g, ok := comp["image_gray"]; ok {
 		if _, isStr := g.(string); !isStr {
-			if on, _ := g.(bool); on {
-				comp["image_gray"] = store.DefaultImageGray
-			} else {
-				delete(comp, "image_gray")
-			}
-			changed = true
+			corrupted = true
 		}
 	}
 	for _, k := range []string{"smart_test_run", "smart_diagnostics"} {
 		if _, ok := comp[k]; ok {
-			delete(comp, k)
-			changed = true
+			corrupted = true
 		}
+	}
+	if corrupted {
+		if g, ok := comp["image_gray"]; ok {
+			if _, isStr := g.(string); !isStr {
+				if on, _ := g.(bool); on {
+					comp["image_gray"] = store.DefaultImageGray
+				} else {
+					delete(comp, "image_gray")
+				}
+			}
+		}
+		for flat, real := range map[string]string{"smart_test_run": "test_run", "smart_diagnostics": "diagnostics"} {
+			if v, ok := comp[flat]; ok {
+				if off, isBool := v.(bool); isBool && !off {
+					sm, _ := comp["smart"].(map[string]any)
+					if sm == nil {
+						sm = map[string]any{}
+					}
+					if _, set := sm[real]; !set {
+						sm[real] = false
+					}
+					comp["smart"] = sm
+				}
+				delete(comp, flat)
+			}
+		}
+		if v, ok := comp["lines"].(float64); ok && v == 60 && body.Lines == cur.Lines { // untouched in this save
+			delete(comp, "lines")
+		}
+		if v, ok := comp["image_max_edge"].(float64); ok && v == 1092 && body.ImageMaxEdge == cur.ImageMaxEdge {
+			delete(comp, "image_max_edge")
+		}
+		changed = true
 	}
 	if !changed {
 		jsonOK(w, cur)

@@ -836,7 +836,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		return err
 	}
 	for _, w := range store.ConfigWarnings(storeRoot) {
-		fmt.Fprintln(os.Stderr, "warning: "+w)
+		fmt.Fprintln(stderrW, "warning: "+w)
 	}
 	// Nearest project config, git-style upward walk from --path/cwd.
 	sc, err := resolveScope(f)

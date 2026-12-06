@@ -18,6 +18,16 @@ func scopeRepo(t *testing.T, files map[string]string) string {
 
 func globalCfgPath() string { return filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "config.json") }
 
+// The corrupted-config warning goes to the writer Run was given, not to os.Stderr.
+func TestConfigWarningUsesTheStderrWriterPassedToRun(t *testing.T) {
+	hostEnv(t)
+	os.WriteFile(globalCfgPath(), []byte(`{"compress":{"image_gray":false,"smart_test_run":true}}`), 0o644)
+	_, e := runCLI(t, 0, "config")
+	if !strings.Contains(e, "warning:") || !strings.Contains(e, "image_gray") {
+		t.Fatalf("warning not on the passed stderr: %q", e)
+	}
+}
+
 func TestSingleKeyReadShowsValueOnStdoutAndSourceOnStderr(t *testing.T) {
 	hostEnv(t)
 	repo := scopeRepo(t, map[string]string{".ctxoptimize/config.json": "{}"})

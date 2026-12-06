@@ -100,12 +100,13 @@ func TestInputCompressChangeWritesOnlyThatKeyInRealShape(t *testing.T) {
 	}
 }
 
-// A config an older dashboard already corrupted still loads, and the next save
-// repairs it.
+// A config an older dashboard already corrupted still loads, and the next save repairs it:
+// the phantom lines/image_max_edge stop being live values, a flat smart_*=false moves to
+// compress.smart.*, and a value the user did choose is kept.
 func TestInputCompressRepairsCorruptedShape(t *testing.T) {
 	srv, root := testServer(t)
 	tok := token(t, srv)
-	bad := `{"compress":{"lines":60,"bytes":8192,"image_max_edge":1092,"image_gray":false,"smart_test_run":true,"smart_diagnostics":true,"image_mode":"shrink"}}`
+	bad := `{"compress":{"lines":60,"bytes":4096,"image_max_edge":1092,"image_gray":false,"smart_test_run":false,"smart_diagnostics":true,"image_mode":"shrink"}}`
 	os.WriteFile(filepath.Join(root, "config.json"), []byte(bad), 0o644)
 	if _, err := store.LoadGlobalConfig(root); err != nil {
 		t.Fatalf("corrupted shape must still load: %v", err)
@@ -114,11 +115,52 @@ func TestInputCompressRepairsCorruptedShape(t *testing.T) {
 	json.Unmarshal(get(t, srv.URL+"/api/input-compress", 200), &st)
 	putCompress(t, srv.URL, tok, mustJSON(t, st))
 	data, _ := os.ReadFile(filepath.Join(root, "config.json"))
-	if strings.Contains(string(data), "smart_") || strings.Contains(string(data), "image_gray") {
-		t.Fatalf("save must repair the bad keys: %s", data)
+	s := string(data)
+	if strings.Contains(s, "smart_") || strings.Contains(s, "image_gray") || strings.Contains(s, "\"lines\"") || strings.Contains(s, "1092") {
+		t.Fatalf("repair must drop the flat keys and the invented values: %s", s)
 	}
-	if _, err := store.LoadGlobalConfig(root); err != nil {
+	g, err := store.LoadGlobalConfig(root)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if g.Compress.Smart == nil || g.Compress.Smart.TestRun == nil || *g.Compress.Smart.TestRun || g.Compress.Smart.Diagnostics != nil {
+		t.Fatalf("smart_test_run:false must move to smart.test_run (and true be dropped): %+v", g.Compress.Smart)
+	}
+	if g.Compress.Bytes != 4096 {
+		t.Fatalf("a value the user could have chosen is kept: %+v", g.Compress)
+	}
+	// Re-saving the repaired form changes nothing.
+	json.Unmarshal(get(t, srv.URL+"/api/input-compress", 200), &st)
+	if st.Lines != 25 || st.ImageMaxEdge != 1024 || st.SmartTestRun {
+		t.Fatalf("form after repair: %+v", st)
+	}
+	putCompress(t, srv.URL, tok, mustJSON(t, st))
+	if after, _ := os.ReadFile(filepath.Join(root, "config.json")); string(after) != s {
+		t.Fatalf("second save changed the repaired file:\n%s\n%s", s, after)
+	}
+}
+
+// Grayscale off then on restores the user's own menu instead of replacing it with the default.
+func TestInputCompressGrayToggleRestoresCustomMenu(t *testing.T) {
+	srv, root := testServer(t)
+	tok := token(t, srv)
+	os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"compress":{"image_gray":"30"}}`), 0o644)
+	var st inputCompressState
+	json.Unmarshal(get(t, srv.URL+"/api/input-compress", 200), &st)
+	st.ImageGray = false
+	putCompress(t, srv.URL, tok, mustJSON(t, st))
+	if g, _ := store.LoadGlobalConfig(root); g.Compress != nil && g.Compress.ImageGray != "" {
+		t.Fatalf("off must clear the CLI value: %+v", g.Compress)
+	}
+	st.ImageGray = true
+	putCompress(t, srv.URL, tok, mustJSON(t, st))
+	g, _ := store.LoadGlobalConfig(root)
+	if g.Compress.ImageGray != "30" {
+		t.Fatalf("on must restore the custom menu, got %q", g.Compress.ImageGray)
+	}
+	data, _ := os.ReadFile(filepath.Join(root, "config.json"))
+	if strings.Contains(string(data), "image_gray_off") {
+		t.Fatalf("stash left behind: %s", data)
 	}
 }
 

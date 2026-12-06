@@ -99,7 +99,7 @@ export default function Compression() {
                   <td><b>Max lines</b></td>
                   <td>
                     <select value={cfg.lines} onChange={(e) => void save({ ...cfg, lines: Number(e.target.value) })}>
-                      {[40, 60, 100, 150, 250].map((n) => <option key={n} value={n}>{n} lines</option>)}
+                      {Array.from(new Set([25, 40, 60, 100, 150, 250, cfg.lines])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} lines</option>)}
                     </select>
                   </td>
                   <td className="k">Threshold before output is compressed</td>
