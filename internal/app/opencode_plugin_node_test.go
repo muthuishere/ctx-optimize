@@ -77,6 +77,10 @@ const cases = {
   readText: { tool: "read", status: "completed", codemode: false, sessionID: "ses_1", input: { path: "/x/a.log" }, result: { content: [text(cfg.big)] } },
   readImage: { tool: "read", status: "completed", codemode: false, sessionID: "ses_1", input: { path: cfg.imagePath },
     result: { content: [text("image read successfully"), { type: "file", uri: "data:image/png;base64," + cfg.imageB64, mime: "image/png", name: cfg.imagePath }] } },
+  skillBig: { tool: "skill", status: "completed", codemode: false, sessionID: "ses_1", input: { name: "x" }, result: { content: [text(cfg.big)] } },
+  subagentBig: { tool: "subagent", status: "completed", codemode: false, sessionID: "ses_1", input: { agent: "a" }, result: { content: [text(cfg.big)] } },
+  unknownBig: { tool: "DocStore_getIssue", status: "completed", codemode: false, sessionID: "ses_1", input: {}, result: { content: [text(cfg.big)] } },
+  mcpBig: { tool: "DocStore_getIssue", info: { options: { namespace: "DocStore" } }, status: "completed", codemode: false, sessionID: "ses_1", input: {}, result: { content: [text(cfg.big)] } },
   stringContent: { tool: "glob", status: "completed", codemode: false, sessionID: "ses_1", input: { pattern: "*" }, result: { content: cfg.big } },
 };
 for (const [k, e] of Object.entries(cases)) {
@@ -189,7 +193,10 @@ func TestOpenCodePluginAgainstTheRealBinary(t *testing.T) {
 	if r := ocCase(t, all, "readText"); !r.Changed {
 		t.Fatalf("a large text read must be compressed: %+v", r)
 	}
-	for _, k := range []string{"shellSmall", "shellRunning", "shellCodemode", "shellError"} {
+	if r := ocCase(t, all, "mcpBig"); !r.Changed || !strings.Contains(one(r), "Original: ") {
+		t.Fatalf("a namespaced (MCP) tool must be compressed: %+v", r)
+	}
+	for _, k := range []string{"shellSmall", "shellRunning", "shellCodemode", "shellError", "skillBig", "subagentBig", "unknownBig"} {
 		if r := ocCase(t, all, k); r.Changed {
 			t.Fatalf("%s must be left exactly as OpenCode made it: %+v", k, r)
 		}

@@ -1,11 +1,16 @@
 package skills
 
 import (
+	"context"
 	_ "embed"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // OpenCode host adapter (ADR 2026-12-06-opencode-host). OpenCode v2 has no
@@ -67,6 +72,51 @@ func OpenCodeFound() bool {
 	return err == nil && st.IsDir()
 }
 
+// OpenCodeBinary is the opencode executable: PATH first, then the installer's own ~/.opencode/bin.
+func OpenCodeBinary() string {
+	if p, err := exec.LookPath("opencode"); err == nil {
+		return p
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		p := filepath.Join(home, ".opencode", "bin", "opencode")
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+var openCodeVersionRE = regexp.MustCompile(`v?(\d+)\.(\d+)\.(\d+)`)
+
+// OpenCodeMajor runs `opencode --version` (3 s cap) and returns its major version. ok is false when
+// there is no binary or the output has no version; the plugin is then installed (a config
+// directory alone is not evidence of a 1.x runtime). The decision is documented in
+// docs/hooks.md: this adapter supports the v2 plugin API only and REFUSES a 1.x runtime.
+func OpenCodeMajor() (major int, raw string, ok bool) {
+	bin := OpenCodeBinary()
+	if bin == "" {
+		return 0, "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "--version").Output()
+	if err != nil {
+		return 0, "", false
+	}
+	raw = strings.TrimSpace(string(out))
+	m := openCodeVersionRE.FindStringSubmatch(raw)
+	if m == nil {
+		return 0, raw, false
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n, raw, true
+}
+
+// ErrOpenCodeV1 is returned when the installed OpenCode is a 1.x runtime.
+func openCodeV1Error(raw string) error {
+	return fmt.Errorf("OpenCode %s is a 1.x runtime: it loads plugins as an object of tool.execute.* hooks, while this plugin uses the v2 API (ctx.tool.hook); not installed. Upgrade OpenCode to 2.x, or see docs/hooks.md#opencode-adr-2026-12-06-opencode-host", raw)
+}
+
 // OpenCodePluginSource is the embedded plugin text (for tests and doc checks).
 func OpenCodePluginSource() []byte { return append([]byte(nil), openCodePlugin...) }
 
@@ -77,6 +127,9 @@ func InstallOpenCodePlugin() (string, bool, error) {
 	p, err := OpenCodePluginPath()
 	if err != nil {
 		return "", false, err
+	}
+	if major, raw, ok := OpenCodeMajor(); ok && major < 2 {
+		return p, false, openCodeV1Error(raw)
 	}
 	old, err := os.ReadFile(p)
 	switch {

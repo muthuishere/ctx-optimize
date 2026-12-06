@@ -110,3 +110,17 @@ func TestConfigOnSkipsOpenCodeWhenNotFoundAndHonoursHooksSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallOpenCodeRefusesAV1Runtime(t *testing.T) {
+	home := hostEnv(t)
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\necho 1.17.5\n"), 0o755)
+	t.Setenv("PATH", bin)
+	rc, out, _ := runWithStdin(t, "", "install", "--opencode", "--compress")
+	if rc != 0 || !strings.Contains(out, "1.x runtime") || !strings.Contains(out, "not installed") {
+		t.Fatalf("must say why, clearly:\nrc=%d %s", rc, out)
+	}
+	if _, err := os.Stat(openCodePluginFile(home)); err == nil {
+		t.Fatal("no plugin may be written for a 1.x runtime")
+	}
+}

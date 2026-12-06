@@ -9,6 +9,7 @@
 # Usage: MODEL=<provider/model> bash e2e/opencode/run.sh      (MODEL defaults to the first free model `opencode models` lists)
 #        OPENCODE_AUTH=1 copies ~/.local/share/opencode/auth.json into the temp data dir for providers that need a login
 #        (the value is never printed; the copy is deleted with the temp dir).
+# It also asserts whether OpenCode's external-directory permission fires when the model reads a preview file under the store.
 # Regression: afterwards re-run `bash e2e/compress/run.sh` (Claude + Devin) from the same session.
 set -u
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
@@ -111,5 +112,37 @@ if os.path.exists(sys.argv[1]):
 print("\n| kind | tool | outcome | reason | rows | bytes in | bytes out |\n|---|---|---|---|---|---|---|")
 for (kd, t, o, why), (n, bi, bo) in sorted(rows.items()): print("| %s | %s | %s | %s | %d | %d | %d |" % (kd, t, o, why, n, bi, bo))
 PY
+# 2) Does reading the saved text artifact (outside the project, under the store) trigger OpenCode's external-directory permission?
+#    Two routes the preview offers: `ctx-optimize read-lines` through the shell, and the read tool on the artifact path.
+if [ -n "$a" ]; then
+  ctxo_cell artifact-read
+  NP2=$(k workspace create --cwd "$FX" --label "oc-e2e-art" --no-focus \
+    --env "CTX_OPTIMIZE_STORE=$ST" --env "CTX_OPTIMIZE_BIN=$BIN" --env "PATH=$WORK/bin:$PATH" --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" \
+    --env "XDG_DATA_HOME=$D" --env "OPENCODE_CONFIG_DIR=$C" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
+  if [ -n "$NP2" ]; then
+    P2="Do these in order, no commentary. 1) Run the shell command: ctx-optimize read-lines $a --from 10000 --to 10001   2) Use your read tool on the file $a with offset 15000 and limit 2.   Then reply only DONE."
+    k pane run "$NP2" "opencode run --model $MODEL \"$P2\"; echo OC-E2E-EXIT=\$?" >/dev/null 2>&1
+    for i in $(seq 1 60); do sleep 5; k agent read "$NP2" --lines 60 2>/dev/null | grep -q "OC-E2E-EXIT=" && break; done
+    k agent read "$NP2" --lines 120 > "$WORK/screen2.txt" 2>/dev/null
+    k workspace close "${NP2%%:*}" >/dev/null 2>&1
+    python3 - "$DB" "$a" > "$WORK/db2.txt" 2>&1 <<'PY'
+import sqlite3, sys
+db, art = sys.argv[1:3]
+con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
+blob = "\n".join(str(r) for t, in con.execute("select name from sqlite_master where type='table'") for r in con.execute('select * from "%s"' % t))
+low = blob.lower()
+# read-lines through the shell: the row at line 10000 must be in the session's tool output
+print("SHELL_ROW_SEEN=%d" % (1 if "\n10000" in blob or "10000 |" in blob or "10000:" in blob else 0))
+# the read tool on the artifact: a row from line 15000 in the output, and whether a permission prompt/rejection is recorded for that path
+print("READ_ROW_SEEN=%d" % (1 if "15000" in blob else 0))
+print("EXTERNAL_DIR_PERMISSION=%d" % (1 if ("external_directory" in low or "external directory" in low) else 0))
+PY
+    grep -q "SHELL_ROW_SEEN=1" "$WORK/db2.txt" && ok "read-lines through the shell reached the stored session (no read permission involved)" || no "read-lines via shell: row not found ($(tr '\n' ' ' < "$WORK/db2.txt" | head -c 200))"
+    if grep -q "EXTERNAL_DIR_PERMISSION=1" "$WORK/db2.txt"; then
+      no "reading the artifact path TRIGGERS OpenCode's external-directory permission: the preview hint must prefer 'ctx-optimize read-lines' (shell) over the read tool, see docs/hooks.md"
+    elif grep -q "READ_ROW_SEEN=1" "$WORK/db2.txt"; then ok "reading the artifact with the read tool did NOT trigger the external-directory permission"
+    else no "read tool on the artifact: neither the row nor a permission record was found; inspect $WORK/screen2.txt"; fi
+  else no "no pane for the artifact-read step"; fi
+else no "no artifact to read back"; fi
 log ""; log "pass=$pass fail=$fail  (results: $OUT)"
 [ "$fail" = 0 ]

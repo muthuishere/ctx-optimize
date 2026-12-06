@@ -85,7 +85,7 @@ func (o *OpenCodeAdapter) DefaultConfig() HostConfig {
 	base := (&ClaudeAdapter{}).DefaultConfig()
 	roles := map[string]RoleConfig{}
 	for name, rc := range base.Roles {
-		rc.Model, rc.Effort, rc.Tools = "", "", nil
+		rc.Model, rc.Effort = "", "" // Tools stays: it records which roles need a shell (see renderOpenCodeAgent)
 		roles[name] = rc
 	}
 	return HostConfig{
@@ -189,8 +189,22 @@ func (o *OpenCodeAdapter) modelFor(cfg HostConfig, rc RoleConfig) string {
 	return cfg.SubagentModel
 }
 
-// renderOpenCodeAgent writes one agent file. Read-only roles deny the edit tools
-// (the permissions list is last-match-wins, as in the user's own advisor.md).
+// needsShell: a role whose prompt runs commands (ctx-optimize verbs, tests) lists the
+// shell tool; the others (a web researcher) never need it.
+func needsShell(rc RoleConfig) bool {
+	for _, t := range rc.Tools {
+		if strings.EqualFold(t, "bash") || strings.EqualFold(t, "shell") {
+			return true
+		}
+	}
+	return false
+}
+
+// renderOpenCodeAgent writes one agent file. Read-only roles deny the edit tools (edit, write
+// and patch share OpenCode's "edit" permission) and gate the shell, which can write whatever
+// the edit tools cannot: "deny" for a role that never needs it, "ask" for one that does (the
+// scout and verifier run commands), so a read-only role is never silently able to modify files.
+// The permissions list is last-match-wins, as in the user's own advisor.md.
 func renderOpenCodeAgent(rc RoleConfig, model string) []byte {
 	var sb strings.Builder
 	sb.WriteString("---\n")
@@ -206,6 +220,11 @@ func renderOpenCodeAgent(rc RoleConfig, model string) []byte {
 		for _, a := range []string{"edit", "write", "patch", "apply_patch"} {
 			sb.WriteString("  - action: " + a + "\n    resource: \"*\"\n    effect: deny\n")
 		}
+		shell := "deny"
+		if needsShell(rc) {
+			shell = "ask"
+		}
+		sb.WriteString("  - action: shell\n    resource: \"*\"\n    effect: " + shell + "\n")
 	}
 	sb.WriteString("---\n")
 	sb.WriteString(ManagedMarker + "\n\n")

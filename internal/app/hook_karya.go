@@ -53,6 +53,19 @@ func hookPostToolKarya(args []string, stdout io.Writer, session, tool string, in
 	hookPostToolReplace(args, stdout, "karya", session, tool, input, rawResp, cwd, caps)
 }
 
+// opencodeAllowed is the allowlist of OpenCode tools whose results we replace (ADR
+// 2026-12-06-opencode-host): the five built-ins whose output is data, and MCP tools
+// (the plugin marks them mcp from the tool's namespace). Everything else (skill,
+// subagent, question, todo, edit, write, ...) carries instructions or a report the model
+// must read whole, and passes through.
+func opencodeAllowed(tool string, mcp bool) bool {
+	switch tool {
+	case "shell", "read", "glob", "grep", "webfetch":
+		return true
+	}
+	return mcp
+}
+
 // hookPostToolReplace is the one body behind both hosts. OpenCode differs in
 // three ways it reports in the payload: a shell command that exits non-zero is
 // still a completed call (so the real exit_code rides along and the preview
@@ -71,6 +84,7 @@ func hookPostToolReplace(args []string, stdout io.Writer, host, session, tool st
 		IsError  bool    `json:"isError"`
 		ExitCode *int    `json:"exit_code"` // OpenCode: the command's real status
 		Status   string  `json:"status"`    // OpenCode: "running" for a backgrounded command
+		MCP      bool    `json:"mcp"`       // OpenCode: the tool is an MCP tool (namespaced)
 	}
 	if json.Unmarshal(rawResp, &resp) != nil || resp.Output == nil {
 		rec.ev.Reason = "unknown-shape"
@@ -79,6 +93,15 @@ func hookPostToolReplace(args []string, stdout io.Writer, host, session, tool st
 	if resp.IsError {
 		rec.ev.Reason = "tool-failed"
 		return
+	}
+	if host == "opencode" {
+		if resp.MCP {
+			rec.ev.Tool = "mcp"
+		}
+		if !opencodeAllowed(tool, resp.MCP) {
+			rec.ev.Reason = "tool-not-allowed"
+			return
+		}
 	}
 	if resp.Status == "running" {
 		rec.ev.Reason = "not-final" // a background notice, not the command's output

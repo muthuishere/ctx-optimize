@@ -13,6 +13,7 @@ func openCodeDir(t *testing.T) string {
 	t.Helper()
 	d := filepath.Join(t.TempDir(), "oc")
 	t.Setenv("OPENCODE_CONFIG_DIR", d)
+	t.Setenv("PATH", t.TempDir()) // hermetic: never run a real opencode --version
 	return d
 }
 
@@ -150,4 +151,45 @@ func TestOpenCodeFoundAndHookPlatforms(t *testing.T) {
 	if dir, err := SkillDirFor("opencode"); err != nil || !strings.Contains(dir, ".claude") {
 		t.Fatalf("OpenCode reads ~/.claude/skills: %s %v", dir, err)
 	}
+}
+
+func fakeOpenCode(t *testing.T, version string) {
+	t.Helper()
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho '" + version + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+}
+
+func TestOpenCodeV1RuntimeIsRefusedWithAClearMessage(t *testing.T) {
+	d := openCodeDir(t)
+	fakeOpenCode(t, "1.17.5")
+	_, changed, err := InstallOpenCodePlugin()
+	if err == nil || changed || !strings.Contains(err.Error(), "1.x runtime") || !strings.Contains(err.Error(), "1.17.5") {
+		t.Fatalf("a 1.x runtime must be refused clearly: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "plugins", "ctx-optimize.js")); err == nil {
+		t.Fatal("nothing may be written for a 1.x runtime")
+	}
+}
+
+func TestOpenCodeV2OrUnknownRuntimeIsInstalled(t *testing.T) {
+	for name, v := range map[string]string{"v2": "opencode v2.3.0", "plain v2": "2.0.1", "no version in output": "garbage"} {
+		t.Run(name, func(t *testing.T) {
+			openCodeDir(t)
+			fakeOpenCode(t, v)
+			if _, changed, err := InstallOpenCodePlugin(); err != nil || !changed {
+				t.Fatalf("changed=%v err=%v", changed, err)
+			}
+		})
+	}
+	t.Run("no binary", func(t *testing.T) {
+		openCodeDir(t)
+		t.Setenv("PATH", t.TempDir())
+		if _, changed, err := InstallOpenCodePlugin(); err != nil || !changed {
+			t.Fatalf("a config dir alone must not block the install: changed=%v err=%v", changed, err)
+		}
+	})
 }

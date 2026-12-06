@@ -287,10 +287,8 @@ func printHostChangeReport(w io.Writer, rep delegatehost.ChangeReport) {
 	}
 	if rep.RestartRequired {
 		fmt.Fprintf(w, "WARNING (restart): %s\n", rep.RestartReason)
-	} else if rep.Changed && rep.Host == "claude" {
-		fmt.Fprintln(w, "OK (no restart needed): ~/.claude/agents/ hot-reloads automatically within seconds.")
 	} else if rep.Changed {
-		fmt.Fprintln(w, "OK (no restart needed).")
+		fmt.Fprintln(w, "OK (no restart needed): ~/.claude/agents/ hot-reloads automatically within seconds.")
 	}
 }
 

@@ -40,6 +40,28 @@ func TestOpenCodeApplyWritesManagedAgentsWithProviderQualifiedModels(t *testing.
 	}
 }
 
+// A read-only role must not be able to write through the shell either: deny for a role that
+// never runs commands, ask for the scout and verifier, which do.
+func TestOpenCodeReadOnlyRolesGateTheShell(t *testing.T) {
+	a, _ := newOC(t)
+	if _, err := a.Apply(a.DefaultConfig(), false); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"ctx-scout": "ask", "ctx-verifier": "ask", "ctx-researcher": "deny", "ctx-builder": ""}
+	for role, effect := range want {
+		b, _ := os.ReadFile(filepath.Join(a.agentsDir(), role+".md"))
+		s := string(b)
+		got := ""
+		if i := strings.Index(s, "action: shell\n"); i >= 0 {
+			rest := s[i:]
+			got = strings.TrimSpace(strings.SplitN(strings.SplitN(rest, "effect: ", 2)[1], "\n", 2)[0])
+		}
+		if got != effect {
+			t.Fatalf("%s: shell effect %q, want %q\n%s", role, got, effect, s)
+		}
+	}
+}
+
 func TestOpenCodeNoModelMeansInherit(t *testing.T) {
 	a, _ := newOC(t)
 	if _, err := a.Apply(a.DefaultConfig(), false); err != nil {

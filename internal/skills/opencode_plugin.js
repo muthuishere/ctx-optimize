@@ -61,6 +61,10 @@ function run(event, payload) {
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const partsOf = (content) =>
   typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content : undefined;
+// Only these results are data worth replacing: the built-ins below and MCP tools (namespaced).
+// skill, subagent, question, todo, edit, write... carry instructions or a report the model must read whole.
+const BUILTIN = new Set(["shell", "read", "glob", "grep", "webfetch"]);
+const isMcp = (e) => isObject(e.info) && isObject(e.info.options) && typeof e.info.options.namespace === "string";
 const isImageItem = (p) => isObject(p) && p.type === "file" && typeof p.mime === "string" && p.mime.startsWith("image/");
 
 // imageSwap handles a completed `read` of an image: ask the binary (ADR 55 shrink,
@@ -101,12 +105,15 @@ async function onAfter(e, cwd) {
     if (swapped) e.result = { ...e.result, content: swapped };
     return;
   }
+  const mcp = isMcp(e);
+  if (!BUILTIN.has(e.tool) && !mcp) return;
   if (!parts.every((p) => isObject(p) && p.type === "text" && typeof p.text === "string")) return;
   const text = parts.map((p) => p.text).join("\n");
   const out = isObject(e.result.output) ? e.result.output : {};
   const meta = isObject(e.result.metadata) ? e.result.metadata : {};
   const response = { output: text, isError: false };
   if (typeof out.exitCode === "number") response.exit_code = out.exitCode;
+  if (mcp) response.mcp = true;
   if (meta.status === "running" || typeof out.shellID === "string" || typeof meta.shellID === "string") {
     response.status = "running";
   }
@@ -127,6 +134,7 @@ async function onAfter(e, cwd) {
 const plugin = {
   id: "ctx-optimize",
   async setup(ctx) {
+    if (!ctx || !ctx.tool || typeof ctx.tool.hook !== "function") return; // not the v2 plugin API: do nothing
     const cwd = (ctx && ctx.location && ctx.location.directory) || process.cwd();
     await ctx.tool.hook("execute.after", async (e) => {
       try {

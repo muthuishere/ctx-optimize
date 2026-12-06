@@ -90,15 +90,48 @@ func TestOpenCodeOtherToolsReadGlobGrepWebfetchAndMCP(t *testing.T) {
 		{"glob", map[string]any{"pattern": "**/*.go"}},
 		{"grep", map[string]any{"pattern": "TODO"}},
 		{"webfetch", map[string]any{"url": "https://example.com"}},
-		{"DocStore_getIssue", map[string]any{"id": "7"}},
+		{"DocStore_getIssue", map[string]any{"id": "7"}}, // an MCP tool: the plugin marks it from its namespace
 	} {
 		t.Run(c.tool, func(t *testing.T) {
 			t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
-			p := opencodePayload(c.tool, c.input, map[string]any{"output": big, "isError": false})
+			resp := map[string]any{"output": big, "isError": false}
+			if c.tool == "DocStore_getIssue" {
+				resp["mcp"] = true
+			}
+			p := opencodePayload(c.tool, c.input, resp)
 			if o := karyaReply(t, runHook(t, p, opencodeArgs...)); !strings.Contains(o, "Original: ") {
 				t.Fatalf("not compressed:\n%s", o)
 			}
 		})
+	}
+}
+
+// skill and subagent results carry instructions and a report the model must read whole; only the
+// allowlist (shell, read, glob, grep, webfetch, MCP) is ever replaced.
+func TestOpenCodeToolsOutsideTheAllowlistPassThroughWhole(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	big := manyLines(800)
+	for _, tool := range []string{"skill", "subagent", "question", "todo", "edit", "write", "apply_patch", "execute", "unknown_tool", "DocStore_getIssue"} {
+		// DocStore_getIssue WITHOUT the mcp mark is just an unknown tool name
+		p := opencodePayload(tool, map[string]any{"x": "y"}, map[string]any{"output": big, "isError": false})
+		if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+			t.Fatalf("%s must pass through whole, got a reply: %.120s", tool, out)
+		}
+	}
+	rows := opencodeRows(t, root)
+	if strings.Count(rows, `"reason":"tool-not-allowed"`) != 10 || strings.Contains(rows, `"outcome":"compressed"`) {
+		t.Fatalf("want 10 tool-not-allowed passthrough rows and no compression:\n%s", rows)
+	}
+}
+
+func TestOpenCodeMCPRowsAreLabelledMCP(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	p := opencodePayload("DocStore_getIssue", map[string]any{"id": "7"}, map[string]any{"output": manyLines(600), "isError": false, "mcp": true})
+	karyaReply(t, runHook(t, p, opencodeArgs...))
+	if !strings.Contains(opencodeRows(t, root), `"tool":"mcp"`) {
+		t.Fatalf("want an mcp-labelled row:\n%s", opencodeRows(t, root))
 	}
 }
 
