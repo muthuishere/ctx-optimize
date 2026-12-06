@@ -119,7 +119,7 @@ func SkillTargets(choice string) ([]string, error) {
 func HookPlatforms(choice string) (map[string]bool, error) {
 	switch strings.ToUpper(strings.TrimSpace(choice)) {
 	case "", "ALL", "BOTH":
-		return map[string]bool{"claude": true, "codex": true, "copilot": true, "karya": true, "opencode": true}, nil
+		return map[string]bool{"claude": true, "codex": true, "copilot": true, "karya": true, "opencode": true, "agy": true}, nil
 	case "CLAUDE":
 		return map[string]bool{"claude": true}, nil
 	case "AGENTS":

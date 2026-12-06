@@ -154,6 +154,10 @@ func (r *hookRec) setOut(d compress.Outcome, out string) {
 // tool passes through untouched so no saving is ever claimed that did not
 // happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
+	if hostFlag(args) == agyHostName { // camelCase payload, overwriteResult reply (ADR 2026-12-07-agy-host, EXPERIMENTAL)
+		hookPostToolAgy(args, stdout, stdin)
+		return
+	}
 	if hostFlag(args) == copilotHostName { // camelCase payload, modifiedResult reply (ADR 2026-12-06-copilot-host)
 		hookPostToolCopilot(args, stdout, stdin)
 		return
@@ -529,6 +533,17 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — the sessionStart pointer hook is installed with the hooks")
+		}
+	case "agy":
+		// ADR 2026-12-07-agy-host (EXPERIMENTAL). One owner entry in hooks.json:
+		// PostToolUse compress (overwriteResult). No image lane, no session hook:
+		// AGY reads AGENTS.md natively.
+		if compressOn {
+			p, changed, err := skills.InstallAgyCompress()
+			out = append(out, lifecycleNote("compress (PostToolUse, data tools)", p, changed, err))
+		}
+		if sessionOn {
+			out = append(out, "session-check: covered — reads AGENTS.md natively")
 		}
 	case "opencode":
 		// ADR 2026-12-06-opencode-host. One plugin carries both lanes (text

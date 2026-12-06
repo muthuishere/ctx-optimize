@@ -48,6 +48,23 @@
       "checks": [
         "ctxo.compress-row"
       ]
+    },
+    "agy": {
+      "note": "compressed by ctx-optimize PostToolUse overwriteResult (EXPERIMENTAL, ADR 2026-12-07-agy-host)",
+      "min_requests": 2,
+      "usage": "if-reported",
+      "tool_results": [
+        {
+          "index": 0,
+          "max_bytes": 2000,
+          "contains": [
+            "Original:"
+          ]
+        }
+      ],
+      "checks": [
+        "ctxo.compress-row"
+      ]
     }
   }
 }

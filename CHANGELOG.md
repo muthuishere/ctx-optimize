@@ -10,6 +10,8 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+- **AGY (Google Antigravity CLI) host, EXPERIMENTAL** (ADR 2026-12-07-agy-host): `config input-compress on` / `install --agy --compress` add one owner entry to `~/.gemini/config/hooks.json` (grouped `PostToolUse`, `overwriteResult`); AGY's own output spill is followed under a vetting rule; audit rows carry `host: agy`; `uninstall` removes only our key. No image lane, routing or delegation (not proven on AGY; see docs/hooks.md). Verified on agy 1.5.25 against a fake model, `e2e/agy/run.sh` 5/5.
+
 ## [0.21.1] — 2026-12-06
 
 - Release of 0.21.0's content. The v0.21.0 tag's release gate failed, so it published nothing; this is the same code plus the fix below.
