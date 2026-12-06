@@ -1,7 +1,7 @@
 # Lifecycle hooks (opt-in, off until switched on)
 
 Turn compression on with **one command**: `ctx-optimize config input-compress on` (`--project` for one repo). It sets the
-switches and installs the hooks below for every host found (Claude Code, Devin CLI); `off` leaves them installed as
+switches and installs the hooks below for every host found (Claude Code, Devin CLI, and OpenCode through [one plugin](#opencode-adr-2026-12-06-opencode-host)); `off` leaves them installed as
 pass-through. Everything ships off: after a release nothing changes for a user until they run it.
 
 `ctx-optimize install` keeps doing exactly what it did. The same hooks can be installed by hand (the manual path; it does not
@@ -129,6 +129,35 @@ ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
 - By hand: `ctx-optimize image shrink shot.png [--edge 800]` prints the path to read.
 - Copies count against `input-compress max-store-mb` with the saved outputs (oldest first, never anything under a minute old), `status` lists them (count, bytes, folder), and each read adds one numbers-only `image` row to `compress.ndjson` (dimensions, estimated tokens ceil(w/28)*ceil(h/28), reason shrunk/small/unsupported/error), shown by `usage --compress` and the dashboard. There is no purge verb. The Claude entry's matcher is `Read|read`, so Devin shrinks with only the Claude hooks installed (an old `Read` entry is upgraded by `install`).
 - Copies older than `input-compress keep-days` (default 7) are removed when a new one is written.
+
+## OpenCode (ADR 2026-12-06-opencode-host)
+
+OpenCode v2 (verified on the v2.3.0 binary and the `anomalyco/opencode` v2 source, 2026-12-06) has no hook file: its extension
+point is a plugin module. `config input-compress on` (or `ctx-optimize install --opencode --compress`) writes **one** plugin,
+`<config>/plugins/ctx-optimize.js` (`<config>` = `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`),
+under the same `hooks = ALL` gate as Karya. A file of that name that is not ours is never overwritten or removed; `uninstall`
+removes only ours. The plugin has no logic: it registers `ctx.tool.hook("execute.after")`, pipes each completed call to
+`ctx-optimize hook post-tool|pre-tool --host opencode`, and applies the reply. It fails open: a missing binary, a crash, a timeout (15 s)
+or a bad reply leaves OpenCode's own result untouched. Override the binary with `CTX_OPTIMIZE_BIN`.
+
+| | OpenCode v2 |
+|---|---|
+| Input compression | **Yes**, every completed tool call with text-only content (`shell`, `read`, `glob`, `grep`, `webfetch`, MCP tools): the plugin replaces `result.content` (what the model sees) with the same preview and artifact as every other host; the structured `output`/`metadata` stay as OpenCode stored them |
+| Failing command | OpenCode reports a non-zero exit as a **completed** call; the real `exit_code` is passed on, the error lines are kept and the preview prints `exit status: N`. A tool that throws (`status: "error"`) is never touched |
+| Image shrink (ADR 55) / OCR card (ADR 56) | **Yes**, done after the read: the plugin asks `hook pre-tool --host opencode` what to hand the model, reads that copy itself and substitutes it into the result (a smaller image replaces the `data:` item; an OCR card replaces the picture with text). OpenCode's own resize runs after our hook. The input path is deliberately not rewritten (see below) |
+| Subagent routing | `ctx-optimize delegate opencode on|off|status|models` writes managed `ctx-*.md` agents ([delegate.md](delegate.md)) |
+| Metrics | the same `compress.ndjson` rows, `host: "opencode"`, so `usage`, `status` and the dashboard show it with no OpenCode-specific code |
+| Skills / instructions | OpenCode reads `~/.claude/skills` and AGENTS.md natively; there is no session-check hook |
+
+**Platform limitations (documented, not worked around):**
+- Only the **v2** plugin API (`{ id, setup(ctx) }`) is supported. The 1.x object form (`tool.execute.after` in a returned hooks object, the `@opencode-ai/plugin` 1.17.x types) is not used by the v2.3.0 binary (the string is absent from it) and is not supported here.
+- No hook sees a result before OpenCode has produced it. What OpenCode truncates or spills itself (a shell command's own output cap and `fullOutputPath`) is upstream of us; the preview is of what OpenCode kept.
+- A background shell command returns a notice, not its output (`status: "running"`, `shellID`): left alone and recorded as `not-final`. The final output arrives later as a message the `execute.after` hook never sees, so it is **not** compressed.
+- Code Mode inner calls (`codemode: true`) are not compressed: the program consumes the structured output, so replacing text would not change what the model reads.
+- Results that mix text with files (other than a `read` of an image) pass through; `status: "error"` carries no result to replace.
+- `audit` for `delegate opencode` reports nothing: OpenCode sessions are SQLite and the main binary has no database driver.
+- The model's follow-up read of an OCR menu copy opens a file in `~/ctxoptimize/<repo>/artifacts`, outside the project: OpenCode's external-directory permission rule applies to that read (not verified on a real host yet, see e2e/opencode/run.sh). The OCR card uses the Claude wording.
+- Not verified on a real OpenCode session as of this writing: the klark session `ctx-optimize0test` was down. The unit tests run the real embedded plugin under node against the real binary with event shapes taken from the v2 source; `e2e/opencode/run.sh` is the real-host run, ready.
 
 ## Extension points
 

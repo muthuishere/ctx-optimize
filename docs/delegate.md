@@ -66,3 +66,10 @@ ctx-optimize delegate claude audit [--days 14] [--json]
 - **Explicit restart reporting:** Reports `restart_required=true` whenever `settings.json` (`env` or `SessionStart` hook) changed, and `restart_required=false` when only `~/.claude/agents/ctx-*.md` changed (which Claude Code hot-reloads automatically).
 - **Host-routed skill:** The bundled `ctx-optimize` skill detects the active CLI and lazy-loads only `./references/hosts/claude.md` or `./references/hosts/devin.md` (zero cross-host prompt bloat).
 - **Expandable architecture:** Each CLI implements one `HostAdapter` in `internal/delegatehost/` (Phase 1: `claude`; Phase 2: `devin`, `codex`, etc.). See [ADR 2026-12-05](adr/2026-12-05-host-native-subagent-routing.md) and A/B evidence in `spikes/delegate-hosts-2026-12-05/AB_RESULTS.md` (-67.9% cost, -47.7% wall time, -81.8% Opus output tokens across 3 live scenarios).
+
+### OpenCode (`delegate opencode`, ADR 2026-12-06-opencode-host)
+
+`ctx-optimize delegate opencode models|setup|on|off|status|audit` is the same idempotent, ledger-backed lane for OpenCode v2, with the differences OpenCode forces:
+- Agents are `<config>/agents/ctx-{scout,builder,researcher,verifier}.md` (`mode: subagent`; read-only roles deny `edit`/`write`/`patch`), carrying the same marker; `on` refuses to overwrite a user-authored file of that name, `off` removes only ours.
+- Models are provider-qualified (`provider/model`) and **nothing is hard-coded**: `models` lists what `opencode.json`, your agent files, your custom models and `opencode models` already name. A role with no model **inherits the lead's** (OpenCode's own precedence: explicit `model` > agent model > inherited). `--subagent-model provider/model` sets a default, `--force-model` overrides each role's own choice. There is no effort setting.
+- `restart_required=true` after `on`/`off` (hot reload of the agents directory is not verified). `audit` is empty: OpenCode sessions are SQLite and the main binary has no database driver.

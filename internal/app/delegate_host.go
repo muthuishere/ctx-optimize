@@ -14,7 +14,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
-const delegateHostUsage = "usage: ctx-optimize delegate <hosts | claude <models|setup|on|off|status|audit>> [flags]"
+const delegateHostUsage = "usage: ctx-optimize delegate <hosts | claude|devin|opencode <models|setup|on|off|status|audit>> [flags]"
 
 func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 	reg, err := delegatehost.DefaultRegistry()
@@ -287,8 +287,10 @@ func printHostChangeReport(w io.Writer, rep delegatehost.ChangeReport) {
 	}
 	if rep.RestartRequired {
 		fmt.Fprintf(w, "WARNING (restart): %s\n", rep.RestartReason)
-	} else if rep.Changed {
+	} else if rep.Changed && rep.Host == "claude" {
 		fmt.Fprintln(w, "OK (no restart needed): ~/.claude/agents/ hot-reloads automatically within seconds.")
+	} else if rep.Changed {
+		fmt.Fprintln(w, "OK (no restart needed).")
 	}
 }
 

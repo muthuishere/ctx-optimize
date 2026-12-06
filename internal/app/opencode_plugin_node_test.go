@@ -16,7 +16,7 @@ import (
 // binary, with a fake ctx that records ctx.tool.hook registrations and fake
 // execute.after events shaped like OpenCode v2's (packages/core/src/tool.ts).
 // It proves the wiring (what the plugin sends, what it applies, fail-open)
-// without OpenCode; the real host is docs/e2e/opencode-host.md. Skips without node or go.
+// without OpenCode; the real host is e2e/opencode/run.sh. Skips without node or go.
 
 var (
 	ocBinOnce sync.Once

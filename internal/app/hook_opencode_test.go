@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/muthuishere/ctx-optimize/internal/compressstats"
 )
 
 // The payloads are what the embedded OpenCode plugin builds (internal/skills/
 // opencode_plugin.js) from OpenCode v2's execute.after event; the event shapes
 // come from the v2 source (packages/core/src/tool.ts, tool/plugin/shell.ts,
 // tool/plugin/read.ts), see openspec/changes/2026-12-06-opencode-host. The
-// real-host proof is the klark e2e (docs/e2e/opencode-host.md).
+// real-host proof is the klark e2e (e2e/opencode/run.sh).
 
 var opencodeArgs = []string{"post-tool", "--host", "opencode"}
 
@@ -170,6 +172,25 @@ func TestOpenCodePreToolShrinksAnImageRead(t *testing.T) {
 	rows := opencodeRows(t, root)
 	if !strings.Contains(rows, `"host":"opencode"`) || !strings.Contains(rows, `"kind":"image"`) {
 		t.Fatalf("want an opencode image row:\n%s", rows)
+	}
+}
+
+// Metrics need no OpenCode-specific code: the rows carry host "opencode" and land in the same
+// summary the usage verb and the dashboard read.
+func TestOpenCodeRowsReachTheSharedSessionSummary(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	runHook(t, opencodeShell(manyLines(600), 0), opencodeArgs...)
+	sum, err := compressstats.Summarize(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen bool
+	for _, r := range sum.Sessions {
+		seen = seen || r.Host == "opencode"
+	}
+	if !seen {
+		t.Fatalf("no opencode session row in the summary: %+v", sum.Sessions)
 	}
 }
 

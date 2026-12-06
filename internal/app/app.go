@@ -4172,7 +4172,7 @@ commands:
                               CTX_SCOPE_PREFIX (module scope), CTX_DIRECTION.
                               cwd = repo root; non-zero exit fails the verb
   install                     skills + hooks for every agent CLI detected; report per platform
-    --claude|--codex|--copilot|--devin   select platforms · --skills / --hooks narrow scope
+    --claude|--codex|--copilot|--devin|--opencode   select platforms · --skills / --hooks narrow scope
                               ALSO writes the global always-on rule into
                               ~/.claude/CLAUDE.md + ~/.codex/AGENTS.md. The
                               FIRST run of any verb on a terminal installs the

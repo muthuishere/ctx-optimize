@@ -10,6 +10,13 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### OpenCode as a native host (ADR 2026-12-06-opencode-host)
+- `ctx-optimize install --opencode [--compress]` and `config input-compress on` write one managed OpenCode v2 plugin (`<config>/plugins/ctx-optimize.js`, `hooks = ALL` gate, never overwrites or removes a user file). It carries no logic: each completed tool call goes to `hook post-tool|pre-tool --host opencode` (the same `compress.Decide`, switches and artifacts as every host) and the plugin applies the reply, failing open.
+- Input compression of `shell`, `read`, `glob`, `grep`, `webfetch` and MCP results (non-zero shell exits keep their errors and print `exit status: N`); image shrink (ADR 55) and the OCR card (ADR 56) on `read`, done after the read so OpenCode's external-directory permission is not involved; metrics rows with `host: "opencode"`.
+- `ctx-optimize delegate opencode on|off|status|models`: managed `ctx-*.md` subagent files with provider-qualified models (none hard-coded; no model = inherit).
+- Platform limitations are listed in docs/hooks.md (v2 plugin API only, background shell, Code Mode, no audit). Real-host e2e script ready; run pending the klark session (e2e/opencode/run.sh).
+- Fix: `TestMainBinaryDoesNotLinkToolNexus` matched the substring `internal/delegate` and so failed on the already-linked `internal/delegatehost`; it now matches the package path exactly.
+
 ### host-native subagent routing (`delegate <host>`, ADR 2026-12-05)
 - New expandable `internal/delegatehost` package (`HostAdapter` interface) with Phase 1 Claude Code adapter (`ctx-optimize delegate hosts`, `ctx-optimize delegate claude models|setup|on|off|status|audit`).
 - Dynamic model discovery (`claude models`) reads live models from `settings.json` + recent session logs and defaults to stable family aliases (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) so future model upgrades work without config edits.
