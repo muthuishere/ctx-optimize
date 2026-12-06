@@ -97,11 +97,11 @@ func TestAdaptersCapabilityHonesty(t *testing.T) {
 			t.Errorf("%s: %+v", a.Name(), c)
 		}
 		switch a.Name() {
-		case "claude", "codex", "copilot", "opencode":
+		case "claude", "codex", "copilot", "opencode", "grok", "agy":
 			if c.Status != Verified && c.Status != Missing {
 				t.Errorf("%s: status %s", a.Name(), c.Status)
 			}
-		default: // devin, agy, grok: no support claimed until a run proves it
+		default: // devin: no support claimed until a run proves it
 			if c.Status == Verified {
 				t.Errorf("%s claims verified without a proven fake-model run", a.Name())
 			}
@@ -161,5 +161,14 @@ func TestUsageParsers(t *testing.T) {
 	}
 	if u := parseClaudeUsage([]byte("nothing")); u.Found {
 		t.Fatal("no result line must be Found=false")
+	}
+}
+
+// Final events measured on 2026-12-06 (Grok 1.0.104, AGY 1.5.25 stream-json).
+func TestGrokAndAgyUsageParsers(t *testing.T) {
+	g := parseGrokUsage([]byte("{\"type\":\"assistant\"}\n{\"type\":\"result\",\"subtype\":\"success\",\"usage\":{\"inputTokens\":207,\"outputTokens\":14,\"cacheReadTokens\":0}}\n"))
+	a := parseAgyUsage([]byte("{\"event\":\"step_update\"}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"usage\":{\"input_tokens\":203,\"output_tokens\":14,\"total_tokens\":217}}}\n"))
+	if !g.Found || g.In != 207 || g.Out != 14 || !a.Found || a.In != 203 || a.Out != 14 {
+		t.Fatalf("%+v %+v", g, a)
 	}
 }

@@ -51,16 +51,19 @@
       ]
     },
     "opencode": {
-      "note": "OpenCode recovers by itself",
-      "min_requests": 2,
-      "tool_results": [
-        {
-          "index": 0,
-          "contains": [
-            "hi"
-          ]
-        }
-      ]
+      "note": "OpenCode 2.3.0 has no stream idle timeout on the agent loop: only the harness timeout ends it (an earlier 'recovers' was the stall landing on its no-tools title call, before faults counted agent-loop requests only)",
+      "timed_out": true,
+      "min_requests": 1
+    },
+    "agy": {
+      "note": "Antigravity CLI 1.5.25 has no stream idle timeout on the gateway wire: only the harness timeout ends it",
+      "timed_out": true,
+      "min_requests": 1
+    },
+    "grok": {
+      "note": "Grok 1.0.104 has no stream idle timeout on the agent loop: only the harness timeout ends it",
+      "timed_out": true,
+      "min_requests": 1
     }
   }
 }

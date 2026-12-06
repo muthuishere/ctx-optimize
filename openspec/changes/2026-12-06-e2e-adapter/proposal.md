@@ -2,7 +2,7 @@ Original: /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt
 Read specific lines: ctx-optimize read-lines /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt --from 5 --to 5
 1 | # ADR 2026-12-06 e2e-adapter: a cross-agent E2E adapter and test runner (`ctx-e2e`), engine first, ctx-optimize scenarios second
 2 | 
-3 | Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end.
+3 | Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end. Extended the same day under the owner's REUSE-FIRST direction: the candidates were evaluated and measured ("Reuse-first evaluation"), the engine stays as the base, and Grok and AGY were added as verified hosts.
 4 | Builds on: the research in `~/muthu/deemwarworkspace/ctx-optimize-e2e-research/` (REPORT.md, PROXY-REUSE-companion.md, poc/). This ADR does not redo that research; every "proven" below is cited to a PoC run there or to a run in this branch.
 ...
 6 | ## Problem
@@ -96,6 +96,42 @@ Read specific lines: ctx-optimize read-lines /Users/muthuishere/ctxoptimize/arti
 94 | - Strict replay depends on the match key; the key (path + tools present + number of tool results so far) is correct for one tool per turn and in-order replay, and is not enough for parallel tool calls or several identical-shape side calls with different answers.
 95 | - Codex PostToolUse output contract is only partly documented; the Codex scenario asserts current passthrough, not a Codex compression.
 
+## Reuse-first evaluation (owner direction 2026-12-06, dmcp tasks 090c4f11 + 5b322393)
+
+Direction: do not build a proxy/replay engine or test framework from scratch where an existing one works; pick the strongest working base (prefer Go), reuse it as a dependency/binary or vendor permissively licensed code with NOTICE, and extend only the gaps. The engine above already existed when the direction arrived, so the question became: does any candidate do the job better, measured on this machine with dummy keys and no paid calls?
+
+Candidates were shallow-cloned into a scratch directory (never into this repo), read by five independent read-only evaluators against one rubric (licence, hosts in code vs claims, replay strictness, egress, faults, assertions, trace model, CI, reuse shape), and the deciding claims were then **measured** here.
+
+| candidate (commit) | language, licence | hosts with real code | replay strictness | egress in replay | faults | trace/event model |
+|---|---|---|---|---|---|---|
+| CodeSweep VCR `codesweep-ai/vcr` (082eb23, 2026-11-01) | Go, Apache-2.0 + NOTICE | claude, codex, opencode | miss -> 400 `cassette_miss` + structural diff | **tunnels** non-blocklisted hosts | none (upstream 429/5xx deliberately not recorded) | none |
+| OrcaReplay `Continuum-AI-Corp/OrcaReplay` (a9178ca, 2026-10-01) | TypeScript, Apache-2.0; trace spec CC BY 4.0 | claude validated; codex/opencode/grok-cli adapters written from READMEs (grok fixture: `harness_versions: null`) | 4-rung tolerant ladder; strict mode refuses | no deny-all; `--loose`/hybrid go live | none | **Orca Trace Format** (events.jsonl envelope, blobs, causes DAG) |
+| Dynobox `dynobox/dynobox` (7db2029, 2026-12-04) | TypeScript, Apache-2.0 | claude, codex, opencode, **agy**, cursor, pi | **no model replay at all**: real authenticated accounts, real model calls | HTTP mock via mockttp MITM CA persisted at `~/.dynobox/ca.pem` | none | Transcript (turns/events), run-schema v6 |
+| VS Code agent-host e2e `microsoft/vscode` (971ad2a) | TypeScript, MIT | VS Code's SDK-wrapped claude/codex/copilot providers (not the stock CLIs) | strict + unconsumed fails | cooperative only | recorded error captures only | none (AHP snapshots) |
+| agrepl `Taiwrash/agrepl` (4ab694e) | Go, **no LICENSE file** (README says MIT) | none (generic MITM) | strict, first-unused | MITM CA + `InsecureSkipVerify` upstream | none | none |
+| llmreplay `dmallya93/llmreplay` (79218f1) | Python, Apache-2.0 + NOTICE | claude, codex (claimed) | miss -> 409 | none | none | none; replays synthesized one-event SSE |
+
+Measured (not read):
+- **VCR, the Go candidate** (built with `go build`; its own `go test ./internal/...` passes): (a) an unrecorded request returns 400 `cassette_miss` and the process exits 4: good. (b) In **replay** mode a CONNECT through its proxy port to a loopback listener **was tunnelled** (`REACHED-TARGET`, summary "tunnelled 1"), and a CONNECT to an outside name triggered a DNS lookup: replay is not deny-all egress. (c) A cassette with an **unconsumed** step exits **0**. (d) **Its committed cassette does not replay on this machine**: real Claude Code 2.1.337 against `claude-code-fireworks` (recorded on 2.1.312) -> 6 misses, exit 1, no file written. Re-recording needs a real Fireworks key or a Pro/Max login (paid); our tapes re-record from the simulator at $0.
+- **OrcaReplay's Grok adapter targets the community grok-cli**: it sets `GROK_BASE_URL`/`GROK_API_KEY`; the xAI `grok` 1.0.104 binary installed here contains **neither string** (0 occurrences) and reads `GROK_XAI_API_BASE_URL` + `XAI_API_KEY`. The adapter cannot drive this Grok.
+- **Dynobox's AGY harness needs an authenticated account** (docs/cli.md, docs/ci.md) and writes into the real `~/.gemini`. It has no fake-model path. AGY's `AGY_LLM_GATEWAY_URL` gateway mode (found in the binary, not in any candidate) is what made AGY runnable at $0.
+- **Devin** (no candidate covers it): with the binary's dev-provider variables pointed at a local logger, 3000.16.16 still stops at the interactive login picker; no model call is made.
+
+Decision: **keep this engine as the base; adopt the candidates' facts and one schema; copy no code.** No candidate replays real CLIs offline with deny-all egress, fault injection, strict tool-result assertions and a config tripwire, and the only Go candidate (a) cannot be imported (`internal/`), (b) leaks egress in replay, (c) passes unconsumed fixtures and (d) needs paid re-recording on every host update. A dependency would add a second proxy beside ours; a fork would mean re-adding everything in the right-hand columns. What is reused:
+
+| reused | from | how | licence handling |
+|---|---|---|---|
+| AGY headless launch recipe (`--output-format stream-json --new-project --add-dir --dangerously-skip-permissions`, print timeout) | Dynobox `harnesses/antigravity.ts:204-220` | facts, re-measured on 1.5.25 | no code copied |
+| "miss = 400 so SDKs do not retry" and the strict-unconsumed rule | VCR `proxy.go:622`, VS Code `capiReplayProxy.ts:481` | already the engine's behaviour; confirmed as convergent design | no code copied |
+| Execution-trace envelope (seq, ts, mono_us, type, actor, causes, attrs, payload/blob refs, redacted) | Orca Trace Format v0 (`spec/orca-trace-v0.md`, schema 0.3.0) | the base of `e2e.trace/v1` (see the trace section), extended with OpenTelemetry GenAI attribute names | CC BY 4.0: attribution in the schema doc and `internal/e2e/trace` package comment; no spec text copied |
+| Ideas not yet built: VCR's structural miss diff ("messages: 4 items vs 2"); llmreplay's JCS match key with parallel-tool sorting | VCR `cassette/align.go`; llmreplay `core/match.py` | follow-ups for replay diagnostics and parallel tool calls | would be Apache-2.0 + NOTICE if code is ever copied |
+
+Extended (gaps no candidate covered), each proven by real runs here:
+- **Grok** adapter: `GROK_XAI_API_BASE_URL` + dummy `XAI_API_KEY`; `/v1/api-key` stub; Chat Completions agent loop + Responses title call; usage from its `result` event.
+- **AGY** adapter: `AGY_LLM_GATEWAY_URL` gateway mode; a fourth wire, **Gemini `streamGenerateContent`** (functionDeclarations, functionCall/functionResponse, usageMetadata); PTY and middle-cut normalisation; usage from its `result` event.
+- Simulator: schema-driven shell resolution now covers `run_terminal_command` and `run_command` (`CommandLine`, Gemini upper-case types) and fills every other REQUIRED argument deterministically; a request offering a single non-shell tool (Grok's `session_title`) is answered by calling that tool.
+- Faults now count **agent-loop requests only** (a side call offers at most one tool; measured toolsets: claude 12, codex 9, copilot 19, opencode 12, grok 25, agy 15). This corrected two earlier claims: OpenCode's and Grok's "recovers from a stall" were the stall landing on their title call; on the agent loop **both hang** like Claude, Copilot and AGY.
+
 ## Measured (2026-12-06, this machine, ctx-optimize built from this branch, every run inside klark session ctx-optimize-test)
 
 Capability matrix (`ctx-e2e hosts`; "verified" = a run in this branch against the fake model with the dummy key passed, script and replay):
@@ -103,27 +139,28 @@ Capability matrix (`ctx-e2e hosts`; "verified" = a run in this branch against th
 | host | version | status | wire | pointed at the fake model by | headless | notes |
 |---|---|---|---|---|---|---|
 | claude | 2.1.337 | verified | anthropic-messages | `ANTHROPIC_BASE_URL`, dummy `ANTHROPIC_API_KEY`, `CLAUDE_CONFIG_DIR` | `-p --output-format stream-json` | stalled stream is NOT bounded by the host (G10): only the harness timeout ends it |
-| codex | 0.170.0 | verified | openai-responses | `[model_providers.mock]`, dummy `env_key`, `CODEX_HOME` | `exec --json ... --dangerously-bypass-hook-trust` | websocket probe answered 426 then SSE; retries and `stream_idle_timeout_ms=5000` must be ENABLED for fault runs; egress denied: ab.chatgpt.com, chatgpt.com, github.com, api.github.com |
-| copilot | 1.0.117 | verified | anthropic-messages | `COPILOT_OFFLINE=true` + `COPILOT_PROVIDER_*`, `COPILOT_HOME` | `-p --output-format json` | no token usage in its JSON output; stalled stream not bounded by the host |
-| opencode | 2.3.0 | verified | anthropic-messages | custom provider in `XDG_CONFIG_HOME/opencode/opencode.json`, `run --standalone` | `run --format json` | one tool-less side call first; egress denied: models.opencode.ai |
-| devin | 3000.16.16 | unverified | unknown | no base-URL override found; account required | `-p` | contract replay + free-plan real-host run only |
-| agy | 1.5.25 | unverified | unknown (Google backend) | none found in `--help` | `-p --output-format stream-json` | installed Antigravity CLI; not run |
-| grok | 1.0.104 | unverified | unknown (xAI backend) | none found in `--help` | headless flags exist | Grok Build, `~/.grok`; not run |
+| codex | 0.170.0 | verified | openai-responses | `[model_providers.mock]`, dummy `env_key`, `CODEX_HOME` | `exec --json ... --dangerously-bypass-hook-trust` | websocket probe answered 426 then SSE; bounds a stall itself (`stream_idle_timeout_ms=5000`); egress denied: ab.chatgpt.com, chatgpt.com, github.com, api.github.com |
+| copilot | 1.0.117 | verified | anthropic-messages | `COPILOT_OFFLINE=true` + `COPILOT_PROVIDER_*`, `COPILOT_HOME` | `-p --output-format json` | no token usage in its JSON output; stalled stream not bounded |
+| opencode | 2.3.0 | verified | anthropic-messages | custom provider in `XDG_CONFIG_HOME/opencode/opencode.json`, `run --standalone` | `run --format json` | one tool-less side call first; stalled agent loop not bounded; egress denied: models.opencode.ai |
+| grok | 1.0.104 | verified | openai-chat (+ openai-responses title) | `GROK_XAI_API_BASE_URL` + `GROK_MODELS_BASE_URL`, dummy `XAI_API_KEY`, isolated `~/.grok` | `-p --output-format stream-json --always-approve` | checks `/v1/models` and `/v1/api-key`; two title side calls; stalled agent loop not bounded; no egress attempted |
+| agy | 1.5.25 | verified | gemini-generate | `AGY_LLM_GATEWAY_URL`, dummy `AGY_LLM_GATEWAY_API_KEY`, isolated `~/.gemini` | `-p --output-format stream-json --new-project --add-dir --dangerously-skip-permissions` | stalled stream not bounded; PTY output and middle-cut preview normalised; egress denied: its auto-updater (`*.run.app`) |
+| devin | 3000.16.16 | unverified | unknown | none: the login picker comes before any model call (measured) | `-p` | contract replay of its hook payloads only |
 
-Scenarios, real hosts, **script mode: 20 of 20 pass**; **replay mode (committed tapes): 8 of 8 pass, 12 skipped (the fault scenarios are script-only)**, stable across three consecutive replay runs:
-- compress-large-bash (a 3,000-line command, 13,892 bytes): the tool result the model received was **410 bytes for Claude** (ctx-optimize's `Original:` preview, and the audit row's `bytes_out` equals what the model saw), **10,212 for Codex, 13,932 for Copilot, 10,230 for OpenCode** (their own truncation; main has no compression adapter for them, asserted as honest passthrough).
-- routing-pointer (a synthetic repo with a built store): the pointer text **reached the model on Claude (UserPromptSubmit), Codex (UserPromptSubmit) and Copilot (sessionStart, a fact the research had not shown)**, and is **absent on OpenCode** (no adapter), asserted.
-- resilience-429 and resilience-truncate: all four hosts retry and finish (3 model calls). resilience-stall: Codex and OpenCode recover (5.3 s, 1.4 s); **Claude and Copilot hang until the harness timeout kills the process group** (20 s here; exit 124).
+Scenarios, real hosts, **script mode: 30 of 30 pass (5 scenarios x 6 hosts)**; **replay mode (committed tapes): 12 of 12 pass, 18 skipped (the fault scenarios are script-only)**. Tapes stable: three full replays of all hosts, then 10 consecutive AGY replays after its normalisation was finished (earlier, one AGY replay in 34 differed by 5 bytes around its middle-cut marker; the marker pattern now allows carriage returns on both sides).
+- compress-large-bash (a 3,000-line command, 13,892 bytes): the tool result the model received was **410 bytes for Claude** (ctx-optimize's `Original:` preview, and the audit row's `bytes_out` equals what the model saw), **10,212 for Codex, 13,932 for Copilot, 10,230 for OpenCode, 13,901 for Grok, 10,238 for AGY** (their own truncation; main has no compression adapter for them, asserted as honest passthrough).
+- routing-pointer (a synthetic repo with a built store): the pointer text **reached the model on Claude (UserPromptSubmit), Codex (UserPromptSubmit) and Copilot (sessionStart)**, and is **absent on OpenCode, Grok and AGY** (no adapter), asserted.
+- resilience-429 and resilience-truncate (fault on the first AGENT-LOOP request): all six hosts retry and finish. resilience-stall: **only Codex bounds a stalled stream itself** (5.5 s); **Claude, Copilot, OpenCode, Grok and AGY hang until the harness timeout kills the process group** (20 s).
+- Token usage reported by the host equals a subset-sum of the scripted per-request usage: Claude, Codex, OpenCode, Grok (207/14), AGY (203/14); Copilot reports none.
 - Negative controls (the same scenario without its setup hook): Claude's compress scenario FAILS (13,892 bytes, no `Original:`), and the pointer scenario FAILS on Claude, Codex and Copilot. The assertions bite.
-- Isolation: every run hashed 9 real config paths (host configs plus the owner's real ctx-optimize config and audit log) before and after: none changed. Every model request carried the dummy key (`cred_dummy` true for all). Replay found its first real defects while being built (a 599 made OpenCode retry for 84 s; a random output file name and Codex's chunk id broke strict compare), now fixed and covered.
+- Isolation: every run hashed the real config paths (host configs incl. `~/.grok` and `~/.gemini`, plus the owner's real ctx-optimize config and audit log) before and after: none changed. Every model request carried the dummy key.
 - Contracts (no host launched): 4 of 4 pass against the real `ctx-optimize hook post-tool`.
-- Hermetic Go tests: engine, CLI, scenarios, contracts, tapes; fake host covers script/record/replay, every fault, the foreign-credential failure, the tripwire, the process-group kill, the env allowlist and the egress guard. `task ci` green (see report).
+- Hermetic Go tests: engine, CLI, scenarios, contracts, tapes, the Gemini wire, side-call detection, the Grok/AGY shell schemas and usage parsers; fake host covers script/record/replay, every fault, the foreign-credential failure, the tripwire, the process-group kill, the env allowlist and the egress guard.
 
 Gaps (not hidden):
-1. Devin, AGY and Grok have **no fake-model path**: capability detection only. AGY and Grok were not run at all.
-2. The forward CONNECT proxy with a per-run CA is **not built** (only the deny-all CONNECT listener). Real-model recording is **refused in code**; nothing has been recorded from a real model, so rebinding real tool-call ids is untested.
-3. Copilot reports no token usage, so usage assertions skip it. OpenCode and Codex usage match the scripted numbers.
+1. **Devin** has no fake-model path: its login gate comes first (measured). Capability detection and hook-payload contracts only.
+2. The forward CONNECT proxy with a per-run CA is **not built** (only the deny-all CONNECT listener; no host needed it). Real-model recording is **refused in code**, so rebinding real tool-call ids is untested.
+3. Copilot reports no token usage, so usage assertions skip it.
 4. Interactive TUI mode was never run against the fake model; non-interactive only.
-5. CI: `task e2e-hosts` needs the host binaries and the klark session; no hosted runner has the pinned installs yet, so it is local/nightly only.
-6. `TestMainBinaryDoesNotLinkToolNexus` was already failing on db2e58b (it matched the substring `internal/delegate` inside the new `internal/delegatehost`); fixed in its own commit so `task ci` can be green, droppable if the owner prefers.
-7. Strict replay key is conversation position only: parallel tool calls and several same-shape side calls with different answers are not distinguished.
+5. CI: `task e2e-hosts` needs the host binaries and the klark session; no hosted runner has the pinned installs, so it is local/nightly only.
+6. `TestMainBinaryDoesNotLinkToolNexus` was already failing on db2e58b; the branch now carries feat/ctx-shunt's byte-identical fix.
+7. Strict replay key is conversation position only: parallel tool calls and several same-shape side calls with different answers are not distinguished (llmreplay's sorted canonical key is the candidate fix).

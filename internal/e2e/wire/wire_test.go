@@ -69,3 +69,41 @@ func TestScanUsageFirstInLastOut(t *testing.T) {
 		t.Fatalf("%+v", u)
 	}
 }
+
+// Shapes measured from Antigravity CLI 1.5.25 in gateway mode (2026-12-06).
+func TestGeminiParseAndEvents(t *testing.T) {
+	path := "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent"
+	if Detect(path) != Gemini || !IsModelCall("POST", path) {
+		t.Fatal("gemini path not detected")
+	}
+	body := []byte(`{"contents":[{"role":"user","parts":[{"text":"go"}]},{"role":"model","parts":[{"functionCall":{"name":"run_command","args":{}}}]},{"role":"user","parts":[{"functionResponse":{"name":"run_command","response":{"output":"hi\n"}}}]}],
+	  "tools":[{"functionDeclarations":[{"name":"run_command","parameters":{"type":"OBJECT","properties":{"CommandLine":{"type":"STRING"}}}},{"name":"view_file","parameters":{"type":"OBJECT"}}]}]}`)
+	rq, err := Parse(path, body)
+	if err != nil || rq.Model != "gemini-3.1-pro-preview" || !rq.Stream || len(rq.Tools) != 2 || rq.Tools[0].Name != "run_command" ||
+		len(rq.ToolResults) != 1 || rq.ToolResults[0] != "hi\n" || rq.NMessages != 3 || rq.Side {
+		t.Fatalf("%+v %v", rq, err)
+	}
+	ev := Events(Gemini, "r1", "m", Turn{Calls: []Call{{ID: "c1", Name: "run_command", Input: map[string]any{"CommandLine": "echo hi"}}}}, Usage{In: 101, Out: 7})
+	if len(ev) != 1 || !strings.HasPrefix(ev[0], "data: ") || !strings.Contains(ev[0], `"functionCall":{"args":{"CommandLine":"echo hi"},"id":"c1","name":"run_command"}`) {
+		t.Fatalf("%q", ev)
+	}
+	if u, ok := ScanUsage(ev[0]); !ok || u.In != 101 || u.Out != 7 {
+		t.Fatalf("usage %+v %v", u, ok)
+	}
+	if b := string(JSONBody(Gemini, "r1", "m", Turn{Text: "done"}, Usage{In: 1, Out: 2})); !strings.Contains(b, `"text":"done"`) {
+		t.Fatal(b)
+	}
+}
+
+// A side call (title/summary) offers at most one tool; faults count agent-loop requests only.
+func TestSideCalls(t *testing.T) {
+	for body, side := range map[string]bool{
+		`{"model":"m","messages":[]}`: true,
+		`{"model":"m","input":[],"tools":[{"type":"function","name":"session_title"}],"tool_choice":"auto"}`: true,
+		`{"model":"m","messages":[],"tools":[{"name":"Bash"},{"name":"Read"}]}`:                              false,
+	} {
+		if rq, _ := Parse("/v1/messages", []byte(body)); rq.Side != side {
+			t.Errorf("%s: side=%v", body, rq.Side)
+		}
+	}
+}

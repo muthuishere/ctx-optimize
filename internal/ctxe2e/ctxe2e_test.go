@@ -14,7 +14,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/e2e/tape"
 )
 
-var verified = []string{"claude", "codex", "copilot", "opencode"}
+var verified = []string{"claude", "codex", "copilot", "opencode", "grok", "agy"}
 
 func TestScenariosAreValidAndTheirHooksExist(t *testing.T) {
 	ss, err := run.LoadAll(Scenarios())

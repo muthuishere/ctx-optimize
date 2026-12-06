@@ -30,6 +30,8 @@ func Events(k Kind, id, model string, t Turn, u Usage) []string {
 		return responsesEvents(id, t, u)
 	case Chat:
 		return chatEvents(id, model, t, u)
+	case Gemini:
+		return []string{sse("", geminiResponse(id, model, t, u))}
 	default:
 		return anthropicEvents(id, model, t, u)
 	}
@@ -118,9 +120,31 @@ func chatEvents(id, model string, t Turn, u Usage) []string {
 	return ev
 }
 
+// geminiResponse is one GenerateContentResponse: text and functionCall parts, usageMetadata.
+func geminiResponse(id, model string, t Turn, u Usage) map[string]any {
+	var parts []any
+	if t.Text != "" {
+		parts = append(parts, map[string]any{"text": t.Text})
+	}
+	for _, c := range t.Calls {
+		parts = append(parts, map[string]any{"functionCall": map[string]any{"id": c.ID, "name": c.Name, "args": c.Input}})
+	}
+	if len(parts) == 0 {
+		parts = []any{map[string]any{"text": ""}}
+	}
+	return map[string]any{
+		"candidates":    []any{map[string]any{"index": 0, "content": map[string]any{"role": "model", "parts": parts}, "finishReason": "STOP"}},
+		"usageMetadata": map[string]any{"promptTokenCount": u.In, "candidatesTokenCount": u.Out, "totalTokenCount": u.In + u.Out},
+		"modelVersion":  model, "responseId": id,
+	}
+}
+
 // JSONBody renders a non-streaming answer (Anthropic and Chat; Responses clients always stream).
 func JSONBody(k Kind, id, model string, t Turn, u Usage) []byte {
 	switch k {
+	case Gemini:
+		b, _ := json.Marshal(geminiResponse(id, model, t, u))
+		return b
 	case Chat:
 		msg := map[string]any{"role": "assistant", "content": t.Text}
 		finish := "stop"

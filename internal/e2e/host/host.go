@@ -164,7 +164,7 @@ type Volatiler interface{ Volatile() []*regexp.Regexp }
 
 // All returns every adapter, verified ones first.
 func All() []Adapter {
-	return []Adapter{Claude{}, Codex{}, Copilot{}, OpenCode{}, Devin(), Agy(), Grok()}
+	return []Adapter{Claude{}, Codex{}, Copilot{}, OpenCode{}, Grok{}, Agy{}, Devin()}
 }
 
 // ByName finds an adapter.

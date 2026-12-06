@@ -72,6 +72,13 @@ func (s *Sim) Serve(c *proxy.Call) (*proxy.Reply, error) {
 				turn = wire.Turn{Text: st.Text}
 			case st.Shell != "":
 				name, in, err := ResolveShell(rq.Tools, st.Shell)
+				if err != nil && len(rq.Tools) == 1 {
+					// a side call that offers one non-shell tool (Grok's forced session_title): answer it
+					// by calling that tool with schema-filled arguments, not with the scripted step
+					t := rq.Tools[0]
+					turn = wire.Turn{Calls: []wire.Call{{ID: fmt.Sprintf("call_mock_%d", c.N), Name: t.Name, Input: FillRequired(t.Schema)}}}
+					break
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -105,11 +112,17 @@ func replyKind(t wire.Turn) string {
 	return "text"
 }
 
-var shellNames = regexp.MustCompile(`(?i)^(bash|shell|shell_command|exec_command|run_shell_command|powershell|execute|run_command|terminal)$`)
+var shellNames = regexp.MustCompile(`(?i)^(bash|shell|shell_command|exec_command|run_shell_command|run_terminal_command|powershell|execute|run_command|terminal)$`)
+
+// commandProps are the argument names a shell tool takes its command line in, in preference order.
+var commandProps = []string{"command", "cmd", "CommandLine", "command_line", "commandLine"}
 
 // ResolveShell picks the offered tool that runs shell commands and builds its input from its own
-// JSON schema: a "command" property (string, or array -> ["bash","-lc",cmd]) or a "cmd" property;
-// "description" is filled when present. No per-host table.
+// JSON schema: the command goes in its command-line property (command | cmd | CommandLine |
+// command_line; an array type gets ["bash","-lc",cmd]); "description" is filled when present; every
+// other REQUIRED property gets a deterministic value from its type (string: a fixed sentence;
+// integer/number: its maximum, else default, else 10000 for wait/timeout/block names, else 0;
+// boolean: false). Schema types are matched case-insensitively (Gemini uses "STRING"). No per-host table.
 func ResolveShell(tools []wire.Tool, command string) (string, map[string]any, error) {
 	var cands []wire.Tool
 	for _, t := range tools {
@@ -120,8 +133,8 @@ func ResolveShell(tools []wire.Tool, command string) (string, map[string]any, er
 	if len(cands) == 0 {
 		for _, t := range tools {
 			l := strings.ToLower(t.Name)
-			if strings.Contains(l, "bash") || strings.Contains(l, "shell") {
-				if !strings.HasPrefix(l, "read_") && !strings.HasPrefix(l, "stop_") && !strings.HasPrefix(l, "list_") {
+			if strings.Contains(l, "bash") || strings.Contains(l, "shell") || strings.Contains(l, "terminal") {
+				if !strings.HasPrefix(l, "read_") && !strings.HasPrefix(l, "stop_") && !strings.HasPrefix(l, "list_") && !strings.HasPrefix(l, "kill_") && !strings.HasPrefix(l, "get_") {
 					cands = append(cands, t)
 				}
 			}
@@ -157,26 +170,92 @@ func ResolveShell(tools []wire.Tool, command string) (string, map[string]any, er
 			continue
 		}
 		in := map[string]any{}
-		ok := false
-		if p, has := props["command"].(map[string]any); has {
-			if p["type"] == "array" {
-				in["command"] = []any{"bash", "-lc", command}
-			} else {
-				in["command"] = command
+		for _, k := range commandProps {
+			p, has := props[k].(map[string]any)
+			if !has {
+				continue
 			}
-			ok = true
-		} else if _, has := props["cmd"]; has {
-			in["cmd"] = command
-			ok = true
+			if strings.EqualFold(typeOf(p), "array") {
+				in[k] = []any{"bash", "-lc", command}
+			} else {
+				in[k] = command
+			}
+			break
 		}
-		if !ok {
+		if len(in) == 0 {
 			continue
 		}
 		if _, has := props["description"]; has {
 			in["description"] = "run the scripted command"
 		}
+		req, _ := t.Schema["required"].([]any)
+		for _, r := range req {
+			k, _ := r.(string)
+			if _, set := in[k]; set || k == "" {
+				continue
+			}
+			p, _ := props[k].(map[string]any)
+			in[k] = fill(k, p)
+		}
 		return t.Name, in, nil
 	}
 	b, _ := json.Marshal(names)
 	return "", nil, fmt.Errorf("sim: no shell-like tool with a command/cmd argument among the host's tools %s", b)
+}
+
+// typeOf reads a JSON-schema type: a string, or the first non-null entry of a type list.
+func typeOf(p map[string]any) string {
+	switch t := p["type"].(type) {
+	case string:
+		return t
+	case []any:
+		for _, x := range t {
+			if s, ok := x.(string); ok && !strings.EqualFold(s, "null") {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+var waitName = regexp.MustCompile(`(?i)wait|timeout|block`)
+
+// fill is the deterministic value of a required argument the script does not set.
+func fill(name string, p map[string]any) any {
+	switch strings.ToLower(typeOf(p)) {
+	case "integer", "number":
+		if v, ok := p["maximum"].(float64); ok {
+			return v
+		}
+		if v, ok := p["default"].(float64); ok {
+			return v
+		}
+		if waitName.MatchString(name) {
+			return 10000
+		}
+		return 0
+	case "boolean":
+		return false
+	case "array":
+		return []any{}
+	case "object":
+		return map[string]any{}
+	}
+	return "scripted e2e step"
+}
+
+// FillRequired builds an input object with a deterministic value for every required property.
+func FillRequired(schema map[string]any) map[string]any {
+	in := map[string]any{}
+	props, _ := schema["properties"].(map[string]any)
+	req, _ := schema["required"].([]any)
+	for _, r := range req {
+		k, _ := r.(string)
+		if k == "" {
+			continue
+		}
+		p, _ := props[k].(map[string]any)
+		in[k] = fill(k, p)
+	}
+	return in
 }

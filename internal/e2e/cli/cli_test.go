@@ -39,7 +39,7 @@ func TestHostsJSONListsEveryAdapterAndClaimsNothingUnproven(t *testing.T) {
 		t.Fatalf("%v %d", err, len(caps))
 	}
 	for _, c := range caps {
-		if (c.Name == "devin" || c.Name == "agy" || c.Name == "grok") && c.Status == host.Verified {
+		if c.Name == "devin" && c.Status == host.Verified {
 			t.Errorf("%s claims verified", c.Name)
 		}
 	}

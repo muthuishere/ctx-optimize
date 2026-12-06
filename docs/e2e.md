@@ -1,6 +1,6 @@
 # ctx-e2e: run a real coding agent against a fake model
 
-`ctx-e2e` launches the REAL, unmodified binary of a coding agent (Claude Code, Codex, Copilot CLI, OpenCode) in a throw-away HOME, points it at a local deterministic fake model with a **dummy key**, lets it run a scripted tool call, and asserts on what the host did and on exactly what it sent back to the model. $0, a few seconds per host, no account. Design, rejected options and the extraction plan: `openspec/changes/2026-12-06-e2e-adapter/proposal.md`.
+`ctx-e2e` launches the REAL, unmodified binary of a coding agent (Claude Code, Codex, Copilot CLI, OpenCode, Grok, Antigravity) in a throw-away HOME, points it at a local deterministic fake model with a **dummy key**, lets it run a scripted tool call, and asserts on what the host did and on exactly what it sent back to the model. $0, a few seconds per host, no account. Design, rejected options and the extraction plan: `openspec/changes/2026-12-06-e2e-adapter/proposal.md`.
 
 It is a separate binary (`bin/ctx-e2e`, built by `task build`). The engine (`internal/e2e/...`) imports nothing from ctx-optimize; the ctx-optimize scenarios and hooks live in `internal/ctxe2e`.
 
@@ -36,15 +36,16 @@ Always asserted by the engine: no request carried a credential other than the du
 | scenario | what it proves | modes |
 |---|---|---|
 | `compress-large-bash` | a 3,000-line result reaches the model compressed on Claude (410 B, `Original:` pointer, audit row matches), and untouched elsewhere (honest passthrough where main has no adapter) | script, replay |
-| `routing-pointer` | the store pointer reaches the model on Claude, Codex and Copilot, not on OpenCode | script, replay |
-| `resilience-429`, `resilience-truncate` | every host retries and finishes | script |
-| `resilience-stall` | Codex and OpenCode bound a stalled stream themselves; Claude and Copilot do not, only the harness timeout kills them | script |
+| `routing-pointer` | the store pointer reaches the model on Claude, Codex and Copilot, not on OpenCode, Grok or AGY | script, replay |
+| `resilience-429`, `resilience-truncate` | every host retries and finishes (faults hit the first agent-loop request; title/summary side calls are not counted) | script |
+| `resilience-stall` | only Codex bounds a stalled stream itself; Claude, Copilot, OpenCode, Grok and AGY hang until the harness timeout kills them | script |
 
 Contracts (`internal/ctxe2e/contracts/`): `claude-posttool-large-bash`, `devin-posttool-exec` (working contracts) and `codex-posttool-string-response`, `copilot-posttool-camelcase` (KNOWN GAPS pinned: when a Codex or Copilot adapter ships, the expectation flips in a reviewed diff).
 
 ## Add things
 
 - **A scenario**: drop an `e2e.scenario/v1` file in `internal/ctxe2e/scenarios/`, record its tapes (`--mode record --tapes internal/ctxe2e/tapes`), commit them. `TestEveryReplayScenarioHasACleanTapePerHost` fails until you do.
+- **Hosts today**: claude, codex, copilot, opencode, grok (`GROK_XAI_API_BASE_URL`), agy (`AGY_LLM_GATEWAY_URL`, Gemini wire) are verified; devin is detect-only (its login gate comes before any model call). Why this engine and not CodeSweep VCR, OrcaReplay, Dynobox or the VS Code harness: see "Reuse-first evaluation" in the ADR.
 - **A host**: implement `host.Adapter` (Detect, Prepare, RealConfigPaths; optionally `Volatile`), register it in `host.All()`. Prepare writes only inside the isolated root. Keep it `Unverified` (a `detectOnly` entry) until a run against the fake model passes.
 - **A project**: give `cli.Run` an `Extra` with your scenarios, setup hooks and checks (see `internal/ctxe2e`). Nothing in the engine changes.
 

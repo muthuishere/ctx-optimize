@@ -69,6 +69,8 @@ func StubFor(method, path string, ws bool) *Reply {
 		return JSON(http.StatusUpgradeRequired, `{"error":"upgrade required"}`) // hosts that try a websocket fall back to SSE
 	case method == http.MethodPost && strings.Contains(path, "count_tokens"):
 		return JSON(200, `{"input_tokens":1234}`)
+	case method == http.MethodGet && strings.HasSuffix(path, "/api-key"): // xAI key introspection (Grok checks it at start)
+		return JSON(200, `{"api_key_id":"e2e-key","name":"e2e","redacted_api_key":"fake****","user_id":"e2e-user","team_id":"e2e-team","acls":["api-key:model:*","api-key:endpoint:*"],"api_key_blocked":false,"api_key_disabled":false,"team_blocked":false}`)
 	case method == http.MethodGet && (strings.HasSuffix(path, "/models") || strings.Contains(path, "/models?")):
 		return JSON(200, `{"object":"list","data":[],"models":[],"has_more":false}`)
 	}
@@ -78,6 +80,8 @@ func StubFor(method, path string, ws bool) *Reply {
 // Record is one entry of the request log. It holds no header value and no request body.
 type Record struct {
 	N               int      `json:"n"`
+	Loop            int      `json:"loop,omitempty"` // position among agent-loop requests (0 = side call)
+	Side            bool     `json:"side_call,omitempty"`
 	Method          string   `json:"method"`
 	Path            string   `json:"path"`
 	Key             string   `json:"key"`

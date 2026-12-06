@@ -77,6 +77,7 @@ func fakeHostMain() int {
 			}
 		}
 	}
+	readTool := map[string]any{"name": "Read", "input_schema": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]any{"type": "string"}}}}
 	shellTool := map[string]any{"name": "Bash", "input_schema": map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string"}, "description": map[string]any{"type": "string"}}}}
 	var inTok, outTok int
 	var toolResults []string
@@ -90,14 +91,15 @@ func fakeHostMain() int {
 				in = append(in, map[string]any{"type": "function_call_output", "call_id": calls[i], "output": tr})
 			}
 			fn := map[string]any{"type": "function", "name": "exec_command", "parameters": map[string]any{"type": "object", "properties": map[string]any{"cmd": map[string]any{"type": "string"}}}}
-			out, _, err = post("/v1/responses", map[string]any{"model": "m", "stream": true, "input": in, "tools": []any{fn}})
+			rd := map[string]any{"type": "function", "name": "read_file", "parameters": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]any{"type": "string"}}}}
+			out, _, err = post("/v1/responses", map[string]any{"model": "m", "stream": true, "input": in, "tools": []any{fn, rd}})
 		} else {
 			msgs := []any{map[string]any{"role": "user", "content": prompt + os.Getenv("E2E_HOOK_TEXT")}}
 			for i, tr := range toolResults {
 				msgs = append(msgs, map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "tool_use", "id": calls[i], "name": "Bash", "input": map[string]any{}}}},
 					map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": calls[i], "content": tr}}})
 			}
-			out, _, err = post("/v1/messages", map[string]any{"model": "m", "stream": true, "max_tokens": 10, "messages": msgs, "tools": []any{shellTool}})
+			out, _, err = post("/v1/messages", map[string]any{"model": "m", "stream": true, "max_tokens": 10, "messages": msgs, "tools": []any{shellTool, readTool}})
 		}
 		if err != nil {
 			fmt.Println("HOST-ERROR:", err)

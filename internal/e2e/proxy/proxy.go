@@ -38,6 +38,7 @@ type Proxy struct {
 
 	mu       sync.Mutex
 	modelN   int
+	loopN    int // agent-loop model requests (side calls excluded): what a fault's N counts
 	records  []Record
 	problems []Problem
 }
@@ -136,9 +137,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	p.mu.Lock()
 	p.modelN++
-	n := p.modelN
+	n, loop := p.modelN, 0
+	if !rq.Side {
+		p.loopN++
+		loop = p.loopN
+	}
 	p.mu.Unlock()
-	rec.N, rec.Model, rec.Wire = n, true, string(rq.Wire)
+	rec.N, rec.Loop, rec.Side, rec.Model, rec.Wire = n, loop, rq.Side, true, string(rq.Wire)
 	rec.ModelName, rec.Stream, rec.NTools, rec.NMessages = rq.Model, rq.Stream, len(rq.Tools), rq.NMessages
 	rec.ToolNames = rq.ToolNames()
 	for _, pr := range p.cfg.Probes {
@@ -158,7 +163,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var f *Fault
 	for i := range p.cfg.Faults {
-		if p.cfg.Faults[i].N == n {
+		if loop > 0 && p.cfg.Faults[i].N == loop {
 			f = &p.cfg.Faults[i]
 		}
 	}
@@ -282,7 +287,8 @@ func (p *Proxy) emit(w http.ResponseWriter, r *http.Request, rep *Reply, cut int
 	return sent
 }
 
-// Fault is an injected failure on the N-th (1-based) model request.
+// Fault is an injected failure on the N-th (1-based) agent-loop model request; side calls (titles,
+// summaries: see wire.Request.Side) are not counted, so the fault always hits the agent loop.
 type Fault struct {
 	Kind string `json:"kind"` // 429 | 500 | 503 | 529 | stall | truncate | broken
 	N    int    `json:"n"`

@@ -33,7 +33,7 @@ func post(t *testing.T, base, path, key, body string) (*http.Response, string, e
 	return resp, string(b), err
 }
 
-const body = `{"model":"m","stream":true,"tools":[{"name":"Bash"}],"messages":[{"role":"user","content":"x"}]}`
+const body = `{"model":"m","stream":true,"tools":[{"name":"Bash"},{"name":"Read"}],"messages":[{"role":"user","content":"x"}]}`
 
 func TestFaultStatuses(t *testing.T) {
 	faults, err := ParseFaults("429@1,503@2")
