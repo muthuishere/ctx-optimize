@@ -353,3 +353,64 @@ func TestCopilotHooksNeverFailTheHost(t *testing.T) {
 		}
 	}
 }
+
+// Copilot swaps a huge shell output for a ~1KB stub and saves the whole thing to a temp file.
+func copilotSpillStub(path string) string {
+	return "Output too large to read at once (340.7 KB). Saved to: " + path + "\nConsider using tools like grep (for searching), head/tail (for viewing start/end), view with view_range (for specific sections), or jq (for JSON) to examine portions of the output.\n\nPreview (first 500 chars):\nline 1\nline 2\n<shellId: 0 completed with exit code 0>"
+}
+
+func TestCopilotHugeOutputIsCompressedFromTheSpillFile(t *testing.T) {
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TEMP", tmp)
+	spill := filepath.Join(tmp, "1700000000000-copilot-tool-output-1-abc.txt")
+	full := manyLines(6000)
+	if err := os.WriteFile(spill, []byte(full), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := copilotReply(t, runHook(t, copilotPostPayload(t, "postToolUse-bash", "bash", copilotSpillStub(spill)), copilotPost...))
+	if !strings.Contains(o, "40 | ERROR: Compilation failed") || !strings.Contains(o, "Original: ") {
+		t.Fatalf("not compressed from the spill file:\n%s", o)
+	}
+	if b, err := os.ReadFile(artifactOf(t, o)); err != nil || string(b) != full {
+		t.Fatal("artifact must hold the whole spilled output")
+	}
+}
+
+func TestCopilotSpillPathIsVettedBeforeItIsRead(t *testing.T) {
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TEMP", tmp)
+	outside := filepath.Join(t.TempDir(), "x.txt") // a different temp dir than TMPDIR
+	t.Setenv("TMPDIR", filepath.Join(tmp, "sub"))
+	os.MkdirAll(filepath.Join(tmp, "sub"), 0o700)
+	os.WriteFile(outside, []byte(manyLines(6000)), 0o600)
+	cases := map[string]string{
+		"outside the temp dir": outside,
+		"missing":              filepath.Join(tmp, "sub", "none.txt"),
+		"relative":             "spill.txt",
+	}
+	empty := filepath.Join(tmp, "sub", "empty.txt")
+	os.WriteFile(empty, nil, 0o600)
+	cases["empty"] = empty
+	bin := filepath.Join(tmp, "sub", "bin.txt")
+	os.WriteFile(bin, append([]byte(strings.Repeat("x", 4000)), 0xff, 0xfe), 0o600)
+	cases["not utf-8"] = bin
+	link := filepath.Join(tmp, "sub", "link.txt")
+	if os.Symlink(outside, link) == nil {
+		cases["symlink out of the temp dir"] = link
+	}
+	for name, p := range cases {
+		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && name == "relative" {
+				t.Skip()
+			}
+			out := runHook(t, copilotPostPayload(t, "postToolUse-bash", "bash", copilotSpillStub(p)), copilotPost...)
+			if strings.TrimSpace(out) != "" {
+				t.Fatalf("an unvetted spill path must leave the stub alone, got %q", out)
+			}
+		})
+	}
+}

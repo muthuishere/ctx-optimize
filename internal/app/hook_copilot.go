@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
@@ -136,7 +138,21 @@ func hookPostToolCopilot(args []string, stdout io.Writer, stdin io.Reader) {
 		}
 		in.Command, in.ExitCode = command, &code
 	}
-	rec.setIn(text, len(text), false)
+	if path, spilled := copilotSpillPath(text); spilled {
+		// Copilot replaced a huge shell output with a ~1KB stub and saved the whole
+		// output to a temp file (its own spill, the analogue of Claude's persistedFull):
+		// compress from the full text, and pass the stub through if the file is not ours to read.
+		full, ok := readCopilotSpill(path, len(text))
+		if !ok {
+			rec.setIn(text, len(text), false)
+			rec.ev.Reason = "spill-unreadable"
+			return
+		}
+		in.Text = full
+		rec.setIn(full, len(text), true)
+	} else {
+		rec.setIn(text, len(text), false)
+	}
 	opts, keep := compressOptions(parseFlags(args), root)
 	d := compress.Decide(root, in, opts, keep)
 	rec.setOut(d, d.Out)
@@ -145,6 +161,47 @@ func hookPostToolCopilot(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	writeHookJSON(stdout, map[string]any{"modifiedResult": map[string]any{
 		"resultType": "success", "textResultForLlm": d.Out}})
+}
+
+// copilotSpillRE finds the spill file in Copilot's "Output too large" stub
+// ("Output too large to read at once (340.7 KB). Saved to: <path>").
+var copilotSpillRE = regexp.MustCompile(`(?s)Output too large to read at once[^\n]*?Saved to:\s*(\S+)`)
+
+const copilotSpillMax = 64 << 20
+
+func copilotSpillPath(text string) (string, bool) {
+	m := copilotSpillRE.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// readCopilotSpill reads Copilot's saved copy of a large output. The path comes
+// from the tool result, so it is vetted like untrusted input: after symlink
+// resolution it must be a regular, non-empty file we own, inside the system
+// temp dir, UTF-8, at most 64MB and longer than the stub it replaces.
+func readCopilotSpill(path string, stubLen int) (string, bool) {
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return "", false
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil || !filepath.IsAbs(real) {
+		return "", false
+	}
+	if rel, err := filepath.Rel(tmp, real); err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", false
+	}
+	st, err := os.Lstat(real)
+	if err != nil || !st.Mode().IsRegular() || !ownedByMe(st) || st.Size() == 0 || st.Size() > copilotSpillMax {
+		return "", false
+	}
+	b, err := os.ReadFile(real)
+	if err != nil || !utf8.Valid(b) || len(b) <= stubLen {
+		return "", false
+	}
+	return string(b), true
 }
 
 // copilotPreFields reads a Copilot preToolUse payload into the generic fields

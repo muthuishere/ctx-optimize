@@ -1,0 +1,114 @@
+package skills
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func copilotDir(t *testing.T) string {
+	t.Helper()
+	d, err := CopilotHooksDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestCopilotHomeHonoursCOPILOT_HOME(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COPILOT_HOME", "")
+	if d := copilotDir(t); d != filepath.Join(home, ".copilot", "hooks") {
+		t.Fatalf("default: %s", d)
+	}
+	alt := t.TempDir()
+	t.Setenv("COPILOT_HOME", alt)
+	if d := copilotDir(t); d != filepath.Join(alt, "hooks") {
+		t.Fatalf("COPILOT_HOME: %s", d)
+	}
+	p, changed, err := InstallCopilotHook()
+	if err != nil || !changed || !strings.HasPrefix(p, alt) {
+		t.Fatalf("the sessionStart pointer must follow COPILOT_HOME: %s %v %v", p, changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".copilot")); err == nil {
+		t.Fatal("nothing may land in the real ~/.copilot when COPILOT_HOME is set")
+	}
+}
+
+func TestCopilotCompressFileShapeIsFailSafeAndIdempotent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COPILOT_HOME", "")
+	p, changed, err := InstallCopilotCompress()
+	if err != nil || !changed {
+		t.Fatalf("first install: %v %v", changed, err)
+	}
+	first, _ := os.ReadFile(p)
+	if _, changed, err := InstallCopilotCompress(); err != nil || changed {
+		t.Fatalf("second install must be a no-op: %v %v", changed, err)
+	}
+	var doc struct {
+		Version int                         `json:"version"`
+		Hooks   map[string][]map[string]any `json:"hooks"`
+	}
+	if err := json.Unmarshal(first, &doc); err != nil || doc.Version != 1 {
+		t.Fatalf("not a version-1 hook file: %v\n%s", err, first)
+	}
+	post, pre := doc.Hooks["postToolUse"], doc.Hooks["preToolUse"]
+	if len(post) != 1 || len(pre) != 1 || len(doc.Hooks) != 2 {
+		t.Fatalf("want exactly one postToolUse and one preToolUse entry:\n%s", first)
+	}
+	if post[0]["bash"] != CopilotPostToolCommand || post[0]["powershell"] != CopilotPostToolCommand || post[0]["matcher"] != CopilotPostMatcher {
+		t.Fatalf("postToolUse entry: %v", post[0])
+	}
+	// preToolUse is FAIL-CLOSED on Copilot: a missing binary or a crash denies the tool call, so the
+	// commands must always exit 0 on both shells, and only the view tool is matched.
+	if pre[0]["matcher"] != "view" || !strings.HasSuffix(pre[0]["bash"].(string), "|| true") || !strings.HasSuffix(pre[0]["powershell"].(string), "exit 0") {
+		t.Fatalf("preToolUse entry must never fail the call: %v", pre[0])
+	}
+	for _, e := range []map[string]any{post[0], pre[0]} {
+		if !strings.Contains(e["bash"].(string), "--host copilot") || e["timeoutSec"] == nil {
+			t.Fatalf("entry lacks --host copilot or a timeout: %v", e)
+		}
+	}
+}
+
+func TestCopilotCompressRefusesAForeignFileAndUninstallRemovesOnlyOurs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COPILOT_HOME", "")
+	dir := copilotDir(t)
+	os.MkdirAll(dir, 0o755)
+	mine := filepath.Join(dir, "mine.json")
+	os.WriteFile(mine, []byte(`{"version":1,"hooks":{"sessionEnd":[{"type":"command","bash":"echo bye"}]}}`), 0o644)
+	foreign := filepath.Join(dir, copilotCompressFile)
+	os.WriteFile(foreign, []byte(`{"version":1,"hooks":{}}`), 0o644)
+	if _, _, err := InstallCopilotCompress(); err == nil || !strings.Contains(err.Error(), "not ctx-optimize's") {
+		t.Fatalf("a file of that name that is not ours must be refused: %v", err)
+	}
+	if b, _ := os.ReadFile(foreign); string(b) != `{"version":1,"hooks":{}}` {
+		t.Fatal("the foreign file was modified")
+	}
+	os.Remove(foreign)
+	if _, _, err := InstallCopilotCompress(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := InstallCopilotHook(); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 2 {
+		t.Fatalf("want both of our files removed, got %v", removed)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Fatal("the user's own hook file must survive uninstall")
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 1 {
+		t.Fatalf("only the user's file may remain: %v", ents)
+	}
+}
