@@ -21,7 +21,7 @@ export default function Overview() {
   const roll = useMemo(() => {
     const s = stores || []
     let nodes = 0, edges = 0, fresh = 0, stale = 0
-    let served = 0, saved = 0, usd = 0
+    let served = 0, saved = 0
     const producers: Record<string, number> = {}
     for (const st of s) {
       nodes += st.nodes
@@ -32,7 +32,6 @@ export default function Overview() {
       // metrics yet, so the sum is always safe.
       served += st.usage?.total_served || 0
       saved += st.usage?.est_tokens_saved || 0
-      usd += st.usage?.est_cost_saved_usd || 0
       for (const [p, n] of Object.entries(st.producers || {})) {
         producers[p] = (producers[p] || 0) + n
       }
@@ -42,7 +41,7 @@ export default function Overview() {
     // 2026-07-19-dashboard-repo-grouping).
     const groups = groupByRepo(s)
     const modules = groups.reduce((n, g) => n + g.modules.length, 0)
-    return { count: groups.length, modules, nodes, edges, fresh, stale, served, saved, usd, producers }
+    return { count: groups.length, modules, nodes, edges, fresh, stale, served, saved, producers }
   }, [stores])
 
   if (!stores) return err
@@ -87,12 +86,10 @@ export default function Overview() {
               <div className="stat"><b>{roll.stale.toLocaleString()}</b><span>stale</span></div>
             </div>
             {roll.served > 0 && (
-              <div className="saved-banner" title="each answered read replaces the grep-and-read chain it stood in for; ~$3 / M input tokens">
-                <span className="saved-usd">~${roll.usd < 100 ? roll.usd.toFixed(2) : Math.round(roll.usd).toLocaleString()} saved</span>
+              <div className="saved-banner" title="estimated: each answered read replaces the grep-and-read chain it stood in for">
+                <span className="saved-usd">~{compact(roll.saved)} tokens saved</span>
                 <span className="saved-dot">·</span>
                 <span>{roll.served.toLocaleString()} answers served</span>
-                <span className="saved-dot">·</span>
-                <span>{compact(roll.saved)} tokens saved</span>
               </div>
             )}
             {producers.length > 0 && (
