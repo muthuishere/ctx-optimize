@@ -1,0 +1,1064 @@
+[
+  {
+    "scenario": "compress-large-bash",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "compressed by ctx-optimize PostToolUse",
+    "exit_code": 0,
+    "duration_ms": 255,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14,
+      "cost_usd": 0.000546
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "compress-large-bash",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 413,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "compress-large-bash",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 2352,
+    "model_calls": 2,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "compress-large-bash",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 1422,
+    "model_calls": 3,
+    "host_usage": {
+      "found": true,
+      "in": 205,
+      "out": 14,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "compress-large-bash",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 1047,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 207,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "compress-large-bash",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 446,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "claude",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "codex",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "copilot",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "opencode",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "grok",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-429",
+    "host": "agy",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "claude",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "G10: Claude Code 2.1.337 has no stream idle timeout (API_TIMEOUT_MS does not bound it): only the harness timeout ends it",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "codex",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "Codex gives up after stream_idle_timeout_ms (5 s here) and retries",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "copilot",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "Copilot CLI 1.0.117 has no stream idle timeout: only the harness timeout ends it",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "opencode",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "OpenCode 2.3.0 has no stream idle timeout on the agent loop: only the harness timeout ends it (an earlier 'recovers' was the stall landing on its no-tools title call, before faults counted agent-loop requests only)",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "grok",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "Grok 1.0.104 has no stream idle timeout on the agent loop: only the harness timeout ends it",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-stall",
+    "host": "agy",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "Antigravity CLI 1.5.25 has no stream idle timeout on the gateway wire: only the harness timeout ends it",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "claude",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "codex",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "copilot",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "opencode",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "grok",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "resilience-truncate",
+    "host": "agy",
+    "mode": "replay",
+    "pass": false,
+    "skipped": "scenario is not defined for replay mode",
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "exit_code": 0,
+    "duration_ms": 0,
+    "model_calls": 0,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "",
+    "guard_paths": 0
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "UserPromptSubmit hook-context",
+    "exit_code": 0,
+    "duration_ms": 309,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14,
+      "cost_usd": 0.000546
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "UserPromptSubmit hook-context",
+    "exit_code": 0,
+    "duration_ms": 412,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "sessionStart hook-context --format copilot",
+    "exit_code": 0,
+    "duration_ms": 3663,
+    "model_calls": 2,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "note": "expected: no pointer (no hook adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 1169,
+    "model_calls": 3,
+    "host_usage": {
+      "found": true,
+      "in": 205,
+      "out": 14,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "opencode: network-outbound remote:*:1234",
+      "opencode: network-outbound remote:*:11434",
+      "opencode: network-outbound remote:*:8000"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied opencode: network-outbound remote:*:1234",
+      "egress: the sandbox denied opencode: network-outbound remote:*:11434",
+      "egress: the sandbox denied opencode: network-outbound remote:*:8000"
+    ]
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "expected: no pointer (no hook adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 767,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 207,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "routing-pointer",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "note": "expected: no pointer (no hook adapter for this host on main)",
+    "exit_code": 0,
+    "duration_ms": 180,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "agy: network-outbound /private/var/run/mDNSResponder"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied agy: network-outbound /private/var/run/mDNSResponder"
+    ]
+  },
+  {
+    "scenario": "trace-image",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 722,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14,
+      "cost_usd": 0.000546
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-image",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 745,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-image",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "observed transformation: copilot drops the image (\"image input is unavailable for the current model\") for the mock model name",
+    "exit_code": 0,
+    "duration_ms": 3400,
+    "model_calls": 2,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-image",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "exit_code": 0,
+    "duration_ms": 1181,
+    "model_calls": 3,
+    "host_usage": {
+      "found": true,
+      "in": 205,
+      "out": 14,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "opencode: network-outbound remote:*:1234",
+      "opencode: network-outbound remote:*:11434",
+      "opencode: network-outbound remote:*:8000"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied opencode: network-outbound remote:*:1234",
+      "egress: the sandbox denied opencode: network-outbound remote:*:11434",
+      "egress: the sandbox denied opencode: network-outbound remote:*:8000"
+    ]
+  },
+  {
+    "scenario": "trace-image",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 1634,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 207,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-image",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "note": "observed transformation: agy read_file answers a PNG with a text line, no image reaches the model",
+    "exit_code": 0,
+    "duration_ms": 274,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "agy: network-outbound /private/var/run/mDNSResponder"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied agy: network-outbound /private/var/run/mDNSResponder"
+    ]
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 788,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14,
+      "cost_usd": 0.000546
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 970,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 5439,
+    "model_calls": 2,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "exit_code": 0,
+    "duration_ms": 1006,
+    "model_calls": 3,
+    "host_usage": {
+      "found": true,
+      "in": 205,
+      "out": 14,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "opencode: network-outbound remote:*:11434",
+      "opencode: network-outbound remote:*:8000"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied opencode: network-outbound remote:*:11434",
+      "egress: the sandbox denied opencode: network-outbound remote:*:8000"
+    ]
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 1462,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 207,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-parallel",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "exit_code": 0,
+    "duration_ms": 219,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "agy: network-outbound /private/var/run/mDNSResponder"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied agy: network-outbound /private/var/run/mDNSResponder"
+    ]
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 800,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 105,
+      "out": 7,
+      "cost_usd": 0.0013800000000000002
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "observed limit: codex exec 0.170.0 offers multi_agent_v1 but answers \"unsupported call\" (no subagent conversation)",
+    "exit_code": 0,
+    "duration_ms": 680,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 2566,
+    "model_calls": 4,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 1079,
+    "model_calls": 6,
+    "host_usage": {
+      "found": true,
+      "in": 311,
+      "out": 21,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 1615,
+    "model_calls": 10,
+    "host_usage": {
+      "found": true,
+      "in": 316,
+      "out": 21
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-subagent",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "note": "observed limit: agy 1.5.25 invoke_subagent needs a subagent the project defined (define_subagent); none is, so it reports not found",
+    "exit_code": 0,
+    "duration_ms": 208,
+    "model_calls": 2,
+    "host_usage": {
+      "found": true,
+      "in": 203,
+      "out": 14
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "claude",
+    "host_version": "2.1.337",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 838,
+    "model_calls": 4,
+    "host_usage": {
+      "found": true,
+      "in": 410,
+      "out": 28,
+      "cost_usd": 0.0011
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "codex",
+    "host_version": "0.170.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 837,
+    "model_calls": 4,
+    "host_usage": {
+      "found": true,
+      "in": 410,
+      "out": 28
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "copilot",
+    "host_version": "1.0.117",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 2488,
+    "model_calls": 4,
+    "host_usage": {
+      "found": false,
+      "in": 0,
+      "out": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "opencode",
+    "host_version": "2.3.0",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "exit_code": 0,
+    "duration_ms": 993,
+    "model_calls": 5,
+    "host_usage": {
+      "found": true,
+      "in": 414,
+      "out": 28,
+      "cost_usd": 0
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "opencode: network-outbound remote:*:1234",
+      "opencode: network-outbound remote:*:11434",
+      "opencode: network-outbound remote:*:8000"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied opencode: network-outbound remote:*:1234",
+      "egress: the sandbox denied opencode: network-outbound remote:*:11434",
+      "egress: the sandbox denied opencode: network-outbound remote:*:8000"
+    ]
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "grok",
+    "host_version": "1.0.104",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": true,
+    "exit_code": 0,
+    "duration_ms": 1400,
+    "model_calls": 7,
+    "host_usage": {
+      "found": true,
+      "in": 418,
+      "out": 28
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "guard_paths": 25
+  },
+  {
+    "scenario": "trace-tools",
+    "host": "agy",
+    "host_version": "1.5.25",
+    "host_status": "verified",
+    "mode": "replay",
+    "pass": false,
+    "exit_code": 0,
+    "duration_ms": 224,
+    "model_calls": 4,
+    "host_usage": {
+      "found": true,
+      "in": 410,
+      "out": 28
+    },
+    "egress_guard": "sandbox+proxy: sandbox-exec (macOS): network limited to the harness's loopback ports, DNS denied",
+    "egress_violations": [
+      "agy: network-outbound /private/var/run/mDNSResponder"
+    ],
+    "guard_paths": 25,
+    "failures": [
+      "egress: the sandbox denied agy: network-outbound /private/var/run/mDNSResponder"
+    ]
+  }
+]

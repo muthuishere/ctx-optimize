@@ -7,7 +7,7 @@ type TraceGapper interface{ TraceGaps() map[string]string }
 
 func (Claude) TraceGaps() map[string]string {
 	return map[string]string{
-		"network": "with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 it makes no non-model request",
+		"network": "with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 the egress guard caught no non-model request (none caught is not none made: detection is partial)",
 	}
 }
 
@@ -21,7 +21,7 @@ func (Codex) TraceGaps() map[string]string {
 func (Copilot) TraceGaps() map[string]string {
 	return map[string]string{
 		"cost":    "copilot --output-format json prints no usage or cost",
-		"network": "COPILOT_OFFLINE=true: no non-model request was made",
+		"network": "with COPILOT_OFFLINE=true the egress guard caught no non-model request (none caught is not none made: detection is partial)",
 		"image":   "copilot 1.0.117 sends no image block to a model it does not know supports vision (the mock model); the harness's own fixture is not counted",
 	}
 }

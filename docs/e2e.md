@@ -32,14 +32,21 @@ Exit 0 = everything selected passed or was skipped (a skip always says why), 1 =
 Per scenario (`e2e.scenario/v1`, JSON, `internal/ctxe2e/scenarios/`), per host (`host_expect` replaces `expect`):
 exit code and timeout; number of model requests; strict assertions on the i-th tool result the host sent back (min/max bytes, contains, not-contains, regex, equals, after normalising the temp root, UUIDs, timestamps and per-host volatile text); host-reported token usage consistent with the scripted usage; a cost ceiling; text that must (or must not) have reached the model (`request_contains`/`request_absent`, the routing pointer); named post-run checks (the audit log's rows).
 
-Always asserted by the engine: no request carried a credential other than the dummy key (the value is never printed or stored); the host never saw the caller's environment (an allowlist; secrets absent, asserted in the tests); the owner's real host configs were not changed during the run (tripwire: per host, the defaults and every directory its env vars name: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`/`OPENCODE_CONFIG`, `XDG_CONFIG_HOME`. Claude's settings, hooks and `~/.claude.json` are covered. That file is watched by its security keys only (hooks, MCP servers, env, permissions, per-project MCP/hooks/tools) because a live session rewrites the rest); in replay, no request without a fixture, no unconsumed fixture and **no egress attempt** (below); the host process group is killed at the timeout.
+Always asserted by the engine: no request carried a credential other than the dummy key (the value is never printed or stored); the host never saw the caller's environment (an allowlist; secrets absent, asserted in the tests); the owner's real host configs were not changed during the run (tripwire: per host, the defaults and every directory its env vars name: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`/`OPENCODE_CONFIG`, `XDG_CONFIG_HOME`. Claude's settings, hooks and `~/.claude.json` are covered. That file is watched by its security keys only (hooks, MCP servers, env, permissions, per-project MCP/hooks/tools) because a live session rewrites the rest); in replay, no request without a fixture, no unconsumed fixture, and on egress: **nothing got out; a logged attempt that is not declared fails the run** (an attempt the guard did not log passes; see below); the host process group is killed at the timeout.
 
 ## Egress guard (what it does, and what it does not)
 
 Every run gives the host a deny proxy in `HTTP(S)_PROXY`; `NO_PROXY` covers only loopback. On macOS the host also runs under `sandbox-exec` with a profile that denies all outbound network except the harness's own loopback ports (the model listener, the deny proxy, and a port the adapter chose for a server the host starts itself), and denies DNS (the `mDNSResponder` socket). The result says which guard ran (`egress_guard`).
 
 - **Blocking (macOS)**: total. A request that ignores the proxy, a raw dial to a foreign loopback listener and a DNS lookup all fail inside the host (measured with curl, nc, Go and the six real hosts).
-- **Detection**: the deny proxy lists every proxied attempt. The sandbox's denials are read back from the unified log (tagged per run, flushed with a canary). But macOS logs a denial only for some processes. Our Go test probe was blocked but never logged; curl, nc, python3, agy and opencode were logged. A host repeating the same probe across runs was logged in some runs and not others (4 of 12 opencode/agy cells, 2026-12-06). So an empty list does **not** prove that nothing was tried. It does prove that nothing got out.
+- **Detection** is partial, so only a *logged* attempt can fail a run.
+  - **Always logged:** a request through the proxy. The deny proxy lists every one, with its exact `host:port`.
+  - **Logged sometimes:** sandbox denials, read back from the unified log (tagged per run, flushed with a canary).
+    - Logged in one measurement (2026-12-06): curl (TCP, DNS), nc (TCP, UDP, loopback) and python3 (TCP, DNS).
+    - Logged in some runs and not others: the real hosts agy (Go) and opencode (bun). In 4 of 12 cells the same probe went unlogged.
+    - The review's own probes saw python, UDP and DNS attempts go unlogged.
+  - **Never logged in our measurements:** node and a Go test binary, for both TCP connects and DNS lookups.
+  - So treat every kind as possibly unlogged. An empty list does **not** prove that nothing was tried. It does mean nothing got out (on macOS).
 - **Strict replay fails on any of it**: an undeclared proxied attempt, an undeclared sandbox denial, a deny proxy that did not start, or a sandbox whose log could not be read.
 - **Known attempts** (`host.KnownEgress`, per adapter): a host's measured, blocked attempt may be declared with an exact destination, a reason and the host version range it was measured on. The cell then passes, says "N known attempt(s) blocked" and lists each one in the result (`egress_known`) and the trace (`net.egress.denied` with `e2e.egress.known` and the reason).
   - The match is by kind and exact target: `proxy host:port` or `loopback localhost:PORT`. Wildcards and port ranges are rejected.
@@ -49,10 +56,10 @@ Every run gives the host a deny proxy in `HTTP(S)_PROXY`; `NO_PROXY` covers only
     - an attempt that is not on the list;
     - a declaration for a version outside its range (stale: re-measure);
     - a declaration that this run's guard cannot block (e.g. a loopback entry with no sandbox: it would get through);
-    - a declaration that is not valid.
+    - a declaration that is not valid (this one fails in every mode, script included).
   - A declaration none of a host's runs saw in one invocation prints a warning, not a failure, because detection is partial.
 - **Linux and others**: no sandbox; the result says `proxy-only: ...`, which catches **proxy-respecting egress only**. `--no-egress-guard` turns both off and says so.
-- **What it caught on real hosts (2026-12-06)**:
+- **What it caught on real hosts (2026-12-06; result summaries in `e2e/results/ctx-e2e-2026-12-06.md`)**:
   - Codex 0.170.0 called ab.chatgpt.com, chatgpt.com, github.com and api.github.com. These are now quieted by `-c` feature overrides, and Codex passes.
   - The agy updater called a run.app host. `AGY_CLI_DISABLE_AUTO_UPDATE` turns it off; its log confirms it.
   - agy also resolves `aiplatform.googleapis.com` for a Vertex gRPC channel it opens at startup, and makes a non-loopback connect that the log reports only as a duplicate summary. Neither can be named exactly by the guard, and no switch for either was found, so **agy fails strict replay**.

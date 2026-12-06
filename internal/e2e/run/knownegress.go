@@ -19,13 +19,13 @@ type egressAttempt struct {
 //     because the proxy refused it or the sandbox denied it);
 //   - failures: an attempt not declared; a declaration whose version range does not cover the
 //     installed version (stale: re-measure); a declaration this run's guard cannot block (it
-//     would get through); a declaration that is not valid;
+//     would get through) (an invalid declaration is skipped here: declarationErrors fails it in
+//     every mode);
 //   - active: the declarations that apply to this version (for the "never seen" warning).
 func egressVerdict(hostName, version string, declared []host.KnownEgress, attempts []egressAttempt, haveProxy, haveSandbox bool, guard string) (known, failures, active []string) {
 	byKey := map[string]host.KnownEgress{}
 	for _, d := range declared {
-		if err := d.Validate(); err != nil {
-			failures = append(failures, "egress: "+hostName+": "+err.Error())
+		if d.Validate() != nil { // reported in every mode by declarationErrors
 			continue
 		}
 		if !d.Covers(version) {
@@ -54,6 +54,18 @@ func egressVerdict(hostName, version string, declared []host.KnownEgress, attemp
 	sort.Strings(known)
 	sort.Strings(active)
 	return known, failures, active
+}
+
+// declarationErrors fails a run in EVERY mode (not only strict replay) when an adapter's
+// known-egress declaration is not valid: a bad declaration is a code defect, not a run outcome.
+func declarationErrors(hostName string, declared []host.KnownEgress) []string {
+	var out []string
+	for _, d := range declared {
+		if err := d.Validate(); err != nil {
+			out = append(out, "egress: "+hostName+": "+err.Error())
+		}
+	}
+	return out
 }
 
 func orUnknown(v string) string {

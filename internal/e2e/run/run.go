@@ -378,6 +378,7 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	if opt.Mode == Replay { // strict replay: nothing reaches past the harness but what is declared AND blocked
 		res.Failures = append(res.Failures, egressFails...)
 	}
+	res.Failures = append(res.Failures, declarationErrors(ad.Name(), host.KnownEgressOf(ad))...) // every mode
 	res.GuardChanged = trip.Changed()
 
 	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)

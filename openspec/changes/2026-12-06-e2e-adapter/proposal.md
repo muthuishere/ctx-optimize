@@ -55,7 +55,7 @@ The other three (**devin, agy, grok**) get **capability detection only**: instal
 - Dummy credential only: the only credential value ever put in a child is the literal `fake-key-not-real`. The proxy logs header NAMES and one boolean (`cred_is_dummy`); it never stores or logs a header value. If a request arrives with a credential that is not the dummy, the run FAILS and the value is not printed.
 - Tripwire: before and after a run the engine hashes each adapter's real config paths (Claude settings, hooks and `~/.claude.json` by its security keys, `~/.codex/{config.toml,hooks.json,hooks}`, `~/.copilot/{hooks,config.json,mcp-config.json}`, `~/.config/opencode`, each also under the directory its env var names: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG`, `XDG_CONFIG_HOME`; `~/.karya/karya.json`, devin config) and fails the run if one changed. Same idea as `e2e/lib/guard.sh`, in Go and per adapter.
 - Timeouts: every host process runs in its own process group with a hard timeout (research gap G10: Claude does not bound a stalled stream by `API_TIMEOUT_MS`) and the whole group is killed on timeout or on cancellation; the temp root is removed unless `--keep`.
-- Real-host and interactive runs: only inside klark session `ctx-optimize-test` (`KLARK_SESSION` exported explicitly), never from `go test`.
+- Real-host and interactive runs: only inside klark session `ctx-optimize0test` (`KLARK_SESSION` exported explicitly), never from `go test`.
 - No licensed code is copied: the proxy and cassette are re-implemented from the owner's own PoC (`poc/rrproxy`) and from the design rules of VS Code CapiReplayProxy (MIT) and CodeSweep VCR (Apache-2.0), which are **design reuse only**, so no NOTICE entry is required. The agentproxy code (AGPL/commercial) was not read or copied (only the research companion's summary of it) and nothing couples to the production masking proxy.
 
 ### 6. ctx-optimize scenarios (outside the engine)
@@ -80,13 +80,13 @@ Both run against the simulator (script mode) and replay from a committed tape (r
 
 ## CI plan
 - Every PR (`task ci`, hermetic, no host binary needed): vet, gofmt, `go test ./...` including `internal/e2e/...` with a **fake host** (a re-exec of the test binary that speaks both wires) so the whole runner, proxy, tape, faults, tripwire and assertions are exercised with no real CLI; the import-direction test; the main-binary-size guard (`go list -deps`).
-- `task e2e-hosts` (new name; `task e2e` is already defined twice in Taskfile.yml, research gap G9, left alone): real hosts, replay mode from committed tapes, **`$0`**, a few seconds per host. Runs in the klark `ctx-optimize-test` session locally; on a CI runner only where the host binaries are installed and pinned (`claude install <ver>`, `npm i -g @openai/codex@<ver>`, `npm i -g @github/copilot@<ver>`; OpenCode pin method unchecked) with the macOS/Linux matrix. Nightly, not per PR, until the pins are verified on a runner.
+- `task e2e-hosts` (new name; `task e2e` is already defined twice in Taskfile.yml, research gap G9, left alone): real hosts, replay mode from committed tapes, **`$0`**, a few seconds per host. Runs in the klark `ctx-optimize0test` session locally; on a CI runner only where the host binaries are installed and pinned (`claude install <ver>`, `npm i -g @openai/codex@<ver>`, `npm i -g @github/copilot@<ver>`; OpenCode pin method unchecked) with the macOS/Linux matrix. Nightly, not per PR, until the pins are verified on a runner.
 - Drift alarm: a nightly script-mode run re-records each host's request projection and diffs against the committed tape; a diff means the host changed shape.
 - Real-model smoke stays in `e2e/*` (Claude haiku, Devin free plan) before a release.
 
 ## Verification
 Hermetic Go tests (stdlib, `t.TempDir`, no network beyond loopback): tape round trip and scrub (a credential-shaped string is never stored; request headers never stored); wire projection for both protocols; simulator turn logic and schema-driven tool resolution; proxy replay strictness (miss -> 599 + failure, unconsumed -> failure, strict tool-result mismatch -> failure); every fault kind observed by a plain HTTP client; deny-all CONNECT listener records and refuses; isolation (env allowlist, secrets-name scan, tripwire detects a changed file); runner timeout kills a process group (a child that sleeps); import-direction and main-binary tests; scenarios parse and validate. A full fake-host run covers the happy path in script, record and replay.
-Real-host runs (klark `ctx-optimize-test`, isolated temp HOME, dummy key): the four verified hosts x the two scenarios in script and replay, plus one fault cell per host where the PoC proved it. Capability matrix: a run of `ctx-e2e hosts` on this machine.
+Real-host runs (klark `ctx-optimize0test`, isolated temp HOME, dummy key): the four verified hosts x the two scenarios in script and replay, plus one fault cell per host where the PoC proved it. Capability matrix: a run of `ctx-e2e hosts` on this machine.
 
 ## Limits (stated)
 - "Dummy key" is proven by the request log on a Mac that also has real logins; no clean container was tried.
@@ -331,7 +331,7 @@ Findings the trace surfaced:
    - Observed-only, failing if marked inferred: anything from native, hook or audit, and the wire's requests, responses, calls, deliveries, images and HTTP, plus the harness's process, fixture and denial events.
 6. **The env test asserts.** The fake host prints its environment names and any value carrying the caller's secrets into `host.stdout`. The test fails if `MY_SECRET_TOKEN` is among the names, if a "should-not-leak" value appears anywhere, or if `HOME` is outside the run root.
 
-**Real hosts under the guard** (klark session ctx-optimize0test, macOS sandbox + proxy, dummy keys, $0):
+**Real hosts under the guard** (klark session ctx-optimize0test, macOS sandbox + proxy, dummy keys, $0; result summaries: `e2e/results/ctx-e2e-2026-12-06.md`):
 
 - **Strict replay: 28 of 36 cells pass.** Claude, Codex, Copilot and Grok pass 6 of 6.
 - **The 8 failures are true positives**, egress the guard caught and blocked:
@@ -363,7 +363,7 @@ Decision: declare a host's measured, blocked attempts narrowly instead of leavin
     - an undeclared attempt;
     - a declaration whose range does not cover the installed version (including an unknown version);
     - a declaration of a kind this run's guard cannot block (loopback without the sandbox, proxy without the deny proxy), because it would get through;
-    - an invalid declaration.
+    - an invalid declaration. This one fails in EVERY mode, script included, because a bad declaration is a code defect, not a run outcome.
   - **Warn** (stderr; not a failure): a declaration that applied to a host's runs in one invocation but none of them saw it.
 - **Where it shows**:
   - `egress_known`, `egress_summary` ("N known attempt(s) blocked") and `egress_declared` in the result;
@@ -373,7 +373,7 @@ Decision: declare a host's measured, blocked attempts narrowly instead of leavin
 - **Not declarable, so it fails**: AGY 1.5.25. It makes a DNS lookup (`aiplatform.googleapis.com` per its own gRPC log; the guard sees no name), plus a non-loopback connect that this run's log only summarised as a duplicate.
 - **Also fixed: the tripwire.** A hermetic run test tripped on the real `~/.claude.json`, because a live session had opened a new directory and added a project entry with empty defaults (`allowedTools: []`, `mcpServers: {}`). Empty values (null, "", false, [], {}) no longer count; a non-empty hook or MCP server still trips it, as tested.
 
-**Strict replay re-run** (klark session ctx-optimize0test, sandbox+proxy, dummy keys, $0):
+**Strict replay re-run** (klark session ctx-optimize0test, sandbox+proxy, dummy keys, $0; `e2e/results/ctx-e2e-2026-12-06-replay-strict-1f24c06.json`):
 - **30 of 36 cells pass.** Claude, Codex, Copilot, Grok and OpenCode pass 6 of 6.
 - OpenCode listed "3 known attempt(s) blocked" in 2 cells and nothing in the other 4 (partial detection). Every declaration was seen at least once, so no warning was printed.
 - AGY fails 6 of 6 with `dns (name not visible)` and `remote (not logged)`.

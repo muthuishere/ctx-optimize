@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -41,6 +42,22 @@ func TestEgressVerdictFailures(t *testing.T) {
 	_, fails, _ := egressVerdict("opencode", "2.4.0", []host.KnownEgress{ollama}, []egressAttempt{{Key: "loopback localhost:11434", Show: "seen"}}, true, true, "")
 	if len(fails) != 2 {
 		t.Fatalf("want stale + undeclared, got %v", fails)
+	}
+}
+
+type badDeclAdapter struct{ fakeAdapter }
+
+func (badDeclAdapter) KnownEgress() []host.KnownEgress {
+	return []host.KnownEgress{{Kind: host.EgressLoopback, Target: "localhost:*", Reason: "wildcard", MinVersion: "0", MaxVersion: "99"}}
+}
+
+func TestInvalidDeclarationFailsScriptModeToo(t *testing.T) {
+	if len(declarationErrors("x", badDeclAdapter{}.KnownEgress())) != 1 {
+		t.Fatal("an invalid declaration was not reported")
+	}
+	r := RunOne(context.Background(), scen(t, bigShell), badDeclAdapter{fakeAdapter{wire: "anthropic"}}, opts(t))
+	if r.Pass || !hasFail(r, "no wildcards") {
+		t.Fatalf("script mode with an invalid declaration: pass=%v failures=%v", r.Pass, r.Failures)
 	}
 }
 
