@@ -3,6 +3,7 @@ package delegatehost
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,7 +24,8 @@ type DevinAdapter struct {
 	StateDir       string // default: $CTX_OPTIMIZE_STATE_DIR or ~/ctxoptimize
 	SkipCLIDiscov  bool   // true in unit tests to avoid shelling out to `devin models`
 
-	modelsFn func() ([]ModelOption, error) // test seam: replaces DiscoverModels in the default-model pick
+	modelsFn func() ([]ModelOption, error)           // test seam: replaces DiscoverModels in the default-model pick
+	doctorFn func() (status, detail string, ok bool) // test seam: replaces `devin doctor --json`
 }
 
 func NewDevinAdapter() (*DevinAdapter, error) {
@@ -162,6 +164,123 @@ func (d *DevinAdapter) autoSubagentModel() (model, note string) {
 		return "", "warning: no recommended Devin model found for this account; the workers have no pinned model (pass --subagent-model <id>, see: ctx-optimize delegate devin models)"
 	}
 	return best, ""
+}
+
+// planSubagentModel decides and applies agent.subagent_model (ADR 2026-12-06-devin-routing-shunt;
+// verified live: a model-less custom subagent fails on a plan whose router finds no provider, and works
+// once agent.subagent_model is set). Rules: an explicit choice (--subagent-model) is written; a value the
+// user set themselves is never touched; a value we set earlier stays; otherwise the discovered pick
+// (auto) is written. The previous value is kept in the ledger so off restores it. Returns the model the
+// role files should pin ("" when the user's own value stays and applies on its own).
+func (d *DevinAdapter) planSubagentModel(devinCfg map[string]any, ledger *StateLedger, cfg HostConfig, auto string, rep *ChangeReport) string {
+	ag, _ := devinCfg["agent"].(map[string]any)
+	if ag == nil {
+		ag = map[string]any{}
+	}
+	cur, _ := ag["subagent_model"].(string)
+	managed := ledger.SubagentModelBackup != nil
+	want := ""
+	switch {
+	case cfg.SubagentModel != "":
+		want = cfg.SubagentModel
+	case managed:
+		want = cur // ours from an earlier run: keep unless the user changed it
+		if want == "" {
+			want = auto
+		}
+	case cur != "":
+		return "" // the user's own pick: leave it, write no model line
+	default:
+		want = auto
+	}
+	if want == "" {
+		return ""
+	}
+	if !managed {
+		bk := EnvBackup{Existed: cur != ""}
+		if cur != "" {
+			bk.Value = cur
+		}
+		ledger.SubagentModelBackup = &bk
+	}
+	ledger.SubagentModelSet = want
+	if cur != want {
+		ag["subagent_model"] = want
+		devinCfg["agent"] = ag
+		rep.Changed = true
+		rep.Actions = append(rep.Actions, ChangeAction{Target: d.configPath(), Op: "update",
+			Summary: fmt.Sprintf("set agent.subagent_model=%q (Devin's custom subagents are experimental; off restores the previous value)", want)})
+	}
+	return want
+}
+
+// restoreSubagentModel puts agent.subagent_model back, but only while it still holds what we set.
+func (d *DevinAdapter) restoreSubagentModel(devinCfg map[string]any, ledger *StateLedger, rep *ChangeReport) {
+	bk := ledger.SubagentModelBackup
+	if bk == nil {
+		return
+	}
+	ag, _ := devinCfg["agent"].(map[string]any)
+	if ag != nil {
+		cur, had := ag["subagent_model"].(string)
+		switch {
+		case had && cur == ledger.SubagentModelSet && bk.Existed:
+			ag["subagent_model"] = bk.Value
+			rep.Changed = true
+			rep.Actions = append(rep.Actions, ChangeAction{Target: d.configPath(), Op: "update", Summary: fmt.Sprintf("restore agent.subagent_model=%q", bk.Value)})
+		case had && cur == ledger.SubagentModelSet:
+			delete(ag, "subagent_model")
+			rep.Changed = true
+			rep.Actions = append(rep.Actions, ChangeAction{Target: d.configPath(), Op: "delete", Summary: "remove agent.subagent_model"})
+		case had:
+			rep.Actions = append(rep.Actions, ChangeAction{Target: d.configPath(), Op: "noop", Summary: fmt.Sprintf("agent.subagent_model=%q was changed since ctx-optimize set it: left as is", cur)})
+		}
+		if len(ag) == 0 {
+			delete(devinCfg, "agent")
+		}
+	}
+	ledger.SubagentModelBackup, ledger.SubagentModelSet = nil, ""
+}
+
+// doctorCheck runs `devin doctor --json` against THIS config dir and returns the "custom subagent
+// profiles" check (status, detail). ok=false when devin is not runnable.
+func (d *DevinAdapter) doctorCheck() (status, detail string, ok bool) {
+	if d.doctorFn != nil {
+		return d.doctorFn()
+	}
+	if d.SkipCLIDiscov {
+		return "", "", false
+	}
+	path, err := exec.LookPath("devin")
+	if err != nil {
+		return "", "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "doctor", "--json")
+	if filepath.Base(d.DevinConfigDir) == "devin" {
+		cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+filepath.Dir(d.DevinConfigDir))
+	}
+	out, err := cmd.Output()
+	if err != nil && len(out) == 0 {
+		return "", "", false
+	}
+	var doc struct {
+		Checks []struct {
+			Check  string `json:"check"`
+			Status string `json:"status"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
+	}
+	if json.Unmarshal(out, &doc) != nil {
+		return "", "", false
+	}
+	for _, c := range doc.Checks {
+		if strings.Contains(strings.ToLower(c.Check), "subagent") {
+			return c.Status, c.Detail, true
+		}
+	}
+	return "", "", false
 }
 
 // needsAuto: does any enabled role end up with no model of the user's choosing?
@@ -432,7 +551,14 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 		ledger.HookInstalled = false
 	}
 
-	// 3. Managed worker files (ADR 2026-12-06-devin-routing-shunt): agents/ctx-*.md, user level only.
+	// 3. Managed worker files (ADR 2026-12-06-devin-routing-shunt): agents/ctx-*.md, user level only,
+	// plus agent.subagent_model (ledger-backed). Devin custom subagents are EXPERIMENTAL (Devin docs).
+	subagentsOff := false
+	if v, ok := devinCfg["subagents_enabled"].(bool); ok && !v {
+		subagentsOff = true
+		rep.Actions = append(rep.Actions, ChangeAction{Target: d.configPath(), Op: "noop",
+			Summary: "warning: subagents_enabled is false in Devin's config, so Devin's custom subagents (experimental) are off: no worker files written and agent.subagent_model left alone. Set it to true (or remove it) and run delegate devin on again."})
+	}
 	roleNames := make([]string, 0, len(cfg.Roles))
 	for name := range cfg.Roles {
 		roleNames = append(roleNames, name)
@@ -441,6 +567,10 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 	plannedWrites := map[string][]byte{}
 	var plannedDeletes, nextAgents []string
 	agentChanged := false
+	if subagentsOff {
+		cfg.InstallAgents = false
+		ledger.ManagedAgents = append([]string(nil), ledger.ManagedAgents...) // untouched: "report it and change nothing"
+	}
 	if cfg.InstallAgents {
 		auto := ""
 		if needsAuto(cfg) {
@@ -449,6 +579,9 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 			if note != "" {
 				rep.Actions = append(rep.Actions, ChangeAction{Target: d.agentsDir(), Op: "noop", Summary: note})
 			}
+		}
+		if m := d.planSubagentModel(devinCfg, &ledger, cfg, auto, &rep); m != "" {
+			auto = m
 		}
 		for _, name := range roleNames {
 			rc := cfg.Roles[name]
@@ -476,23 +609,29 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 				if !bytes.Equal(existing, want) {
 					plannedWrites[path] = want
 					agentChanged = true
-					rep.Actions = append(rep.Actions, ChangeAction{Target: path, Op: "update", Summary: fmt.Sprintf("update agent %s (model=%s)", name, shown)})
+					rep.Actions = append(rep.Actions, ChangeAction{Target: path, Op: "update", Summary: fmt.Sprintf("update agent %s (model=%s) [experimental: Devin custom subagent]", name, shown)})
 				}
 			case os.IsNotExist(err):
 				plannedWrites[path] = want
 				agentChanged = true
-				rep.Actions = append(rep.Actions, ChangeAction{Target: path, Op: "create", Summary: fmt.Sprintf("create agent %s (model=%s)", name, shown)})
+				rep.Actions = append(rep.Actions, ChangeAction{Target: path, Op: "create", Summary: fmt.Sprintf("create agent %s (model=%s) [experimental: Devin custom subagent]", name, shown)})
 			default:
 				return rep, err
 			}
 			nextAgents = append(nextAgents, name)
 		}
 	}
+	if !cfg.InstallAgents && !subagentsOff {
+		d.restoreSubagentModel(devinCfg, &ledger, &rep)
+	}
 	keep := map[string]bool{}
 	for _, n := range nextAgents {
 		keep[n] = true
 	}
 	for _, old := range ledger.ManagedAgents {
+		if subagentsOff {
+			break
+		}
 		if !keep[old] {
 			if p := d.agentPath(old); isManagedFile(p) {
 				plannedDeletes = append(plannedDeletes, p)
@@ -501,7 +640,9 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 			}
 		}
 	}
-	ledger.ManagedAgents = nextAgents
+	if !subagentsOff {
+		ledger.ManagedAgents = nextAgents
+	}
 	if agentChanged {
 		rep.Changed = true
 	}
@@ -533,7 +674,29 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 			return rep, err
 		}
 	}
-	return rep, saveLedger(d.ledgerPath(), ledger)
+	if err := saveLedger(d.ledgerPath(), ledger); err != nil {
+		return rep, err
+	}
+	if agentChanged && cfg.InstallAgents {
+		// Verify what Devin itself loaded (devin doctor --json reports loaded custom profiles and parse errors).
+		if status, detail, ok := d.doctorCheck(); ok {
+			missing := ""
+			for _, n := range nextAgents {
+				if !strings.Contains(detail, n) {
+					missing += " " + n
+				}
+			}
+			switch {
+			case status != "pass":
+				rep.Actions = append(rep.Actions, ChangeAction{Target: d.agentsDir(), Op: "noop", Summary: fmt.Sprintf("warning: devin doctor reports the custom subagent profiles as %q: %s", status, detail)})
+			case missing != "":
+				rep.Actions = append(rep.Actions, ChangeAction{Target: d.agentsDir(), Op: "noop", Summary: fmt.Sprintf("warning: devin doctor does not list these profiles yet:%s (%s)", missing, detail)})
+			default:
+				rep.Actions = append(rep.Actions, ChangeAction{Target: d.agentsDir(), Op: "noop", Summary: "verified with devin doctor --json: " + detail})
+			}
+		}
+	}
+	return rep, nil
 }
 
 func (d *DevinAdapter) Remove(dryRun bool) (ChangeReport, error) {
@@ -574,6 +737,9 @@ func (d *DevinAdapter) Remove(dryRun bool) (ChangeReport, error) {
 				}
 			}
 		}
+	}
+	if exists {
+		d.restoreSubagentModel(devinCfg, &ledger, &rep)
 	}
 	if exists && removeSessionStartHook(devinCfg, ClaudeHookEvent, DevinRoutingHookCmd) {
 		rep.Changed = true
@@ -650,6 +816,9 @@ func (d *DevinAdapter) Status() (HostStatus, error) {
 		st.HookInstalled = hasHook(devinCfg, ClaudeHookEvent, DevinRoutingHookCmd)
 	}
 	st.ManagedAgents, st.UserAgents = []string{}, []string{}
+	if v, ok := devinCfgForStatus(d); ok {
+		st.Extra["subagent_model"] = v
+	}
 	models := map[string]int{}
 	if ents, err := os.ReadDir(d.agentsDir()); err == nil {
 		for _, e := range ents {
@@ -674,6 +843,14 @@ func (d *DevinAdapter) Status() (HostStatus, error) {
 	for m, n := range models {
 		if n > best || (n == best && m < st.SubagentModel) {
 			st.SubagentModel, best = m, n
+		}
+	}
+	if len(st.ManagedAgents) > 0 {
+		st.Warnings = append(st.Warnings, "note: Devin custom subagents are experimental (Devin docs); the worker files and agent.subagent_model are ctx-optimize-managed")
+	}
+	if m, _, err := readSettingsMap(d.configPath()); err == nil {
+		if v, ok := m["subagents_enabled"].(bool); ok && !v {
+			st.Warnings = append(st.Warnings, "subagents_enabled is false in Devin's config: custom subagents are off")
 		}
 	}
 	if saved, ok, err := LoadSavedHostConfig(d.StateDir, "devin"); err == nil && ok {
@@ -721,4 +898,14 @@ func parseDevinCostAndTier(line string) (string, string) {
 		}
 	}
 	return bracket, ""
+}
+
+func devinCfgForStatus(d *DevinAdapter) (string, bool) {
+	m, exists, err := readSettingsMap(d.configPath())
+	if err != nil || !exists {
+		return "", false
+	}
+	ag, _ := m["agent"].(map[string]any)
+	v, _ := ag["subagent_model"].(string)
+	return v, v != ""
 }

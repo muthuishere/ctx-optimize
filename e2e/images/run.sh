@@ -77,7 +77,7 @@ start_agent() { # $1 pane $2 host $3 session-id-or-cfgcopy
     # exactly this, swallowed by a >/dev/null). Retry the start until it is accepted. The agent name is unique per start: a fixed "a" collides
     # (agent_name_taken) with any other test run in the same klark session.
     local o j; for j in $(seq 1 20); do
-      o=$(k agent start "img$$-$RANDOM" --kind devin --pane "$P" -- --config "$3" --permission-mode dangerous 2>&1); echo "$o" >> "$WORK/k.log"
+      o=$(k agent start "img$$-$RANDOM" --kind devin --pane "$P" -- --config "$3" ${DEVIN_MODEL:+--model "$DEVIN_MODEL"} --permission-mode dangerous 2>&1); echo "$o" >> "$WORK/k.log"
       echo "$o" | grep -q 'agent_pane_busy' || break; sleep 3
     done
   fi

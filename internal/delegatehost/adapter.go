@@ -254,6 +254,10 @@ type StateLedger struct {
 	AdvisorBackup *EnvBackup           `json:"advisor_backup,omitempty"`
 	ManagedAgents []string             `json:"managed_agents,omitempty"`
 	HookInstalled bool                 `json:"hook_installed"`
+	// Devin only: the agent.subagent_model value that existed before ctx-optimize set it, and what it set,
+	// so off restores the old value but never overwrites a value the user changed since.
+	SubagentModelBackup *EnvBackup `json:"subagent_model_backup,omitempty"`
+	SubagentModelSet    string     `json:"subagent_model_set,omitempty"`
 }
 
 func loadLedger(path string) (StateLedger, bool, error) {

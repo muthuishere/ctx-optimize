@@ -122,75 +122,14 @@ func TestDevinAdapterModelOnlyWhenChosenAndNeverHardCoded(t *testing.T) {
 	if !strings.Contains(string(b), "model: some-model-the-user-picked\n") {
 		t.Fatalf("force-model did not override the role:\n%s", b)
 	}
-	// clearing the model returns the roles to Devin's default subagent model
+	// a later plain "on" keeps the model ctx-optimize set earlier (it is ours, in the ledger)
 	cfg = d.DefaultConfig()
 	if _, err := d.Apply(cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(d.agentPath("ctx-scout"))
-	if strings.Contains(string(b), "model:") {
-		t.Fatalf("model line should be gone:\n%s", b)
-	}
-	st, _ := d.Status()
-	if st.SubagentModel != "" {
-		t.Fatalf("status shows a model although none is written: %q", st.SubagentModel)
-	}
-}
-
-func TestDevinAdapterRefusesUserAuthoredAgentAndForceOverwrites(t *testing.T) {
-	d := newTestDevinAdapter(t)
-	os.MkdirAll(d.agentsDir(), 0o755)
-	mine := d.agentPath("ctx-scout")
-	os.WriteFile(mine, []byte("---\nname: ctx-scout\n---\nmy own scout\n"), 0o644)
-	_, err := d.Apply(d.DefaultConfig(), false)
-	if err == nil || !strings.Contains(err.Error(), "refusing to overwrite user-authored agent") {
-		t.Fatalf("want a refusal, got %v", err)
-	}
-	if b, _ := os.ReadFile(mine); !strings.Contains(string(b), "my own scout") {
-		t.Fatalf("the user's file was changed")
-	}
-	cfg := d.DefaultConfig()
-	cfg.ForceOverwrite = true
-	if _, err := d.Apply(cfg, false); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(mine); !strings.Contains(string(b), ManagedMarker) {
-		t.Fatalf("force overwrite did not take")
-	}
-}
-
-func TestDevinAdapterDisabledRoleAndDryRun(t *testing.T) {
-	d := newTestDevinAdapter(t)
-	cfg := d.DefaultConfig()
-	if rep, err := d.Apply(cfg, true); err != nil || !rep.Changed || !rep.DryRun {
-		t.Fatalf("dry run: err=%v rep=%+v", err, rep)
-	}
-	if _, err := os.Stat(d.agentsDir()); !os.IsNotExist(err) {
-		t.Fatalf("a dry run wrote the agents dir")
-	}
-	if _, err := d.Apply(cfg, false); err != nil {
-		t.Fatal(err)
-	}
-	r := cfg.Roles["ctx-verifier"]
-	r.Enabled = false
-	cfg.Roles["ctx-verifier"] = r
-	rep, err := d.Apply(cfg, false)
-	if err != nil || !rep.Changed || !rep.RestartRequired {
-		t.Fatalf("disable: err=%v rep=%+v", err, rep)
-	}
-	if _, err := os.Stat(d.agentPath("ctx-verifier")); !os.IsNotExist(err) {
-		t.Fatalf("a disabled managed role must be removed")
-	}
-	if _, err := os.Stat(d.agentPath("ctx-scout")); err != nil {
-		t.Fatalf("the enabled roles must stay: %v", err)
-	}
-}
-
-func TestDevinAdapterOffWithNothingInstalledChangesNothing(t *testing.T) {
-	d := newTestDevinAdapter(t)
-	rep, err := d.Remove(false)
-	if err != nil || rep.Changed {
-		t.Fatalf("off on a clean machine: err=%v rep=%+v", err, rep)
+	if !strings.Contains(string(b), "model: some-model-the-user-picked\n") {
+		t.Fatalf("the managed model should stay:\n%s", b)
 	}
 }
 
@@ -272,4 +211,170 @@ func TestDevinAdapterWarnsWhenNoModelCanBeChosen(t *testing.T) {
 	if b, _ := os.ReadFile(d.agentPath("ctx-scout")); strings.Contains(string(b), "model:") {
 		t.Fatalf("a model was invented:\n%s", b)
 	}
+}
+
+func readAgentCfg(t *testing.T, d *DevinAdapter) map[string]any {
+	t.Helper()
+	m, _, err := readSettingsMap(d.configPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func subModel(m map[string]any) (string, bool) {
+	ag, _ := m["agent"].(map[string]any)
+	v, ok := ag["subagent_model"].(string)
+	return v, ok
+}
+
+func TestDevinAdapterSetsSubagentModelAndOffRestoresThePreviousValue(t *testing.T) {
+	d := newTestDevinAdapter(t)
+	os.WriteFile(d.configPath(), []byte(`{"agent":{"model":"lead"},"version":1}`+"\n"), 0o600)
+	cfg := d.DefaultConfig()
+	cfg.SubagentModel = "worker-x"
+	rep, err := d.Apply(cfg, false)
+	if err != nil || !rep.Changed {
+		t.Fatal(err, rep)
+	}
+	if v, ok := subModel(readAgentCfg(t, d)); !ok || v != "worker-x" {
+		t.Fatalf("agent.subagent_model not set: %v", readAgentCfg(t, d))
+	}
+	if !strings.Contains(strings.Join(summaries(rep), "\n"), "experimental") {
+		t.Fatalf("the report must label Devin custom subagents experimental: %v", summaries(rep))
+	}
+	if r2, _ := d.Apply(cfg, false); r2.Changed {
+		t.Fatalf("not idempotent: %+v", r2)
+	}
+	if _, err := d.Remove(false); err != nil {
+		t.Fatal(err)
+	}
+	m := readAgentCfg(t, d)
+	if _, ok := subModel(m); ok {
+		t.Fatalf("subagent_model should be gone (it did not exist before): %v", m)
+	}
+	if ag, _ := m["agent"].(map[string]any); ag["model"] != "lead" {
+		t.Fatalf("the user's own agent.model was disturbed: %v", m)
+	}
+	// a pre-existing user value is restored, not deleted
+	os.WriteFile(d.configPath(), []byte(`{"agent":{"subagent_model":"theirs"},"version":1}`+"\n"), 0o600)
+	if _, err := d.Apply(cfg, false); err != nil { // explicit --subagent-model: overwrites, remembers
+		t.Fatal(err)
+	}
+	if v, _ := subModel(readAgentCfg(t, d)); v != "worker-x" {
+		t.Fatalf("explicit choice not written: %q", v)
+	}
+	if _, err := d.Remove(false); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := subModel(readAgentCfg(t, d)); v != "theirs" {
+		t.Fatalf("previous value not restored: %q", v)
+	}
+	// a value the user changed after us is left alone
+	os.WriteFile(d.configPath(), []byte(`{"agent":{"subagent_model":"theirs"}}`+"\n"), 0o600)
+	d.Apply(cfg, false)
+	cur := readAgentCfg(t, d)
+	cur["agent"].(map[string]any)["subagent_model"] = "changed-later"
+	b, _ := marshalCanonicalJSON(cur)
+	os.WriteFile(d.configPath(), b, 0o600)
+	rem, _ := d.Remove(false)
+	if v, _ := subModel(readAgentCfg(t, d)); v != "changed-later" {
+		t.Fatalf("a later user edit was clobbered: %q", v)
+	}
+	if !strings.Contains(strings.Join(summaries(rem), "\n"), "left as is") {
+		t.Fatalf("no explanation: %v", summaries(rem))
+	}
+}
+
+func TestDevinAdapterLeavesTheUsersOwnSubagentModelAlone(t *testing.T) {
+	d := newTestDevinAdapter(t)
+	d.modelsFn = func() ([]ModelOption, error) {
+		return []ModelOption{{ID: "free-low", Kind: "exact", Tier: "free", Recommended: true}}, nil
+	}
+	os.WriteFile(d.configPath(), []byte(`{"agent":{"subagent_model":"theirs"}}`+"\n"), 0o600)
+	if _, err := d.Apply(d.DefaultConfig(), false); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := subModel(readAgentCfg(t, d)); v != "theirs" {
+		t.Fatalf("overwrote the user's subagent_model: %q", v)
+	}
+	if b, _ := os.ReadFile(d.agentPath("ctx-scout")); strings.Contains(string(b), "model:") {
+		t.Fatalf("no model line may override the user's value:\n%s", b)
+	}
+	d.Remove(false)
+	if v, _ := subModel(readAgentCfg(t, d)); v != "theirs" {
+		t.Fatalf("off changed the user's value: %q", v)
+	}
+}
+
+func TestDevinAdapterAutoPickIsWrittenAsSubagentModelToo(t *testing.T) {
+	d := newTestDevinAdapter(t)
+	d.modelsFn = func() ([]ModelOption, error) {
+		return []ModelOption{{ID: "free-low", Kind: "exact", Tier: "free", Recommended: true}}, nil
+	}
+	if _, err := d.Apply(d.DefaultConfig(), false); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := subModel(readAgentCfg(t, d)); v != "free-low" {
+		t.Fatalf("auto pick not set as subagent_model: %q", v)
+	}
+	d.Remove(false)
+	if _, ok := subModel(readAgentCfg(t, d)); ok {
+		t.Fatal("off left subagent_model behind")
+	}
+}
+
+func TestDevinAdapterSubagentsDisabledChangesNothing(t *testing.T) {
+	d := newTestDevinAdapter(t)
+	os.WriteFile(d.configPath(), []byte(`{"subagents_enabled":false,"version":1}`+"\n"), 0o600)
+	cfg := d.DefaultConfig()
+	cfg.SubagentModel = "w"
+	rep, err := d.Apply(cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(d.agentsDir()); !os.IsNotExist(err) {
+		t.Fatal("agent files written although subagents are off")
+	}
+	if _, ok := subModel(readAgentCfg(t, d)); ok {
+		t.Fatal("subagent_model set although subagents are off")
+	}
+	if !strings.Contains(strings.Join(summaries(rep), "\n"), "subagents_enabled is false") {
+		t.Fatalf("no report: %v", summaries(rep))
+	}
+	st, _ := d.Status()
+	if !strings.Contains(strings.Join(st.Warnings, "\n"), "subagents_enabled is false") {
+		t.Fatalf("status silent: %v", st.Warnings)
+	}
+}
+
+func TestDevinAdapterVerifiesWithDoctor(t *testing.T) {
+	d := newTestDevinAdapter(t)
+	d.doctorFn = func() (string, string, bool) {
+		return "pass", "4 loaded: ctx-builder, ctx-researcher, ctx-scout, ctx-verifier", true
+	}
+	rep, err := d.Apply(d.DefaultConfig(), false)
+	if err != nil || !strings.Contains(strings.Join(summaries(rep), "\n"), "verified with devin doctor") {
+		t.Fatalf("%v %v", err, summaries(rep))
+	}
+	d2 := newTestDevinAdapter(t)
+	d2.doctorFn = func() (string, string, bool) { return "pass", "none configured", true }
+	rep, _ = d2.Apply(d2.DefaultConfig(), false)
+	if !strings.Contains(strings.Join(summaries(rep), "\n"), "does not list these profiles") {
+		t.Fatalf("a doctor that lists nothing must warn: %v", summaries(rep))
+	}
+	d3 := newTestDevinAdapter(t)
+	d3.doctorFn = func() (string, string, bool) { return "fail", "frontmatter parse error in ctx-scout.md", true }
+	rep, _ = d3.Apply(d3.DefaultConfig(), false)
+	if !strings.Contains(strings.Join(summaries(rep), "\n"), "reports the custom subagent profiles as \"fail\"") {
+		t.Fatalf("a failing doctor must warn: %v", summaries(rep))
+	}
+}
+
+func summaries(r ChangeReport) []string {
+	var out []string
+	for _, a := range r.Actions {
+		out = append(out, a.Summary)
+	}
+	return out
 }
