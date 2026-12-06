@@ -164,6 +164,67 @@ type CompressConfig struct {
 	Smart             *CompressSmart `json:"smart,omitempty"`                // smart preview opt-outs (ADR 51); absent or true = on
 }
 
+// UnmarshalJSON reads image_gray tolerantly. An older dashboard saved it as a
+// JSON boolean (and the strict decode then failed the whole config, so every
+// hook silently ignored all settings). A boolean is read as the dashboard meant
+// it: true = the default grayscale menu, false = none. Any other shape is ignored.
+func (c *CompressConfig) UnmarshalJSON(b []byte) error {
+	type plain CompressConfig
+	aux := struct {
+		*plain
+		ImageGray json.RawMessage `json:"image_gray"`
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	c.ImageGray = ""
+	if len(aux.ImageGray) == 0 {
+		return nil
+	}
+	var s string
+	if json.Unmarshal(aux.ImageGray, &s) == nil {
+		c.ImageGray = s
+		return nil
+	}
+	var on bool
+	if json.Unmarshal(aux.ImageGray, &on) == nil && on {
+		c.ImageGray = DefaultImageGray
+	}
+	return nil
+}
+
+// DefaultImageGray is the grayscale menu a boolean "on" stands for.
+const DefaultImageGray = "25,50"
+
+// ConfigWarnings names the already-corrupted shapes an older dashboard left in
+// <root>/config.json (a boolean image_gray, flat smart_* keys under compress).
+// The loader tolerates them; the next CLI save rewrites the file in the real shape.
+func ConfigWarnings(root string) []string {
+	data, err := os.ReadFile(globalConfigPath(root))
+	if err != nil {
+		return nil
+	}
+	var raw struct {
+		Compress map[string]json.RawMessage `json:"compress"`
+	}
+	if json.Unmarshal(data, &raw) != nil {
+		return nil
+	}
+	var out []string
+	if g, ok := raw.Compress["image_gray"]; ok {
+		var s string
+		if json.Unmarshal(g, &s) != nil {
+			out = append(out, "config.json: compress.image_gray is not a string of percentages (an older dashboard wrote a boolean); read as "+string(g)+" — rewritten on the next config save")
+		}
+	}
+	for _, k := range []string{"smart_test_run", "smart_diagnostics"} {
+		if _, ok := raw.Compress[k]; ok {
+			out = append(out, "config.json: compress."+k+" is ignored (the real key is compress.smart.*); dropped on the next config save")
+		}
+	}
+	return out
+}
+
 // CompressSmart switches smart preview shapes off (false). Nil means on.
 type CompressSmart struct {
 	TestRun     *bool `json:"test_run,omitempty"`

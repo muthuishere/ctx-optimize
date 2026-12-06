@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/muthuishere/ctx-optimize/internal/audit"
+	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
@@ -24,56 +25,53 @@ type inputCompressState struct {
 	ImageGray        bool   `json:"image_gray"`
 }
 
+// readInputCompressState is the form's view of the global config: the real
+// values the CLI and the hooks use, with the CLI's own defaults where a key is
+// unset (lines 25, bytes 8192, image_max_edge 1024). The PUT compares the
+// submitted form with this, so an unchanged form changes nothing on disk.
 func (s *server) readInputCompressState() inputCompressState {
 	sw := switches.Load(s.root, "")
 	st := inputCompressState{
 		TextOn:           sw.Effective(switches.InputCompression).On,
 		ImageOn:          sw.Effective(switches.ImageCompression).On,
 		AuditOn:          sw.Effective(switches.CompressAudit).On,
-		Lines:            60,
+		Lines:            25,
 		Bytes:            8192,
 		SmartTestRun:     true,
 		SmartDiagnostics: true,
 		ImageMode:        "shrink",
-		ImageMaxEdge:     1092,
+		ImageMaxEdge:     1024,
 		ImageOCREngine:   "auto",
-		ImageGray:        false,
 	}
-	p := filepath.Join(s.root, "config.json")
-	data, err := os.ReadFile(p)
-	if err != nil {
+	g, err := store.LoadGlobalConfig(s.root)
+	if err != nil || g.Compress == nil {
 		return st
 	}
-	var raw map[string]any
-	if json.Unmarshal(data, &raw) != nil {
-		return st
+	c := g.Compress
+	if c.Lines > 0 {
+		st.Lines = c.Lines
 	}
-	if comp, ok := raw["compress"].(map[string]any); ok {
-		if v, ok := comp["lines"].(float64); ok && v > 0 {
-			st.Lines = int(v)
+	if c.Bytes > 0 {
+		st.Bytes = c.Bytes
+	}
+	if c.Smart != nil {
+		if c.Smart.TestRun != nil {
+			st.SmartTestRun = *c.Smart.TestRun
 		}
-		if v, ok := comp["bytes"].(float64); ok && v > 0 {
-			st.Bytes = int(v)
-		}
-		if v, ok := comp["smart_test_run"].(bool); ok {
-			st.SmartTestRun = v
-		}
-		if v, ok := comp["smart_diagnostics"].(bool); ok {
-			st.SmartDiagnostics = v
-		}
-		if v, ok := comp["image_mode"].(string); ok && v != "" {
-			st.ImageMode = v
-		}
-		if v, ok := comp["image_max_edge"].(float64); ok && v > 0 {
-			st.ImageMaxEdge = int(v)
-		}
-		if v, ok := comp["image_ocr_engine"].(string); ok && v != "" {
-			st.ImageOCREngine = v
-		}
-		if v, ok := comp["image_gray"].(bool); ok {
-			st.ImageGray = v
+		if c.Smart.Diagnostics != nil {
+			st.SmartDiagnostics = *c.Smart.Diagnostics
 		}
 	}
+	if c.ImageMode != "" {
+		st.ImageMode = c.ImageMode
+	}
+	if c.ImageMaxEdge > 0 {
+		st.ImageMaxEdge = c.ImageMaxEdge
+	}
+	if c.ImageOCREngine != "" {
+		st.ImageOCREngine = c.ImageOCREngine
+	}
+	st.ImageGray = c.ImageGray != ""
 	return st
 }
 
@@ -102,39 +100,99 @@ func (s *server) handleInputCompressPut(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	// Only what the user changed is written, in exactly the shape the CLI reads
+	// (compress.smart.*, image_gray as a percentage string). Saving an unchanged
+	// form therefore leaves the file untouched, byte for byte.
+	cur := s.readInputCompressState()
+	changed := false
+	comp, _ := raw["compress"].(map[string]any)
+	hadComp := comp != nil
+	if comp == nil {
+		comp = map[string]any{}
+	}
 	onOff := func(b bool) string {
 		if b {
 			return "on"
 		}
 		return "off"
 	}
-	raw[switches.InputCompression] = onOff(body.TextOn)
-	raw[switches.ImageCompression] = onOff(body.ImageOn)
-	raw[switches.CompressAudit] = onOff(body.AuditOn)
-
-	comp, _ := raw["compress"].(map[string]any)
-	if comp == nil {
-		comp = map[string]any{}
+	sw := func(key string, want, have bool) {
+		if want != have {
+			raw[key] = onOff(want)
+			changed = true
+		}
 	}
-	if body.Lines > 0 {
-		comp["lines"] = body.Lines
+	sw(switches.InputCompression, body.TextOn, cur.TextOn)
+	sw(switches.ImageCompression, body.ImageOn, cur.ImageOn)
+	sw(switches.CompressAudit, body.AuditOn, cur.AuditOn)
+	num := func(key string, want, have int) {
+		if want > 0 && want != have {
+			comp[key] = want
+			changed = true
+		}
 	}
-	if body.Bytes > 0 {
-		comp["bytes"] = body.Bytes
+	num("lines", body.Lines, cur.Lines)
+	num("bytes", body.Bytes, cur.Bytes)
+	num("image_max_edge", body.ImageMaxEdge, cur.ImageMaxEdge)
+	str := func(key, want, have string) {
+		if want != "" && want != have {
+			comp[key] = want
+			changed = true
+		}
 	}
-	comp["smart_test_run"] = body.SmartTestRun
-	comp["smart_diagnostics"] = body.SmartDiagnostics
-	if body.ImageMode != "" {
-		comp["image_mode"] = body.ImageMode
+	str("image_mode", body.ImageMode, cur.ImageMode)
+	str("image_ocr_engine", body.ImageOCREngine, cur.ImageOCREngine)
+	smart := func(key string, want, have bool) {
+		if want == have {
+			return
+		}
+		sm, _ := comp["smart"].(map[string]any)
+		if sm == nil {
+			sm = map[string]any{}
+		}
+		sm[key] = want
+		comp["smart"] = sm
+		changed = true
 	}
-	if body.ImageMaxEdge > 0 {
-		comp["image_max_edge"] = body.ImageMaxEdge
+	smart("test_run", body.SmartTestRun, cur.SmartTestRun)
+	smart("diagnostics", body.SmartDiagnostics, cur.SmartDiagnostics)
+	if body.ImageGray != cur.ImageGray {
+		if body.ImageGray {
+			if v, _ := comp["image_variants"].(string); v != "" {
+				comp["image_gray"] = v
+			} else {
+				comp["image_gray"] = store.DefaultImageGray
+			}
+		} else {
+			delete(comp, "image_gray")
+		}
+		changed = true
 	}
-	if body.ImageOCREngine != "" {
-		comp["image_ocr_engine"] = body.ImageOCREngine
+	// Repair what an older dashboard wrote: a boolean image_gray (the loader read
+	// it already) and the flat smart_* keys nothing ever read.
+	if g, ok := comp["image_gray"]; ok {
+		if _, isStr := g.(string); !isStr {
+			if on, _ := g.(bool); on {
+				comp["image_gray"] = store.DefaultImageGray
+			} else {
+				delete(comp, "image_gray")
+			}
+			changed = true
+		}
 	}
-	comp["image_gray"] = body.ImageGray
-	raw["compress"] = comp
+	for _, k := range []string{"smart_test_run", "smart_diagnostics"} {
+		if _, ok := comp[k]; ok {
+			delete(comp, k)
+			changed = true
+		}
+	}
+	if !changed {
+		jsonOK(w, cur)
+		return
+	}
+	if len(comp) > 0 || hadComp {
+		raw["compress"] = comp
+	}
 
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		jsonError(w, http.StatusInternalServerError, err.Error())
