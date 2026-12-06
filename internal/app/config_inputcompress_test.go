@@ -101,6 +101,20 @@ func TestInstallCompressNoHintOnceOn(t *testing.T) {
 	}
 }
 
+// The dashboard stashes a custom grayscale menu in compress.image_gray_off while the toggle is
+// off; a CLI config write must not delete it (review fix 9).
+func TestCLIConfigWriteKeepsTheGrayscaleStash(t *testing.T) {
+	hostEnv(t)
+	cfg := filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "config.json")
+	os.MkdirAll(filepath.Dir(cfg), 0o755)
+	os.WriteFile(cfg, []byte(`{"compress":{"image_gray_off":"30,60","lines":10}}`), 0o644)
+	runCLI(t, 0, "config", "input-compress", "audit", "on") // a switch write: measurement only, installs nothing
+	runCLI(t, 0, "config", "input-compress", "max-lines", "40")
+	if got := readFileStr(cfg); !strings.Contains(got, `"image_gray_off": "30,60"`) {
+		t.Fatalf("a CLI config write dropped the dashboard's grayscale stash:\n%s", got)
+	}
+}
+
 // ---- the one command ----
 
 func TestConfigInputCompressOnInstallsHooksAndTurnsOn(t *testing.T) {
