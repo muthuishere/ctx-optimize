@@ -23,6 +23,7 @@ import (
 type Extra struct {
 	Name      string // program name for messages
 	Scenarios fs.FS  // e2e.scenario/v1 *.json files at the top level
+	Contracts fs.FS  // e2e.contract/v1 *.json files at the top level (replay-contract fallback)
 	Registry  *run.Registry
 	// Configure is called with the flags the project asked for before a run (e.g. a binary path).
 	Flags func(fs *flag.FlagSet) func() error
@@ -43,6 +44,7 @@ const usage = `%[1]s - run a REAL coding-agent CLI against a local fake model an
       --no-egress-guard   do not point the host at the deny-all CONNECT proxy
       --json [--requests] machine-readable result (--requests adds the request log)
       --scenario-file F   run one extra scenario file
+  %[1]s contract [--json] [name...]            replay-contract fallback: pipe a recorded hook payload into the command under test, assert its output (no host launched)
   %[1]s tape check FILE                        validate a tape (schema, no credential-shaped text)
   %[1]s version
 
@@ -71,6 +73,8 @@ func Run(args []string, stdout, stderr io.Writer, x Extra) int {
 		return cmdRun(args[1:], stdout, stderr, x)
 	case "tape":
 		return cmdTape(args[1:], stdout, stderr)
+	case "contract":
+		return cmdContract(args[1:], stdout, stderr, x)
 	}
 	fmt.Fprintf(stderr, "%s: unknown command %q\n\n", x.Name, args[0])
 	fmt.Fprintf(stderr, usage, x.Name)

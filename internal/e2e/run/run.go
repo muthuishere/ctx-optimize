@@ -37,6 +37,7 @@ type SetupCtx struct {
 
 // CheckCtx is what a post-run check gets.
 type CheckCtx struct {
+	Arg      string // the part after "=" in a "name=arg" check spec
 	Env      *host.Env
 	Adapter  host.Adapter
 	Requests []proxy.Record
@@ -286,15 +287,12 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 
 	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)
 	for _, name := range exp.Checks {
-		var fn CheckFunc
-		if opt.Registry != nil && opt.Registry.Checks != nil {
-			fn = opt.Registry.Checks[name]
-		}
+		fn, arg := lookupCheck(opt.Registry, name)
 		if fn == nil {
 			res.Failures = append(res.Failures, fmt.Sprintf("check %q is not registered", name))
 			continue
 		}
-		for _, f := range fn(ctx, &CheckCtx{Env: env, Adapter: ad, Requests: res.Requests}) {
+		for _, f := range fn(ctx, &CheckCtx{Arg: arg, Env: env, Adapter: ad, Requests: res.Requests}) {
 			res.Failures = append(res.Failures, name+": "+f)
 		}
 	}

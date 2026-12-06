@@ -27,12 +27,22 @@ func Scenarios() fs.FS {
 	return sub
 }
 
+//go:embed contracts/*.json
+var contractFS embed.FS
+
+// Contracts is the embedded replay-contract directory.
+func Contracts() fs.FS {
+	sub, _ := fs.Sub(contractFS, "contracts")
+	return sub
+}
+
 // Extra wires the ctx-optimize scenarios, hooks and the --ctx-optimize flag into the generic CLI.
 func Extra() cli.Extra {
 	var bin string
 	return cli.Extra{
 		Name:      "ctx-e2e",
 		Scenarios: Scenarios(),
+		Contracts: Contracts(),
 		Registry:  Registry(func() string { return bin }),
 		Flags: func(fl *flag.FlagSet) func() error {
 			fl.StringVar(&bin, "ctx-optimize", "", "the ctx-optimize binary under test (default: CTX_OPTIMIZE_BIN, then PATH)")
@@ -52,6 +62,8 @@ func Registry(binFn func() string) *run.Registry {
 		Checks: map[string]run.CheckFunc{
 			"ctxo.compress-row":    r.checkCompressRow,
 			"ctxo.no-compress-row": r.checkNoCompressRow,
+			"ctxo.row-outcome":     r.checkRowOutcome,
+			"ctxo.row-reason":      r.checkRowReason,
 		},
 		// the owner's REAL ctx-optimize store config and audit log must never move during a run
 		GuardPaths: func(home string) []string {
@@ -199,6 +211,7 @@ func (r *ctxRegistry) setupPointer(_ context.Context, s *run.SetupCtx) error {
 
 type compressRow struct {
 	Kind     string `json:"kind"`
+	Reason   string `json:"reason"`
 	Outcome  string `json:"outcome"`
 	BytesIn  int    `json:"bytes_in"`
 	BytesOut int    `json:"bytes_out"`
@@ -267,6 +280,36 @@ func (r *ctxRegistry) checkNoCompressRow(_ context.Context, c *run.CheckCtx) []s
 		}
 	}
 	return nil
+}
+
+// ctxo.row-outcome=<outcome>: a decision row with that outcome was audited (contract replays).
+func (r *ctxRegistry) checkRowOutcome(_ context.Context, c *run.CheckCtx) []string {
+	rows, err := readRows(c.Env.Root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	for _, row := range rows {
+		if row.Kind == "decision" && row.Outcome == c.Arg {
+			return nil
+		}
+	}
+	return []string{fmt.Sprintf("no decision row with outcome %q in compress.ndjson (%d rows)", c.Arg, len(rows))}
+}
+
+// ctxo.row-reason=<reason>: a decision row with that reason was audited.
+func (r *ctxRegistry) checkRowReason(_ context.Context, c *run.CheckCtx) []string {
+	rows, err := readRows(c.Env.Root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var seen []string
+	for _, row := range rows {
+		if row.Kind == "decision" && row.Reason == c.Arg {
+			return nil
+		}
+		seen = append(seen, row.Outcome+"/"+row.Reason)
+	}
+	return []string{fmt.Sprintf("no decision row with reason %q (rows: %v)", c.Arg, seen)}
 }
 
 func keys(m map[int]bool) []int {

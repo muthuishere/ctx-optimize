@@ -143,6 +143,34 @@ func TestCompressSetupWritesOnlyInsideTheRoot(t *testing.T) {
 	}
 }
 
+// The replay-contract fallback runs only the command under test (no host binary): it belongs in
+// the hermetic suite. Contracts for Codex and Copilot pin KNOWN GAPS; the day an adapter ships they
+// must flip in a reviewed diff, not silently.
+func TestContractsPassAgainstTheRealHookBinary(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the ctx-optimize binary")
+	}
+	bin := filepath.Join(t.TempDir(), "ctx-optimize")
+	if out, err := exec.Command("go", "build", "-o", bin, "github.com/muthuishere/ctx-optimize/cmd/ctx-optimize").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	trip := host.NewTripwire(append(host.StandardGuardPaths(), Registry(nil).GuardPaths(os.Getenv("HOME"))...))
+	cs, err := run.LoadContracts(Contracts())
+	if err != nil || len(cs) < 4 {
+		t.Fatalf("%d contracts, err=%v", len(cs), err)
+	}
+	reg := Registry(func() string { return bin })
+	for _, c := range cs {
+		r := run.RunContract(context.Background(), c, run.Options{Registry: reg, TmpParent: t.TempDir()})
+		if !r.Pass {
+			t.Errorf("%s: %v", c.Name, r.Failures)
+		}
+	}
+	if ch := trip.Changed(); len(ch) > 0 {
+		t.Fatalf("contract replays changed the owner's real config: %v", ch)
+	}
+}
+
 // Real hosts. Never from plain go test: only in the klark session ctx-optimize-test, on request.
 func TestRealHostsReplay(t *testing.T) {
 	if os.Getenv("CTX_E2E_REAL_HOSTS") != "1" {
