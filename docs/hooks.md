@@ -114,9 +114,9 @@ How it behaves:
 - **Image copies live in the system temp dir**, `<tmp>/ctx-optimize-copilot-<uid>/artifacts/images`, not in the store: Copilot limits file access to the working directory and the system temp dir, and a rewritten path anywhere else is denied in `-p` and prompts interactively. The directory is created `0700` and refused if it is a symlink or owned by someone else. Same content-addressed names and `keep-days` pruning.
 - **OCR card mode degrades to shrink on Copilot** (its menu would point the model at copies outside the file scope); the stats row records `host-file-scope`.
 - Allow-list: `bash`, `powershell`, `view`, `grep`, `rg`, `glob`, `web_fetch`. Everything else (`edit`, `create`, `task`, `ask_user`, MCP tools) passes through; MCP results are not compressed until their shape is verified on a real server.
-- Not covered: Windows/PowerShell was not run on a real host; the interactive TUI was not driven (only `-p`); repository-level hook files are not installed (they need folder trust and would write into your repo).
+- Not covered: Windows/PowerShell was not run on a real host; the interactive TUI was driven for the image scenario only (pty, `e2e/copilot/tui.py`: shrunk copy delivered, no permission prompt); repository-level hook files are not installed (they need folder trust and would write into your repo).
 
-Migration and defaults: nothing changes until you run `config input-compress on`; `uninstall` removes this file (and the `sessionStart` pointer file). A same-named file that is not ours is never overwritten. Evidence: [e2e/results/copilot-2026-12-06.md](../e2e/results/copilot-2026-12-06.md), 50 checks against the real binary at zero cost.
+Migration and defaults: nothing changes until you run `config input-compress on`; `uninstall` removes this file (and the `sessionStart` pointer file). A same-named file that is not ours is never overwritten. Evidence: [e2e/results/copilot-2026-12-06.md](../e2e/results/copilot-2026-12-06.md), checks against the real binary at zero cost (BYOK endpoint, no paid model).
 
 ## Never in the way
 

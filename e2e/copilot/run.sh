@@ -214,17 +214,42 @@ chk "copilot --agent ctx-scout ran" "$CPEXIT" 0
 AG_TOOLS=$(CK ntools "$REQ")
 lt "the agent file was loaded: its tools list shrank the toolset ($CTRL_TOOLS -> $AG_TOOLS)" "$AG_TOOLS" "$CTRL_TOOLS"
 chk "the session records the agent" "$(grep -l ctx-scout "$HM"/.copilot/session-state/*/events.jsonl 2>/dev/null | wc -l | tr -d ' ' | awk '{print ($1>=1)?"yes":"no"}')" yes
-MODEL=$(python3 -I - "$REQ" <<'PY'
+log "  NOTE: --agent ctx-scout makes the agent the MAIN session, and a BYOK main session keeps COPILOT_MODEL (the agent's model: line is not applied to it). Routing is proven below through the task tool, which is how a lead delegates."
+# BYOK sub-agent dispatch: the lead calls the task tool with agent_type ctx-scout; the sub-agent's request must carry the agent file's model
+cell delegate-task '{"tool":"task","input":{"description":"scout the repo","prompt":"say hi","agent_type":"ctx-scout","name":"scout1"}}'
+SUBM=$(python3 -I - "$REQ" <<'PY'
 import json, sys
-ms = [json.loads(l).get("model") for l in open(sys.argv[1]) if '"POST"' in l]
-print(ms[0] if ms else "")
+rs = [json.loads(l) for l in open(sys.argv[1]) if '"POST"' in l and "has_tools" in l]
+lead = rs[0]; subs = [r for r in rs if r.get("model") != lead.get("model")]
+print("%s|%s|%s" % (lead.get("model"), subs[0].get("model") if subs else "", subs[0].get("n_tools") if subs else ""))
 PY
 )
-log "  OBSERVED LIMIT: the agent file says model: mock-sub-model, the wire carried model=$MODEL. A BYOK session needs an explicit model (COPILOT_MODEL) and keeps it; the agent's model: line is only applied to hosted-model sessions, which need a Copilot subscription and are not exercised here."
+chk "task dispatch: the lead stayed on the session model" "${SUBM%%|*}" claude-sonnet-mock
+chk "task dispatch: the sub-agent request carried the agent file's model (cost routing works on BYOK)" "$(echo "$SUBM" | cut -d'|' -f2)" mock-sub-model
+lt "task dispatch: the sub-agent got the scoped toolset, not the lead's $CTRL_TOOLS tools" "$(echo "$SUBM" | cut -d'|' -f3)" "$CTRL_TOOLS"
 AU=$(ctxo_store_run "$ST" env COPILOT_HOME="$HM/.copilot" "$BIN/ctx-optimize" delegate copilot audit 2>&1)
 has "delegate audit reads the real session-state (per-model turns)" "$AU" "claude-sonnet-mock"
+has "delegate audit attributes turns to the sub-agent model" "$AU" "mock-sub-model"
 run delegate copilot off >>"$WORK/delegate.log" 2>&1
 chk "agent files removed" "$(ls "$HM/.copilot/agents" 2>/dev/null | wc -l | tr -d ' ')" 0
+fi
+
+if want tui; then
+log ""; log "## interactive TUI (pty-driven, same fake endpoint; hooks must fire and a rewritten image path must not raise a permission prompt)"
+rm -f "$ST/config.json"; run config input-compress on >> "$WORK/install.log" 2>&1; run config input-compress audit on >> "$WORK/install.log" 2>&1
+TUIC=$CELLS_DIR/tui-image; mkdir -p "$TUIC/proj"; ctxo_cell tui-image
+( cd "$TUIC/proj" && mk_img ); PORT=$((PORT+1))
+MOCK_SCRIPT='{"tool":"view","input":{"path":"'"$TUIC"'/proj/big.png"}}' python3 -I "$HERE/mock_anthropic.py" "$PORT" "$TUIC/requests.ndjson" & MOCK_PID=$!
+sleep 0.7; : > "$ST/compress.ndjson"
+env -i PATH="$BIN:$SYSPATH" HOME="$HM" TMPDIR="$TMP" TERM=xterm-256color COPILOT_HOME="$HM/.copilot" XDG_CONFIG_HOME="$XD" \
+    CTX_OPTIMIZE_STORE="$ST" COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic \
+    COPILOT_PROVIDER_BASE_URL="http://127.0.0.1:$PORT" COPILOT_PROVIDER_API_KEY=fake-key-not-real COPILOT_MODEL=claude-sonnet-mock \
+    COPILOT_PROVIDER_VISION=true python3 -I "$HERE/tui.py" "$TUIC/tui.raw" "$TUIC/proj" "look at big.png" >/dev/null 2>&1
+kill "$MOCK_PID" 2>/dev/null; wait "$MOCK_PID" 2>/dev/null; MOCK_PID=""
+REQ=$TUIC/requests.ndjson; ROWS=$ST/compress.ndjson
+chk "TUI: the model received the image shrunk to a long edge of 1024" "$(CK dims "$REQ")" "1024x683"
+chk "TUI: an image row from the hook" "$(CK rows "$ROWS" host=copilot kind=image)" 1
+hasnt "TUI: no permission prompt for the rewritten path" "$(python3 -I -c "import sys,re;print(re.sub(r'\x1b\[[0-9;?]*[A-Za-z]','',open(sys.argv[1],errors='replace').read()))" "$TUIC/tui.raw")" "Permission requested"
 fi
 
 if want metrics; then

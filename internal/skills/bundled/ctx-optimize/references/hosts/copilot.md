@@ -19,5 +19,5 @@ ctx-optimize delegate copilot off
 
 ## 3. Limits to tell the user
 - Start a **new** Copilot session after `on`/`off` (agent files are read per session).
-- In a **BYOK** session the agent's `model:` line is not applied; say so rather than promising a cheaper model. Tool scoping (`tools:`) does apply.
+- The agent's `model:` line applies when the lead delegates through the `task` tool (verified on BYOK: the sub-agent's requests carry it). `copilot --agent X` makes X the MAIN session, which on BYOK keeps `COPILOT_MODEL`. Tool scoping (`tools:`) always applies.
 - Compression: `ctx-optimize config input-compress on` installs `$COPILOT_HOME/hooks/ctx-optimize-compress.json` (postToolUse for bash/powershell/view/grep/rg/glob/web_fetch; preToolUse for image `view`). OCR card mode degrades to a shrunk image on Copilot; very large `view` text is refused by Copilot itself.
