@@ -171,13 +171,13 @@ func TestContractsPassAgainstTheRealHookBinary(t *testing.T) {
 	}
 }
 
-// Real hosts. Never from plain go test: only in the klark session ctx-optimize-test, on request.
+// Real hosts. Never from plain go test: only in the klark session ctx-optimize0test, on request.
 func TestRealHostsReplay(t *testing.T) {
 	if os.Getenv("CTX_E2E_REAL_HOSTS") != "1" {
-		t.Skip("set CTX_E2E_REAL_HOSTS=1 (in klark session ctx-optimize-test) to launch real host binaries")
+		t.Skip("set CTX_E2E_REAL_HOSTS=1 (in klark session ctx-optimize0test) to launch real host binaries")
 	}
-	if os.Getenv("KLARK_SESSION") != "ctx-optimize-test" {
-		t.Fatalf("real-host runs are allowed only in klark session ctx-optimize-test (KLARK_SESSION=%q)", os.Getenv("KLARK_SESSION"))
+	if os.Getenv("KLARK_SESSION") != "ctx-optimize0test" {
+		t.Fatalf("real-host runs are allowed only in klark session ctx-optimize0test (KLARK_SESSION=%q)", os.Getenv("KLARK_SESSION"))
 	}
 	bin := filepath.Join(t.TempDir(), "ctx-optimize")
 	if out, err := exec.Command("go", "build", "-o", bin, "github.com/muthuishere/ctx-optimize/cmd/ctx-optimize").CombinedOutput(); err != nil {

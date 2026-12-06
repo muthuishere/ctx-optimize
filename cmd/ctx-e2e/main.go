@@ -1,6 +1,6 @@
 // Command ctx-e2e runs a real coding-agent CLI against a local fake model and asserts on what it
 // did. It is a SEPARATE binary from ctx-optimize: the engine (internal/e2e) is not linked into the
-// main binary. Real-host runs belong in the klark session ctx-optimize-test.
+// main binary. Real-host runs belong in the klark session ctx-optimize0test.
 package main
 
 import (

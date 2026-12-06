@@ -4,7 +4,7 @@
 
 It is a separate binary (`bin/ctx-e2e`, built by `task build`). The engine (`internal/e2e/...`) imports nothing from ctx-optimize; the ctx-optimize scenarios and hooks live in `internal/ctxe2e`.
 
-**Real-host runs happen only in the klark session `ctx-optimize-test`** (`export KLARK_SESSION=ctx-optimize-test`). `go test` never launches a real host; `task e2e-hosts` refuses to run anywhere else.
+**Real-host runs happen only in the klark session `ctx-optimize0test`** (`export KLARK_SESSION=ctx-optimize0test`). `go test` never launches a real host; `task e2e-hosts` refuses to run anywhere else.
 
 ## Examples
 
@@ -22,7 +22,7 @@ ctx-e2e tape check internal/ctxe2e/tapes/routing-pointer.claude.jsonl
 ctx-e2e run --trace-dir /tmp/tr trace-subagent                          # execution trace per run: <scenario>.<host>.trace.jsonl + .timeline.txt + .tree.txt
 ctx-e2e trace tree /tmp/tr/trace-subagent.claude.trace.jsonl            # agent -> model turns / tool calls -> subagent under its spawning call
 ctx-e2e trace coverage /tmp/tr/*.trace.jsonl                            # per-host matrix: observed / inferred / unsupported (docs/e2e-trace-coverage.md)
-task e2e-hosts                                                          # inside ctx-optimize-test: replay mode via the Taskfile (MODE=script adds the fault scenarios)
+task e2e-hosts                                                          # inside ctx-optimize0test: replay mode via the Taskfile (MODE=script adds the fault scenarios)
 ```
 
 Exit 0 = everything selected passed or was skipped (a skip always says why), 1 = a run failed, 2 = usage.

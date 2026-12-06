@@ -51,7 +51,7 @@ const usage = `%[1]s - run a REAL coding-agent CLI against a local fake model an
   %[1]s trace coverage [--unsupported host=why]... FILE...   per-host coverage matrix (observed / inferred / unsupported)
   %[1]s version
 
-Real-host runs belong in the klark session ctx-optimize-test; go test never launches a real host.
+Real-host runs belong in the klark session ctx-optimize0test; go test never launches a real host.
 Exit: 0 all selected passed or skipped, 1 a run failed, 2 usage.
 `
 

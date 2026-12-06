@@ -126,11 +126,11 @@ tasks:
       - ./bin/ctx-optimize install --skills
 
   e2e-hosts:
-    desc: "ctx-e2e (ADR 2026-12-06): REAL host binaries (claude, codex, copilot, opencode) against a local fake model, dummy key, $0. ONLY inside klark session ctx-optimize-test. MODE=replay (default, committed tapes) or MODE=script (adds the fault scenarios); extra args after --"
+    desc: "ctx-e2e (ADR 2026-12-06): REAL host binaries (claude, codex, copilot, opencode) against a local fake model, dummy key, $0. ONLY inside klark session ctx-optimize0test. MODE=replay (default, committed tapes) or MODE=script (adds the fault scenarios); extra args after --"
     deps: [build]
     preconditions:
-      - sh: test "$KLARK_SESSION" = "ctx-optimize-test"
-        msg: "real-host runs are allowed only in klark session ctx-optimize-test: export KLARK_SESSION=ctx-optimize-test"
+      - sh: test "$KLARK_SESSION" = "ctx-optimize0test"
+        msg: "real-host runs are allowed only in klark session ctx-optimize0test: export KLARK_SESSION=ctx-optimize0test"
     cmds:
       - ./bin/ctx-e2e run --ctx-optimize ./bin/ctx-optimize --mode {{.MODE | default "replay"}} --tapes internal/ctxe2e/tapes {{.CLI_ARGS}}
 
