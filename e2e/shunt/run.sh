@@ -4,11 +4,11 @@
 #   arm gate : identical, plus  config input-compress shunt-mode route  (the first whole read of a big file is denied -> route to ctx-scout)
 # Same binary, same fixture (a pristine copy of this repo's HEAD with the instruction files removed so a store/CLAUDE.md cannot
 # shortcut the reads), same prompt; only the shunt-mode setting differs.
-# Runs ONLY in the klark session ctx-optimize0test (export KLARK_SESSION=ctx-optimize0test; any other value is refused).
+# Runs ONLY in the klark session ctx-optimize-test (export KLARK_SESSION=ctx-optimize-test; any other value is refused).
 # Needs: klark, claude, go, python3, git. The session must be RUNNING: this script never starts it.
-# Usage: KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh
-#        REPS=1 KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh
-#        SETUP_ONLY=1 KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh    # builds + sets up both arms, touches no host, no klark
+# Usage: KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh
+#        REPS=1 KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh
+#        SETUP_ONLY=1 KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh    # builds + sets up both arms, touches no host, no klark
 # Numbers, read from the host's transcript files (never from prose): PRIMARY = the lead session's assistant messages
 # (input, cache write, cache read, output; one usage per message id, the last wins); WORKER = every assistant message in
 # <session>/subagents/agent-*.jsonl (the ctx-scout runs). Cost = those tokens x the per-million prices below (list prices as
@@ -16,14 +16,15 @@
 # the worker is NOT cheaper per token here: what the gate changes is how many tokens the PRIMARY carries, and the extra cost of
 # the worker. Latency = wall seconds from prompt to idle. Best of REPS = the lowest total cost among reps whose answer verified.
 set -u
-[ "${KLARK_SESSION:-}" = ctx-optimize0test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize0test (real-host tests run only there)" >&2; exit 2; }
+[ "${KLARK_SESSION:-}" = ctx-optimize-test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize-test (real-host tests run only there)" >&2; exit 2; }
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-shunt.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
+TASK=${TASK:-lookup}   # bigenum = list every cmd* function of the 167 KB app.go (a whole read is about 42k tokens); lookup = three grep-able questions (a lead can answer with grep/ranged reads); enumerate = list every row of a table in a 560-line file (invites a whole read)
 KS=$KLARK_SESSION; REPS=${REPS:-3}; ARMS=${ARMS:-"off gate"}
 P_IN=${P_IN:-1.0}; P_OUT=${P_OUT:-5.0}; P_CW=${P_CW:-}; P_CR=${P_CR:-}
 trap 'ctxo_guard_finish $?' EXIT
-OUT="$REPO/e2e/results/shunt-$(date +%Y-%m-%d)-$$.md"; mkdir -p "$(dirname "$OUT")" "$WORK/ws"
+OUT="$REPO/e2e/results/shunt-$TASK-$(date +%Y-%m-%d)-$$.md"; mkdir -p "$(dirname "$OUT")" "$WORK/ws"
 RES="$WORK/results.tsv"; : > "$RES"
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
 k() { klark --session "$KS" "$@"; }
@@ -64,6 +65,10 @@ k workspace list >/dev/null 2>&1 || { log "BLOCKER: klark session $KS is not run
 
 PROMPT="Answer three questions about this Go repo by reading its source files, then write the answers to answer.txt, one per line as 'Q1: ...', 'Q2: ...', 'Q3: ...'. Q1. In internal/app/hook.go, which function does the 'hook pre-tool' event call? Q2. In internal/app/config_switches.go, what is the default timeout in milliseconds of the image-ocr-timeout-ms setting? Q3. In internal/app/app.go, which function does the config command call when its first argument is input-compress? Reply with only DONE."
 
+PROMPT_enumerate="Read internal/app/config_switches.go in full. Write to answer.txt the first string of every row of the tuningKeys table (the setting words, e.g. lines), one per line in file order, and nothing else. Reply with only DONE."
+PROMPT_bigenum="Read internal/app/app.go in full. Write to answer.txt the name of every top-level Go function whose name starts with cmd (for example cmdAdd), one per line in file order, and nothing else. Reply with only DONE."
+[ "$TASK" = enumerate ] && PROMPT=$PROMPT_enumerate
+[ "$TASK" = bigenum ] && PROMPT=$PROMPT_bigenum
 kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo "$o" >> "$WORK/k.log"; echo "$o" | grep -q agent_not_found || return 0; sleep 6; done; }
 
 measure() { # sid -> prints: p_in p_cw p_cr p_out p_msgs w_in w_cw w_cr w_out w_msgs cost status
@@ -120,7 +125,7 @@ PY
     log "- $arm/rep$rep: WRONG BINARY on PATH ($(head -1 "$ws/.which" 2>/dev/null)); cell not run"
     k workspace close "${NP%%:*}" >/dev/null 2>&1; printf '%s\t%s\t0 0 0 0 0 0 0 0 0 0 0 wrong-binary\tno\t0\t0\t0\n' "$arm" "$rep" >> "$RES"; return
   fi
-  k pane run "$NP" "claude --model haiku --setting-sources project --settings $d/claude-settings-$rep.json --dangerously-skip-permissions --session-id $sid" >/dev/null 2>&1; sleep 8
+  k pane run "$NP" "env -u CLAUDE_CODE_EXPERIMENTAL_CODE_MODE claude --model haiku --tools Bash,Read,Write,Edit,Glob,Grep,Agent --setting-sources project --settings $d/claude-settings-$rep.json --dangerously-skip-permissions --session-id $sid" >/dev/null 2>&1; sleep 8
   local i scr
   for i in 1 2 3 4; do scr=$(k agent read "$NP" --lines 40 2>/dev/null)
     if echo "$scr" | grep -qi "Yes, I accept\|trust this folder\|trust the files"; then k agent send-keys "$NP" Down >/dev/null; sleep 1; k agent send-keys "$NP" Enter >/dev/null; sleep 4; else break; fi; done
@@ -132,7 +137,25 @@ PY
   k workspace close "${NP%%:*}" >/dev/null 2>&1
   local m ok=no; m=$(measure "$sid")
   local a; a=$(cat "$ws/answer.txt" 2>/dev/null)
-  echo "$a" | grep -q 'hookPreTool' && echo "$a" | grep -q '5000' && echo "$a" | grep -q 'configCompressVerb' && ok=yes
+  if [ "$TASK" = bigenum ]; then
+    python3 -I - "$WORK/fixture/internal/app/app.go" "$ws/answer.txt" <<'PY' && ok=yes
+import re, sys
+want = re.findall(r'^func (cmd\w+)\(', open(sys.argv[1]).read(), re.M)
+try: got = [l.strip() for l in open(sys.argv[2]) if l.strip()]
+except Exception: sys.exit(1)
+sys.exit(0 if want and got == want else 1)
+PY
+  elif [ "$TASK" = enumerate ]; then
+    python3 -I - "$WORK/fixture/internal/app/config_switches.go" "$ws/answer.txt" <<'PY' && ok=yes
+import re, sys
+want = re.findall(r'^\t\{"([a-z0-9-]+)", "compress\.', open(sys.argv[1]).read(), re.M)
+try: got = [l.strip() for l in open(sys.argv[2]) if l.strip()]
+except Exception: sys.exit(1)
+sys.exit(0 if want and got == want else 1)
+PY
+  else
+    echo "$a" | grep -q 'hookPreTool' && echo "$a" | grep -q '5000' && echo "$a" | grep -q 'configCompressVerb' && ok=yes
+  fi
   local denied=0 seen=0
   if [ -f "$ST/compress.ndjson" ]; then denied=$(grep -c '"kind":"shunt".*"reason":"denied"' "$ST/compress.ndjson"); seen=$(grep -c '"kind":"shunt"' "$ST/compress.ndjson"); fi
   local wall; wall=$(python3 -c "print(round($t2-$t1))")

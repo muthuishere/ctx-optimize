@@ -1,6 +1,6 @@
 # ADR 2026-12-06 shunt gate — optional PreToolUse gates that route a large Read or file-dump to the cheaper worker
 
-Status: IMPLEMENTED on branch feat/ctx-shunt; the klark benchmark is NOT RUN (see Evidence). Built on branch feat/ctx-shunt (ADR written first, then measured, then built; the 2026-12-06 task brief stands in for the owner sign-off). Ships dark. Local commits only: no push, no PR, no release.
+Status: IMPLEMENTED on branch feat/ctx-shunt; real-host benchmark and failure-path e2e run in ctx-optimize-test on 2026-12-06 (see Evidence; results are task-dependent). Built on branch feat/ctx-shunt (ADR written first, then measured, then built; the 2026-12-06 task brief stands in for the owner sign-off). Ships dark. Local commits only: no push, no PR, no release.
 Builds on: 2026-12-05-host-native-subagent-routing (the cheaper-worker roles), 2026-11-30-audit-switch-store-cap (the audit switch), ADR 55/56 (the PreToolUse image hook this sits beside).
 Reference: Spotify's `shunt` plugin, spotify/portal-ai-plugins @ plugins/shunt (read 2026-12-06).
 
@@ -81,7 +81,7 @@ Each decision (denied or passed with a reason) appends one numbers-only row: `ki
 
 ## Verification plan
 Unit tests (hermetic: temp HOME/CLAUDE_CONFIG_DIR/store): every row of the gate table (targeted read passes, offset/limit pass, small passes, image/pdf pass, large denies, minified one-liner denies, store path passes, repeat passes, subagent passes, no ctx-scout passes, devin passes, mode off passes, malformed config passes, `head -5`/`tail -20`/`sed -n`/`grep` pass, `cat big` denies, `cat big | grep` passes, `cd d && cat big` passes), deny JSON shape, audit row only when audit is on and holds no path, installer idempotent and removed by uninstall, config keys validate and round-trip, image hook and PostToolUse compression byte-identical with shunt on and off. `task ci` green.
-Benchmark: the same real task, with and without the gate, on Claude haiku in the ctx-optimize0test klark session, best of 3; primary tokens, worker tokens, total cost, latency. Real-host runs are allowed ONLY in that session; if it is down the benchmark is reported as a blocker with the script ready.
+Benchmark: the same real task, with and without the gate, on Claude haiku in the ctx-optimize-test klark session (KLARK_SESSION exported explicitly), best of 3; primary tokens, worker tokens, total cost, latency. Real-host runs are allowed ONLY in that session.
 
 ## Evidence (2026-12-06)
 
@@ -91,8 +91,42 @@ Benchmark: the same real task, with and without the gate, on Claude haiku in the
 - `usage --compress` over those calls: `shunt: 24 large read(s) seen, 2 denied ... allowed-repeat 21, denied 2, subagent 1`, nothing added to the saved totals.
 - Unit tests: `internal/app/shunt_test.go` (every row of both gate tables, deny-once per session across the two gates, every safe fallback, off-by-default and malformed config, thresholds and project override, audit rows numbers-only and absent with audit off, no store created, usage and JSON output, config keys and installer idempotence, coexistence with the image hook and removal by `uninstall`, the ctx-scout role pin, image/OCR/PostToolUse behaviour unchanged with the gate on).
 
-### Not run: the live Claude haiku benchmark (blocker)
-`klark --session ctx-optimize0test workspace list` answered `server_not_running` on 2026-12-06 (checked at the start, mid-way and at the end); by the coordinator's instruction the session was not started and no real-host run was made anywhere else. The script is ready: `KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh` (best of 3 per arm; primary tokens, worker tokens, total cost, wall; arms off/gate; verified answers only). Its transcript parser was written against the on-disk layout of Claude Code 2.1.337 (`<session>/subagents/agent-*.jsonl`, one `usage` per message id) but has not yet seen a run of THIS fixture: the first live run should be read for `wmsgs` > 0 in the gate arm before trusting the cost column. Prices in the script are assumptions (haiku list prices, cache write 1.25x, read 0.1x); both roles are haiku, so on this benchmark the worker is not cheaper per token, and the gate can only win by keeping the big file out of the PRIMARY's repeated context.
+### Real-host evidence (klark session ctx-optimize-test, Claude Code 2.1.337, model haiku, 2026-12-06)
+Scripts: `e2e/shunt/run.sh` (benchmark, `TASK=lookup|enumerate|bigenum`, best of 3 per arm), `e2e/shunt/failures.sh` (failure paths). Result files are committed under `e2e/results/shunt-*`. Prices are assumptions (haiku list prices, cache write 1.25x, read 0.1x). Harness launches `env -u CLAUDE_CODE_EXPERIMENTAL_CODE_MODE claude --model haiku --tools Bash,Read,Write,Edit,Glob,Grep,Agent --setting-sources project` so the owner's REPL/code-mode config and CLAUDE_CODE_SUBAGENT_MODEL do not leak in. Every rep verified its answer; 3/3 verified in every arm.
 
-### Open check, to be settled by the live run: does Claude Code send `agent_id` for a ctx-scout subagent?
-The hooks documentation says tool events inside a subagent fire the same hooks with `agent_id` and `agent_type` on the input, and the gate's subagent pass-through relies on it. This has NOT been observed on a live run yet. `e2e/shunt/run.sh` adds a PreToolUse probe (`e2e/shunt/probe.py`, logs only whether `agent_id`/`agent_type` were present) to every rep and writes an "agent_id probe" section into its result file. If a subagent ran and the probe saw no `agent_id`, this ADR must be amended: the gate would then rely on deny-once alone for the worker (the worker's first whole read of a file the lead was denied passes as a repeat; a worker reading a file the lead never tried is denied once). Until then the claim is documented behaviour, not measured behaviour.
+| task | gate fired | primary tokens, gate vs off (best) | cost | wall | worker runs |
+|---|---|---|---|---|---|
+| run 1, owner's REPL/code-mode config (invalid setup: denials hit inner Bash, lead never saw the route) | 3,3,1 | +25.2% | +12.4% | +22.2% | 0 |
+| `lookup` (grep-able question) | never (0/3) | -25.4% | -19.9% | -40.0% | 0 |
+| `enumerate` (22 KB file, whole-file read) | 1 per rep | +29.6% | +21.2% | +33.3% | 0 |
+| `bigenum` (167 KB app.go) | 1 per rep | -53.4% | -78.7% | -52.9% | 0 |
+
+Read these honestly:
+- **The lead never started ctx-scout in any benchmark rep (worker tokens 0).** After the deny the lead went to targeted Read/Grep itself. So the measured effect is the gate acting as a "do not dump the whole file" nudge, not worker routing. The worker route works (see f-subagent below) but the model chose not to use it in these tasks.
+- On the 167 KB file the gate won clearly in 2 of 3 reps (cost 0.032 and 0.034 vs 0.150 to 0.170 for the three off reps); rep 2 of the gate arm denied once, then read the file anyway (cost 0.146, about equal to off). Best-of-3 is -78.7%, the median is -77.8%; do not read this as a guaranteed saving.
+- On a 22 KB file the gate cost MORE (+21%): a denial costs a round trip and the model then reads in pieces. Default thresholds (350 lines or 64 KB) fired here because the file has 575 lines. Advice in docs: raise `shunt-lines` if your files are mid-sized.
+- `lookup` differences (-20%) are noise: the gate fired 0 times, the arms ran identical hooks. Run-to-run noise is about +-25% on these small tasks (uptime load 3 to 20 during the runs).
+- Both roles are haiku here, so the worker is not cheaper per token; the possible win is keeping a big file out of the primary's repeated context. A primary on a bigger model would change the arithmetic and was not measured.
+
+#### Failure paths (`e2e/results/shunt-failures-2026-12-06-43050.md`)
+| cell | task completed (answer verified) | denials | shunt rows | observed |
+|---|---|---|---|---|
+| f-noworker (no ctx-scout.md anywhere) | yes | 0 | 1, reason no-worker | big Read passed through untouched |
+| f-nobinary (hook entry present, binary missing from PATH) | yes | 0 | none (hook never ran) | plain Read succeeded; Claude Code showed no blocking error |
+| f-badconfig (malformed project config) | yes | 0 | none | gate off, Read passed |
+| f-toolerror (missing file, then a big file) | yes | 1 | 1, reason denied | "File does not exist" is not a gate row; the big read was denied once and the task finished with ranged reads |
+| f-subagent (ctx-scout does the big read) | yes | 0 | 1, reason subagent | worker ran 3 messages (87,638 cache-write tokens + 13,538 cache-read, 860 out tokens), whole-file read allowed |
+
+#### The agent_id check (reviewer item 4): answered
+Claude Code 2.1.337 **does** send `agent_id` and `agent_type` (`ctx-scout`) on PreToolUse for a subagent's own tool calls (seen for Read and Glob), and does not send them for the lead (every lead call: `agent_id=no`). The probe is `e2e/shunt/probe.py`; the subagent pass-through in the gate is therefore live-verified, not just documented.
+
+#### Guard findings (not attributable to this work)
+`e2e/lib/guard.sh` reported FAIL in three of the benchmark runs: the real `~/.claude/settings.json` hash changed and the real `audit.ndjson` gained two `actor:dashboard input-compress.update` lines. Every command of the benchmark ran with pinned HOME/XDG/CLAUDE_CONFIG_DIR and per-arm stores under the work dir; a dashboard and other Claude sessions were live on this machine. Reported to the coordinator, not fixed here.
+
+#### What the numbers do not prove
+They do not prove a saving for the typical session. They show: (a) the gate fires and fails safe on every path tested, (b) subagent reads pass, (c) on one very large file it removed 53% of primary tokens in the best case, (d) on a mid-size file it can cost 20%. That is the reason it ships off by default.
+
+#### Regression of the existing hook e2e (same session, gate NOT installed, so it shows the existing paths are unchanged)
+- `e2e/compress/run.sh`: **16 PASS, 0 FAIL** (Claude: MCP, Grep, huge artifact, read-lines, big_json sidecar; claude-tools: Grep, Glob, Read compressed live; Devin: same five). Result: `e2e/results/compress-2026-12-06-61128.md`.
+- `e2e/images/run.sh` product cells: claude/tool, devin/tool, devin/@path all reach 1024x576 and restore the original; claude/@path stays 1920x1080 with no PreToolUse event, identical to the committed ADR 55 evidence (`2026-11-27-image-compression/product-e2e.md` line 8): the @path attachment never goes through a tool, so no PreToolUse hook can shrink it. Result: `e2e/results/images-2026-12-06-40386.md`.
+- Both runners were already red at the base commit for a reason unrelated to the gate: compression ships dark since v0.18.0, `install --compress` says "installed but OFF", and neither runner opted its throwaway store in (first run: compress 2 PASS / 12 FAIL, "compressed=0"; images stayed 1920x1080 with 0 product copies). Fix, in the runners only (no assertion weakened): each cell's store runs `config input-compress on` (compress runner also `config input-compress audit on`, since the checks read `compress.ndjson`; images runner opts in the product cells). Guard line after every run: real config, audit log and Claude/Devin settings unchanged.

@@ -141,6 +141,16 @@ ctx-optimize config input-compress shunt-mode off    # back to pass-through (the
 ctx-optimize config input-compress shunt-lines 350   # lines, default 350 (Spotify's value); shunt-bytes 65536 for one-liners
 ```
 
+| setting | stored key | default | values | per repo |
+|---|---|---|---|---|
+| `shunt-mode` | `compress.shunt_mode` | `off` | `off` or `route` (anything else is refused) | yes |
+| `shunt-lines` | `compress.shunt_lines` | 350 | whole number, 0 = default | yes |
+| `shunt-bytes` | `compress.shunt_bytes` | 65536 | whole number, 0 = default | yes |
+
+`ctx-optimize config input-compress` lists all three with their effective value and source; `... shunt-mode` alone prints the value. Setting `route` prints the install result, warns when no `ctx-scout` exists yet, and reminds you to restart Claude Code.
+
+**Migration and defaults.** Nothing changes on upgrade: the mode is `off`, `install` and `config input-compress on` do not add the hook, and an existing config without the three keys behaves as before. The only way the hook gets into `settings.json` is `shunt-mode route`. To go back, `shunt-mode off` (the entry stays and passes through) or `ctx-optimize uninstall` (removes it with every other `ctx-optimize hook *` entry; your own hooks are kept). A project can opt in or out for itself with `--project` (committable), which beats the machine value; the hook itself is user-level, so it is installed once per machine, not per repo.
+
 The words follow the `compress.*` keys (`compress.shunt_mode`, `compress.shunt_lines`, `compress.shunt_bytes`), may be set per repo with `--project`, and are independent of `input-compress on|off` (turning compression on never turns the gate on). The hook is one PreToolUse entry, matcher `Read|Bash`, command `ctx-optimize hook shunt`; `uninstall` removes it.
 
 **What is gated** (and nothing else):
@@ -151,6 +161,10 @@ The words follow the `compress.*` keys (`compress.shunt_mode`, `compress.shunt_l
 | `Bash` | ONE simple command: `cat`/`less`/`more`/`bat`/`nl` of a large file, or `head`/`tail` with an explicit count over `shunt-lines` (`head -n 4000 f`, `tail -n +10 f`) | `head f`, `head -5 f`, `tail -20 f`, `tail -f f`, `head -c N f`, `sed -n 10,40p f`, `grep`, `awk`, `wc`; ANY command with a pipe, redirect, `&&`, `;`, glob or substitution is not parsed and passes; the one exception is a single plainly quoted path as the last word (`cat "big file.log"`, `cat 'a b.log'`), accepted because the quoted text is lifted out and the rest of the line must still be metacharacter-free |
 
 **Safe fallback: the original call runs** when the mode is not `route`, the config is unreadable or malformed, the host is not Claude Code (Devin and Karya are unchanged: the matcher is case-sensitive and the binary checks the host), the hook input carries `agent_id` (the call is a subagent's own, so the worker is never blocked from the file it was sent to read), no `ctx-scout` agent file exists (under `$CLAUDE_CONFIG_DIR/agents`, `~/.claude/agents` or a repo's `.claude/agents`: nothing to route to), the session id is empty, the file cannot be statted, the path is inside the ctx-optimize store (a recovery read), or anything throws. **Deny once, then allow:** the first whole read of a file in a session is denied; reading the same file whole again in the same session is allowed (the state is a short hash per denied path under `<store>/shunt/`, pruned with the artifact retention; never a path. The check and the remember are one step under a per-session lock file, so parallel tool calls on the same file cannot both be the first read, and a `cat a b` dump remembers every file it names; a lock that cannot be taken within about a second lets the original call run). A wrong deny costs one turn, never a stuck session.
+
+**Failure paths (checked on a real host, see the ADR's evidence):** no `ctx-scout` installed, an unreadable or malformed config, a hook binary that is missing from `PATH` (Claude reports a non-blocking hook error and runs the original call), and a `Read` that fails on its own (missing file) all end with the original call running; none blocks a session.
+
+**Limitations.** Claude Code only (Devin, Karya, Codex and Copilot pass through; Devin's tool names and deny shape are unverified). It routes; it cannot make the lead delegate, so the saving exists only when the lead follows the reason, and the first denied read costs one extra turn. Claude Code loads a new hook entry at session start. Both worker and lead are haiku by default on the benchmark, so the saving there is context size, not a cheaper token price. Line counting stops past the threshold and a file over `shunt-bytes` is decided from its size, so the gate never reads a big file whole to judge it.
 
 **No model is called by the gate.** It answers `permissionDecision: "deny"` and a reason; the lead decides whether to start the subagent. That is also the main limit: the saving exists only when the lead then delegates and the brief is smaller than the file. `usage --compress` prints one `shunt:` line (large reads seen, denied, passes by reason, and the lead tokens the denied reads would have cost, bytes/4) and never counts it as saved, because the worker's cost has to be subtracted first; the benchmark in `e2e/shunt/` measures that. Rows (`kind: "shunt"`: tool, lines, bytes, reason; no path, no command) are written only with `input-compress audit on`.
 
