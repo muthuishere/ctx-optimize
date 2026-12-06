@@ -1,0 +1,14 @@
+{
+  "sessionId": "c3bf3a7b-d13d-4314-bdd5-b961f9e6b892",
+  "timestamp": 1796537924210,
+  "cwd": "/work/proj",
+  "toolCallId": "toolu_mock_1",
+  "toolName": "view",
+  "toolArgs": {
+    "path": "/work/proj/big.png"
+  },
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "Viewed image file successfully."
+  }
+}

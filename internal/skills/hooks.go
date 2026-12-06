@@ -43,21 +43,12 @@ func InstallCodexHook() (string, bool, error) {
 // so the pointer rides sessionStart (fires once per session) with Copilot's
 // own {additionalContext} contract.
 func InstallCopilotHook() (string, bool, error) {
-	home, err := os.UserHomeDir()
+	dir, err := CopilotHooksDir()
 	if err != nil {
 		return "", false, err
 	}
-	p := filepath.Join(home, ".copilot", "hooks", "ctx-optimize.json")
-	content := map[string]any{
-		"version": 1,
-		"hooks": map[string]any{
-			"sessionStart": []any{map[string]any{
-				"type": "command",
-				"bash": hookCommand + " --format copilot",
-			}},
-		},
-	}
-	out, err := json.MarshalIndent(content, "", "  ")
+	p := filepath.Join(dir, copilotSessionFile)
+	out, err := json.MarshalIndent(copilotSessionDoc(), "", "  ")
 	if err != nil {
 		return p, false, err
 	}
@@ -404,11 +395,10 @@ func RemoveHooks() ([]string, error) {
 			removed = append(removed, kp)
 		}
 	}
-	cp := filepath.Join(home, ".copilot", "hooks", "ctx-optimize.json")
-	if _, err := os.Stat(cp); err == nil {
-		if err := os.Remove(cp); err == nil {
-			removed = append(removed, cp)
-		}
+	cps, err := removeCopilotHookFiles()
+	removed = append(removed, cps...)
+	if err != nil {
+		return removed, err
 	}
 	return removed, nil
 }

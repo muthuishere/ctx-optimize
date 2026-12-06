@@ -1,0 +1,15 @@
+{
+  "sessionId": "c3bf3a7b-d13d-4314-bdd5-b961f9e6b892",
+  "timestamp": 1796537924210,
+  "cwd": "/work/proj",
+  "toolCallId": "toolu_mock_1",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "seq 1 3000",
+    "description": "print numbers"
+  },
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "1\n2\n3\n<shellId: 0 completed with exit code 0>"
+  }
+}

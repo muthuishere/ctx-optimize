@@ -1,0 +1,15 @@
+{
+  "sessionId": "c3bf3a7b-d13d-4314-bdd5-b961f9e6b892",
+  "timestamp": 1796537924210,
+  "cwd": "/work/proj",
+  "toolCallId": "toolu_mock_1",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "seq 1 5; ls /nonexistent_zz; exit 3",
+    "description": "n"
+  },
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "1\n2\n3\n4\n5\nls: /nonexistent_zz: No such file or directory\n<shellId: 0 completed with exit code 3>"
+  }
+}
