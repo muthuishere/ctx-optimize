@@ -100,6 +100,15 @@ func Evaluate(exp Expect, recs []proxy.Record, res host.Result, hu host.HostUsag
 			}
 		}
 	}
+	for _, bad := range exp.RequestAbsent {
+		for _, m := range models {
+			for _, h := range m.ProbeHits {
+				if h == bad {
+					failf("model request #%d carried %q but must not", m.N, head(bad, 80))
+				}
+			}
+		}
+	}
 	for _, want := range exp.RequestContains {
 		hit := false
 		for _, m := range models {

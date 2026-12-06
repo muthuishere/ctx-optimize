@@ -35,12 +35,23 @@ type SetupCtx struct {
 	Exec func(extra map[string]string, argv ...string) host.Result
 }
 
+// CheckCtx is what a post-run check gets.
+type CheckCtx struct {
+	Env      *host.Env
+	Adapter  host.Adapter
+	Requests []proxy.Record
+}
+
+// CheckFunc is a named post-run check; it returns its failures.
+type CheckFunc func(ctx context.Context, c *CheckCtx) []string
+
 // SetupFunc is a named hook a scenario lists in "setup".
 type SetupFunc func(ctx context.Context, s *SetupCtx) error
 
 // Registry is how a project plugs scenarios and hooks into the engine.
 type Registry struct {
 	Setups map[string]SetupFunc
+	Checks map[string]CheckFunc
 	// GuardPaths adds project config paths to the tripwire (given the real home).
 	GuardPaths func(home string) []string
 }
@@ -111,6 +122,10 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		res.Skipped = "scenario does not target this host"
 		return res
 	}
+	if !sc.AllowsMode(opt.Mode) {
+		res.Skipped = "scenario is not defined for " + string(opt.Mode) + " mode"
+		return res
+	}
 	if exp.Skip != "" {
 		res.Skipped = exp.Skip
 		return res
@@ -143,6 +158,9 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	res.GuardPaths = trip.Paths()
 
 	norm := tape.NewNormalizer(env.Root)
+	if v, ok := ad.(host.Volatiler); ok {
+		norm.Volatile = v.Volatile()
+	}
 	faultSpec := sc.Faults
 	if opt.FaultsOverride != "" {
 		faultSpec = opt.FaultsOverride
@@ -190,6 +208,7 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	}
 	var probes []string
 	probes = append(probes, exp.RequestContains...)
+	probes = append(probes, exp.RequestAbsent...)
 	px := proxy.New(proxy.Config{Backend: backend, Faults: faults, Norm: norm, Probes: probes})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -266,6 +285,19 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	res.GuardChanged = trip.Changed()
 
 	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)
+	for _, name := range exp.Checks {
+		var fn CheckFunc
+		if opt.Registry != nil && opt.Registry.Checks != nil {
+			fn = opt.Registry.Checks[name]
+		}
+		if fn == nil {
+			res.Failures = append(res.Failures, fmt.Sprintf("check %q is not registered", name))
+			continue
+		}
+		for _, f := range fn(ctx, &CheckCtx{Env: env, Adapter: ad, Requests: res.Requests}) {
+			res.Failures = append(res.Failures, name+": "+f)
+		}
+	}
 	for _, p := range res.Problems {
 		res.Failures = append(res.Failures, p.Kind+": "+p.Detail)
 	}

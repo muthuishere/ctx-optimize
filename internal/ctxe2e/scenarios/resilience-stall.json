@@ -1,0 +1,66 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "resilience-stall",
+  "description": "the first model response sends headers then goes silent: which hosts bound a stalled stream themselves, and does the harness kill the ones that do not",
+  "prompt": "run the scripted command",
+  "script": {
+    "steps": [
+      {
+        "shell": "echo hi"
+      }
+    ]
+  },
+  "faults": "stall@1",
+  "modes": [
+    "script"
+  ],
+  "timeout_sec": 20,
+  "expect": {
+    "note": "host recovers: the fault shows in the request log, the tool result still arrives",
+    "min_requests": 2,
+    "tool_results": [
+      {
+        "index": 0,
+        "contains": [
+          "hi"
+        ]
+      }
+    ]
+  },
+  "host_expect": {
+    "claude": {
+      "note": "G10: Claude Code 2.1.337 has no stream idle timeout (API_TIMEOUT_MS does not bound it): only the harness timeout ends it",
+      "timed_out": true,
+      "min_requests": 1
+    },
+    "copilot": {
+      "note": "Copilot CLI 1.0.117 has no stream idle timeout: only the harness timeout ends it",
+      "timed_out": true,
+      "min_requests": 1
+    },
+    "codex": {
+      "note": "Codex gives up after stream_idle_timeout_ms (5 s here) and retries",
+      "min_requests": 2,
+      "tool_results": [
+        {
+          "index": 0,
+          "contains": [
+            "hi"
+          ]
+        }
+      ]
+    },
+    "opencode": {
+      "note": "OpenCode recovers by itself",
+      "min_requests": 2,
+      "tool_results": [
+        {
+          "index": 0,
+          "contains": [
+            "hi"
+          ]
+        }
+      ]
+    }
+  }
+}

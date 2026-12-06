@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/muthuishere/ctx-optimize/internal/e2e"
 )
@@ -56,6 +57,11 @@ func (OpenCode) Prepare(e *Env, prompt string) (Launch, error) {
 		Argv: []string{"opencode", "run", "--standalone", "--auto", "--format", "json", "-m", "mock/mock-model", prompt},
 		Env:  e.Base(), Dir: e.Proj, ParseUsage: parseOpenCodeUsage,
 	}, nil
+}
+
+// Volatile: OpenCode appends "full output saved to <data>/shell/<project hash>/sh_<random>.out".
+func (OpenCode) Volatile() []*regexp.Regexp {
+	return []*regexp.Regexp{regexp.MustCompile(`shell/[0-9a-f]+/sh_[0-9A-Za-z]+\.out`)}
 }
 
 func (OpenCode) RealConfigPaths(home string) []string {

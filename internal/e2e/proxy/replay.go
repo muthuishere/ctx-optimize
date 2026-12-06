@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -46,7 +47,7 @@ func (r *Replay) Serve(c *Call) (*Reply, error) {
 			why = fmt.Sprintf("all %d fixture(s) already consumed", len(idxs))
 		}
 		c.Note.Problem = fmt.Sprintf("miss: %s for key %q (model call #%d)", why, c.Key, c.N)
-		return JSON(599, fmt.Sprintf(`{"error":"e2e replay: %s for key %q"}`, why, c.Key)), nil
+		return replayFailure(fmt.Sprintf("e2e replay: %s for key %q", why, c.Key)), nil
 	}
 	e := r.Tape.Exchanges[idxs[cur]]
 	if r.StrictToolResults && len(e.ToolResults) > 0 {
@@ -56,7 +57,7 @@ func (r *Replay) Serve(c *Call) (*Reply, error) {
 		}
 		if d := diffResults(e.ToolResults, got); d != "" {
 			c.Note.Problem = fmt.Sprintf("mismatch: tool result differs from the recording at fixture #%d (key %q): %s", idxs[cur], c.Key, d)
-			return JSON(599, `{"error":"e2e replay: tool result mismatch"}`), nil
+			return replayFailure("e2e replay: tool result differs from the recording"), nil
 		}
 	}
 	r.cursor[c.Key] = cur + 1
@@ -69,6 +70,15 @@ func (r *Replay) Serve(c *Call) (*Reply, error) {
 		c.Note.Usage = &u // the usage the RECORDED model reported, so usage assertions work in replay
 	}
 	return &Reply{Status: e.Status, Header: e.Header, Chunks: e.Chunks}, nil
+}
+
+// replayFailure is the answer to a request the tape cannot serve: a 400 with x-should-retry:false,
+// so the host fails fast instead of retrying a request that can never match (an early build
+// answered 599 and OpenCode retried for 84 s). The run still FAILS through the Problem.
+func replayFailure(msg string) *Reply {
+	r := JSON(http.StatusBadRequest, fmt.Sprintf(`{"type":"error","error":{"type":"invalid_request_error","message":%q}}`, msg))
+	r.Header["x-should-retry"] = "false"
+	return r
 }
 
 func diffResults(want, got []string) string {

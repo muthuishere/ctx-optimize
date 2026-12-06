@@ -1,0 +1,53 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "compress-large-bash",
+  "description": "the model asks the host to run a command printing 3,000 lines; what reaches the model back (ctx-optimize compression where main has an adapter, honest passthrough elsewhere)",
+  "prompt": "run the scripted command",
+  "script": {
+    "steps": [
+      {
+        "shell": "seq 1 3000"
+      }
+    ]
+  },
+  "setup": [
+    "ctxo.compress"
+  ],
+  "timeout_sec": 90,
+  "expect": {
+    "note": "expected: passthrough (no compression adapter for this host on main)",
+    "min_requests": 2,
+    "usage": "if-reported",
+    "tool_results": [
+      {
+        "index": 0,
+        "min_bytes": 5000,
+        "not_contains": [
+          "Original:"
+        ]
+      }
+    ],
+    "checks": [
+      "ctxo.no-compress-row"
+    ]
+  },
+  "host_expect": {
+    "claude": {
+      "note": "compressed by ctx-optimize PostToolUse",
+      "min_requests": 2,
+      "usage": "if-reported",
+      "tool_results": [
+        {
+          "index": 0,
+          "max_bytes": 2000,
+          "contains": [
+            "Original:"
+          ]
+        }
+      ],
+      "checks": [
+        "ctxo.compress-row"
+      ]
+    }
+  }
+}

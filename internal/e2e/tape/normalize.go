@@ -11,6 +11,9 @@ import (
 // by first appearance), RFC3339 timestamps -> ${ts}.
 type Normalizer struct {
 	Roots []string // absolute directories (each also tried with symlinks resolved)
+	// Volatile are host-specific patterns replaced by ${vol} (a host that prints a random chunk id
+	// or a wall-clock time inside its tool results).
+	Volatile []*regexp.Regexp
 }
 
 var (
@@ -38,6 +41,11 @@ func (n *Normalizer) Apply(s string) string {
 	if n != nil {
 		for _, r := range n.Roots {
 			s = strings.ReplaceAll(s, r, "${ROOT}")
+		}
+	}
+	if n != nil {
+		for _, re := range n.Volatile {
+			s = re.ReplaceAllLiteralString(s, "${vol}")
 		}
 	}
 	seen := map[string]int{}

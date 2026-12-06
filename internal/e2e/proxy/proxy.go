@@ -61,8 +61,13 @@ func (p *Proxy) Problems() []Problem {
 
 func (p *Proxy) problem(kind, detail string) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, q := range p.problems { // a host retrying the same bad request is one problem, not twelve
+		if q.Kind == kind && q.Detail == detail {
+			return
+		}
+	}
 	p.problems = append(p.problems, Problem{kind, detail})
-	p.mu.Unlock()
 }
 
 func (p *Proxy) add(r Record) {

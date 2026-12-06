@@ -28,6 +28,7 @@ type Scenario struct {
 	Setup       []string          `json:"setup,omitempty"`  // named setup hooks, run in order after isolation, before the host
 	Faults      string            `json:"faults,omitempty"` // e.g. "429@1" (see proxy.ParseFaults)
 	Hosts       []string          `json:"hosts,omitempty"`  // empty = every verified host
+	Modes       []string          `json:"modes,omitempty"`  // empty = every mode; e.g. ["script"] for a fault scenario that has no tape
 	TimeoutSec  int               `json:"timeout_sec,omitempty"`
 	Expect      Expect            `json:"expect"`
 	HostExpect  map[string]Expect `json:"host_expect,omitempty"` // replaces Expect for that host
@@ -47,6 +48,11 @@ type Expect struct {
 	// ModelRequestContains must each appear in the FIRST model request's text that carries
 	// tools (the routing/steering scenarios: did the hook's text reach the model).
 	RequestContains []string `json:"request_contains,omitempty"`
+	// RequestAbsent must appear in NO model request (a host with no adapter must not receive the text).
+	RequestAbsent []string `json:"request_absent,omitempty"`
+	// Checks are named post-run checks the Registry provides (project-specific assertions on files
+	// the setup hooks created, e.g. an audit log). Each returns failures.
+	Checks []string `json:"checks,omitempty"`
 }
 
 // ToolResultExpect is a strict assertion on the i-th tool result the host sent back to the model.
@@ -104,6 +110,11 @@ func Parse(b []byte) (Scenario, error) {
 			return s, fmt.Errorf("scenario %q: unknown host %q (known: %s)", s.Name, h, strings.Join(host.Names(), ", "))
 		}
 	}
+	for _, m := range s.Modes {
+		if m != "script" && m != "replay" && m != "record" {
+			return s, fmt.Errorf("scenario %q: unknown mode %q", s.Name, m)
+		}
+	}
 	for h := range s.HostExpect {
 		if _, ok := host.ByName(h); !ok {
 			return s, fmt.Errorf("scenario %q: host_expect for unknown host %q", s.Name, h)
@@ -118,6 +129,19 @@ func (s Scenario) ExpectFor(h string) Expect {
 		return e
 	}
 	return s.Expect
+}
+
+// AllowsMode reports whether the scenario runs in the traffic mode.
+func (s Scenario) AllowsMode(m Mode) bool {
+	if len(s.Modes) == 0 {
+		return true
+	}
+	for _, x := range s.Modes {
+		if x == string(m) {
+			return true
+		}
+	}
+	return false
 }
 
 // AppliesTo reports whether the scenario targets the host.

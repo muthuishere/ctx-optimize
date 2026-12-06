@@ -146,14 +146,14 @@ func TestReplayStrictness(t *testing.T) {
 	with := func(result string) string {
 		return `{"tools":[{"name":"Bash"}],"messages":[{"role":"user","content":[{"type":"tool_result","content":"` + result + `"}]}]}`
 	}
-	if r, _, _ := post(t, srv.URL, "/v1/messages", "k", with("OUT DIFFERENT")); r.StatusCode != 599 {
-		t.Fatalf("a changed tool result must be a 599 in strict replay: %d", r.StatusCode)
+	if r, _, _ := post(t, srv.URL, "/v1/messages", "k", with("OUT DIFFERENT")); r.StatusCode != 400 {
+		t.Fatalf("a changed tool result must be a 400 (x-should-retry:false) in strict replay: %d", r.StatusCode)
 	}
 	if r, _, _ := post(t, srv.URL, "/v1/messages", "k", with("OUT /tmp/ctxe2e-x")); r.StatusCode != 200 {
 		t.Fatalf("a normalised-equal result must match: %d", r.StatusCode)
 	}
-	if r, _, _ := post(t, srv.URL, "/v1/messages", "k", body); r.StatusCode != 599 {
-		t.Fatalf("a request past the recorded count must be a 599: %d", r.StatusCode)
+	if r, _, _ := post(t, srv.URL, "/v1/messages", "k", body); r.StatusCode != 400 {
+		t.Fatalf("a request past the recorded count must be a 400 (x-should-retry:false): %d", r.StatusCode)
 	}
 	kinds := map[string]int{}
 	for _, pr := range p.Problems() {

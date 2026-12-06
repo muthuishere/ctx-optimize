@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/muthuishere/ctx-optimize/internal/e2e"
 )
@@ -35,7 +36,7 @@ func (Codex) Prepare(e *Env, prompt string) (Launch, error) {
 	cfg := filepath.Join(e.CodexHome, "config.toml")
 	existing, _ := os.ReadFile(cfg) // a setup hook may have written tables already: top-level keys must come first
 	toml := fmt.Sprintf("model = \"mock-model\"\nmodel_provider = \"mock\"\ncheck_for_update_on_startup = false\n%s\n"+
-		"[model_providers.mock]\nname = \"mock\"\nbase_url = \"%s/v1\"\nenv_key = \"MOCK_LLM_KEY\"\nwire_api = \"responses\"\nrequest_max_retries = 0\nstream_max_retries = 0\n",
+		"[model_providers.mock]\nname = \"mock\"\nbase_url = \"%s/v1\"\nenv_key = \"MOCK_LLM_KEY\"\nwire_api = \"responses\"\nrequest_max_retries = 2\nstream_max_retries = 2\nstream_idle_timeout_ms = 5000\n",
 		existing, e.ModelURL)
 	if err := os.WriteFile(cfg, []byte(toml), 0o644); err != nil {
 		return Launch{}, err
@@ -47,6 +48,11 @@ func (Codex) Prepare(e *Env, prompt string) (Launch, error) {
 			"--dangerously-bypass-hook-trust", prompt},
 		Env: env, Dir: e.Proj, ParseUsage: parseCodexUsage,
 	}, nil
+}
+
+// Volatile: Codex prefixes every tool result with a random chunk id and a wall-clock time.
+func (Codex) Volatile() []*regexp.Regexp {
+	return []*regexp.Regexp{regexp.MustCompile(`Chunk ID: [0-9a-f]+`), regexp.MustCompile(`Wall time: [0-9.]+ seconds`)}
 }
 
 func (Codex) RealConfigPaths(home string) []string {

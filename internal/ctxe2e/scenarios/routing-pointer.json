@@ -1,0 +1,47 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "routing-pointer",
+  "description": "a synthetic repo with a built store and the host's prompt-context hook installed: did the routing pointer reach the model",
+  "prompt": "run the scripted command",
+  "script": {
+    "steps": [
+      {
+        "shell": "echo hi"
+      }
+    ]
+  },
+  "setup": [
+    "ctxo.pointer"
+  ],
+  "timeout_sec": 120,
+  "expect": {
+    "note": "expected: no pointer (no hook adapter for this host on main)",
+    "min_requests": 2,
+    "request_absent": [
+      "pre-built ctx-optimize knowledge store"
+    ]
+  },
+  "host_expect": {
+    "claude": {
+      "note": "UserPromptSubmit hook-context",
+      "min_requests": 2,
+      "request_contains": [
+        "pre-built ctx-optimize knowledge store"
+      ]
+    },
+    "codex": {
+      "note": "UserPromptSubmit hook-context",
+      "min_requests": 2,
+      "request_contains": [
+        "pre-built ctx-optimize knowledge store"
+      ]
+    },
+    "copilot": {
+      "note": "sessionStart hook-context --format copilot",
+      "min_requests": 2,
+      "request_contains": [
+        "pre-built ctx-optimize knowledge store"
+      ]
+    }
+  }
+}

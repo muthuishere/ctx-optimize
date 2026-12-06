@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -51,6 +52,10 @@ type Env struct {
 	ClaudeDir   string
 	CodexHome   string
 	CopilotHome string
+
+	// Extra is project-specific environment a setup hook wants in EVERY process of the run (host
+	// included), e.g. a pinned store directory. It is merged into Base().
+	Extra map[string]string
 
 	ModelURL string // http://127.0.0.1:PORT of the proxy (no path)
 	DenyURL  string // deny-all forward proxy, optional
@@ -114,6 +119,9 @@ func (e *Env) Base() map[string]string {
 		"XDG_CONFIG_HOME": e.XDGConfig, "XDG_DATA_HOME": e.XDGData, "XDG_STATE_HOME": e.XDGState, "XDG_CACHE_HOME": e.XDGCache,
 		"CLAUDE_CONFIG_DIR": e.ClaudeDir, "CODEX_HOME": e.CodexHome, "COPILOT_HOME": e.CopilotHome,
 	}
+	for k, v := range e.Extra {
+		m[k] = v
+	}
 	if e.DenyURL != "" {
 		for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"} {
 			m[k] = e.DenyURL
@@ -149,6 +157,10 @@ type Adapter interface {
 	// RealConfigPaths are the owner's real config files/dirs the tripwire must see unchanged.
 	RealConfigPaths(realHome string) []string
 }
+
+// Volatiler is optionally implemented by an adapter whose host prints run-specific values inside
+// its tool results; the patterns are normalised away before tool results are recorded or compared.
+type Volatiler interface{ Volatile() []*regexp.Regexp }
 
 // All returns every adapter, verified ones first.
 func All() []Adapter {

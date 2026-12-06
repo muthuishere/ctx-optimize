@@ -22,6 +22,8 @@ tasks:
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/ctx-optimize ./cmd/ctx-optimize
       - go build -ldflags "{{.LDFLAGS}}" -o bin/ctx-optimize-adapters ./cmd/ctx-optimize-adapters
+      # the cross-agent e2e runner is a SEPARATE binary: the engine is never linked into ctx-optimize
+      - go build -ldflags "{{.LDFLAGS}}" -o bin/ctx-e2e ./cmd/ctx-e2e
 
   test:
     desc: Run all tests
@@ -50,7 +52,7 @@ tasks:
     cmds:
       - |
         for t in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
-          for b in ctx-optimize ctx-optimize-adapters; do
+          for b in ctx-optimize ctx-optimize-adapters ctx-e2e; do
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/$b || { echo "cross-build failed: $b $t" >&2; exit 1; }
           done
           echo "cross-build ok: $t"
@@ -122,6 +124,15 @@ tasks:
     deps: [build]
     cmds:
       - ./bin/ctx-optimize install --skills
+
+  e2e-hosts:
+    desc: "ctx-e2e (ADR 2026-12-06): REAL host binaries (claude, codex, copilot, opencode) against a local fake model, dummy key, $0. ONLY inside klark session ctx-optimize-test. MODE=replay (default, committed tapes) or MODE=script (adds the fault scenarios); extra args after --"
+    deps: [build]
+    preconditions:
+      - sh: test "$KLARK_SESSION" = "ctx-optimize-test"
+        msg: "real-host runs are allowed only in klark session ctx-optimize-test: export KLARK_SESSION=ctx-optimize-test"
+    cmds:
+      - ./bin/ctx-e2e run --ctx-optimize ./bin/ctx-optimize --mode {{.MODE | default "replay"}} --tapes internal/ctxe2e/tapes {{.CLI_ARGS}}
 
   e2e:
     desc: "ADR 48 real-agent e2e inside a klark session (KLARK_SESSION, default ctx-optimize0test) (dev-only, ~$0.01 haiku session; not part of ci)"
