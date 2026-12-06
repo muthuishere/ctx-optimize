@@ -66,3 +66,21 @@ ctx-optimize delegate claude audit [--days 14] [--json]
 - **Explicit restart reporting:** Reports `restart_required=true` whenever `settings.json` (`env` or `SessionStart` hook) changed, and `restart_required=false` when only `~/.claude/agents/ctx-*.md` changed (which Claude Code hot-reloads automatically).
 - **Host-routed skill:** The bundled `ctx-optimize` skill detects the active CLI and lazy-loads only `./references/hosts/claude.md` or `./references/hosts/devin.md` (zero cross-host prompt bloat).
 - **Expandable architecture:** Each CLI implements one `HostAdapter` in `internal/delegatehost/` (Phase 1: `claude`; Phase 2: `devin`, `codex`, etc.). See [ADR 2026-12-05](adr/2026-12-05-host-native-subagent-routing.md) and A/B evidence in `spikes/delegate-hosts-2026-12-05/AB_RESULTS.md` (-67.9% cost, -47.7% wall time, -81.8% Opus output tokens across 3 live scenarios).
+
+### GitHub Copilot CLI (`delegate copilot`, ADR 2026-12-06-copilot-host)
+
+```sh
+ctx-optimize delegate copilot models [--json]     # settings.json model, agent files, saved custom models, `copilot help config`
+ctx-optimize delegate copilot on [--dry-run] [--subagent-model M]
+ctx-optimize delegate copilot off [--dry-run]
+ctx-optimize delegate copilot status [--json]
+ctx-optimize delegate copilot audit [--days 14] [--json]
+```
+
+Copilot differs from Claude by design, and none of it is papered over:
+
+- **Config dir:** `$COPILOT_HOME` (default `~/.copilot`). `on` writes four marker-managed custom agents, `agents/ctx-scout.agent.md`, `ctx-builder`, `ctx-researcher`, `ctx-verifier`, with `name`, `description`, an optional `model:` and a `tools:` list that keeps the read-only roles read-only (verified: `--agent ctx-scout` cut the offered toolset 19 to 9). A file without our marker is never overwritten; `off` removes only what the ledger says we wrote (`~/ctxoptimize/delegate-host-copilot.json`). Copilot reads agent files per session, so start a new session after `on`/`off`.
+- **No model is hard-coded.** Model ids are whatever your Copilot plan or BYOK provider offers. With no `--subagent-model` a role carries no `model:` line and inherits the lead's model; there is no effort field.
+- **Limit, not proven:** in a **BYOK** session (`COPILOT_PROVIDER_*`) the agent's `model:` line is not applied (BYOK needs an explicit model and keeps it), so routing to a cheaper model is only expected on hosted-model sessions; that was not exercised (it needs a Copilot subscription). Tool scoping and the agent files are verified.
+- **`audit` is real:** it sums `session.shutdown` `modelMetrics` and `agentMetrics` (main versus sub-agents) from `session-state/*/events.jsonl`.
+- There is no routing hook on Copilot (the lead picks a custom agent through its own agent tool), so `Routing hook: false` in `status`.
