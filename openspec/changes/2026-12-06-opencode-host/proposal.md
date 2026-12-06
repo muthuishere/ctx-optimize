@@ -166,3 +166,10 @@ call were left alone); real host: e2e/opencode/run.sh.
 e2e/opencode/run.sh now runs `run --standalone` with private HOME and XDG_{CONFIG,DATA,STATE,CACHE}_HOME, and the run ends with a check that the PID
 listening on the port is the same as before. Source: ctx-optimize-e2e-research/REPORT.md section 5. No Go test launches `opencode`: the version probe
 and `models` discovery are faked or skipped (`SkipCLIDiscov`) in unit tests.
+
+**Evidence.** Before the fix, on 101c3d5 plus debug logging only (not committed): e2e/opencode/run.sh 16/19, the three MCP checks failing, the plugin log
+showing `onAfter e2edirect_mid_text completed inCM true` and the registry read settled in 1-2 ms. After the fix, on the committed tree 7fd723b, with the
+local ollama model qwen3:30b-a3b-instruct-2507-q4_K_M (the default free model is unavailable on this machine), in klark session ctx-optimize0test:
+20/20 twice (`e2e/results/opencode-2026-12-06-16190.md`, `e2e/results/opencode-2026-12-06-37509.md`), including the new isolation check (owner's service PID
+13093 on 127.0.0.1:49374 the same before and after) and the guard line "real ~/ctxoptimize config, audit log, Claude and Devin settings UNCHANGED". Model
+ordering varies run to run (parallel or sequential calls); the unit test pins the parallel case deterministically.
