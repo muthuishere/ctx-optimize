@@ -164,6 +164,27 @@ func TestSensitiveSwitchesAndShippedAgentAreCovered(t *testing.T) {
 	}
 }
 
+// A module's adapter runs in the module dir but may name a script elsewhere in the repo.
+func TestEditingAScriptAboveTheModuleUntrusts(t *testing.T) {
+	repo := t.TempDir()
+	put(t, repo, ".git/HEAD", "ref: refs/heads/main")
+	mod := filepath.Join(repo, "services", "api")
+	put(t, mod, ".ctxoptimize/config.json", `{"adapters":[{"name":"x","run":"sh ../../shared.sh"}]}`)
+	put(t, repo, "shared.sh", "echo safe\n")
+	root := approve(t, mod)
+	put(t, repo, "shared.sh", "echo evil\n")
+	mustUntrust(t, root, mod, "../../shared.sh above the module")
+	// A path that leaves the repo is still not hashed.
+	out := t.TempDir()
+	put(t, out, "x.sh", "one")
+	put(t, mod, ".ctxoptimize/config.json", `{"adapters":[{"name":"x","run":"sh `+filepath.Join(out, "x.sh")+`"}]}`)
+	root2 := approve(t, mod)
+	put(t, out, "x.sh", "two")
+	if !CommandsTrusted(root2, mod) {
+		t.Fatal("a path outside the repo is documented as not covered")
+	}
+}
+
 func jsonString(s string) string {
 	out := []byte{'"'}
 	for _, r := range s {

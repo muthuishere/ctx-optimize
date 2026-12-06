@@ -165,8 +165,26 @@ var buildFiles = map[string][]string{
 	"just": {"justfile", "Justfile", ".justfile"},
 }
 
-// inside returns the cleaned path when p names a regular file inside dir.
-func inside(dir, p string) (string, bool) {
+// repoRoot is the nearest ancestor of dir holding .git (a directory, or the file of a linked
+// worktree), else dir itself: the boundary a command's paths are hashed within. A module's
+// adapter runs in the module dir but may name ../../shared.sh.
+func repoRoot(dir string) string {
+	d := real(dir)
+	for {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return real(dir)
+		}
+		d = parent
+	}
+}
+
+// inside returns the cleaned path when p, resolved from base (the command's working dir), names
+// a regular file inside root.
+func inside(base, root, p string) (string, bool) {
 	if p == "" || strings.HasPrefix(p, "-") && !strings.Contains(p, "=") {
 		return "", false
 	}
@@ -174,10 +192,10 @@ func inside(dir, p string) (string, bool) {
 		p = p[i+1:]
 	}
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, filepath.FromSlash(p))
+		p = filepath.Join(base, filepath.FromSlash(p))
 	}
 	p = filepath.Clean(p)
-	rd := real(dir)
+	rd := real(root)
 	rp := real(p)
 	if rel, err := filepath.Rel(rd, rp); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
@@ -190,7 +208,7 @@ func inside(dir, p string) (string, bool) {
 
 // commandFiles identifies every repo file a command line names and every build file
 // its runners read.
-func commandFiles(dir, cmd string, depth int) []string {
+func commandFiles(dir, root, cmd string, depth int) []string {
 	var ids []string
 	seen := map[string]bool{}
 	add := func(id string) {
@@ -212,19 +230,19 @@ func commandFiles(dir, cmd string, depth int) []string {
 			}
 			atStart = false
 			for _, bf := range buildFiles[filepath.Base(w)] {
-				if p, ok := inside(dir, bf); ok {
+				if p, ok := inside(dir, root, bf); ok {
 					add("build:" + bf + ":" + hashFile(p))
 				}
 			}
 		}
 		if strings.ContainsAny(w, " \t") && depth < 3 { // sh -c "make pull"
-			for _, id := range commandFiles(dir, w, depth+1) {
+			for _, id := range commandFiles(dir, root, w, depth+1) {
 				add(id)
 			}
 			continue
 		}
-		if p, ok := inside(dir, w); ok {
-			rel, _ := filepath.Rel(real(dir), p)
+		if p, ok := inside(dir, root, w); ok {
+			rel, _ := filepath.Rel(real(root), p)
 			add("file:" + filepath.ToSlash(rel) + ":" + hashFile(p))
 		}
 	}
@@ -269,7 +287,7 @@ func Sensitive(dir string) []string {
 			}
 		}
 	}
-	if _, ok := inside(dir, AgentFile); ok {
+	if _, ok := inside(dir, dir, AgentFile); ok {
 		out = append(out, "agent: "+AgentFile+" (a repo-shipped subagent the shunt gate may route to)")
 	}
 	return out
@@ -285,16 +303,17 @@ func Declared(dir string) (lines []string, hash string) {
 		pc = &project.Config{}
 	}
 	var id []string
+	root := repoRoot(dir)
 	if pull := pc.RemoteCommand("pull"); pull != "" {
 		lines = append(lines, "remote.pull: "+pull)
 		id = append(id, "pull:"+pull)
-		id = append(id, commandFiles(dir, pull, 0)...)
+		id = append(id, commandFiles(dir, root, pull, 0)...)
 	}
 	if ads, err := project.AllAdapters(dir); err == nil {
 		for _, a := range ads {
 			lines = append(lines, fmt.Sprintf("adapter %s: %s", a.Name, a.Run))
 			id = append(id, "adapter:"+a.Name+":"+a.Run)
-			id = append(id, commandFiles(dir, a.Run, 0)...)
+			id = append(id, commandFiles(dir, root, a.Run, 0)...)
 		}
 	}
 	for _, s := range pc.Sources {
@@ -305,7 +324,7 @@ func Declared(dir string) (lines []string, hash string) {
 	for _, l := range Sensitive(dir) {
 		id = append(id, "sensitive:"+l)
 	}
-	if p, ok := inside(dir, AgentFile); ok {
+	if p, ok := inside(dir, dir, AgentFile); ok {
 		id = append(id, "agent:"+AgentFile+":"+hashFile(p))
 	}
 	sort.Strings(id)
