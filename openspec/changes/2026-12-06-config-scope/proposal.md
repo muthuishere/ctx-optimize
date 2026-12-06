@@ -1,0 +1,87 @@
+# ADR 2026-12-06 config scope — every optimization switchable ON/OFF globally and per project, with a machine-level veto
+
+Status: PROPOSED, built on branch feat/ctx-config-scope (ADR first, then code; the 2026-12-06 task brief stands in for the owner sign-off on the veto/trust rules below). Local commits only: no push, no PR, no release.
+Audit: `.klark-audit.md` (verdict FIX, 12 gaps, checked against HEAD 101c3d5). P0 (gap 1, the dashboard corrupting the global config) already landed as 2d42dab so it can be cherry-picked into v0.20.0.
+Builds on: 2026-11-29-switches-default-off, 2026-11-30-audit-switch-store-cap, 2026-12-06-shunt-gate, ADR 55/56 (image), 2026-11-29-worktree-aware-store (scope boundary).
+
+## Problem
+Owner request: every optimization individually ON/OFF globally and per project; project beats global; explicit on/off plus inherit; effective value and source visible in the CLI and a simple dashboard. The audit found it is true for the text/image/audit switches and false for the rest:
+no machine-level veto (a repo's `all: on` beats a global off, so an untrusted clone can turn on image rewriting, audit writes and shunt routing to a repo-shipped agent), `up` runs a repo's `remote.pull` and adapter scripts with no trust step, no unset command, `all=off` loses to a project key, the shunt gate sits outside the switch system, two different project-root walks, no graph-injection switch, `config compress.* --project` writes the GLOBAL file, a dashboard that only shows global, `--project on` installs machine-wide hooks, no delegate scope, `autosync`/`wiki` unsettable through `config`.
+
+## Vocabulary (the distinction the request asks for)
+- **Feature switch** — is this optimization ON or OFF. Scope: global (`<store-root>/config.json`), project (`.ctxoptimize/config.json`, committable), or unset (inherit). Read on the hook hot path, so two small JSON reads.
+- **Install scope** — which host files carry the hooks/skills/rules (`hooks`, `skills`, `instructions` keys, `install`/`uninstall`). Always machine-wide for hooks (they live in the user's host config). A project switch never changes install scope (decision 6).
+- **Tuning** — numbers/enums for a feature that is on (`lines`, `image-max-edge`, ...). Project tuning beats global per key; unchanged.
+
+## Decisions
+
+### 1. The switch inventory (one table, generated into the CLI listing and the dashboard)
+| switch key (stored) | CLI word | default | class | what it controls |
+|---|---|---|---|---|
+| `input_compression` | `input-compress text` | off | plain | tool-result compression (PostToolUse) |
+| `image_compression` | `input-compress image` | off | plain | image shrink / OCR card (PreToolUse Read) |
+| `compress_audit` | `input-compress audit` | off | **gated** | measurement rows written to the user's compress.ndjson |
+| `output_delegation` | `output_delegation` | off | **gated** | output delegation (a configured model) |
+| `shunt` (stored as `compress.shunt_mode`: route=on, off=off) | `shunt` | off | **gated** | PreToolUse gate that routes a big read to ctx-scout |
+| `graph_injection` | `graph-injection` | **on** (today's behaviour) | plain | the user-prompt and session-start hooks printing the graph pointer |
+| `all` | `all` | unset | master | see 3 |
+
+Not switches, by design: `read-lines` recovery (always on: it is how a compressed result is recovered), graph gather/serve (explicit verbs), `delegate <host> on` (user-level install of subagent files; delegate scope is documented, not added: roles are files under the host's user dir, the per-role JSON lives in the machine config; a project scope would mean a repo choosing which model runs, which decision 2 forbids), `store-max-mb`/`store-auto-prune`/`keep-days`/`max-store-mb` (store-wide by nature; `--project` refuses them, as today).
+
+### 2. Precedence and the machine-level veto
+Resolution for one key from a directory (first match wins):
+1. **`all = off`** in either scope, global checked first: the feature is OFF. (Unchanged; `all` stays the one master off.)
+2. **Machine veto (new, gated keys only):** the GLOBAL file holds `key = off` explicitly: OFF, source `global`, even when the project says `on`. A project can narrow a gated feature (turn it off for that repo) but can never widen past an explicit global off.
+3. The project's explicit value, then the global explicit value (project beats global; unchanged for plain keys, including project `on` over global `off`, which keeps today's behaviour for text/image and the e2e requirement "project on vs global off").
+4. `all = on` enables an unset plain key (unchanged). It never enables a gated shunt/audit (audit already ignored `all`; shunt is opt-in routing and stays opt-in).
+5. The default (table above).
+`image-mode ocr` from a repo is held to the same rule: a global `image-mode off` is a veto, and `image-ocr-command` stays machine-only (already true).
+Why only the gated keys: text/image rewriting changes what the agent sees but executes nothing and writes nothing outside the store; a veto there would break the legitimate "global off, turn on for this repo" flow the owner asked for. Gated keys install, execute, route or write to user files, so a repo must not turn them on against a stated machine decision. A user who wants a hard machine-wide stop for everything sets `all off` globally (rule 1 beats any project key).
+
+### 3. `all=off` vs a project key `on`: defined and warned
+Rule 1 stands (global or project `all=off` beats a project key `on`). What changes: the CLI no longer reports silent success. Setting a key `on` in a scope where it will not take effect prints `note: effective value stays off — <why> (<source>)`, the listing shows the cause (`off  (all=off, global)`, `off  (vetoed by global off)`), and the dashboard shows the same text.
+
+### 4. The shunt gate joins the switch system
+`hook shunt` resolves `switches.Effective(shunt)`: `all=off` and the machine veto now stop it (today `all=off` does not). Stored value unchanged (`compress.shunt_mode`, project beats global through the same `withProject`), so existing configs behave identically unless they set `all off` or a global `shunt-mode off` over a project `route`. `config shunt on|off|unset [--project]` is the switch spelling; `input-compress shunt-mode route|off` keeps working.
+
+### 5. Explicit on/off plus unset (inherit)
+`config <switch> on|off|unset|inherit [--project|--global]` (and `input-compress text|image|audit ...`, `shunt`, `graph-injection`): `unset` and `inherit` are synonyms and delete the key from that one file. A tuning key's `0` keeps restoring its default; `unset` is accepted there as the same thing.
+
+### 6. A project `on` never installs machine-wide hooks implicitly
+`--project` writes only the project file and prints what a global switch would have installed plus the command that does it (`ctx-optimize config input-compress on` or `install --claude --compress`, `delegate claude on` for the shunt worker). The hook files are shared by every repo on the machine; a repo-scoped command editing the user's host config was the surprise. Global `on` installs hooks exactly as today. Hooks already installed keep deciding per repo at run time from the payload's cwd.
+
+### 7. One project-root resolver (new package `internal/projroot`)
+`projroot.Find(start)` is the only walk: from `start` upward to the nearest dir holding `.ctxoptimize/config.json`; the top of a linked worktree is a hard boundary (a worktree nested in its main checkout never inherits the parent's config, or its switches); a `module_of` child config still stops the walk (unchanged). `projroot.WriteRoot(start)` is where a `--project` WRITE goes when no config exists yet: the git checkout top (`.git` file or directory, nearest above start), else start. `switches.Load`, `projectCompress`/`withProject` and `resolveScope` all use it, so the file a write goes to is the file a hook later reads, from any subdirectory and any nested worktree.
+
+### 8. Graph injection switch, honoured from the hook payload
+`cmdHookContext` (UserPromptSubmit) and `hookSessionStart` read the host payload (cwd) when stdin is piped and resolve `graph_injection` from that directory; off means silent (empty output, exit 0). A bare terminal run (stdin a TTY) still uses the process cwd.
+
+### 9. `config compress.* --project` never writes the global file
+The dotted `compress.*` form routes through the same writer as `input-compress <word>`: `--project` writes the project file (store-wide words refuse, as today), no flag writes global. A read without a flag shows the effective value and its source.
+
+### 10. Trust for repo-declared commands
+A repo's `.ctxoptimize/config.json` can declare `remote.pull`, adapter scripts and native `sources`. Running them on `up`/`add` is by design, but it ran with no step between "git clone" and "execute". New:
+- `<store-root>/trust.json`: per repo realpath, the sha256 of the declared commands (pull string, every adapter file name+content, the sources list) and a timestamp. A changed command set is untrusted again.
+- `up`/`add` run pull/adapters/sources only for a trusted repo. Untrusted: on a TTY, show exactly what would run and ask once (`y/N`); off a TTY, skip those parts, print `skipped (untrusted repo commands): run ctx-optimize trust`, exit 0 — the code/markdown graph still builds. `--trust` records and proceeds in one step. `ctx-optimize trust [--path P] [--status|--revoke]` is the explicit door. Explicit `remote push|pull` typed by the user stay as they are (the user named the command).
+- The SessionStart hint still says `ctx-optimize up` (it now safely skips untrusted commands) and, when untrusted commands exist, says so and names `ctx-optimize trust`. A hook never runs a repo command.
+- Backwards compatibility: this is the one deliberate behaviour change for existing repos with pull/adapters/sources: one approval per repo. CI sets `--trust` on its `up`. A repo with none of the three declared is unaffected.
+
+### 11. Dashboard: scope selector, effective value and source
+`GET /api/scope?path=<dir>` returns, per switch, `{key, global, project, effective, source, why, default, class}` for the project resolved from `path` (omitted = global only). `PUT /api/scope` (loopback + token + audited, like every mutation) sets `on|off|unset` for one key in ONE scope; a project write uses `projroot`, never touches the global file. The Settings screen gets a Global/Project selector (project path field) and shows the effective value with its source. The P0 compression form is unchanged.
+
+### 12. `autosync` and `wiki`
+`config autosync off|lazy|block` and `config wiki on|off|unset` (global where the config has a global field, project via `--project`), shown in the bare listing with source.
+
+### 13. Every CLI read shows value and source
+Listings already do. A single-key read keeps its bare stdout (`on`/`off`/the value: scripts parse it) and adds one line to **stderr**: `source: project (/path/.ctxoptimize/config.json)` or `source: default`. The `--project`/`--global` forms stay "that one file only" and say `unset` when it holds nothing.
+
+## Out of scope / known limits
+- Trust covers commands the binary itself runs from repo config. It does not sandbox the agent or the host.
+- Delegate roles remain user-level (decision 1).
+- Compression stays dark by default; nothing here changes a default.
+
+## Migration
+No config rewrite. A config written by the P0 dashboard shape is repaired by the loader (2d42dab). Existing `shunt_mode: route` repo configs keep working unless the user has also set a global explicit off. Repos with pull/adapters/sources need one `ctx-optimize trust` (or `up --trust`).
+
+## Test plan
+Unit: `switches` precedence table (veto, all=off, unset, shunt, graph default-on), `projroot` (nested dirs, nested linked worktree, no-config write root), trust hashing. Integration (hermetic, host config pinned): config verbs with --project never writing global, project on printing instead of installing, hooks honouring the payload cwd for text/image/shunt/graph, up skipping untrusted pull/adapters/sources, dashboard scope API. Real host (klark session ctx-optimize0test, Claude + Devin): project off vs global on and the reverse, for text, image and shunt.
