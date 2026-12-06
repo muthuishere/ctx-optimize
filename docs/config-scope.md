@@ -27,7 +27,7 @@ Tuning (`input-compress lines 40`, `image-max-edge`, …) follows the same two l
 
 For one switch, from a directory, first match wins:
 
-1. `all = off` in either scope turns it off (audit is exempt: it is its own switch).
+1. `all = off` in either scope turns it off (audit and graph injection are exempt: audit is its own switch, and `all off` never silenced the graph pointer; only `graph-injection off` does).
 2. **Machine veto, gated switches only:** a *global* explicit `off` beats a project `on`. A project may narrow (turn off) but never widen past it.
 3. The project's explicit value, then the global explicit value.
 4. `all = on` enables an unset plain switch (never shunt, audit or the graph pointer).

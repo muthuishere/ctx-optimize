@@ -48,7 +48,8 @@ func TestScopePrecedenceTable(t *testing.T) {
 		{"graph injection ships on", cfgs{`{}`, `{}`}, GraphInjection, true, "default", false},
 		{"graph injection: project off", cfgs{`{}`, `{"graph_injection":"off"}`}, GraphInjection, false, "project", false},
 		{"graph injection: global off, project on", cfgs{`{"graph_injection":"off"}`, `{"graph_injection":"on"}`}, GraphInjection, true, "project", false},
-		{"graph injection obeys all=off", cfgs{`{"all":"off"}`, `{}`}, GraphInjection, false, "global", false},
+		{"graph injection ignores all=off", cfgs{`{"all":"off"}`, `{}`}, GraphInjection, true, "default", false},
+		{"graph injection obeys its own off under all=off", cfgs{`{"all":"off","graph_injection":"off"}`, `{}`}, GraphInjection, false, "global", false},
 		{"shunt: a JSON bool in a switch key still reads", cfgs{`{"compress_audit":false}`, `{"compress_audit":true}`}, CompressAudit, false, "global", true},
 	}
 	for _, r := range rows {

@@ -30,7 +30,7 @@ Not switches, by design: `read-lines` recovery (always on: it is how a compresse
 
 ### 2. Precedence and the machine-level veto
 Resolution for one key from a directory (first match wins):
-1. **`all = off`** in either scope, global checked first: the feature is OFF. (Unchanged; `all` stays the one master off.)
+1. **`all = off`** in either scope, global checked first: the feature is OFF. (`all` stays the one master off for text/image compression, output delegation and shunt.) Two keys are exempt: audit (its own switch) and graph injection, which `all=off` never covered; only `graph-injection off` silences the pointer. (Review fix 3: an earlier draft of this change made `all=off` silence it, a silent behaviour change.)
 2. **Machine veto (new, gated keys only):** the GLOBAL file holds `key = off` explicitly: OFF, source `global`, even when the project says `on`. A project can narrow a gated feature (turn it off for that repo) but can never widen past an explicit global off.
 3. The project's explicit value, then the global explicit value (project beats global; unchanged for plain keys, including project `on` over global `off`, which keeps today's behaviour for text/image and the e2e requirement "project on vs global off").
 4. `all = on` enables an unset plain key (unchanged). It never enables a gated shunt/audit (audit already ignored `all`; shunt is opt-in routing and stays opt-in).

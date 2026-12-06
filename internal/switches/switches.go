@@ -226,8 +226,9 @@ func (s State) own(key string) (string, string) {
 }
 
 // Effective resolves one key (ADR 2026-12-06-config-scope, decision 2). In order:
-//  1. all=off in either scope (global first) turns every key off — audit excepted,
-//     it is its own switch.
+//  1. all=off in either scope (global first) turns every key off — audit and graph
+//     injection excepted: audit is its own switch; the graph pointer was never covered
+//     by all=off (ADR: unchanged), only its own explicit graph-injection off stops it.
 //  2. machine veto: a GLOBAL explicit off on a gated key (Gated) wins over a project on.
 //  3. the project's explicit value, then the global explicit value.
 //  4. all=on enables an unset key, except audit, shunt and graph injection.
@@ -237,7 +238,7 @@ func (s State) Effective(key string) Resolved {
 	if key == All {
 		return Resolved{On: allV == "on", Source: allSrc, Key: All}
 	}
-	if key != CompressAudit && allV == "off" {
+	if key != CompressAudit && key != GraphInjection && allV == "off" {
 		return Resolved{On: false, Source: allSrc, Key: All}
 	}
 	if Gated(key) && s.Global.Get(key) == "off" {

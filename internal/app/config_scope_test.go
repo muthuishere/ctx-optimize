@@ -228,8 +228,8 @@ func TestGraphInjectionSwitchHonouredFromPayloadCwd(t *testing.T) {
 	}
 	runCLI(t, 0, "config", "graph-injection", "unset", "--project", "--path", repo)
 	runCLI(t, 0, "config", "all", "off")
-	if out := runHookRaw(t, payload, "user-prompt"); out != "" {
-		t.Fatalf("global all=off must silence it, got %q", out)
+	if out := runHookRaw(t, payload, "user-prompt"); !strings.Contains(out, "ctx-optimize") {
+		t.Fatalf("all=off never covered the graph pointer and must not now, got %q", out)
 	}
 	runCLI(t, 0, "config", "all", "unset")
 	runCLI(t, 0, "config", "graph-injection", "off")
