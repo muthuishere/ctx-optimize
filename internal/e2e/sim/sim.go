@@ -23,17 +23,33 @@ type Step struct {
 	Tool *ToolStep `json:"tool,omitempty"`
 	// Text is a plain assistant answer (ends the conversation).
 	Text string `json:"text,omitempty"`
+	// Parallel asks for several tool calls in ONE turn (each a Shell or Tool step).
+	Parallel []Step `json:"parallel,omitempty"`
 }
 
-// ToolStep is an explicit tool call.
+// ToolStep is an explicit tool call: by Name (input used as is), or host-neutral by Kind (read |
+// subagent | write | edit | search ...): the offered tool of that kind is picked and its input built
+// from its own schema (Path into the path-like property, Prompt into the prompt-like ones, Input
+// keys the schema has applied, every other required property filled deterministically).
 type ToolStep struct {
-	Name  string         `json:"name"`
-	Input map[string]any `json:"input"`
+	Name   string         `json:"name,omitempty"`
+	Kind   string         `json:"kind,omitempty"`
+	Path   string         `json:"path,omitempty"`
+	Prompt string         `json:"prompt,omitempty"`
+	Input  map[string]any `json:"input,omitempty"`
+}
+
+// Thread is a scripted conversation for a subagent: a request whose first user message contains
+// Match is answered from Steps instead of the main script.
+type Thread struct {
+	Match string `json:"match"`
+	Steps []Step `json:"steps"`
 }
 
 // Script is the ordered list of turns. After the last step the model answers "MOCK-DONE ...".
 type Script struct {
-	Steps []Step `json:"steps"`
+	Steps   []Step   `json:"steps"`
+	Threads []Thread `json:"threads,omitempty"`
 }
 
 // Sim is a proxy.Backend.
@@ -41,6 +57,8 @@ type Sim struct {
 	Script Script
 	// Model name echoed back (the host's own value is used when empty).
 	Model string
+	// Vars are expanded as ${NAME} in shell commands and tool inputs (e.g. PROJ, the run's repo).
+	Vars map[string]string
 }
 
 // New returns a simulator for the script.
@@ -51,6 +69,31 @@ var _ proxy.Backend = (*Sim)(nil)
 // UsageFor is the deterministic usage the n-th model request (1-based) reports.
 func UsageFor(n int) wire.Usage { return wire.Usage{In: 100 + n, Out: 7} }
 
+// width is how many tool results a step's turn produces.
+func width(st Step) int {
+	switch {
+	case len(st.Parallel) > 0:
+		return len(st.Parallel)
+	case st.Shell != "" || st.Tool != nil:
+		return 1
+	}
+	return 0
+}
+
+// position is the step to serve: the number of whole turns already answered by tool results.
+func position(steps []Step, results int) int {
+	i, used := 0, 0
+	for i < len(steps) {
+		w := width(steps[i])
+		if w == 0 || used+w > results {
+			break
+		}
+		used += w
+		i++
+	}
+	return i
+}
+
 // Serve implements proxy.Backend.
 func (s *Sim) Serve(c *proxy.Call) (*proxy.Reply, error) {
 	rq := c.Req
@@ -59,32 +102,46 @@ func (s *Sim) Serve(c *proxy.Call) (*proxy.Reply, error) {
 		model = s.Model
 	}
 	id := fmt.Sprintf("mock_%d", c.N)
+	steps, thread := s.Script.Steps, ""
+	for _, th := range s.Script.Threads {
+		if th.Match != "" && strings.Contains(rq.FirstUser, th.Match) {
+			steps, thread = th.Steps, th.Match
+			break
+		}
+	}
 	var turn wire.Turn
 	switch {
 	case len(rq.Tools) == 0:
 		turn = wire.Turn{Text: "mock side reply"} // title / summary side calls
 	default:
-		step := len(rq.ToolResults)
-		if step < len(s.Script.Steps) {
-			st := s.Script.Steps[step]
+		step := position(steps, len(rq.ToolResults))
+		if step < len(steps) {
+			st := steps[step]
 			switch {
 			case st.Text != "":
-				turn = wire.Turn{Text: st.Text}
-			case st.Shell != "":
-				name, in, err := ResolveShell(rq.Tools, st.Shell)
-				if err != nil && len(rq.Tools) == 1 {
-					// a side call that offers one non-shell tool (Grok's forced session_title): answer it
-					// by calling that tool with schema-filled arguments, not with the scripted step
-					t := rq.Tools[0]
-					turn = wire.Turn{Calls: []wire.Call{{ID: fmt.Sprintf("call_mock_%d", c.N), Name: t.Name, Input: FillRequired(t.Schema)}}}
-					break
+				turn = wire.Turn{Text: s.expand(st.Text)}
+			case len(st.Parallel) > 0:
+				for i, p := range st.Parallel {
+					call, err := s.call(rq, p, fmt.Sprintf("call_mock_%d_%d", c.N, i+1))
+					if err != nil {
+						if side, ok := sideCall(rq, c.N); ok {
+							turn.Calls = []wire.Call{side}
+							break
+						}
+						return nil, err
+					}
+					turn.Calls = append(turn.Calls, call)
 				}
+			case st.Shell != "" || st.Tool != nil:
+				call, err := s.call(rq, st, fmt.Sprintf("call_mock_%d", c.N))
 				if err != nil {
-					return nil, err
+					side, ok := sideCall(rq, c.N)
+					if !ok {
+						return nil, err
+					}
+					call = side
 				}
-				turn = wire.Turn{Calls: []wire.Call{{ID: fmt.Sprintf("call_mock_%d", c.N), Name: name, Input: in}}}
-			case st.Tool != nil:
-				turn = wire.Turn{Calls: []wire.Call{{ID: fmt.Sprintf("call_mock_%d", c.N), Name: st.Tool.Name, Input: st.Tool.Input}}}
+				turn.Calls = []wire.Call{call}
 			default:
 				return nil, fmt.Errorf("sim: step %d is empty", step)
 			}
@@ -99,10 +156,73 @@ func (s *Sim) Serve(c *proxy.Call) (*proxy.Reply, error) {
 	u := UsageFor(c.N)
 	c.Note.Reply = replyKind(turn)
 	c.Note.Usage = &u
+	c.Note.Thread = thread
+	for _, cl := range turn.Calls {
+		in, _ := json.Marshal(cl.Input)
+		if len(in) > 2048 {
+			in = in[:2048]
+		}
+		c.Note.Calls = append(c.Note.Calls, proxy.CallRef{ID: cl.ID, Name: cl.Name, Input: string(in)})
+	}
 	if !rq.Stream && rq.Wire != wire.Responses {
 		return proxy.JSON(200, string(wire.JSONBody(rq.Wire, id, model, turn, u))), nil
 	}
 	return proxy.SSE(rq.Wire, wire.Events(rq.Wire, id, model, turn, u)), nil
+}
+
+// sideCall answers a request that offers exactly one tool the scripted step cannot use (Grok's
+// session_title side call): that tool, called with schema-filled arguments.
+func sideCall(rq wire.Request, n int) (wire.Call, bool) {
+	if len(rq.Tools) != 1 {
+		return wire.Call{}, false
+	}
+	t := rq.Tools[0]
+	return wire.Call{ID: fmt.Sprintf("call_mock_%d", n), Name: t.Name, Input: FillRequired(t.Schema)}, true
+}
+
+// call builds one tool call for a Shell or Tool step.
+func (s *Sim) call(rq wire.Request, st Step, id string) (wire.Call, error) {
+	if st.Shell != "" {
+		name, in, err := ResolveShell(rq.Tools, s.expand(st.Shell))
+		return wire.Call{ID: id, Name: name, Input: in}, err
+	}
+	if st.Tool != nil && st.Tool.Kind != "" {
+		in, _ := s.expandAny(st.Tool.Input).(map[string]any)
+		name, args, err := ResolveKind(rq.Tools, st.Tool.Kind, s.expand(st.Tool.Path), s.expand(st.Tool.Prompt), in)
+		return wire.Call{ID: id, Name: name, Input: args}, err
+	}
+	if st.Tool != nil {
+		in, _ := s.expandAny(st.Tool.Input).(map[string]any)
+		return wire.Call{ID: id, Name: st.Tool.Name, Input: in}, nil
+	}
+	return wire.Call{}, fmt.Errorf("sim: a parallel entry needs shell or tool")
+}
+
+func (s *Sim) expand(v string) string {
+	for k, val := range s.Vars {
+		v = strings.ReplaceAll(v, "${"+k+"}", val)
+	}
+	return v
+}
+
+func (s *Sim) expandAny(v any) any {
+	switch t := v.(type) {
+	case string:
+		return s.expand(t)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[k] = s.expandAny(x)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = s.expandAny(x)
+		}
+		return out
+	}
+	return v
 }
 
 func replyKind(t wire.Turn) string {
@@ -222,6 +342,9 @@ var waitName = regexp.MustCompile(`(?i)wait|timeout|block`)
 
 // fill is the deterministic value of a required argument the script does not set.
 func fill(name string, p map[string]any) any {
+	if en, ok := p["enum"].([]any); ok && len(en) > 0 {
+		return en[0]
+	}
 	switch strings.ToLower(typeOf(p)) {
 	case "integer", "number":
 		if v, ok := p["maximum"].(float64); ok {

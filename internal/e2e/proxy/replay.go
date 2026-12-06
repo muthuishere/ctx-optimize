@@ -62,6 +62,9 @@ func (r *Replay) Serve(c *Call) (*Reply, error) {
 	}
 	r.cursor[c.Key] = cur + 1
 	c.Note.Reply, c.Note.FixtureIndex = "fixture", idxs[cur]
+	for _, cl := range e.Calls {
+		c.Note.Calls = append(c.Note.Calls, CallRef{ID: cl.ID, Name: cl.Name, Input: r.Norm.Expand(cl.Input)})
+	}
 	var sb strings.Builder
 	for _, ch := range e.Chunks {
 		sb.WriteString(ch.Data)
@@ -69,7 +72,11 @@ func (r *Replay) Serve(c *Call) (*Reply, error) {
 	if u, ok := wire.ScanUsage(sb.String()); ok {
 		c.Note.Usage = &u // the usage the RECORDED model reported, so usage assertions work in replay
 	}
-	return &Reply{Status: e.Status, Header: e.Header, Chunks: e.Chunks}, nil
+	chunks := make([]tape.Chunk, len(e.Chunks))
+	for i, ch := range e.Chunks { // a recorded tool input naming a path inside the run: this run's root
+		chunks[i] = tape.Chunk{DelayMs: ch.DelayMs, Data: r.Norm.Expand(ch.Data)}
+	}
+	return &Reply{Status: e.Status, Header: e.Header, Chunks: chunks}, nil
 }
 
 // replayFailure is the answer to a request the tape cannot serve: a 400 with x-should-retry:false,
@@ -84,6 +91,12 @@ func replayFailure(msg string) *Reply {
 func diffResults(want, got []string) string {
 	if len(want) != len(got) {
 		return fmt.Sprintf("recorded %d tool result(s), host sent %d", len(want), len(got))
+	}
+	if len(want) > 1 { // the results of PARALLEL calls: the host may send them in any order
+		w, g := append([]string(nil), want...), append([]string(nil), got...)
+		sort.Strings(w)
+		sort.Strings(g)
+		want, got = w, g
 	}
 	for i := range want {
 		if want[i] == got[i] {

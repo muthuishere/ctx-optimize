@@ -4,8 +4,15 @@
 package wire
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/gif" // image.DecodeConfig for tool-result images
+	_ "image/jpeg"
+	_ "image/png"
 	"net/http"
 	"regexp"
 	"sort"
@@ -53,11 +60,115 @@ type Request struct {
 	Stream      bool
 	Tools       []Tool
 	ToolResults []string // text of every tool result in the conversation so far, in order
-	NMessages   int
+	// ToolResultIDs are the tool-call ids the results answer (same order; "" when the wire has none).
+	ToolResultIDs []string
+	// FirstUser is the text of the first user message (capped): it names which conversation
+	// (main agent or a subagent) a request belongs to.
+	FirstUser string
+	// Images are the images inside tool results (metadata only; the bytes are never kept).
+	Images    []Image
+	NMessages int
 	// Side marks a side call (session title, summary): at most one tool offered. Every measured agent
 	// loop offers its whole toolset (claude 12, codex 9, copilot 19, opencode 12, grok 25, agy 15 on
 	// 2026-12-06); title calls offer 0 or 1. Faults count agent-loop requests only.
 	Side bool
+}
+
+// Image is the metadata of one image a tool result carried.
+type Image struct {
+	ToolResult int    `json:"tool_result"` // index into ToolResults
+	MediaType  string `json:"media_type"`
+	Bytes      int    `json:"bytes"`
+	SHA256     string `json:"sha256"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+}
+
+const firstUserCap = 4096
+
+func imageOf(idx int, mediaType, b64 string) (Image, bool) {
+	raw, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return Image{}, false
+	}
+	sum := sha256.Sum256(raw)
+	im := Image{ToolResult: idx, MediaType: mediaType, Bytes: len(raw), SHA256: hex.EncodeToString(sum[:])}
+	if cfg, _, err := image.DecodeConfig(strings.NewReader(string(raw))); err == nil {
+		im.Width, im.Height = cfg.Width, cfg.Height
+	}
+	return im, true
+}
+
+// dataURL splits "data:image/png;base64,AAAA".
+func dataURL(s string) (mediaType, b64 string, ok bool) {
+	rest, found := strings.CutPrefix(s, "data:")
+	if !found {
+		return "", "", false
+	}
+	head, data, found := strings.Cut(rest, ",")
+	if !found || !strings.HasSuffix(head, ";base64") {
+		return "", "", false
+	}
+	return strings.TrimSuffix(head, ";base64"), data, true
+}
+
+// imagesIn finds image blocks in a tool-result payload (Anthropic image/source, OpenAI image_url /
+// input_image data URLs, Gemini inlineData).
+func imagesIn(idx int, v any) []Image {
+	var out []Image
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			if src, ok := t["source"].(map[string]any); ok && t["type"] == "image" {
+				mt, _ := src["media_type"].(string)
+				data, _ := src["data"].(string)
+				if im, ok := imageOf(idx, mt, data); ok {
+					out = append(out, im)
+				}
+				return
+			}
+			if id, ok := t["inlineData"].(map[string]any); ok {
+				mt, _ := id["mimeType"].(string)
+				data, _ := id["data"].(string)
+				if im, ok := imageOf(idx, mt, data); ok {
+					out = append(out, im)
+				}
+				return
+			}
+			for _, k := range []string{"image_url", "url"} {
+				var u string
+				switch iu := t[k].(type) {
+				case string:
+					u = iu
+				case map[string]any:
+					u, _ = iu["url"].(string)
+				}
+				if mt, data, ok := dataURL(u); ok {
+					if im, ok := imageOf(idx, mt, data); ok {
+						out = append(out, im)
+					}
+					return
+				}
+			}
+			for _, v := range t {
+				walk(v)
+			}
+		}
+	}
+	walk(v)
+	return out
+}
+
+func capText(s string) string {
+	if len(s) > firstUserCap {
+		return s[:firstUserCap]
+	}
+	return s
 }
 
 // IsModelCall reports whether method+path is a model generation call (a POST on a known wire).
@@ -111,13 +222,22 @@ func Parse(path string, body []byte) (rq Request, err error) {
 			if mo == nil {
 				continue
 			}
+			if mo["role"] == "user" && rq.FirstUser == "" {
+				rq.FirstUser = capText(textOf(mo["content"]))
+			}
 			if mo["role"] == "tool" { // OpenAI chat
+				id, _ := mo["tool_call_id"].(string)
+				rq.Images = append(rq.Images, imagesIn(len(rq.ToolResults), mo["content"])...)
 				rq.ToolResults = append(rq.ToolResults, textOf(mo["content"]))
+				rq.ToolResultIDs = append(rq.ToolResultIDs, id)
 			}
 			if c, ok := mo["content"].([]any); ok {
 				for _, b := range c {
 					if bo, ok := b.(map[string]any); ok && bo["type"] == "tool_result" { // Anthropic
+						id, _ := bo["tool_use_id"].(string)
+						rq.Images = append(rq.Images, imagesIn(len(rq.ToolResults), bo["content"])...)
 						rq.ToolResults = append(rq.ToolResults, textOf(bo["content"]))
+						rq.ToolResultIDs = append(rq.ToolResultIDs, id)
 					}
 				}
 			}
@@ -130,8 +250,14 @@ func Parse(path string, body []byte) (rq Request, err error) {
 			if io == nil {
 				continue
 			}
+			if io["role"] == "user" && rq.FirstUser == "" {
+				rq.FirstUser = capText(textOf(io["content"]))
+			}
 			if t, _ := io["type"].(string); t == "function_call_output" || t == "custom_tool_call_output" {
+				id, _ := io["call_id"].(string)
+				rq.Images = append(rq.Images, imagesIn(len(rq.ToolResults), io["output"])...)
 				rq.ToolResults = append(rq.ToolResults, textOf(io["output"]))
+				rq.ToolResultIDs = append(rq.ToolResultIDs, id)
 			}
 		}
 	}
@@ -169,10 +295,27 @@ func parseGemini(path string, m map[string]any, rq *Request) {
 	for _, c := range cs {
 		co, _ := c.(map[string]any)
 		parts, _ := co["parts"].([]any)
+		if co["role"] == "user" && rq.FirstUser == "" {
+			var sb strings.Builder
+			for _, p := range parts {
+				if po, ok := p.(map[string]any); ok {
+					if t, ok := po["text"].(string); ok {
+						sb.WriteString(t)
+					}
+				}
+			}
+			rq.FirstUser = capText(sb.String())
+		}
 		for _, p := range parts {
 			po, _ := p.(map[string]any)
 			if fr, ok := po["functionResponse"].(map[string]any); ok {
+				id, _ := fr["id"].(string)
+				rq.Images = append(rq.Images, imagesIn(len(rq.ToolResults), fr["response"])...)
 				rq.ToolResults = append(rq.ToolResults, geminiResult(fr["response"]))
+				rq.ToolResultIDs = append(rq.ToolResultIDs, id)
+			}
+			if _, ok := po["inlineData"]; ok && len(rq.ToolResults) > 0 {
+				rq.Images = append(rq.Images, imagesIn(len(rq.ToolResults)-1, po)...)
 			}
 		}
 	}

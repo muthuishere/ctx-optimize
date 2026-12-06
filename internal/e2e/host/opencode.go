@@ -59,9 +59,10 @@ func (OpenCode) Prepare(e *Env, prompt string) (Launch, error) {
 	}, nil
 }
 
-// Volatile: OpenCode appends "full output saved to <data>/shell/<project hash>/sh_<random>.out".
+// Volatile: OpenCode appends "full output saved to <data>/shell/<project hash>/sh_<random>.out";
+// a background subagent's result names its session ("sessionID: ses_<random>").
 func (OpenCode) Volatile() []*regexp.Regexp {
-	return []*regexp.Regexp{regexp.MustCompile(`shell/[0-9a-f]+/sh_[0-9A-Za-z]+\.out`)}
+	return []*regexp.Regexp{regexp.MustCompile(`shell/[0-9a-f]+/sh_[0-9A-Za-z]+\.out`), regexp.MustCompile(`ses_[0-9A-Za-z]{8,}`)}
 }
 
 func (OpenCode) RealConfigPaths(home string) []string {

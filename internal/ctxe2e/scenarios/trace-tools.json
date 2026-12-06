@@ -1,0 +1,84 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "trace-tools",
+  "description": "execution trace: three shell calls (one fails) in order; every source (proxy, native output, hooks) reconciled by call id",
+  "prompt": "run the scripted steps",
+  "setup": [
+    "trace.fixtures"
+  ],
+  "timeout_sec": 120,
+  "script": {
+    "steps": [
+      {
+        "shell": "echo trace-alpha"
+      },
+      {
+        "shell": "cat ${PROJ}/notes.txt"
+      },
+      {
+        "shell": "ls ${PROJ}/does-not-exist-ctxe2e"
+      },
+      {
+        "text": "MOCK-DONE trace-tools"
+      }
+    ]
+  },
+  "expect": {
+    "min_requests": 4,
+    "trace": {
+      "sources": [
+        "proxy",
+        "native",
+        "harness"
+      ],
+      "no_unexpected_tools": true,
+      "require": [
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell",
+          "min": 3
+        },
+        {
+          "type": "tool.result.delivered",
+          "min": 3
+        },
+        {
+          "type": "agent.process.end"
+        },
+        {
+          "type": "model.response",
+          "min": 4
+        }
+      ],
+      "sequence": [
+        {
+          "type": "model.request"
+        },
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell"
+        },
+        {
+          "type": "tool.result.delivered"
+        },
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell"
+        },
+        {
+          "type": "tool.result.delivered"
+        },
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell"
+        },
+        {
+          "type": "tool.result.delivered"
+        },
+        {
+          "type": "model.response"
+        }
+      ]
+    }
+  }
+}

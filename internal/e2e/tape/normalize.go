@@ -36,6 +36,26 @@ func NewNormalizer(roots ...string) *Normalizer {
 	return n
 }
 
+// ApplyRoots replaces only the run's root paths with ${ROOT} (used on recorded REPLY chunks, where
+// a scripted tool input names a path inside the run: ids and timestamps there must stay exact).
+func (n *Normalizer) ApplyRoots(s string) string {
+	if n == nil {
+		return s
+	}
+	for _, r := range n.Roots {
+		s = strings.ReplaceAll(s, r, "${ROOT}")
+	}
+	return s
+}
+
+// Expand puts this run's root back where a recording wrote ${ROOT}.
+func (n *Normalizer) Expand(s string) string {
+	if n == nil || len(n.Roots) == 0 {
+		return s
+	}
+	return strings.ReplaceAll(s, "${ROOT}", n.Roots[0])
+}
+
 // Apply returns s with volatile values replaced. Safe on a nil receiver (no root replacement).
 func (n *Normalizer) Apply(s string) string {
 	if n != nil {

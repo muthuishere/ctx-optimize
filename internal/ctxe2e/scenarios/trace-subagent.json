@@ -1,0 +1,142 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "trace-subagent",
+  "description": "execution trace: the main agent delegates to a subagent (host's own subagent tool), the subagent runs a shell call in its own conversation; ancestry from the call's arguments",
+  "prompt": "run the scripted steps",
+  "timeout_sec": 180,
+  "script": {
+    "steps": [
+      {
+        "tool": {
+          "kind": "subagent",
+          "prompt": "SUBTASK-ALPHA: run the scripted check",
+          "input": {
+            "subagent_type": "general-purpose",
+            "agent": "general"
+          }
+        }
+      },
+      {
+        "text": "MOCK-DONE trace-subagent"
+      }
+    ],
+    "threads": [
+      {
+        "match": "SUBTASK-ALPHA",
+        "steps": [
+          {
+            "shell": "echo from-subagent"
+          },
+          {
+            "text": "SUB-DONE"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "min_requests": 3,
+    "trace": {
+      "sources": [
+        "proxy",
+        "native",
+        "harness"
+      ],
+      "require": [
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "subagent",
+          "agent_role": "main"
+        },
+        {
+          "type": "subagent.start"
+        },
+        {
+          "type": "model.request",
+          "agent_role": "subagent",
+          "has_parent": true,
+          "min": 2
+        },
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "shell",
+          "agent_role": "subagent"
+        }
+      ],
+      "sequence": [
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "subagent"
+        },
+        {
+          "type": "model.request",
+          "agent_role": "subagent"
+        },
+        {
+          "type": "tool.call.requested",
+          "agent_role": "subagent"
+        },
+        {
+          "type": "tool.result.delivered",
+          "agent_role": "subagent"
+        }
+      ]
+    }
+  },
+  "host_expect": {
+    "codex": {
+      "note": "observed limit: codex exec 0.170.0 offers multi_agent_v1 but answers \"unsupported call\" (no subagent conversation)",
+      "min_requests": 2,
+      "trace": {
+        "sources": [
+          "proxy",
+          "native",
+          "harness"
+        ],
+        "require": [
+          {
+            "type": "tool.call.requested",
+            "tool_kind": "subagent"
+          },
+          {
+            "type": "tool.result.delivered",
+            "contains": "unsupported call"
+          }
+        ],
+        "forbid": [
+          {
+            "type": "model.request",
+            "agent_role": "subagent"
+          }
+        ]
+      }
+    },
+    "agy": {
+      "note": "observed limit: agy 1.5.25 invoke_subagent needs a subagent the project defined (define_subagent); none is, so it reports not found",
+      "min_requests": 2,
+      "trace": {
+        "sources": [
+          "proxy",
+          "native",
+          "harness"
+        ],
+        "require": [
+          {
+            "type": "tool.call.requested",
+            "tool_kind": "subagent"
+          },
+          {
+            "type": "tool.result.delivered",
+            "contains": "not found or not allowed"
+          }
+        ],
+        "forbid": [
+          {
+            "type": "model.request",
+            "agent_role": "subagent"
+          }
+        ]
+      }
+    }
+  }
+}

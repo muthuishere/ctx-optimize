@@ -19,6 +19,17 @@ type Note struct {
 	Usage        *wire.Usage // usage the scripted model reported
 	FixtureIndex int
 	Problem      string // a failure the run must report (a replay miss, a strict mismatch)
+	// Calls are the tool calls this reply asks for (ids the host must answer); Thread names the
+	// scripted conversation that answered ("" = main agent).
+	Calls  []CallRef
+	Thread string
+}
+
+// CallRef is one tool call a reply carried.
+type CallRef struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Input string `json:"input,omitempty"` // the call's arguments as JSON (bounded)
 }
 
 // Call is one model request handed to a Backend.
@@ -79,32 +90,38 @@ func StubFor(method, path string, ws bool) *Reply {
 
 // Record is one entry of the request log. It holds no header value and no request body.
 type Record struct {
-	N               int      `json:"n"`
-	Loop            int      `json:"loop,omitempty"` // position among agent-loop requests (0 = side call)
-	Side            bool     `json:"side_call,omitempty"`
-	Method          string   `json:"method"`
-	Path            string   `json:"path"`
-	Key             string   `json:"key"`
-	Model           bool     `json:"model_call"`
-	Wire            string   `json:"wire,omitempty"`
-	ModelName       string   `json:"model,omitempty"`
-	Stream          bool     `json:"stream,omitempty"`
-	NTools          int      `json:"n_tools,omitempty"`
-	ToolNames       []string `json:"tool_names,omitempty"`
-	NMessages       int      `json:"n_messages,omitempty"`
-	ToolResultBytes []int    `json:"tool_result_bytes,omitempty"`
-	ToolResults     []string `json:"tool_results,omitempty"` // normalised, capped
-	HeaderNames     []string `json:"header_names,omitempty"`
-	CredDummy       bool     `json:"cred_dummy"`
-	CredForeign     bool     `json:"cred_foreign,omitempty"`
-	Fault           string   `json:"fault,omitempty"`
-	Status          int      `json:"status"`
-	Reply           string   `json:"reply,omitempty"`
-	Usage           *Usage   `json:"usage,omitempty"`
-	ResponseBytes   int      `json:"response_bytes,omitempty"`
-	DurationMs      int64    `json:"duration_ms"`
-	ClientGaveUpMs  int64    `json:"client_gave_up_after_ms,omitempty"`
-	ProbeHits       []string `json:"probe_hits,omitempty"` // configured substrings found in the request body (the body itself is never kept)
+	N               int          `json:"n"`
+	Loop            int          `json:"loop,omitempty"`          // position among agent-loop requests (0 = side call)
+	StartMs         int64        `json:"start_unix_ms,omitempty"` // wall clock when the request arrived (trace ordering)
+	Thread          string       `json:"thread,omitempty"`        // scripted conversation that answered ("" = main)
+	FirstUserSHA    string       `json:"first_user_sha256,omitempty"`
+	Calls           []CallRef    `json:"calls,omitempty"` // tool calls the reply asked for
+	ToolResultIDs   []string     `json:"tool_result_ids,omitempty"`
+	Images          []wire.Image `json:"images,omitempty"`
+	Side            bool         `json:"side_call,omitempty"`
+	Method          string       `json:"method"`
+	Path            string       `json:"path"`
+	Key             string       `json:"key"`
+	Model           bool         `json:"model_call"`
+	Wire            string       `json:"wire,omitempty"`
+	ModelName       string       `json:"model,omitempty"`
+	Stream          bool         `json:"stream,omitempty"`
+	NTools          int          `json:"n_tools,omitempty"`
+	ToolNames       []string     `json:"tool_names,omitempty"`
+	NMessages       int          `json:"n_messages,omitempty"`
+	ToolResultBytes []int        `json:"tool_result_bytes,omitempty"`
+	ToolResults     []string     `json:"tool_results,omitempty"` // normalised, capped
+	HeaderNames     []string     `json:"header_names,omitempty"`
+	CredDummy       bool         `json:"cred_dummy"`
+	CredForeign     bool         `json:"cred_foreign,omitempty"`
+	Fault           string       `json:"fault,omitempty"`
+	Status          int          `json:"status"`
+	Reply           string       `json:"reply,omitempty"`
+	Usage           *Usage       `json:"usage,omitempty"`
+	ResponseBytes   int          `json:"response_bytes,omitempty"`
+	DurationMs      int64        `json:"duration_ms"`
+	ClientGaveUpMs  int64        `json:"client_gave_up_after_ms,omitempty"`
+	ProbeHits       []string     `json:"probe_hits,omitempty"` // configured substrings found in the request body (the body itself is never kept)
 }
 
 // Usage mirrors wire.Usage in the log.

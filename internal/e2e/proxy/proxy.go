@@ -2,10 +2,13 @@ package proxy
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +33,9 @@ type Config struct {
 	Norm *tape.Normalizer
 	// Probes are substrings searched in every model request body; the hits are logged, the body is not.
 	Probes []string
+	// Threads are the scripted subagent markers: a request whose first user message contains one
+	// is keyed with "thread=<marker>", so a subagent's requests never consume the main agent's fixtures.
+	Threads []string
 }
 
 // Proxy is the http.Handler a host's base URL points at.
@@ -110,7 +116,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 	ws := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
-	rec := Record{Method: r.Method, Path: r.URL.Path, HeaderNames: headerNames(r.Header)}
+	rec := Record{Method: r.Method, Path: r.URL.Path, HeaderNames: headerNames(r.Header), StartMs: start.UnixMilli()}
 	rec.CredDummy, rec.CredForeign = credState(r.Header)
 	if rec.CredForeign {
 		p.problem("foreign-credential", fmt.Sprintf("request %s %s carried a credential that is not the dummy key (value not printed)", r.Method, r.URL.Path))
@@ -125,6 +131,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rec.Key = wire.Key(r.Method, r.URL.Path, rq, ws)
+	for _, th := range p.cfg.Threads {
+		if model && th != "" && strings.Contains(rq.FirstUser, th) {
+			rec.Key += " thread=" + th
+			rec.Thread = th
+			break
+		}
+	}
 	if !model {
 		rep := StubFor(r.Method, r.URL.Path, ws)
 		rec.Status = rep.Status
@@ -146,6 +159,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.N, rec.Loop, rec.Side, rec.Model, rec.Wire = n, loop, rq.Side, true, string(rq.Wire)
 	rec.ModelName, rec.Stream, rec.NTools, rec.NMessages = rq.Model, rq.Stream, len(rq.Tools), rq.NMessages
 	rec.ToolNames = rq.ToolNames()
+	rec.ToolResultIDs, rec.Images = rq.ToolResultIDs, rq.Images
+	if rq.FirstUser != "" {
+		rec.FirstUserSHA = sha(rq.FirstUser)
+	}
 	for _, pr := range p.cfg.Probes {
 		esc, _ := json.Marshal(pr)
 		if bytes.Contains(body, []byte(pr)) || bytes.Contains(body, esc[1:len(esc)-1]) {
@@ -211,6 +228,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.problem(problemKind(note.Problem), note.Problem)
 	}
 	rec.Status, rec.Reply = rep.Status, note.Reply
+	if note.Thread != "" {
+		rec.Thread = note.Thread
+	}
+	rec.Calls = note.Calls
+	if len(rec.Calls) == 0 && rep.Status == 200 {
+		rec.Calls = callsIn(rep)
+	}
 	if note.Usage != nil {
 		rec.Usage = &Usage{In: note.Usage.In, Out: note.Usage.Out}
 	}
@@ -229,6 +253,28 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if abort {
 		panic(http.ErrAbortHandler) // drop the connection mid-stream, no terminating chunk
 	}
+}
+
+var callIDRe = regexp.MustCompile(`"(?:id|call_id)"\s*:\s*"(call_[A-Za-z0-9_]+)"`)
+
+// callsIn finds the tool-call ids a reply carries (a replayed fixture has no Note.Calls).
+func callsIn(r *Reply) []CallRef {
+	var out []CallRef
+	seen := map[string]bool{}
+	for _, c := range r.Chunks {
+		for _, m := range callIDRe.FindAllStringSubmatch(c.Data, -1) {
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				out = append(out, CallRef{ID: m[1]})
+			}
+		}
+	}
+	return out
+}
+
+func sha(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 func problemKind(s string) string {

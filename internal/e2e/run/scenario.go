@@ -12,6 +12,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/e2e/host"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/proxy"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/sim"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/trace"
 )
 
 // ScenarioSchema is the first field of every scenario file.
@@ -53,6 +54,10 @@ type Expect struct {
 	// Checks are named post-run checks the Registry provides (project-specific assertions on files
 	// the setup hooks created, e.g. an audit log). Each returns failures.
 	Checks []string `json:"checks,omitempty"`
+	// Trace are assertions on the run's execution trace (which agent/model called which tool or
+	// subagent, in what order, hook decisions, image transformations, savings). Setting it turns
+	// tracing on for the run (hooks recorded where the host has them).
+	Trace *trace.Expect `json:"trace,omitempty"`
 }
 
 // ToolResultExpect is a strict assertion on the i-th tool result the host sent back to the model.
@@ -85,19 +90,37 @@ func Parse(b []byte) (Scenario, error) {
 	if len(s.Script.Steps) == 0 {
 		return s, fmt.Errorf("scenario %q: script has no steps", s.Name)
 	}
-	for i, st := range s.Script.Steps {
-		n := 0
-		if st.Shell != "" {
-			n++
+	check := func(where string, steps []sim.Step) error {
+		for i, st := range steps {
+			n := 0
+			for _, set := range []bool{st.Shell != "", st.Tool != nil, st.Text != "", len(st.Parallel) > 0} {
+				if set {
+					n++
+				}
+			}
+			if n != 1 {
+				return fmt.Errorf("scenario %q: %sstep %d must set exactly one of shell, tool, text, parallel", s.Name, where, i)
+			}
+			for j, p := range st.Parallel {
+				if (p.Shell == "") == (p.Tool == nil) || p.Text != "" || len(p.Parallel) > 0 {
+					return fmt.Errorf("scenario %q: %sstep %d parallel entry %d must set exactly one of shell, tool", s.Name, where, i, j)
+				}
+			}
+			if st.Tool != nil && (st.Tool.Name == "") == (st.Tool.Kind == "") {
+				return fmt.Errorf("scenario %q: %sstep %d tool must set exactly one of name, kind", s.Name, where, i)
+			}
 		}
-		if st.Tool != nil {
-			n++
+		return nil
+	}
+	if err := check("", s.Script.Steps); err != nil {
+		return s, err
+	}
+	for _, th := range s.Script.Threads {
+		if th.Match == "" || len(th.Steps) == 0 {
+			return s, fmt.Errorf("scenario %q: a thread needs a match marker and steps", s.Name)
 		}
-		if st.Text != "" {
-			n++
-		}
-		if n != 1 {
-			return s, fmt.Errorf("scenario %q: step %d must set exactly one of shell, tool, text", s.Name, i)
+		if err := check("thread "+th.Match+" ", th.Steps); err != nil {
+			return s, err
 		}
 	}
 	if s.Faults != "" {

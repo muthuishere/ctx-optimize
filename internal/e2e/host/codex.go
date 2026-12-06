@@ -50,9 +50,10 @@ func (Codex) Prepare(e *Env, prompt string) (Launch, error) {
 	}, nil
 }
 
-// Volatile: Codex prefixes every tool result with a random chunk id and a wall-clock time.
+// Volatile: Codex prefixes every tool result with a random chunk id and a wall-clock time, and
+// counts the output's tokens (which vary with the length of the run's temp path in the output).
 func (Codex) Volatile() []*regexp.Regexp {
-	return []*regexp.Regexp{regexp.MustCompile(`Chunk ID: [0-9a-f]+`), regexp.MustCompile(`Wall time: [0-9.]+ seconds`)}
+	return []*regexp.Regexp{regexp.MustCompile(`Chunk ID: [0-9a-f]+`), regexp.MustCompile(`Wall time: [0-9.]+ seconds`), regexp.MustCompile(`Original token count: [0-9]+`)}
 }
 
 func (Codex) RealConfigPaths(home string) []string {

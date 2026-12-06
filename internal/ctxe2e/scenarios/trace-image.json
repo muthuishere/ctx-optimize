@@ -1,0 +1,115 @@
+{
+  "schema": "e2e.scenario/v1",
+  "name": "trace-image",
+  "description": "execution trace: the host's read tool on a synthetic 96x64 PNG; what reached the model (media type, dimensions, bytes, token estimate) against the fixture",
+  "prompt": "run the scripted steps",
+  "setup": [
+    "trace.fixtures"
+  ],
+  "timeout_sec": 120,
+  "script": {
+    "steps": [
+      {
+        "tool": {
+          "kind": "read",
+          "path": "${PROJ}/fixture.png"
+        }
+      },
+      {
+        "text": "MOCK-DONE trace-image"
+      }
+    ]
+  },
+  "expect": {
+    "min_requests": 2,
+    "trace": {
+      "sources": [
+        "proxy",
+        "native",
+        "harness"
+      ],
+      "no_unexpected_tools": true,
+      "require": [
+        {
+          "type": "image.fixture",
+          "media_type": "image/png"
+        },
+        {
+          "type": "tool.call.requested",
+          "tool_kind": "read"
+        },
+        {
+          "type": "image.delivered"
+        },
+        {
+          "type": "image.compare",
+          "provenance": "inferred"
+        }
+      ]
+    }
+  },
+  "host_expect": {
+    "copilot": {
+      "note": "observed transformation: copilot drops the image (\"image input is unavailable for the current model\") for the mock model name",
+      "min_requests": 2,
+      "trace": {
+        "sources": [
+          "proxy",
+          "native",
+          "harness"
+        ],
+        "no_unexpected_tools": true,
+        "require": [
+          {
+            "type": "image.fixture",
+            "media_type": "image/png"
+          },
+          {
+            "type": "tool.call.requested",
+            "tool_kind": "read"
+          },
+          {
+            "type": "tool.result.delivered",
+            "contains": "image attachment was omitted"
+          }
+        ],
+        "forbid": [
+          {
+            "type": "image.delivered"
+          }
+        ]
+      }
+    },
+    "agy": {
+      "note": "observed transformation: agy read_file answers a PNG with a text line, no image reaches the model",
+      "min_requests": 2,
+      "trace": {
+        "sources": [
+          "proxy",
+          "native",
+          "harness"
+        ],
+        "no_unexpected_tools": true,
+        "require": [
+          {
+            "type": "image.fixture",
+            "media_type": "image/png"
+          },
+          {
+            "type": "tool.call.requested",
+            "tool_kind": "read"
+          },
+          {
+            "type": "tool.result.delivered",
+            "contains": "Showing binary file of type image/png"
+          }
+        ],
+        "forbid": [
+          {
+            "type": "image.delivered"
+          }
+        ]
+      }
+    }
+  }
+}

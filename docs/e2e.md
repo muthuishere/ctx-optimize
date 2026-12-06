@@ -19,6 +19,9 @@ ctx-e2e run --faults 429@1,stall@2 --timeout 30s routing-pointer        # inject
 ctx-e2e run --json --requests > run.json                                # machine-readable, with the request log (no header values, no bodies)
 ctx-e2e contract                                                        # replay-contract fallback: recorded hook payloads into ctx-optimize hook, no host launched
 ctx-e2e tape check internal/ctxe2e/tapes/routing-pointer.claude.jsonl
+ctx-e2e run --trace-dir /tmp/tr trace-subagent                          # execution trace per run: <scenario>.<host>.trace.jsonl + .timeline.txt + .tree.txt
+ctx-e2e trace tree /tmp/tr/trace-subagent.claude.trace.jsonl            # agent -> model turns / tool calls -> subagent under its spawning call
+ctx-e2e trace coverage /tmp/tr/*.trace.jsonl                            # per-host matrix: observed / inferred / unsupported (docs/e2e-trace-coverage.md)
 task e2e-hosts                                                          # inside ctx-optimize-test: replay mode via the Taskfile (MODE=script adds the fault scenarios)
 ```
 
@@ -31,6 +34,16 @@ exit code and timeout; number of model requests; strict assertions on the i-th t
 
 Always asserted by the engine: no request carried a credential other than the dummy key (the value is never printed or stored); the owner's real host configs were not changed during the run (tripwire); in replay, no request without a fixture and no unconsumed fixture; the host process group is killed at the timeout.
 
+## Execution trace
+
+`--trace-dir` (or `expect.trace` in a scenario) traces the run: one `e2e.trace/v1` JSONL per run, built from the model wire (proxy), the host's own JSON output (native), payloads its own hooks handed a silent recorder (hook), ctx-optimize's audit log (audit) and the runner (harness). The sources are reconciled by tool-call id.
+
+- Every event says its `source` and `provenance`. An **inferred** event (output transformed, image compared, a subagent tied to its spawning call) is never marked observed.
+- Payloads are sizes, hashes and a bounded, normalised preview. Credential-shaped text is never previewed, and hidden reasoning is never read.
+- `expect.trace` asserts `require`/`forbid`/`sequence` matches, `sources`, and `no_unexpected_tools`.
+
+Schema, reuse (Orca Trace Format v0, OpenTelemetry GenAI names) and the measured findings: "Execution trace" in the ADR. Coverage: `docs/e2e-trace-coverage.md`.
+
 ## Scenarios today
 
 | scenario | what it proves | modes |
@@ -38,6 +51,10 @@ Always asserted by the engine: no request carried a credential other than the du
 | `compress-large-bash` | a 3,000-line result reaches the model compressed on Claude (410 B, `Original:` pointer, audit row matches), and untouched elsewhere (honest passthrough where main has no adapter) | script, replay |
 | `routing-pointer` | the store pointer reaches the model on Claude, Codex and Copilot, not on OpenCode, Grok or AGY | script, replay |
 | `resilience-429`, `resilience-truncate` | every host retries and finishes (faults hit the first agent-loop request; title/summary side calls are not counted) | script |
+| `trace-tools` | three shell calls (the third fails) in order; proxy, native and hook events reconciled by call id; no unexpected tool | script, replay |
+| `trace-parallel` | two calls in one model turn; both executed and delivered back on every host | script, replay |
+| `trace-subagent` | main → subagent (the host's own tool) → its own shell call, with ancestry. Claude and OpenCode run it async; Codex answers "unsupported call", AGY needs a defined subagent (both asserted) | script, replay |
+| `trace-image` | the read tool on a synthetic 96×64 PNG: unchanged on Claude, Codex, OpenCode and Grok. Copilot drops it for the mock model; AGY returns text (both asserted) | script, replay |
 | `resilience-stall` | only Codex bounds a stalled stream itself; Claude, Copilot, OpenCode, Grok and AGY hang until the harness timeout kills them | script |
 
 Contracts (`internal/ctxe2e/contracts/`): `claude-posttool-large-bash`, `devin-posttool-exec` (working contracts) and `codex-posttool-string-response`, `copilot-posttool-camelcase` (KNOWN GAPS pinned: when a Codex or Copilot adapter ships, the expectation flips in a reviewed diff).

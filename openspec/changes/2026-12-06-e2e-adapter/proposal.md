@@ -2,7 +2,7 @@ Original: /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt
 Read specific lines: ctx-optimize read-lines /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt --from 5 --to 5
 1 | # ADR 2026-12-06 e2e-adapter: a cross-agent E2E adapter and test runner (`ctx-e2e`), engine first, ctx-optimize scenarios second
 2 | 
-3 | Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end. Extended the same day under the owner's REUSE-FIRST direction: the candidates were evaluated and measured ("Reuse-first evaluation"), the engine stays as the base, and Grok and AGY were added as verified hosts.
+3 | Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end. Extended the same day under the owner's REUSE-FIRST direction: the candidates were evaluated and measured ("Reuse-first evaluation"), the engine stays as the base, and Grok and AGY were added as verified hosts. Extended again the same day with the EXECUTION TRACE (dmcp task d235e4ec): see "Execution trace".
 4 | Builds on: the research in `~/muthu/deemwarworkspace/ctx-optimize-e2e-research/` (REPORT.md, PROXY-REUSE-companion.md, poc/). This ADR does not redo that research; every "proven" below is cited to a PoC run there or to a run in this branch.
 ...
 6 | ## Problem
@@ -163,4 +163,138 @@ Gaps (not hidden):
 4. Interactive TUI mode was never run against the fake model; non-interactive only.
 5. CI: `task e2e-hosts` needs the host binaries and the klark session; no hosted runner has the pinned installs, so it is local/nightly only.
 6. `TestMainBinaryDoesNotLinkToolNexus` was already failing on db2e58b; the branch now carries feat/ctx-shunt's byte-identical fix.
-7. Strict replay key is conversation position only: parallel tool calls and several same-shape side calls with different answers are not distinguished (llmreplay's sorted canonical key is the candidate fix).
+7. Strict replay key is conversation position only: several same-shape side calls with different answers are not distinguished (llmreplay's sorted canonical key is the candidate fix). Since the trace work, a subagent conversation gets its own key (`thread=<marker>`) and the results of parallel calls are compared as a set (Claude returned them in either order across replays, measured).
+
+## Execution trace (dmcp task d235e4ec, 2026-12-06)
+
+**Ask.** A comprehensive, observable execution trace of each run, not just the HTTP cassette: which agent/model called which tool or subagent, in what order, hook decisions, image handling, compression and token savings. Reuse existing schemas; multiple instrumentation sources reconciled by correlation ids; never report an inferred event as observed; per-host coverage matrix; JSONL + human timeline/tree + test assertions; deterministic replay; no real credentials, private images, hidden reasoning or production prompts.
+
+**Reused, not invented.**
+- Envelope after the **Orca Trace Format v0** (OrcaReplay, CC BY 4.0, attributed in `internal/e2e/trace/trace.go`; no spec text or code copied): dense `seq`, wall `ts` plus monotonic `mono_us`, `type`, `actor`, a `causes` DAG, payloads described by size and hash, and a `redacted` list that names what was removed, never the material.
+- Attribute names from the **OpenTelemetry GenAI semantic conventions**: `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.provider.name`, `gen_ai.usage.input_tokens`/`output_tokens`, `gen_ai.tool.call.id`, `gen_ai.tool.name`.
+- Span ids in the W3C/OTel style: one span per tool call, model turn and agent. The ids are deterministic hashes of the correlation key, so the same run gives the same tree.
+- Each host's **own** structured output and **own** hook system, unmodified: Claude stream-json and settings.json hooks; Codex `exec --json` and `hooks.json`; Copilot `--output-format json` and `hooks/*.json` (its own format); OpenCode `run --format json`; Grok stream-json and `~/.grok/hooks/*.json`; AGY stream-json.
+- ctx-optimize's own audit rows (`compress.ndjson`) as the project source.
+
+**Built (only the gaps).** Package `internal/e2e/trace`, stdlib only. Inside the engine boundary it imports proxy, tape and wire; nothing from ctx-optimize.
+
+- **Envelope `e2e.trace/v1`.**
+  - The header line carries run_id, trace_id, scenario, host and version, the mode, `model_mode: mock` (always), the sources and the attribution.
+  - Each event carries:
+    - `seq`, `event_id`, `ts`, `mono_us`, `type`, `actor`;
+    - `source` (proxy | native | hook | audit | harness) and `provenance` (observed | inferred);
+    - `trace_id`, `span_id`, `parent_span_id`, `session_id`, `causes`;
+    - `agent`: id, name, role (main or subagent), parent_tool_call_id, requested type and model, actual model;
+    - `model`, `provider`, `tool_call_id`, `tool`, `tool_kind` (shell, read, edit, write, search, web, mcp, skill, subagent, other);
+    - `status`, `decision`, `duration_ms`, `attrs`;
+    - `input` and `output` payloads: bytes, sha256, a 240-byte normalised preview, truncated flag, media type, dimensions;
+    - `redacted`.
+  - Credential-shaped text is never previewed: it is hashed and sized only, and the `redacted` list says so.
+  - Thinking and reasoning blocks are never read.
+  - An event from a source with no clock (Codex, AGY output) is placed after the timed events in its own order, and `attrs.e2e.time` says so. It is never given an invented time.
+- **Sources.**
+  - `FromProxy` (the model wire) records:
+    - every model request and response: usage marked "scripted by the mock (exact)", fault, side call, the subagent thread;
+    - every call the model asked for: id, name, arguments, parallel index and width;
+    - every tool result the host sent back: exact bytes, hash, preview;
+    - every image: media type, dimensions, bytes, sha256, token estimate as width × height / 750, marked as an estimate;
+    - non-model HTTP.
+
+    Wires without call ids (Gemini) match a result to the oldest undelivered call, marked `e2e.call_id_by_order`.
+  - `Native` covers six parsers.
+  - `FromHooks` reads the payloads a silent recorder hook stored. The recorder prints nothing, so it never changes a decision. It covers Claude-format and Copilot payloads, and is installed beside any existing hooks, inside the isolated root only.
+  - `FromHarness` records the process lifecycle, exit, timeout, denied egress and the tripwire.
+  - The registry's `TraceSource` adds project events (ctx-optimize: `compress.decision` from the audit log).
+- **Reconcile** adds INFERRED events only, each with `e2e.inferred_from`:
+  - `tool.correlated`: the same call id was seen in several sources.
+  - `tool.output.transformed`: the raw output a PostToolUse hook saw against the bytes the model received, with bytes saved and an estimate of tokens saved as bytes / 4.
+  - `image.compare`: the registered synthetic fixture against what reached the model.
+  - `subagent.start` (inferred): a proxy conversation with a scripted thread marker, tied to the subagent call whose arguments carry the marker.
+  - A subagent that a hook names only by its own id is tied to the call whose raw result names that id (`e2e.parent_inferred_from`).
+
+  The assertions fail any reconcile-only type that is marked observed.
+- **Views.** `<scenario>.<host>.trace.jsonl`, `.timeline.txt` (one line per event) and `.tree.txt` (agent → model turns and tool calls → the subagent under the call that spawned it). Commands: `ctx-e2e trace show|tree FILE` and `ctx-e2e trace coverage [--unsupported host=why] FILE...`.
+- **Assertions.** `expect.trace` in a scenario turns tracing on:
+  - `require` (min/max counts), `forbid`, and `sequence` (ordered subsequence);
+  - `sources`: which sources must contribute;
+  - `no_unexpected_tools`: every tool a host source reports executing carries the id of a call the model asked for. Hosts without ids are checked by count per kind. Every requested non-side call must reach the model back.
+
+  A match filters on type (with a prefix wildcard), source, provenance, tool, tool_kind, agent role and name, has_parent, status, decision, media_type, contains, min and max bytes, and attributes.
+- **Deterministic tool and image scenarios.**
+  - `ToolStep.kind` resolves a host-neutral step (read, subagent, ...) to the host's own tool from the schema it offered (enums fill with their first value).
+  - `parallel` steps put several calls in one turn.
+  - `threads` script a subagent's own conversation.
+  - `${PROJ}`/`${ROOT}` expand.
+  - The synthetic fixtures are a 96×64 gradient PNG (172 bytes, generated in code) and a text file.
+  - Tapes now carry the calls (id, name, normalised arguments), so a replayed trace names the same tools as the recorded one. New volatile patterns: Claude's async agent id and project slug, OpenCode's session id, Codex's "Original token count".
+
+**Scenarios added.**
+
+| scenario | what it shows |
+|---|---|
+| `trace-tools` | three shell calls (the third fails) in order, every source |
+| `trace-parallel` | two calls in one turn |
+| `trace-subagent` | main → subagent → its own shell call, with ancestry |
+| `trace-image` | the host's read tool on the PNG |
+
+### Measured (real hosts, ctx-optimize-test, dummy keys, mock model)
+
+- **Script mode: 54 of 54 pass** (9 scenarios × 6 hosts).
+- **Replay (committed tapes, strict): 36 of 36 pass, 18 skipped** (script-only fault scenarios). It held over three consecutive full replays before the final round, and again in the final round.
+- The trace scenarios' tapes (24) were recorded from the simulator. The Codex tapes of the two older scenarios were re-recorded because the new Codex normaliser changed their text.
+- Coverage matrix: `docs/e2e-trace-coverage.md` (generated by `ctx-e2e trace coverage`).
+
+Hook payloads observed:
+
+| host | hook payloads |
+|---|---|
+| claude | session_start, user_prompt, pre_tool, post_tool, post_tool_failure, subagent start/end, stop, session_end |
+| codex | session_start, user_prompt, pre_tool, post_tool, stop |
+| copilot | sessionStart, userPromptSubmitted, preToolUse, postToolUse, sessionEnd |
+| grok | session_start, user_prompt, pre_tool, post_tool, subagent start/end, stop |
+| opencode | none (JS plugins, not command hooks; not wired) |
+| agy | none (no headless command-hook system found) |
+
+Findings the trace surfaced:
+
+- **Subagents.**
+  - **Claude 2.1.337 and OpenCode 2.3.0 run subagents asynchronously.** The spawning call returns at once ("Async agent launched …" or "working in the background"), and the main agent's next request goes out before the subagent's first. Claude hands the subagent's answer back to the main agent as a new user prompt (a second UserPromptSubmit, 743 bytes). OpenCode sends it as a later main request.
+  - **Copilot**: `task` with the first `agent_type` enum. Ancestry is observed natively (`subagent.started` carries the parent toolCallId).
+  - **Grok**: `spawn_subagent`. The subagent hooks fire, but their payload names no parent; the tie to the spawning call is inferred from the proxy.
+  - **Codex 0.170.0** offers `multi_agent_v1` in exec mode, but it answers "unsupported call".
+  - **AGY 1.5.25** `invoke_subagent` needs a subagent the project defined (`define_subagent`). Both limits are asserted as observed, so a host change flips the test.
+- **Images.** The PNG reached the model **unchanged** on Claude (`Read`), Codex (`view_image`), OpenCode and Grok: image/png, 96×64, 172 bytes, same sha256 as the fixture, about 8 tokens by the estimate. Two hosts never delivered it:
+  - **Copilot drops it**: "image input is unavailable for the current model", for the mock model name.
+  - **AGY's `read_file` answers a PNG with a text line**: "Showing binary file of type image/png".
+
+  Both are asserted (`forbid image.delivered`).
+- **Compression.** On Claude, compress-large-bash shows the audit row (observed, source audit: 13,892 → 411 bytes, outcome compressed). It also shows the inferred `tool.output.transformed`: the PostToolUse raw output was 13,892 bytes, the model received 410, so 13,482 bytes were saved, about 3,370 tokens by the bytes/4 estimate. The two independent sources agree within the host's 1-byte framing.
+- **Tool errors.** The failing `ls` is an error natively only on Claude (`is_error` and `PostToolUseFailure`) and Codex (exit_code 1). Copilot, OpenCode, Grok and AGY report it as a completed call whose output carries the error text.
+- **Parallel calls.** All six hosts executed both calls of one turn and returned both results. Claude returned them in either order across runs.
+- **Usage and cost.**
+  - Host-reported usage is native on Claude, Codex, OpenCode, Grok and AGY. Copilot reports none; the proxy's scripted usage covers it.
+  - Cost: only Claude (an estimate from its own price table, labelled as such) and OpenCode (0 for the mock) report one.
+
+**Coverage summary** (full table in `docs/e2e-trace-coverage.md`):
+
+- **Observed on every verified host:** model request and response, parallel calls, faults, tool calls and their results.
+- **Observed from three sources, hook + native + proxy:** tool ids on Claude and Grok. Claude also has subagents from all three sources.
+- **Unsupported, with the reason measured per host:** hooks on OpenCode and AGY; cost on Codex, Copilot, Grok and AGY; subagents on Codex and AGY.
+- **Devin:** every row is unsupported. Its login gate comes before any model call.
+
+**Hermetic tests.**
+- `internal/e2e/trace`: ordering and linking; unknown-time placement; bounded, normalised payloads with credentials withheld; the JSONL round trip; FromProxy, including correlation by order without ids; all six native parsers (and that hidden reasoning never enters a trace); hook payloads in both formats; reconcile inferences and the honesty check; hook-subagent ancestry; assertions; coverage and matrix.
+- `run`: a traced fake-host run in script, record and strict replay, where the replayed trace names the same tools; a failing trace assertion fails the run; tracing is opt-in.
+- `sim`: kind resolution from schemas; parallel, threads and vars.
+- `host`: trace hooks merge beside existing hooks, inside the root only.
+- `cli`: `trace show|tree|coverage`.
+- Scenario validation for parallel, threads and tool kind.
+
+**Trace gaps (not hidden).**
+1. **Native timestamps.** Codex and AGY output carries no timestamps, so their native events are ordered among themselves but not interleaved with the proxy by time.
+2. **Call ids.** Codex native items carry item ids, not the model's call ids, so Codex native tool events are correlated by count, not by id.
+3. **Subagent ancestry.** A subagent's own model requests are attributed by a scripted thread marker in its first user message. That works for scripted runs; a real-model run would need the host's own subagent ids (Claude, Copilot) instead.
+4. **OpenTelemetry export.** Claude, Grok and AGY have OTel environment variables. No OTel export is collected: there is no collector, and the proxy, native output and hooks already cover the rows.
+5. **Not exercised by any scenario:** MCP servers, skills and file-edit tools. The envelope and `tool_kind` support them.
+6. **Images.** Image transformations (resize, OCR) by ctx-optimize are not exercised, because image compression ships dark. The `image.compare` path is in place.
+7. **Retries and cancels.** Tool retries and cancels are not scripted. Model-level retries are visible as fault plus repeated request in the resilience traces.

@@ -37,10 +37,13 @@ func (r *Recorder) Serve(c *Call) (*Reply, error) {
 		}
 	}
 	for _, ch := range rep.Chunks {
-		e.Chunks = append(e.Chunks, tape.Chunk{DelayMs: ch.DelayMs, Data: tape.Scrub(ch.Data)})
+		e.Chunks = append(e.Chunks, tape.Chunk{DelayMs: ch.DelayMs, Data: r.Norm.ApplyRoots(tape.Scrub(ch.Data))})
 	}
 	for _, t := range c.Req.ToolResults {
 		e.ToolResults = append(e.ToolResults, r.Norm.Apply(tape.Scrub(t)))
+	}
+	for _, cl := range c.Note.Calls {
+		e.Calls = append(e.Calls, tape.Call{ID: cl.ID, Name: cl.Name, Input: r.Norm.ApplyRoots(tape.Scrub(cl.Input))})
 	}
 	r.mu.Lock()
 	r.ex = append(r.ex, e)

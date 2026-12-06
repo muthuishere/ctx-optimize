@@ -15,6 +15,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/e2e/proxy"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/sim"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/tape"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/trace"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/wire"
 )
 
@@ -33,6 +34,8 @@ type SetupCtx struct {
 	Adapter host.Adapter
 	// Exec runs argv with the isolated base environment (plus extra), under a timeout.
 	Exec func(extra map[string]string, argv ...string) host.Result
+	// Fixture registers a synthetic input file the trace compares with what reached the model.
+	Fixture func(path string)
 }
 
 // CheckCtx is what a post-run check gets.
@@ -55,6 +58,8 @@ type Registry struct {
 	Checks map[string]CheckFunc
 	// GuardPaths adds project config paths to the tripwire (given the real home).
 	GuardPaths func(home string) []string
+	// TraceSource adds project events (e.g. an audit log) to a run's trace after the host exits.
+	TraceSource func(ctx context.Context, env *host.Env, b *trace.Builder)
 }
 
 // Options configure a run.
@@ -70,6 +75,9 @@ type Options struct {
 	LooseToolResults bool
 	FaultsOverride   string
 	Registry         *Registry
+	// TraceDir, when set, traces every run (hooks recorded where the host has them) and writes
+	// <scenario>.<host>.trace.jsonl plus a .timeline.txt and .tree.txt there.
+	TraceDir string
 }
 
 // Result is the outcome of one scenario on one host.
@@ -96,6 +104,17 @@ type Result struct {
 	WorkDir      string          `json:"work_dir,omitempty"`
 	StdoutTail   string          `json:"stdout_tail,omitempty"`
 	StderrTail   string          `json:"stderr_tail,omitempty"`
+	Trace        *TraceSummary   `json:"trace,omitempty"`
+}
+
+// TraceSummary is what a traced run reports about its trace.
+type TraceSummary struct {
+	Path       string              `json:"path,omitempty"`
+	Events     int                 `json:"events"`
+	Sources    []string            `json:"sources"`
+	HookEvents []string            `json:"hook_events,omitempty"` // the hook events installed
+	Coverage   map[string][]string `json:"coverage"`
+	Trace      *trace.Trace        `json:"-"`
 }
 
 func tail(b []byte, n int) string {
@@ -177,6 +196,13 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	var replay *proxy.Replay
 	var rec *proxy.Recorder
 	simulator := sim.New(sc.Script)
+	simulator.Vars = map[string]string{"PROJ": env.Proj, "ROOT": env.Root}
+	var threads []string
+	for _, th := range sc.Script.Threads {
+		threads = append(threads, th.Match)
+	}
+	tracing := opt.TraceDir != "" || exp.Trace != nil
+	var fixtures []string
 	switch opt.Mode {
 	case Script:
 		backend = simulator
@@ -210,7 +236,7 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	var probes []string
 	probes = append(probes, exp.RequestContains...)
 	probes = append(probes, exp.RequestAbsent...)
-	px := proxy.New(proxy.Config{Backend: backend, Faults: faults, Norm: norm, Probes: probes})
+	px := proxy.New(proxy.Config{Backend: backend, Faults: faults, Norm: norm, Probes: probes, Threads: threads})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -246,7 +272,7 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 				e[k] = v
 			}
 			return host.Exec(ctx, host.Cmd{Argv: argv, Env: e, Dir: env.Proj, Timeout: 60 * time.Second})
-		}}
+		}, Fixture: func(p string) { fixtures = append(fixtures, p) }}
 		for _, name := range sc.Setup {
 			fn, ok := lookupSetup(opt.Registry, name)
 			if !ok {
@@ -264,9 +290,23 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		res.Failures = append(res.Failures, "prepare: "+err.Error())
 		return res
 	}
+	var hookDir string
+	var hookEvents []string
+	if th, ok := ad.(host.TraceHooker); ok && tracing {
+		if hookDir, err = traceRecorder(env); err == nil {
+			rec := filepath.Join(env.Root, "trace-bin", "record-hook")
+			hookEvents, err = th.InstallTraceHooks(env, func(ev string) string { return rec + " " + ev })
+		}
+		if err != nil {
+			res.Failures = append(res.Failures, "trace hooks: "+err.Error())
+			return res
+		}
+	}
+	started := time.Now()
 	hr := host.Exec(ctx, host.Cmd{Argv: launch.Argv, Env: launch.Env, Dir: launch.Dir, Timeout: timeout})
 	res.ExitCode, res.TimedOut, res.DurationMs = hr.ExitCode, hr.TimedOut, hr.Duration.Milliseconds()
 	res.StdoutTail, res.StderrTail = tail(hr.Stdout, 600), tail(hr.Stderr, 600)
+	_ = os.WriteFile(filepath.Join(env.Root, "host.stdout"), hr.Stdout, 0o600) // inside the run root (kept only with --keep)
 	if launch.ParseUsage != nil {
 		res.HostUsage = launch.ParseUsage(hr.Stdout)
 	}
@@ -286,6 +326,33 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	res.GuardChanged = trip.Changed()
 
 	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)
+	if tracing {
+		b := trace.NewBuilder(sc.Name, ad.Name(), cap.Version, string(opt.Mode), started, norm)
+		for _, f := range fixtures {
+			b.Fixture(f)
+		}
+		b.FromHarness(started, hr.Duration, hr.ExitCode, hr.TimedOut, res.EgressDenied, res.GuardChanged)
+		b.FromProxy(res.Requests)
+		b.Native(ad.Name(), hr.Stdout)
+		if hookDir != "" {
+			b.FromHooks(hookDir)
+		}
+		if opt.Registry != nil && opt.Registry.TraceSource != nil {
+			opt.Registry.TraceSource(ctx, env, b)
+		}
+		tr := b.Build()
+		res.Trace = &TraceSummary{Events: len(tr.Events), Sources: tr.Header.Sources, HookEvents: hookEvents, Coverage: tr.Coverage(), Trace: tr}
+		if opt.TraceDir != "" {
+			p, err := writeTrace(opt.TraceDir, sc.Name, ad.Name(), tr)
+			if err != nil {
+				res.Failures = append(res.Failures, "trace: "+err.Error())
+			}
+			res.Trace.Path = p
+		}
+		if exp.Trace != nil {
+			res.Failures = append(res.Failures, trace.Check(tr, *exp.Trace)...)
+		}
+	}
 	for _, name := range exp.Checks {
 		fn, arg := lookupCheck(opt.Registry, name)
 		if fn == nil {
@@ -309,8 +376,11 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 			res.Failures = append(res.Failures, err.Error())
 		} else {
 			wk := wire.Anthropic
-			if cap.Wire == string(wire.Responses) {
-				wk = wire.Responses
+			for _, r := range res.Requests { // the agent loop's wire (a side call may use another)
+				if r.Model && !r.Side && r.Wire != "" {
+					wk = wire.Kind(r.Wire)
+					break
+				}
 			}
 			t := rec.Tape(tape.Header{Wire: string(wk), Host: ad.Name(), HostVersion: cap.Version,
 				Note: "recorded from the scripted simulator in a synthetic temp repo; scenario " + sc.Name})

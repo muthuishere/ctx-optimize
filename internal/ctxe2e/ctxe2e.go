@@ -56,9 +56,11 @@ func Registry(binFn func() string) *run.Registry {
 	r := &ctxRegistry{binFn: binFn}
 	return &run.Registry{
 		Setups: map[string]run.SetupFunc{
-			"ctxo.compress": r.setupCompress,
-			"ctxo.pointer":  r.setupPointer,
+			"ctxo.compress":  r.setupCompress,
+			"ctxo.pointer":   r.setupPointer,
+			"trace.fixtures": setupTraceFixtures,
 		},
+		TraceSource: traceSource,
 		Checks: map[string]run.CheckFunc{
 			"ctxo.compress-row":    r.checkCompressRow,
 			"ctxo.no-compress-row": r.checkNoCompressRow,

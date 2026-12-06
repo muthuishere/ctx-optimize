@@ -43,6 +43,16 @@ type Exchange struct {
 	Header      map[string]string `json:"header,omitempty"`
 	Chunks      []Chunk           `json:"chunks,omitempty"`
 	ToolResults []string          `json:"tool_results,omitempty"`
+	// Calls are the tool calls the reply asks for (id, name, normalised arguments), so a replayed
+	// run's trace names them exactly as the recorded one did.
+	Calls []Call `json:"calls,omitempty"`
+}
+
+// Call is one tool call a recorded reply carries.
+type Call struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Input string `json:"input,omitempty"`
 }
 
 // Tape is a header plus its exchanges in recorded order.

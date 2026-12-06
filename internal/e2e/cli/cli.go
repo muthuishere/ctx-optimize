@@ -44,8 +44,11 @@ const usage = `%[1]s - run a REAL coding-agent CLI against a local fake model an
       --no-egress-guard   do not point the host at the deny-all CONNECT proxy
       --json [--requests] machine-readable result (--requests adds the request log)
       --scenario-file F   run one extra scenario file
+      --trace-dir DIR     trace every run: <scenario>.<host>.trace.jsonl (e2e.trace/v1) + .timeline.txt + .tree.txt
   %[1]s contract [--json] [name...]            replay-contract fallback: pipe a recorded hook payload into the command under test, assert its output (no host launched)
   %[1]s tape check FILE                        validate a tape (schema, no credential-shaped text)
+  %[1]s trace show|tree FILE                   a trace as a timeline or as its agent/tool span tree
+  %[1]s trace coverage [--unsupported host=why]... FILE...   per-host coverage matrix (observed / inferred / unsupported)
   %[1]s version
 
 Real-host runs belong in the klark session ctx-optimize-test; go test never launches a real host.
@@ -75,6 +78,8 @@ func Run(args []string, stdout, stderr io.Writer, x Extra) int {
 		return cmdTape(args[1:], stdout, stderr)
 	case "contract":
 		return cmdContract(args[1:], stdout, stderr, x)
+	case "trace":
+		return cmdTrace(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "%s: unknown command %q\n\n", x.Name, args[0])
 	fmt.Fprintf(stderr, usage, x.Name)
@@ -156,6 +161,7 @@ func cmdRun(args []string, stdout, stderr io.Writer, x Extra) int {
 	asJSON := fl.Bool("json", false, "")
 	withReq := fl.Bool("requests", false, "")
 	file := fl.String("scenario-file", "", "")
+	traceDir := fl.String("trace-dir", "", "")
 	var post func() error
 	if x.Flags != nil {
 		post = x.Flags(fl)
@@ -234,7 +240,7 @@ func cmdRun(args []string, stdout, stderr io.Writer, x Extra) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	opt := run.Options{Mode: run.Mode(*mode), TapeDir: *tapes, Timeout: *timeout, Keep: *keep, NoEgressGuard: *noEgress,
-		LooseToolResults: *loose, FaultsOverride: *faults, Registry: x.Registry}
+		LooseToolResults: *loose, FaultsOverride: *faults, Registry: x.Registry, TraceDir: *traceDir}
 	var results []run.Result
 	failed := false
 	for _, s := range sel {
@@ -284,6 +290,9 @@ func printResult(w io.Writer, r run.Result) {
 			note = "  (" + r.Note + ")"
 		}
 		fmt.Fprintf(w, "PASS %-20s %-9s %-7s %dms, %d model calls%s\n", r.Scenario, r.Host, r.HostVersion, r.DurationMs, r.ModelCalls, note)
+		if r.Trace != nil && r.Trace.Path != "" {
+			fmt.Fprintf(w, "       trace: %s (%d events from %s)\n", r.Trace.Path, r.Trace.Events, strings.Join(r.Trace.Sources, ","))
+		}
 	default:
 		fmt.Fprintf(w, "FAIL %-20s %-9s %-7s %dms, %d model calls\n", r.Scenario, r.Host, r.HostVersion, r.DurationMs, r.ModelCalls)
 		for _, f := range r.Failures {
