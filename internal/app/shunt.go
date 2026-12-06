@@ -31,9 +31,11 @@ import (
 //
 // The gate never calls a model and never dials anything. Every doubt is a
 // silent pass-through (no output: the host runs the original call): an unreadable
-// config, a host other than Claude Code, a call made by a subagent, no ctx-scout
+// config, a host other than Claude Code or Devin, a call made by a subagent, no ctx-scout
 // installed, a file we cannot stat, a repeat read of a file already denied in
-// this session, any panic.
+// this session, any panic. Devin (ADR 2026-12-06-devin-routing-shunt) runs this same code: its
+// payload has no agent_id, so a subagent is recognised by the run_subagent window instead
+// (shunt_devin.go), and every doubt there also points toward allowing the call.
 
 const (
 	shuntDefaultLines = 350   // Spotify's shunt threshold, kept so comparisons are like for like
@@ -92,23 +94,45 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	var p struct {
-		ToolName   string         `json:"tool_name"`
-		ToolInput  map[string]any `json:"tool_input"`
-		Cwd        string         `json:"cwd"`
-		Transcript string         `json:"transcript_path"`
-		SessionID  string         `json:"session_id"`
-		AgentID    string         `json:"agent_id"`
+		ToolName     string         `json:"tool_name"`
+		ToolInput    map[string]any `json:"tool_input"`
+		ToolResponse any            `json:"tool_response"`
+		ToolUseID    string         `json:"tool_use_id"`
+		Event        string         `json:"hook_event_name"`
+		Cwd          string         `json:"cwd"`
+		Transcript   string         `json:"transcript_path"`
+		SessionID    string         `json:"session_id"`
+		AgentID      string         `json:"agent_id"`
 	}
 	if json.Unmarshal(raw, &p) != nil || p.ToolInput == nil {
 		return
 	}
-	tool := p.ToolName
-	if tool != "Read" && tool != "Bash" {
-		return
-	}
 	f := parseFlags(args)
-	if hookHost(f, p.Transcript) != "claude" {
-		return // Devin, Karya: unchanged (also keeps a Devin run of the Claude entry silent)
+	host := hookHost(f, p.Transcript)
+	tool := p.ToolName
+	switch host {
+	case "claude":
+		if tool != "Read" && tool != "Bash" {
+			return
+		}
+	case "devin":
+		if devinRunsItsOwn(args, p.Transcript, p.Event, skills.DevinShuntCommand) {
+			return // Devin runs its own flagged entry for this event; this unflagged copy steps aside
+		}
+		if p.Cwd == "" {
+			p.Cwd = os.Getenv("DEVIN_PROJECT_DIR") // Devin's payload carries no cwd
+		}
+		switch tool {
+		case "read":
+			tool = "Read"
+		case "exec":
+			tool = "Bash"
+		case devinRunSubagent, devinReadSubagent:
+		default:
+			return
+		}
+	default:
+		return // Karya, OpenCode, Copilot: unchanged
 	}
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
@@ -118,6 +142,13 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	defer func() { hookCwd = "" }()
 	cfg := shuntSettings(root)
 	if cfg.mode != "route" {
+		return
+	}
+	if tool == devinRunSubagent || tool == devinReadSubagent {
+		devinSubagentEvent(root, p.SessionID, p.Event, tool, p.ToolUseID, p.ToolInput, p.ToolResponse)
+		return // bookkeeping only: it never prints
+	}
+	if p.Event == "PostToolUse" {
 		return
 	}
 	var cands []shuntCand
@@ -142,7 +173,9 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	switch {
 	case p.AgentID != "":
 		st.reason = "subagent" // the worker's own read: never block the worker
-	case !shuntWorkerAvailable():
+	case host == "devin" && devinSubagentActive(root, p.SessionID):
+		st.reason = "subagent" // Devin names no agent_id: a run_subagent window or a live background id says a subagent may be reading
+	case !shuntWorkerAvailableFor(host):
 		st.reason = "no-worker" // nothing to route to: the original call runs
 	case p.SessionID == "":
 		st.reason = "no-session" // cannot remember a denial, so cannot promise the repeat escape
@@ -171,7 +204,7 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName":            "PreToolUse",
 		"permissionDecision":       "deny",
-		"permissionDecisionReason": shuntReason(tool, big),
+		"permissionDecisionReason": shuntReason(host, tool, big),
 	}})
 }
 
@@ -186,7 +219,7 @@ type shuntCand struct {
 
 // shuntReason is what the lead model reads. It names the route and the escape
 // (a ranged read is never gated; a repeat is allowed).
-func shuntReason(tool string, c shuntCand) string {
+func shuntReason(host, tool string, c shuntCand) string {
 	size := fmt.Sprintf("%d lines", c.lines)
 	if c.byBytes {
 		size = fmt.Sprintf("%d KB", (c.size+1023)/1024)
@@ -194,6 +227,9 @@ func shuntReason(tool string, c shuntCand) string {
 	how := "Read with offset and limit"
 	if tool == "Bash" {
 		how = "sed -n 'A,Bp', head -n N, or grep"
+	}
+	if host == "devin" {
+		return devinShuntReason(size, how, c)
 	}
 	return fmt.Sprintf("ctx-optimize shunt: %s is %s, too large to load whole into your context. "+
 		"Delegate the read: start the %s subagent (Agent tool, subagent_type %q) with this file path and your specific question; it returns a short file:line brief and the file never enters your context. "+
@@ -591,10 +627,17 @@ func recordShunt(args []string, session, transcript string, s shuntStat) {
 		Lines: s.lines, BytesIn: s.bytes, TokensBefore: s.bytes / 4})
 }
 
-// ensureShuntHook installs the gate on Claude Code (only host wired), honouring
+// ensureShuntHook installs the gate on Claude Code and on Devin, honouring
 // the "hooks" config key like the compression hooks do, and warns when the
 // worker role it routes to is missing (until then the gate allows everything).
 func ensureShuntHook(f *flags, storeRoot string, stdout io.Writer) error {
+	if err := ensureShuntHookClaude(f, storeRoot, stdout); err != nil {
+		return err
+	}
+	return ensureShuntHookDevin(f, storeRoot, stdout)
+}
+
+func ensureShuntHookClaude(f *flags, storeRoot string, stdout io.Writer) error {
 	gcfg, err := store.LoadGlobalConfig(storeRoot)
 	if err != nil {
 		return err
@@ -615,7 +658,7 @@ func ensureShuntHook(f *flags, storeRoot string, stdout io.Writer) error {
 	home, _ := os.UserHomeDir()
 	settings := skills.ClaudeSettingsPath(home)
 	if _, derr := os.Stat(filepath.Dir(settings)); derr != nil && !skills.OnPath("claude") {
-		fmt.Fprintln(stdout, "claude   host not found — shunt hook skipped (only Claude Code is wired)")
+		fmt.Fprintln(stdout, "claude   host not found — shunt hook skipped")
 		return nil
 	}
 	before := audit.FileHash(settings)

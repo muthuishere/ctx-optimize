@@ -1,0 +1,13 @@
+{
+ "hook_event_name": "PreToolUse",
+ "tool_name": "run_subagent",
+ "tool_input": {
+  "title": "Find ROW-900 in bigfile",
+  "task": "Use your grep tool to find ROW-900 in src/bigfile.txt and report the line.",
+  "profile": "probe-scout",
+  "is_background": true
+ },
+ "tool_use_id": "run_subagent:0#952d5fba0000000000000000000000bb",
+ "session_id": "zesty-toaster",
+ "prompt_id": "c5be7055-c173-4c26-bd5c-41a99275b870"
+}

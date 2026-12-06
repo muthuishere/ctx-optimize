@@ -1,0 +1,12 @@
+{
+ "hook_event_name": "PreToolUse",
+ "tool_name": "read",
+ "tool_input": {
+  "file_path": "/work/fx/src/bigfile.txt",
+  "offset": 100,
+  "limit": 5
+ },
+ "tool_use_id": "read:0#5783f9c4f8314d97b39f0befbd93da47",
+ "session_id": "parallel-velvet",
+ "prompt_id": "22928d0d-061f-449a-9ce1-f61ff0dc2a9a"
+}

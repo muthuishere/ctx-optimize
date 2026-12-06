@@ -1,0 +1,11 @@
+{
+ "hook_event_name": "PreToolUse",
+ "tool_name": "grep",
+ "tool_input": {
+  "pattern": "ROW-5\\b",
+  "path": "src/bigfile.txt"
+ },
+ "tool_use_id": "grep:3#983fb1a73ca54cf6bbd6e55187eb38b9",
+ "session_id": "parallel-velvet",
+ "prompt_id": "22928d0d-061f-449a-9ce1-f61ff0dc2a9a"
+}

@@ -1,0 +1,10 @@
+{
+ "hook_event_name": "PreToolUse",
+ "tool_name": "read",
+ "tool_input": {
+  "file_path": "/work/fx/src/bigfile.txt"
+ },
+ "tool_use_id": "read:0#42c36e6d0000000000000000000000aa",
+ "session_id": "zesty-toaster",
+ "prompt_id": "c5be7055-c173-4c26-bd5c-41a99275b870"
+}
