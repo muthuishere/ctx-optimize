@@ -10,6 +10,24 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-06
+
+Highlights:
+- Per-feature switches at global and project scope (ADR 2026-12-06-config-scope): every switch takes on/off/unset (inherit); every read shows the effective value and its source; one project-root resolver for nested dirs and linked worktrees; a graph-injection switch; the shunt gate is inside the switch system; autosync and wiki keys; a dashboard Scope tab.
+- Machine veto: a global explicit off beats a project on. A project can turn on shunt routing, audit or output delegation only when the global is explicitly on. The shunt gate never uses a repo-shipped ctx-scout.
+- Agent hints never tell the agent to run `up`/`add` in a repo (or monorepo module) that declares remote.pull, adapters or sources; the agent hands that to the user. Commands you type behave as before.
+- Dashboard overview: shows tokens saved (estimated), no dollar figure.
+- `ctx-e2e`: a real-host e2e engine for contributors (tapes, replay with an egress guard, trace e2e.trace/v1, per-adapter known-egress declarations). It is not part of the main binary.
+
+Behaviour changes (see docs/config-scope.md, "Compatibility"):
+- `config input-compress on --project` no longer installs user-level hooks; it prints the global install command.
+- `config compress.* --project` no longer writes the global file.
+- `all=off` stops the shunt gate (not audit, not graph injection).
+- A global `image-mode off` vetoes a project `ocr`.
+- A linked worktree nested in a repo uses its own config, not the parent's.
+
+Evidence: task ci green; real-host in klark session ctx-optimize0test on the release tree: Claude + Devin compression 15/0, Copilot 62/0 (scripted endpoint), scope hint H1-H4 pass, shunt veto SH2-SH5 pass. OpenCode was not re-run for this release (its code is unchanged since 0.20.0's 20/20).
+
 ## [0.20.0] — 2026-12-06
 
 Highlights:
