@@ -178,3 +178,37 @@ func TestCopilotPreToolPowerShellAlwaysExitsZero(t *testing.T) {
 		t.Fatal("the hook file does not carry the wrapped PowerShell line")
 	}
 }
+
+// Ownership is exact: a command that chains one of ours with the user's, an entry with no command at all, or a
+// hooks event with no entries is not ours, in install and in uninstall.
+func TestCopilotChainedOrCommandlessEntriesAreNotOurs(t *testing.T) {
+	cases := map[string]string{
+		"chained after ours":         `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot; my-linter"}]}}`,
+		"chained before ours":        `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"my-linter && ctx-optimize hook post-tool --host copilot"}]}}`,
+		"an entry without a command": `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"},{"type":"prompt","text":"hi"}]}}`,
+		"an empty event":             `{"version":1,"hooks":{"postToolUse":[{"type":"command","bash":"ctx-optimize hook post-tool --host copilot"}],"sessionEnd":[]}}`,
+		"powershell chained":         `{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"ctx-optimize hook pre-tool --host copilot || true","powershell":"ctx-optimize hook pre-tool --host copilot; Remove-Item x"}]}}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("COPILOT_HOME", "")
+			dir := copilotDir(t)
+			os.MkdirAll(dir, 0o755)
+			for _, f := range []string{copilotCompressFile, copilotSessionFile} {
+				os.WriteFile(filepath.Join(dir, f), []byte(body), 0o644)
+			}
+			if _, _, err := InstallCopilotCompress(); err == nil {
+				t.Fatal("install must refuse to overwrite it")
+			}
+			if removed, err := RemoveHooks(); err != nil || len(removed) != 0 {
+				t.Fatalf("uninstall must not delete it: %v %v", removed, err)
+			}
+			for _, f := range []string{copilotCompressFile, copilotSessionFile} {
+				if b, _ := os.ReadFile(filepath.Join(dir, f)); string(b) != body {
+					t.Fatalf("%s changed", f)
+				}
+			}
+		})
+	}
+}

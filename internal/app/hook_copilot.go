@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/muthuishere/ctx-optimize/internal/compress"
@@ -216,14 +217,16 @@ func hookPostToolCopilot(args []string, stdout io.Writer, stdin io.Reader) {
 //	<shellId: N completed with exit code C>
 const (
 	copilotSpillPrefix = "Output too large to read at once ("
-	copilotPreviewMark = "\nPreview (first 500 chars):\n"
+	copilotPreviewMin  = 400 // a real preview is Copilot's "first 500 chars"; a tiny one binds nothing
 	copilotStubMax     = 4096
 	copilotSpillMax    = 64 << 20
 	copilotSpillMaxAge = time.Hour
+	copilotClockSkew   = 5 * time.Minute // a modification time further in the future than this is refused
 )
 
 var (
 	copilotSpillHead     = regexp.MustCompile(`^Output too large to read at once \([0-9][0-9.,]*\s?[A-Za-z]{1,2}\)\. Saved to: ([^\n]+)\n`)
+	copilotPreviewRE     = regexp.MustCompile(`\nPreview \(first ([0-9]+) chars\):\n`)
 	copilotSpillFileName = regexp.MustCompile(`^[0-9]{10,}-copilot-tool-output-[0-9]+-[0-9A-Fa-f-]{8,}\.txt$`)
 	// copilotAfterLstat is a test seam between the vetting stat and the open.
 	copilotAfterLstat func()
@@ -243,12 +246,18 @@ func copilotSpillStub(text string) (path, preview string, ok bool) {
 		return "", "", false
 	}
 	body := text[len(m[0]):loc[0]]
-	i := strings.Index(body, copilotPreviewMark)
-	if i < 0 {
+	pm := copilotPreviewRE.FindStringSubmatchIndex(body)
+	if pm == nil {
 		return "", "", false
 	}
-	preview = strings.TrimRight(body[i+len(copilotPreviewMark):], "\n")
-	if preview == "" {
+	n, err := strconv.Atoi(body[pm[2]:pm[3]])
+	rest := body[pm[1]:]
+	// what Copilot prints is the first n characters, then one newline before the trailer
+	if err != nil || n < copilotPreviewMin || !strings.HasSuffix(rest, "\n") {
+		return "", "", false
+	}
+	preview = strings.TrimSuffix(rest, "\n")
+	if len(utf16.Encode([]rune(preview))) != n {
 		return "", "", false
 	}
 	return strings.TrimSpace(m[1]), preview, true
@@ -279,19 +288,18 @@ func readCopilotSpill(path string, stubLen int, preview string) (string, bool) {
 	}
 	p := filepath.Join(dir, base)
 	st, err := os.Lstat(p)
-	if err != nil || !st.Mode().IsRegular() || !ownedByMe(st) || st.Size() == 0 || st.Size() > copilotSpillMax ||
-		time.Since(st.ModTime()) > copilotSpillMaxAge {
+	if err != nil || !copilotSpillFileOK(st) {
 		return "", false
 	}
 	if copilotAfterLstat != nil {
 		copilotAfterLstat()
 	}
-	fh, err := os.Open(p)
+	fh, err := copilotOpenNoBlock(p)
 	if err != nil {
 		return "", false
 	}
 	defer fh.Close()
-	if fst, err := fh.Stat(); err != nil || !os.SameFile(st, fst) || !fst.Mode().IsRegular() || !ownedByMe(fst) {
+	if fst, err := fh.Stat(); err != nil || !os.SameFile(st, fst) || !copilotSpillFileOK(fst) {
 		return "", false
 	}
 	b, err := io.ReadAll(io.LimitReader(fh, copilotSpillMax+1))
@@ -299,6 +307,21 @@ func readCopilotSpill(path string, stubLen int, preview string) (string, bool) {
 		return "", false
 	}
 	return string(b), true
+}
+
+// copilotSpillFileOK is the per-file vetting, run on the path's Lstat and again on the opened handle: a regular
+// file (never a FIFO, device or link), ours, with exactly ONE hard link (a hard link into the temp dir under
+// Copilot's file name passes every other check), non-empty, at most 64 MB, and modified within the last hour
+// (not in the future either, beyond a few minutes of clock skew).
+func copilotSpillFileOK(fi os.FileInfo) bool {
+	if !fi.Mode().IsRegular() || !ownedByMe(fi) || fi.Size() == 0 || fi.Size() > copilotSpillMax {
+		return false
+	}
+	if n, ok := copilotLinkCount(fi); !ok || n != 1 {
+		return false
+	}
+	age := time.Since(fi.ModTime())
+	return age <= copilotSpillMaxAge && age >= -copilotClockSkew
 }
 
 // copilotPreFields reads a Copilot preToolUse payload into the generic fields

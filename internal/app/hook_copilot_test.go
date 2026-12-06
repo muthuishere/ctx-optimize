@@ -741,3 +741,121 @@ func TestCopilotPreviewNamesARecoveryCommandInsideTheFileScope(t *testing.T) {
 		t.Fatalf("recovered text: %q", out.String())
 	}
 }
+
+// stubFor builds Copilot's stub text around spill with an arbitrary preview section (the way a hostile stub would).
+func stubFor(t *testing.T, spill, preview string, claimed int) string {
+	t.Helper()
+	return "Output too large to read at once (340.7 KB). Saved to: " + spill + "\nConsider using tools like grep.\n\n" +
+		"Preview (first " + strconv.Itoa(claimed) + " chars):\n" + preview + "\n<shellId: 0 completed with exit code 0>"
+}
+
+func stubPayload(t *testing.T, stub string) string {
+	t.Helper()
+	pinCopilotTemp(t)
+	m := copilotFixture(t, "postToolUse-bash-spill")
+	m["toolResult"].(map[string]any)["textResultForLlm"] = stub
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func first500(s string) string { return s[:500] } // ASCII: 500 characters
+
+func leaked(t *testing.T, store, marker string) bool {
+	t.Helper()
+	for _, f := range artifactFiles(t, store) {
+		if b, _ := os.ReadFile(f); strings.Contains(string(b), marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// A hard link into the temp dir under Copilot's file name passes Lstat, owner, age and SameFile; only the link count
+// (and the exact preview) tell it from Copilot's own file.
+func TestCopilotSpillHardLinkIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the link count is not read on Windows")
+	}
+	store := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", store)
+	tmp := pinCopilotTemp(t)
+	outside := filepath.Join(t.TempDir(), "private.txt")
+	content := "SECRET-HARDLINK-" + seqText(60000)
+	os.WriteFile(outside, []byte(content), 0o600)
+	spill := filepath.Join(tmp, copilotSpillName)
+	// control: a regular copy whose first 500 characters are the preview IS accepted, so the refusal below is the link count
+	os.WriteFile(spill, []byte(content), 0o600)
+	if out := runHook(t, stubPayload(t, stubFor(t, spill, first500(content), 500)), copilotPost...); strings.TrimSpace(out) == "" {
+		t.Fatal("control: a regular spill file with a matching preview must be followed")
+	}
+	os.Remove(spill)
+	os.RemoveAll(filepath.Join(tmp, copilotImageDirName(), "artifacts")) // the control's own artifact is not a leak
+	store2 := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", store2)
+	if err := os.Link(outside, spill); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	out := runHook(t, stubPayload(t, stubFor(t, spill, first500(content), 500)), copilotPost...)
+	if strings.TrimSpace(out) != "" || leaked(t, store2, "SECRET-HARDLINK") {
+		t.Fatalf("a hard-linked file must never be read: out=%q", out)
+	}
+}
+
+// The preview binds the stub to the file: it must be Copilot's size (about 500 characters) and equal the file's start.
+func TestCopilotSpillShortOrWrongPreviewIsRefused(t *testing.T) {
+	store := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", store)
+	tmp := pinCopilotTemp(t)
+	content := "H" + seqText(60000)
+	spill := writeSpill(t, tmp, content)
+	cases := map[string]string{
+		"one character, claimed as one":                stubFor(t, spill, "H", 1),
+		"one character, claimed as 500":                stubFor(t, spill, "H", 500),
+		"a short preview that is a real prefix":        stubFor(t, spill, content[:100], 100),
+		"claimed 500 but 499 characters":               stubFor(t, spill, content[:499], 500),
+		"500 characters that are not the file's start": stubFor(t, spill, strings.Repeat("x", 500), 500),
+		"a preview with no newline before the trailer": strings.Replace(stubFor(t, spill, first500(content), 500), "\n<shellId", "<shellId", 1),
+	}
+	for name, stub := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := runHook(t, stubPayload(t, stub), copilotPost...)
+			if strings.TrimSpace(out) != "" || len(artifactFiles(t, store)) != 0 {
+				t.Fatalf("must be refused: out=%q artifacts=%v", out, artifactFiles(t, store))
+			}
+		})
+	}
+	// control: the right preview is accepted
+	if out := runHook(t, stubPayload(t, stubFor(t, spill, first500(content), 500)), copilotPost...); strings.TrimSpace(out) == "" {
+		t.Fatal("control: the matching 500-character preview must be followed")
+	}
+}
+
+func TestCopilotSpillModificationTimeIsBounded(t *testing.T) {
+	store := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", store)
+	tmp := pinCopilotTemp(t)
+	content := seqText(60000)
+	spill := writeSpill(t, tmp, content)
+	stub := stubFor(t, spill, first500(content), 500)
+	for name, when := range map[string]time.Time{
+		"two days ahead":     time.Now().Add(48 * time.Hour),
+		"year 2099":          time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
+		"just past the skew": time.Now().Add(10 * time.Minute),
+		"two hours old":      time.Now().Add(-2 * time.Hour),
+	} {
+		t.Run(name, func(t *testing.T) {
+			os.Chtimes(spill, when, when)
+			if out := runHook(t, stubPayload(t, stub), copilotPost...); strings.TrimSpace(out) != "" {
+				t.Fatalf("an mtime of %s must be refused: %q", when, out)
+			}
+		})
+	}
+	for name, when := range map[string]time.Time{"now": time.Now(), "a minute of clock skew": time.Now().Add(time.Minute), "ten minutes old": time.Now().Add(-10 * time.Minute)} {
+		t.Run("accepted: "+name, func(t *testing.T) {
+			os.Chtimes(spill, when, when)
+			if out := runHook(t, stubPayload(t, stub), copilotPost...); strings.TrimSpace(out) == "" {
+				t.Fatal("a believable mtime must be accepted")
+			}
+		})
+	}
+}
