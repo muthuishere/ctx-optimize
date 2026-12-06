@@ -158,8 +158,21 @@ or a bad reply leaves OpenCode's own result untouched. Override the binary with 
 - Code Mode inner calls (`codemode: true`) are not compressed: the program consumes the structured output, so replacing text would not change what the model reads.
 - Results that mix text with files (other than a `read` of an image) pass through; `status: "error"` carries no result to replace.
 - `audit` for `delegate opencode` reports nothing: OpenCode sessions are SQLite and the main binary has no database driver.
-- The model's follow-up read of an OCR menu copy opens a file in `~/ctxoptimize/<repo>/artifacts`, outside the project: OpenCode's external-directory permission rule applies to that read (not verified on a real host yet, see e2e/opencode/run.sh). The OCR card uses the Claude wording.
-- Not verified on a real OpenCode session as of this writing: the klark session `ctx-optimize0test` was down. The unit tests run the real embedded plugin under node against the real binary with event shapes taken from the v2 source; `e2e/opencode/run.sh` is the real-host run, ready.
+- OpenCode itself keeps only the **last 2000 lines** of a shell result (the rest is in its own `shell/*.out`) before the hook runs, so the saved artifact holds that tail, and the preview says so. The OCR card uses the Claude wording.
+- Reading a saved artifact (`~/ctxoptimize/<repo>/artifacts/...`, outside the project): verified on a real OpenCode 2.3.0 `run` that both `ctx-optimize read-lines` (shell) and the read tool work with no `external_directory` rule set. In an interactive session with a stricter permission rule OpenCode may ask for that path; `read-lines` stays the first choice in the preview.
+- Verified on a real OpenCode v2.3.0 session (klark `ctx-optimize-test`, free local model, 15 of 15 checks, including binary missing, bad config and a tool error: OpenCode carries on with its own result). Evidence: ADR 2026-12-06-opencode-host section 5 and `e2e/results/opencode-2026-12-06-64445.md`. Re-run: `KLARK_SESSION=ctx-optimize-test MODEL=<provider/model> bash e2e/opencode/run.sh`.
+
+**Install, defaults, examples (OpenCode).**
+```sh
+ctx-optimize config input-compress on        # text + image; writes <config>/plugins/ctx-optimize.js when OpenCode is found
+ctx-optimize install --opencode --compress   # the same, by hand (and the skill into ~/.claude/skills, which OpenCode reads)
+ctx-optimize config input-compress audit on  # optional: the compress.ndjson rows (host "opencode") behind usage --compress
+CTX_OPTIMIZE_BIN=/path/to/ctx-optimize       # optional: which binary the plugin calls (default: ctx-optimize on PATH)
+ctx-optimize config input-compress off       # plugin stays as a pass-through (reason "disabled"); uninstall removes it
+```
+Defaults: compression and audit are **off** until you turn them on; the plugin is only written when `hooks` is `ALL` (`config hooks`) and OpenCode
+is found (config directory present or the binary on PATH or in `~/.opencode/bin`); an existing install (older versions had no OpenCode support) needs no
+migration, just run `config input-compress on` again to add the plugin. The thresholds are the shared `input-compress` keys (lines, bytes, max-lines, ...).
 
 ## Extension points
 

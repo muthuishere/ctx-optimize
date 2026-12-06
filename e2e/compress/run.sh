@@ -81,6 +81,9 @@ kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo 
 for host in $HOSTS; do
   log "## $host"
   ST="$WORK/store-$host"; mkdir -p "$ST"; ctxo_cell "$host"; ctxo_store_check "$ST" || continue
+  # compression and audit ship OFF (v0.18.0): turn both on in this throwaway store, or the hooks pass through and no rows are written
+  ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress on >>"$WORK/install.log" 2>&1
+  ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress audit on >>"$WORK/install.log" 2>&1
   NP=$(k workspace create --cwd "$FX" --label "cmp-$host" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { no "$host: no pane"; continue; }
   start_agent "$NP" "$host"

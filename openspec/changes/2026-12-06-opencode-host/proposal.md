@@ -89,6 +89,33 @@ parameter, `shell` tool, `exit_code`/`status` fields), `internal/app/hook_pretoo
   read text, read image, non-zero exit, background shell, code-mode, errors.
 - Plugin JS: executed under `node` against a fake `ctx` (no OpenCode needed) to prove the hook wiring and fail-open.
 - `task ci` green; existing Claude/Devin/Karya hook tests untouched and green; `task golden` not needed (no extract/query change).
-- Real host (klark `ctx-optimize0test` only): a real `opencode run` on a free/cheap model; assertions from OpenCode's own DB:
+- Real host (klark `ctx-optimize-test` only): a real `opencode run` on a free local model; assertions from OpenCode's own DB:
   the shell tool part the model saw is the compressed text; the read part carries the shrunk image; `compress.ndjson` has
-  `host:"opencode"` rows. **Status: blocked while that session is down; the script ships ready (see e2e doc).**
+  `host:"opencode"` rows. **Status: done 2026-12-06, 15 of 15 (evidence below).**
+
+## 5. Evidence: real-host e2e (2026-12-06)
+
+`e2e/opencode/run.sh`, klark session `ctx-optimize-test`, OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
+no paid API), commit `4377ffe` plus the script changes of this commit. Result file: `e2e/results/opencode-2026-12-06-64445.md`. The guard
+confirmed the real `~/ctxoptimize` config, audit log and the Claude/Devin settings were unchanged.
+
+| check | observed |
+|---|---|
+| plugin loads in a real v2 host | `execute.after` fired for every call; rows with `host:"opencode"` in `compress.ndjson` |
+| large shell result | `seq 1 20000` and the exit-3 call: 22,394 bytes handed to the hook in total, 1,205 shown (2 rows); artifacts saved; the preview (with `Original:` and the `read-lines` hint) is what OpenCode's own session DB holds |
+| shell result shape (as observed) | a call is `content:[{text: output},{text:"Exit code: N"}]`, `metadata:{status:"completed",exit:N,truncated}`; the plugin sends `exit_code` from `result.output.exitCode` |
+| failing command | `sh -c 'seq 1 3000; exit 3'` is a **completed** call; compressed, preview prints `exit status: 3` |
+| OpenCode's own cap | OpenCode keeps only the last 2000 lines of a shell result (full text in its `shell/*.out`) **before** `execute.after`; the artifact therefore holds ~2000 lines, not 20,000. Documented in hooks.md |
+| image read | 1920x1080 PNG (877,779 bytes) became 1024x576 (463,080 bytes), one `image` row, reason `shrunk`; the original is not in the session DB |
+| artifact-path permission (review finding 3) | with no `external_directory` rule set, `opencode run` read `~/ctxoptimize/<repo>/artifacts/...` with its read tool (output contains the requested lines) and no permission record was created; `ctx-optimize read-lines` through the shell also worked. Interactive TUI prompts were not exercised, so the hint keeps `read-lines` as the first choice |
+| failure: binary missing | `CTX_OPTIMIZE_BIN` pointing nowhere: run exit 0, the model got OpenCode's own result uncompressed, no metrics row |
+| failure: bad config | store `config.json` = `{not json`: run exit 0, result left uncompressed |
+| failure: tool error | `cat /nonexistent` and a read of a missing file: both errors reached the model unmodified, run exit 0 |
+
+Regression of the existing hosts, same session: `e2e/compress/run.sh` (real Claude Code haiku with MCP, Grep, Glob, Read; real Devin) 16 of 16,
+`e2e/results/compress-2026-12-06-3064.md`. That runner predated the dark-by-default switches (v0.18.0) and recorded zero rows on any commit; it now
+turns compression and audit on in its throwaway store first (`e2e/compress/run.sh`, 3 lines, no other change).
+
+Findings that changed the script, not the product: the pane shell's PATH can resolve an older 1.x `opencode` (Homebrew), so the script runs the
+v2 binary by absolute path; an isolated config does not auto-discover the ollama provider, so the script declares it; completion is detected
+by a file marker, not by scraping the pane (the typed command contains the marker text).
