@@ -6,7 +6,7 @@
 # the binary built from this worktree; OpenCode's own data (its SQLite session store) is a temp XDG_DATA_HOME, so assertions read
 # opencode's own stored session plus compress.ndjson and artifacts on disk, never the model's prose.
 # Needs: klark, opencode (v2), a free or cheap model, go, python3. Cost: one short session.
-# Usage: MODEL=<provider/model> bash e2e/opencode/run.sh      (MODEL defaults to the first free model `opencode models` lists)
+# Usage: [NOTE="<free text for the result header>"] MODEL=<provider/model> bash e2e/opencode/run.sh      (MODEL defaults to the first free model `opencode models` lists)
 #        OPENCODE_AUTH=1 copies ~/.local/share/opencode/auth.json into the temp data dir for providers that need a login
 #        (the value is never printed; the copy is deleted with the temp dir).
 # Isolation: every opencode started here runs with --standalone, HOME and all four XDG dirs under the temp dir (opencode's default is a
@@ -46,7 +46,7 @@ SVC_BEFORE=$(oc_svc)
 MODEL=${MODEL:-$(ocx models --standalone 2>/dev/null | grep -i free | head -1)}
 [ -n "$MODEL" ] || { log "BLOCKED: no MODEL given and no free model listed by 'opencode models'"; exit 3; }
 
-log "# opencode host e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  model $MODEL  opencode $(ocx --version 2>&1 | head -1)  work $WORK"
+log "# opencode host e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  model $MODEL${NOTE:+ ($NOTE)}  opencode $(ocx --version 2>&1 | head -1)  work $WORK"
 log "- owner's opencode service on :$OC_SVC_PORT before: $SVC_BEFORE"
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize) || { log "build failed"; exit 1; }
 

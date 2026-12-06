@@ -27,7 +27,6 @@ embeddings, no MCP, no network except your configured remote.**
 
 ### OpenCode: parallel direct MCP call next to a Code Mode program (release-blocker fix)
 - A direct MCP call that the model emits in the same message as an `execute` program was treated as the program's inner call and went to the model uncompressed. A program can only reach `codemode: true` tools, so with an `execute` in flight a call to a `codemode: false` tool (or a built-in) is now compressed; a tool the registry cannot place is still left alone. The registry-read timeout was not the cause (ADR 2026-12-06-opencode-host section 7).
-- `e2e/opencode/run.sh` runs every session with `--standalone` and private XDG dirs and proves the owner's real `opencode serve --service` (port 49374) is untouched.
 
 ## [0.19.0] — 2026-12-06
 

@@ -159,17 +159,10 @@ when the flag is not yet known. The 2 s bound on each list read stays: the failu
 **Tests.** `TestOpenCodePluginParallelDirectCallIsNotAnInnerCall` (failed before the change: a parallel `codemode:false` MCP call and a parallel shell
 call were left alone); real host: e2e/opencode/run.sh.
 
-## 8. Test isolation (research finding G4)
+**Known gap (codemode:true tool called directly).** A `codemode:true` tool is registered for programs, and OpenCode does not offer it as a direct tool: asked
+to call `e2ecode_mid_text` directly, the local model used the `codemode:false` `e2edirect_mid_text` instead, and every `e2ecode_mid_text` event seen on the real host
+had an `execute` in flight. Not observed on 2.3.0, so no direct call of such a tool has been seen. If a build ever lets the model call one directly in the same
+message as a program, it is indistinguishable from the program's inner call and stays uncompressed by design (the conservative side). With no `execute`
+in flight it is compressed as any other call.
 
-`opencode run` without `--standalone` uses the shared background service, and the owner's real `opencode serve --service` listens on
-127.0.0.1:49374 (a sandboxed `opencode debug config` already failed with "Managed service port 49374 ... already in use"). Every session in
-e2e/opencode/run.sh now runs `run --standalone` with private HOME and XDG_{CONFIG,DATA,STATE,CACHE}_HOME, and the run ends with a check that the PID
-listening on the port is the same as before. Source: ctx-optimize-e2e-research/REPORT.md section 5. No Go test launches `opencode`: the version probe
-and `models` discovery are faked or skipped (`SkipCLIDiscov`) in unit tests.
-
-**Evidence.** Before the fix, on 101c3d5 plus debug logging only (not committed): e2e/opencode/run.sh 16/19, the three MCP checks failing, the plugin log
-showing `onAfter e2edirect_mid_text completed inCM true` and the registry read settled in 1-2 ms. After the fix, on the committed tree 7fd723b, with the
-local ollama model qwen3:30b-a3b-instruct-2507-q4_K_M (the default free model is unavailable on this machine), in klark session ctx-optimize0test:
-20/20 twice (`e2e/results/opencode-2026-12-06-16190.md`, `e2e/results/opencode-2026-12-06-37509.md`), including the new isolation check (owner's service PID
-13093 on 127.0.0.1:49374 the same before and after) and the guard line "real ~/ctxoptimize config, audit log, Claude and Devin settings UNCHANGED". Model
-ordering varies run to run (parallel or sequential calls); the unit test pins the parallel case deterministically.
+(Runner isolation, research finding G4, is carried by feat/ctx-copilot f7a8185, not by this change.)
