@@ -132,6 +132,38 @@ func TestAnUnnamedRepoFileIsNotPartOfTheApproval(t *testing.T) {
 	}
 }
 
+// The risky switches and the repo-shipped agent are part of the approval too.
+func TestSensitiveSwitchesAndShippedAgentAreCovered(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".ctxoptimize/config.json", `{"name":"x"}`)
+	root := t.TempDir()
+	if err := Record(root, dir); err != nil {
+		t.Fatal(err)
+	}
+	if !Trusted(root, dir) {
+		t.Fatal("fresh approval")
+	}
+	put(t, dir, ".ctxoptimize/config.json", `{"name":"x","compress":{"shunt_mode":"route"}}`)
+	if Trusted(root, dir) {
+		t.Fatal("turning shunt on after approval must untrust")
+	}
+	if got := Sensitive(dir); len(got) != 1 {
+		t.Fatalf("Sensitive: %v", got)
+	}
+	if err := Record(root, dir); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, AgentFile, "agent v1")
+	if Trusted(root, dir) {
+		t.Fatal("a newly shipped agent must untrust")
+	}
+	Record(root, dir)
+	put(t, dir, AgentFile, "agent v2")
+	if Trusted(root, dir) {
+		t.Fatal("an edited agent must untrust")
+	}
+}
+
 func jsonString(s string) string {
 	out := []byte{'"'}
 	for _, r := range s {

@@ -29,11 +29,11 @@ For one switch, from a directory, first match wins:
 
 1. `all = off` in either scope turns it off (audit and graph injection are exempt: audit is its own switch, and `all off` never silenced the graph pointer; only `graph-injection off` does).
 2. **Machine veto, gated switches only:** a *global* explicit `off` beats a project `on`. A project may narrow (turn off) but never widen past it.
-3. The project's explicit value, then the global explicit value.
+3. The project's explicit value, then the global explicit value. **Gated switches only:** a project `on` counts only if the repo is trusted (`ctx-optimize trust`) or the global already says `on`; otherwise it is ignored and `config` warns once on stderr. A project `off` always counts.
 4. `all = on` enables an unset plain switch (never shunt, audit or the graph pointer).
 5. The default.
 
-Text and image compression follow rule 3 both ways (global off, on for this repo is a supported setup). For everything that installs, executes, routes or writes to your files, a global off is final. Want a hard stop for everything on this machine: `ctx-optimize config all off`.
+So a fresh clone cannot switch on file writes, output delegation or shunt routing (and shunt never routes to a ctx-scout agent the repo ships unless the repo is trusted). Text and image compression follow rule 3 both ways (global off, on for this repo is a supported setup). For everything that installs, executes, routes or writes to your files, a global off is final. Want a hard stop for everything on this machine: `ctx-optimize config all off`.
 
 The CLI explains instead of staying silent: setting a project `on` that cannot take effect prints `note: effective value stays off — …`, and the listing shows the cause (`off  (all, global)`, `off  (vetoed by global off)`).
 
@@ -70,7 +70,7 @@ On a terminal `up`/`add` ask once. The approval (`<store-root>/trust.json`) is t
 
 ## Migration
 
-No config rewrite. The shape an older dashboard wrote (boolean `image_gray`, flat `smart_*` keys) is read tolerantly and repaired on the next save (`config` warns on stderr). A project `shunt_mode: route` keeps working unless you also set a global explicit `shunt` off or `all off`.
+No config rewrite. The shape an older dashboard wrote (boolean `image_gray`, flat `smart_*` keys) is read tolerantly and repaired on the next save (`config` warns on stderr). A project `shunt_mode: route` (or project audit/output-delegation `on`) now needs one `ctx-optimize trust` for that repo, and still loses to a global explicit `shunt` off or `all off`.
 
 ## Known limits
 

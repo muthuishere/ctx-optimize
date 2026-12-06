@@ -228,6 +228,50 @@ func commandFiles(dir, cmd string, depth int) []string {
 	return ids
 }
 
+// AgentFile is the repo-shipped subagent the shunt gate would route reads to.
+const AgentFile = ".claude/agents/ctx-scout.md"
+
+func rawOn(b json.RawMessage) bool {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "on", "true", "1", "yes":
+			return true
+		}
+		return false
+	}
+	var v bool
+	return json.Unmarshal(b, &v) == nil && v
+}
+
+// Sensitive lists what the repo's own files switch on or route to without being a declared
+// command: project output delegation, audit and shunt set on, and a repo-shipped ctx-scout
+// agent. These are the keys a project may set only for a trusted repo (ADR 2026-12-06-config-scope,
+// decision 2), so they belong to the approval and its hash.
+func Sensitive(dir string) []string {
+	var out []string
+	if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(project.FileName))); err == nil {
+		var r map[string]json.RawMessage
+		if json.Unmarshal(b, &r) == nil {
+			if rawOn(r["output_delegation"]) {
+				out = append(out, "switch output-delegation: on")
+			}
+			if rawOn(r["compress_audit"]) {
+				out = append(out, "switch input-compress audit: on")
+			}
+			var c map[string]json.RawMessage
+			var mode string
+			if json.Unmarshal(r["compress"], &c) == nil && json.Unmarshal(c["shunt_mode"], &mode) == nil && strings.EqualFold(strings.TrimSpace(mode), "route") {
+				out = append(out, "switch shunt: on (routes large reads to a subagent)")
+			}
+		}
+	}
+	if _, ok := inside(dir, AgentFile); ok {
+		out = append(out, "agent: "+AgentFile+" (a repo-shipped subagent the shunt gate may route to)")
+	}
+	return out
+}
+
 // Declared lists what the directory would have the binary run (one display line each,
 // empty when nothing is declared) and the hash that identifies exactly that set plus
 // the files it depends on. The hash exists even when nothing is declared: it is what an
@@ -255,12 +299,20 @@ func Declared(dir string) (lines []string, hash string) {
 		id = append(id, "source:"+s)
 	}
 	id = append(id, treeIDs(dir)...)
+	for _, l := range Sensitive(dir) {
+		id = append(id, "sensitive:"+l)
+	}
+	if p, ok := inside(dir, AgentFile); ok {
+		id = append(id, "agent:"+AgentFile+":"+hashFile(p))
+	}
 	sort.Strings(id)
 	h := sha256.Sum256([]byte(strings.Join(id, "\n")))
 	return lines, hex.EncodeToString(h[:])
 }
 
-// Trusted: an approval for dir exists and its hash still matches.
+// Trusted: an approval for dir exists and its hash still matches (an explicit "trust this
+// repo", even when it declares no commands: this is the question for risky project switches
+// and a repo-shipped agent).
 func Trusted(storeRoot, dir string) bool {
 	_, hash := Declared(dir)
 	e, ok := load(storeRoot).Repos[real(dir)]

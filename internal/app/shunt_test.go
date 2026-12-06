@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/delegatehost"
+	"github.com/muthuishere/ctx-optimize/internal/trust"
 )
 
 // The shunt gate (ADR 2026-12-06-shunt-gate). Hermetic: TestMain pins HOME,
@@ -295,13 +296,22 @@ func TestShuntSafeFallbacksAllowTheOriginalCall(t *testing.T) {
 		defer e.installWorker(t)
 		wantPass(t, "no worker", read(map[string]any{"session_id": "nw"}))
 	})
-	t.Run("a repo-level ctx-scout counts", func(t *testing.T) {
+	t.Run("a repo-level ctx-scout counts only for a trusted repo", func(t *testing.T) {
 		os.Remove(filepath.Join(e.claude, "agents", "ctx-scout.md"))
 		defer e.installWorker(t)
 		os.MkdirAll(filepath.Join(e.repo, ".claude", "agents"), 0o755)
 		os.WriteFile(filepath.Join(e.repo, ".claude", "agents", "ctx-scout.md"), []byte("x"), 0o644)
 		defer os.RemoveAll(filepath.Join(e.repo, ".claude"))
+		// The GLOBAL gate is on (e.config) and a worker file exists, but the repo shipped it
+		// and the user never approved the repo: nothing to route to (review fix 4).
+		wantPass(t, "repo-shipped worker, untrusted repo", read(map[string]any{"session_id": "rl0"}))
+		if err := trust.Record(e.store, e.repo); err != nil {
+			t.Fatal(err)
+		}
 		wantDeny(t, read(map[string]any{"session_id": "rl"}))
+		// Editing the shipped agent after approval is untrusted again.
+		os.WriteFile(filepath.Join(e.repo, ".claude", "agents", "ctx-scout.md"), []byte("changed"), 0o644)
+		wantPass(t, "agent file changed after approval", read(map[string]any{"session_id": "rl2"}))
 	})
 	t.Run("an unwritable state dir is a possible loop: allow", func(t *testing.T) {
 		os.RemoveAll(filepath.Join(e.store, "shunt"))
@@ -358,6 +368,11 @@ func TestShuntProjectConfigBeatsGlobal(t *testing.T) {
 	os.MkdirAll(filepath.Join(e.repo, ".ctxoptimize"), 0o755)
 	proj := filepath.Join(e.repo, ".ctxoptimize", "config.json")
 	os.WriteFile(proj, []byte(`{"name":"x","compress":{"shunt_mode":"route"}}`), 0o644)
+	// An untrusted repo cannot switch routing on for itself; the user approving it can.
+	wantPass(t, "global unset, project route, repo not trusted", e.read(t, big, nil))
+	if err := trust.Record(e.store, e.repo); err != nil {
+		t.Fatal(err)
+	}
 	wantDeny(t, e.read(t, big, nil))
 	// A project off narrows a global route.
 	e.config(t, `{"compress":{"shunt_mode":"route"}}`)

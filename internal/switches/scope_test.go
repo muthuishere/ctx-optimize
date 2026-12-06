@@ -3,6 +3,8 @@ package switches
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/muthuishere/ctx-optimize/internal/trust"
 )
 
 type cfgs struct{ global, project string }
@@ -39,7 +41,9 @@ func TestScopePrecedenceTable(t *testing.T) {
 		{"gated: global off vetoes project on (shunt)", cfgs{`{"compress":{"shunt_mode":"off"}}`, `{"compress":{"shunt_mode":"route"}}`}, Shunt, false, "global", true},
 		{"gated: global off vetoes project on (audit)", cfgs{`{"compress_audit":"off"}`, `{"compress_audit":"on"}`}, CompressAudit, false, "global", true},
 		{"gated: global off vetoes project on (delegation)", cfgs{`{"output_delegation":"off"}`, `{"output_delegation":"on"}`}, OutputDelegation, false, "global", true},
-		{"gated: project may widen past an UNSET global", cfgs{`{}`, `{"compress_audit":"on"}`}, CompressAudit, true, "project", false},
+		{"gated: an untrusted repo may NOT widen past an UNSET global", cfgs{`{}`, `{"compress_audit":"on"}`}, CompressAudit, false, "default", false},
+		{"gated: untrusted project on, global explicitly on", cfgs{`{"compress_audit":"on"}`, `{"compress_audit":"on"}`}, CompressAudit, true, "project", false},
+		{"plain: an untrusted repo may still turn text compression on", cfgs{`{}`, `{"input_compression":"on"}`}, InputCompression, true, "project", false},
 		{"gated: global on, project off narrows", cfgs{`{"compress":{"shunt_mode":"route"}}`, `{"compress":{"shunt_mode":"off"}}`}, Shunt, false, "project", false},
 		{"gated: all=off stops shunt", cfgs{`{"all":"off","compress":{"shunt_mode":"route"}}`, `{}`}, Shunt, false, "global", false},
 		{"all=on never turns shunt on", cfgs{`{"all":"on"}`, `{}`}, Shunt, false, "default", false},
@@ -57,6 +61,56 @@ func TestScopePrecedenceTable(t *testing.T) {
 		if got.On != r.on || got.Source != r.source || got.Vetoes != r.vetoed {
 			t.Errorf("%s: %+v, want on=%v source=%s vetoed=%v", r.name, got, r.on, r.source, r.vetoed)
 		}
+	}
+}
+
+// loadWith builds a global + project pair; trusted records an approval for the project.
+func loadWith(t *testing.T, global, project string, trusted bool) (st State, storeRoot, repo string) {
+	t.Helper()
+	g, repo := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(g, "config.json"), global)
+	put(t, filepath.Join(repo, ".ctxoptimize", "config.json"), project)
+	if trusted {
+		if err := trust.Record(g, repo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return Load(g, repo), g, repo
+}
+
+// A project may switch on shunt routing, audit and output delegation only for a trusted
+// repo (review fix 4): the repo-shipped ctx-scout case.
+func TestUntrustedProjectCannotTurnOnRiskyKeys(t *testing.T) {
+	proj := `{"compress_audit":"on","output_delegation":"on","compress":{"shunt_mode":"route"},"input_compression":"on"}`
+	st, _, _ := loadWith(t, `{}`, proj, false)
+	for _, k := range []string{CompressAudit, OutputDelegation, Shunt} {
+		if st.Effective(k).On {
+			t.Errorf("%s: an untrusted repo turned it on", k)
+		}
+		if !st.IgnoredProject(k) || st.UntrustedNote(k) == "" {
+			t.Errorf("%s: the ignore must be reported", k)
+		}
+		if st.ProjectRaw.Get(k) != "on" {
+			t.Errorf("%s: ProjectRaw must still say what the file holds", k)
+		}
+		if w := st.Unreachable(k, true); !contains(w, "ctx-optimize trust") {
+			t.Errorf("%s: unreachable text must name the trust step: %q", k, w)
+		}
+	}
+	if !st.Effective(InputCompression).On {
+		t.Error("text compression stays project-settable")
+	}
+	trusted, _, _ := loadWith(t, `{}`, proj, true)
+	for _, k := range []string{CompressAudit, OutputDelegation, Shunt} {
+		if !trusted.Effective(k).On || trusted.IgnoredProject(k) {
+			t.Errorf("%s: a trusted repo may turn it on", k)
+		}
+	}
+	// An approval does not survive the repo changing what it switches on or ships.
+	_, g, repo := loadWith(t, `{}`, `{}`, true)
+	put(t, filepath.Join(repo, ".ctxoptimize", "config.json"), `{"compress":{"shunt_mode":"route"}}`)
+	if Load(g, repo).Effective(Shunt).On {
+		t.Error("turning shunt on after approval must need a new approval")
 	}
 }
 

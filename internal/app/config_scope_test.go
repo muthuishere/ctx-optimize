@@ -169,8 +169,13 @@ func TestMachineVetoIsExplainedAndHonouredByTheAuditHook(t *testing.T) {
 		t.Fatalf("effective audit must stay off: %q", o)
 	}
 	runCLI(t, 0, "config", "input-compress", "audit", "unset") // the user lifts the veto
+	// Lifting the veto is not enough: audit writes, so a repo needs the user's approval too.
+	if o, e := runCLI(t, 0, "config", "input-compress", "audit", "--path", repo); strings.TrimSpace(o) != "off" || !strings.Contains(e, "not trusted") {
+		t.Fatalf("an untrusted repo's audit on must be ignored with a warning: %q %q", o, e)
+	}
+	runCLI(t, 0, "trust", "--path", repo)
 	if o, _ := runCLI(t, 0, "config", "input-compress", "audit", "--path", repo); strings.TrimSpace(o) != "on" {
-		t.Fatalf("after unset the project on applies: %q", o)
+		t.Fatalf("after trust the project on applies: %q", o)
 	}
 }
 

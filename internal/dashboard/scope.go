@@ -63,9 +63,13 @@ func (s *server) readScope(path string) scopeState {
 		if r.On {
 			eff = "on"
 		}
+		why := r.Why()
+		if st.IgnoredProject(k) {
+			why += " (project on ignored: repo not trusted, run ctx-optimize trust)"
+		}
 		out.Rows = append(out.Rows, scopeRow{Key: k, Label: switches.Display(k), Class: class, Default: def,
-			Global: orUnset(st.Global.Get(k)), Project: orUnset(st.Project.Get(k)),
-			Effective: eff, Source: r.Source, Why: r.Why()})
+			Global: orUnset(st.Global.Get(k)), Project: orUnset(st.ProjectRaw.Get(k)),
+			Effective: eff, Source: r.Source, Why: why})
 	}
 	return out
 }

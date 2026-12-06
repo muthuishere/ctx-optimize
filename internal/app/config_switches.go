@@ -114,7 +114,7 @@ func configSwitch(f *flags, storeRoot string, gc *store.GlobalConfig, sc *scope,
 		if f.bools["project"] || f.bools["global"] {
 			raw := st.Global.Get(key)
 			if f.bools["project"] {
-				raw = st.Project.Get(key)
+				raw = st.ProjectRaw.Get(key)
 			}
 			if raw == "" {
 				raw = "unset"
@@ -336,7 +336,7 @@ func configCompressVerb(f *flags, storeRoot string, gc *store.GlobalConfig, sc *
 			if f.bools["project"] || f.bools["global"] { // only what that one file holds
 				raw, scope := st.Global.Get(k), "global"
 				if f.bools["project"] {
-					raw, scope = st.Project.Get(k), "project"
+					raw, scope = st.ProjectRaw.Get(k), "project"
 				}
 				if raw == "" {
 					raw = "unset"

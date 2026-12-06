@@ -843,6 +843,10 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// A project may turn on output delegation, audit or shunt only for a trusted repo.
+	for _, k := range switches.Load(storeRoot, sc.rootDir).Ignored {
+		fmt.Fprintf(stderrW, "warning: %s\n", switches.Load(storeRoot, sc.rootDir).UntrustedNote(k))
+	}
 	pcfg := sc.cfg
 	if pcfg == nil {
 		pcfg = &project.Config{}

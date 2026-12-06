@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/projroot"
+	"github.com/muthuishere/ctx-optimize/internal/trust"
 )
 
 // Key names, as typed in `ctx-optimize config <key> on|off`.
@@ -183,8 +184,14 @@ func readFile(path string) (Values, bool) {
 // State is the resolved view: per key the raw winning value and its source.
 type State struct {
 	Global, Project Values
-	HasProject      bool
-	ProjectDir      string // the project root the project values came from ("" = none found)
+	// ProjectRaw is what the project file says, before the trust rule below dropped any
+	// value from Project (the CLI and the dashboard show it next to the effective value).
+	ProjectRaw Values
+	HasProject bool
+	ProjectDir string // the project root the project values came from ("" = none found)
+	// Ignored lists the gated keys whose project "on" was not honoured because the repo is
+	// not trusted and the global does not say on (ADR 2026-12-06-config-scope, decision 2).
+	Ignored []string
 }
 
 // Load reads <storeRoot>/config.json and the nearest .ctxoptimize/config.json
@@ -200,8 +207,71 @@ func Load(storeRoot, startDir string) State {
 		// An unreadable project config never disables anything: it reads as unset.
 		s.Project, s.HasProject = readFile(filepath.Join(dir, filepath.FromSlash(projroot.RelConfig)))
 		s.ProjectDir = dir
+		s.ProjectRaw = s.Project
+		s.gateProject(storeRoot)
 	}
 	return s
+}
+
+// gateProject applies the trust rule: a project may turn on a gated key (output delegation,
+// audit, shunt routing) only if the repo is trusted (the trust record) or the global already
+// says on. Otherwise the project value reads as unset, so a fresh clone cannot switch on file
+// writes or routing to an agent it ships. A project off, or any value for a plain key, is
+// untouched. The trust check hashes the repo, so it runs only when a project on would change
+// the answer.
+func (s *State) gateProject(storeRoot string) {
+	var pending []string
+	for _, k := range []string{OutputDelegation, CompressAudit, Shunt} {
+		if s.Project.Get(k) == "on" && s.Global.Get(k) == "" {
+			pending = append(pending, k)
+		}
+	}
+	if len(pending) == 0 || trust.Trusted(storeRoot, s.ProjectDir) {
+		return
+	}
+	for _, k := range pending {
+		s.Project = s.Project.with(k, "")
+	}
+	s.Ignored = pending
+}
+
+// with returns v with one key replaced.
+func (v Values) with(key, val string) Values {
+	switch key {
+	case InputCompression:
+		v.InputCompression = val
+	case ImageCompression:
+		v.ImageCompression = val
+	case OutputDelegation:
+		v.OutputDelegation = val
+	case CompressAudit:
+		v.CompressAudit = val
+	case Shunt:
+		v.Shunt = val
+	case GraphInjection:
+		v.GraphInjection = val
+	case All:
+		v.All = val
+	}
+	return v
+}
+
+// IgnoredProject reports whether the project's "on" for key was dropped for want of trust.
+func (s State) IgnoredProject(key string) bool {
+	for _, k := range s.Ignored {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// UntrustedNote is the one-line warning for an ignored project value (empty when none).
+func (s State) UntrustedNote(key string) string {
+	if !s.IgnoredProject(key) {
+		return ""
+	}
+	return fmt.Sprintf("this repo sets %s on, but it is not trusted, so that is ignored — ask the user to run: ctx-optimize trust", Display(key))
 }
 
 // Resolved is one key's effective answer.
@@ -282,6 +352,8 @@ func (s State) Unreachable(key string, want bool) string {
 		return ""
 	}
 	switch {
+	case want && s.IgnoredProject(key):
+		return "effective value stays off — " + s.UntrustedNote(key)
 	case r.Vetoes:
 		return fmt.Sprintf("effective value stays %s — a global %s = off is a machine veto over a project on (unset it, or turn it on globally, to allow this repo)", onOff(r.On), Display(key))
 	case r.Key == All:

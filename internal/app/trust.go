@@ -125,7 +125,7 @@ func cmdTrust(args []string, stdout io.Writer) error {
 	}
 	type target struct {
 		dir   string
-		lines []string
+		lines []string // commands the binary would run, then what the repo switches on
 	}
 	var targets []target
 	seen := map[string]bool{}
@@ -135,12 +135,14 @@ func cmdTrust(args []string, stdout io.Writer) error {
 			continue
 		}
 		seen[rp] = true
-		if lines, _ := declaredCommands(dir); len(lines) > 0 {
+		lines, _ := declaredCommands(dir)
+		lines = append(lines, trust.Sensitive(dir)...)
+		if len(lines) > 0 {
 			targets = append(targets, target{dir, lines})
 		}
 	}
 	if len(targets) == 0 {
-		fmt.Fprintf(stdout, "%s declares no commands (remote.pull, adapters, sources): nothing to trust\n", sc.rootDir)
+		fmt.Fprintf(stdout, "%s declares no commands (remote.pull, adapters, sources) and switches nothing on: nothing to trust\n", sc.rootDir)
 		return nil
 	}
 	for _, tg := range targets {
@@ -152,7 +154,7 @@ func cmdTrust(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "trust revoked for %s\n", tg.dir)
 		case f.bools["status"]:
 			state := "untrusted"
-			if dirTrusted(storeRoot, tg.dir) {
+			if trust.Trusted(storeRoot, tg.dir) {
 				state = "trusted"
 			} else if trust.Changed(storeRoot, tg.dir) {
 				state = "untrusted (the declared commands changed since you approved them)"
