@@ -10,7 +10,12 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
-## [0.21.0] — 2026-12-06
+## [0.21.1] — 2026-12-06
+
+- Release of 0.21.0's content. The v0.21.0 tag's release gate failed, so it published nothing; this is the same code plus the fix below.
+- Fix (e2e harness, test-only): a contract's bare argv[0] was resolved on the test process's PATH instead of the isolated PATH the setup built, so `TestContractsPassAgainstTheRealHookBinary` failed wherever ctx-optimize was not already installed (CI, red since the harness merged).
+
+## [0.21.0] — 2026-12-06 (tag only, not published)
 
 Highlights:
 - Per-feature switches at global and project scope (ADR 2026-12-06-config-scope): every switch takes on/off/unset (inherit); every read shows the effective value and its source; one project-root resolver for nested dirs and linked worktrees; a graph-injection switch; the shunt gate is inside the switch system; autosync and wiki keys; a dashboard Scope tab.

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -56,7 +58,16 @@ func Exec(ctx context.Context, c Cmd) Result {
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...)
+	// exec.Command resolves a bare argv[0] on THIS process's PATH, not on the
+	// PATH the command will run with; resolve it on c.Env["PATH"] so the
+	// isolated PATH the setup built (binary under test first) decides.
+	name := c.Argv[0]
+	if p, ok := c.Env["PATH"]; ok && !strings.ContainsRune(name, filepath.Separator) {
+		if found := lookPathIn(name, p); found != "" {
+			name = found
+		}
+	}
+	cmd := exec.CommandContext(ctx, name, c.Argv[1:]...)
 	cmd.Dir = c.Dir
 	keys := make([]string, 0, len(c.Env))
 	for k := range c.Env {
@@ -101,4 +112,18 @@ func Exec(ctx context.Context, c Cmd) Result {
 func realHome() string {
 	h, _ := os.UserHomeDir()
 	return h
+}
+
+// lookPathIn finds an executable named name in the given PATH list, or "".
+func lookPathIn(name, path string) string {
+	for _, dir := range filepath.SplitList(path) {
+		if dir == "" {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return p
+		}
+	}
+	return ""
 }
