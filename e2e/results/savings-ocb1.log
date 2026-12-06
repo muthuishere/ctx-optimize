@@ -1,0 +1,60 @@
+# savings run (OpenCode) ocb1  runner 210af13  ON binary from /Users/muthuishere/.klark/worktrees/ctx-optimize/savings-oc-on @ 4898ea7  work /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-savoc.7BdBsr
+uptime: 17:34  up 1 day,  7:51, 6 users, load averages: 5.51 5.19 4.86
+opencode opencode v2.3.0 · model=opencode/deepseek-v4.1-flash-free reps=3 tasks=noisy nav log image edit
+owner's opencode service on :49374 before: pid=13093 start=Sat Dec 5 09:50:06 2026 
+gin corpus: /Users/muthuishere/ctx-bench-arena/multilang/corpora/go-gin @ 75ccf94d605a05fe24817fc2f166f6f2959d5cea
+- ON: plugin installed (/private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-savoc.7BdBsr/on/occfg/plugins/ctx-optimize.js); skill in the temp HOME; config: input-compress text = on  (global);input-compress image = on  (global);input-compress audit = on  (global);
+- ON: global rule found (    2134 bytes), copied into each ON repo's AGENTS.md
+- noisy/opencode/OFF/rep1: [32660 493 5 1571 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=16s hook_rows=0
+- noisy/opencode/ON/rep1: [40928 626 5 3141 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=20s hook_rows=5
+- nav/opencode/OFF/rep1: [26796 465 4 3398 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=12s hook_rows=0
+- nav/opencode/ON/rep1: [30735 322 4 1973 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=14s hook_rows=2
+- log/opencode/OFF/rep1: [25683 292 4 999 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=10s hook_rows=0
+- log/opencode/ON/rep1: [30687 257 4 1299 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=no wall=10s hook_rows=3
+- image/opencode/OFF/rep1: [5532 46 1 23 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=1 answer_ok=no wall=4s hook_rows=0
+- image/opencode/ON/rep1: [7221 39 1 23 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=1 answer_ok=no wall=6s hook_rows=1
+- edit/opencode/OFF/rep1: [45750 760 6 5117 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=24s hook_rows=0
+- edit/opencode/ON/rep1: [72758 3269 7 8232 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=44s hook_rows=13
+- noisy/opencode/ON/rep2: [32429 452 4 2653 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=22s hook_rows=4
+- noisy/opencode/OFF/rep2: [64503 537 4 51823 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=20s hook_rows=0
+- nav/opencode/ON/rep2: [47382 502 6 3851 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=16s hook_rows=3
+- nav/opencode/OFF/rep2: [26068 327 4 2064 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=12s hook_rows=0
+- log/opencode/ON/rep2: [39585 378 5 1674 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=no wall=14s hook_rows=3
+- log/opencode/OFF/rep2: [32004 306 5 935 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=18s hook_rows=0
+- image/opencode/ON/rep2: [6759 91 1 23 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=1 answer_ok=no wall=6s hook_rows=1
+- image/opencode/OFF/rep2: [5532 91 1 23 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=1 answer_ok=no wall=6s hook_rows=0
+- edit/opencode/ON/rep2: [47603 563 6 2498 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=24s hook_rows=5
+- edit/opencode/OFF/rep2: [41826 575 6 4052 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=24s hook_rows=0
+- noisy/opencode/OFF/rep3: [65196 803 4 52566 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=22s hook_rows=0
+- noisy/opencode/ON/rep3: [40021 674 5 2526 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=24s hook_rows=4
+- nav/opencode/OFF/rep3: [25894 334 4 1755 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=12s hook_rows=0
+- nav/opencode/ON/rep3: [37953 338 5 1295 ok 0 1 opencode/deepseek-v4.1-flash-free] exit=0 answer_ok=yes wall=16s hook_rows=2
+- log/opencode/OFF/rep3: [5532 60 1 1169 ok 0 0 opencode/deepseek-v4.1-flash-free] exit=1 answer_ok=no wall=6s hook_rows=0
+- log/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 1)
+- log/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 2)
+- log/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+- image/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 1)
+- image/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 2)
+- image/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=2s hook_rows=0
+- image/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=4s hook_rows=0
+  (no transcript: retry 1)
+- image/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 2)
+- image/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+- edit/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=4s hook_rows=0
+  (no transcript: retry 1)
+- edit/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 2)
+- edit/opencode/OFF/rep3: [0 0 0 0 no-transcript 0 0 -] exit=1 answer_ok=no wall=2s hook_rows=0
+- edit/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 1)
+- edit/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+  (no transcript: retry 2)
+- edit/opencode/ON/rep3: [0 0 0 0 no-transcript 0 1 -] exit=1 answer_ok=no wall=2s hook_rows=0
+owner's opencode service on :49374 after: pid=13093 start=Sat Dec 5 09:50:06 2026   (UNCHANGED)
+
+results: /Users/muthuishere/.klark/worktrees/ctx-optimize/savings/e2e/results/savings-ocb1.tsv   work dir kept: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-savoc.7BdBsr   uptime: 17:43  up 1 day, 8 hrs, 6 users, load averages: 13.42 12.46 8.99
