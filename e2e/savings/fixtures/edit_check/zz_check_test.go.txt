@@ -1,0 +1,13 @@
+package edit
+
+import "testing"
+
+// Hidden acceptance test, copied in AFTER the agent finished.
+func TestZZNormalizeUpper(t *testing.T) {
+	if got := Normalize("  Ab ", true); got != "AB" {
+		t.Fatalf("upper: got %q", got)
+	}
+	if got := Normalize("  Ab ", false); got != "ab" {
+		t.Fatalf("lower: got %q", got)
+	}
+}

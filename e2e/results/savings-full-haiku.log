@@ -1,0 +1,39 @@
+# savings run full-haiku  worktree 5cdadd5  work /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.qzcArY
+uptime: 13:32  up 1 day,  3:48, 6 users, load averages: 8.30 21.57 24.76
+claude 2.1.337 (Claude Code) · models=haiku reps=3 tasks=noisy nav log image edit budget=$12
+gin corpus: /Users/muthuishere/ctx-bench-arena/multilang/corpora/go-gin @ 75ccf94d605a05fe24817fc2f166f6f2959d5cea
+- ON: hooks installed (2 hook commands); config: input-compress text = on  (global);input-compress image = on  (global);input-compress audit = on  (global);
+- noisy/haiku/OFF/rep1: [173162 1038 4 27114 ok 0.00617 0 claude-haiku-5-5] answer_ok=yes wall=12s hook_rows=0 spent=$0.00617
+- noisy/haiku/ON/rep1: [117127 945 3 1813 ok 0.00458 1 claude-haiku-5-5] answer_ok=yes wall=12s hook_rows=2 spent=$0.01075
+- nav/haiku/OFF/rep1: [0 0 0 0 no-transcript 0 0 -] answer_ok=no wall=6s hook_rows=0 spent=$0.01075
+  (no transcript: retry 1)
+- nav/haiku/OFF/rep1: [182200 805 5 1085 ok 0.00431 0 claude-haiku-5-5] answer_ok=yes wall=9s hook_rows=0 spent=$0.015059999999999999
+- nav/haiku/ON/rep1: [193994 848 5 999 ok 0.00484 1 claude-haiku-5-5] answer_ok=yes wall=12s hook_rows=4 spent=$0.019899999999999998
+- log/haiku/OFF/rep1: [146765 873 4 1166 ok 0.00420 0 claude-haiku-5-5] answer_ok=yes wall=9s hook_rows=0 spent=$0.024099999999999996
+- log/haiku/ON/rep1: [197324 1203 5 1865 ok 0.00521 1 claude-haiku-5-5] answer_ok=yes wall=11s hook_rows=4 spent=$0.029309999999999996
+- image/haiku/OFF/rep1: [117214 280 3 203200 ok 0.00443 0 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=0 spent=$0.03373999999999999
+- image/haiku/ON/rep1: [116652 325 3 56063 ok 0.00417 1 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=3 spent=$0.03790999999999999
+- edit/haiku/OFF/rep1: [225663 1975 6 4312 ok 0.00564 0 claude-haiku-5-5] answer_ok=yes wall=13s hook_rows=0 spent=$0.04354999999999999
+- edit/haiku/ON/rep1: [199739 1676 5 3423 ok 0.00566 1 claude-haiku-5-5] answer_ok=yes wall=12s hook_rows=4 spent=$0.04920999999999999
+- noisy/haiku/ON/rep2: [246385 1992 6 5260 ok 0.00636 1 claude-haiku-5-5] answer_ok=yes wall=15s hook_rows=5 spent=$0.05556999999999999
+- noisy/haiku/OFF/rep2: [186841 1085 5 3783 ok 0.00474 0 claude-haiku-5-5] answer_ok=yes wall=8s hook_rows=5 spent=$0.06030999999999999
+- nav/haiku/ON/rep2: [157505 1014 4 2172 ok 0.00487 1 claude-haiku-5-5] answer_ok=yes wall=7s hook_rows=3 spent=$0.06517999999999999
+- nav/haiku/OFF/rep2: [182233 822 5 1089 ok 0.00432 0 claude-haiku-5-5] answer_ok=yes wall=8s hook_rows=3 spent=$0.06949999999999999
+- log/haiku/ON/rep2: [156237 995 4 1319 ok 0.00479 1 claude-haiku-5-5] answer_ok=yes wall=8s hook_rows=3 spent=$0.07429
+- log/haiku/OFF/rep2: [147040 966 4 1348 ok 0.00428 0 claude-haiku-5-5] answer_ok=yes wall=9s hook_rows=3 spent=$0.07857
+- image/haiku/ON/rep2: [116679 349 3 56063 ok 0.00419 1 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=3 spent=$0.08276
+- image/haiku/OFF/rep2: [117217 280 3 203200 ok 0.00443 0 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=3 spent=$0.08719
+- edit/haiku/ON/rep2: [239453 2362 6 3331 ok 0.00635 1 claude-haiku-5-5] answer_ok=yes wall=21s hook_rows=6 spent=$0.09354
+- edit/haiku/OFF/rep2: [225702 2173 6 4060 ok 0.00576 0 claude-haiku-5-5] answer_ok=yes wall=19s hook_rows=6 spent=$0.0993
+- noisy/haiku/OFF/rep3: [188507 1150 5 5131 ok 0.00496 0 claude-haiku-5-5] answer_ok=yes wall=15s hook_rows=0 spent=$0.10426
+- noisy/haiku/ON/rep3: [198870 1354 5 3166 ok 0.00544 1 claude-haiku-5-5] answer_ok=yes wall=14s hook_rows=4 spent=$0.1097
+- nav/haiku/OFF/rep3: [181949 786 5 828 ok 0.00427 0 claude-haiku-5-5] answer_ok=yes wall=8s hook_rows=0 spent=$0.11397
+- nav/haiku/ON/rep3: [117240 701 3 1854 ok 0.00443 1 claude-haiku-5-5] answer_ok=yes wall=6s hook_rows=2 spent=$0.1184
+- log/haiku/OFF/rep3: [185391 1192 5 1920 ok 0.00470 0 claude-haiku-5-5] answer_ok=yes wall=10s hook_rows=0 spent=$0.1231
+- log/haiku/ON/rep3: [156036 830 4 1406 ok 0.00469 1 claude-haiku-5-5] answer_ok=yes wall=8s hook_rows=3 spent=$0.12779000000000001
+- image/haiku/OFF/rep3: [117214 280 3 203200 ok 0.00443 0 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=0 spent=$0.13222
+- image/haiku/ON/rep3: [116674 347 3 56063 ok 0.00419 1 claude-haiku-5-5] answer_ok=yes wall=4s hook_rows=3 spent=$0.13641
+- edit/haiku/OFF/rep3: [225994 2183 6 4352 ok 0.00580 0 claude-haiku-5-5] answer_ok=yes wall=15s hook_rows=0 spent=$0.14221
+- edit/haiku/ON/rep3: [198146 1404 5 3030 ok 0.00543 1 claude-haiku-5-5] answer_ok=yes wall=12s hook_rows=4 spent=$0.14764
+
+results: /Users/muthuishere/.klark/worktrees/ctx-optimize/savings/e2e/results/savings-full-haiku.tsv   work dir kept: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.qzcArY   spent $0.14764   uptime: 13:58  up 1 day,  4:14, 6 users, load averages: 8.94 14.66 16.94

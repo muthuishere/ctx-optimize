@@ -1,0 +1,39 @@
+# savings run repl-sonnet  worktree 5cdadd5  work /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.nvWenX
+uptime: 13:58  up 1 day,  4:15, 6 users, load averages: 7.48 13.85 16.58
+claude 2.1.337 (Claude Code) · models=sonnet reps=3 tasks=noisy nav log image edit budget=$8
+gin corpus: /Users/muthuishere/ctx-bench-arena/multilang/corpora/go-gin @ 75ccf94d605a05fe24817fc2f166f6f2959d5cea
+- ON: hooks installed (2 hook commands); config: input-compress text = on  (global);input-compress image = on  (global);input-compress audit = on  (global);
+- noisy/sonnet/OFF/rep1: [150083 319 4 9285 ok 0.08315 0 claude-sonnet-5-5] answer_ok=yes wall=8s hook_rows=0 spent=$0.08315
+- noisy/sonnet/ON/rep1: [152024 295 4 1580 ok 0.08262 1 claude-sonnet-5-5] answer_ok=yes wall=9s hook_rows=3 spent=$0.16577
+- nav/sonnet/OFF/rep1: [177249 290 5 1283 ok 0.07546 0 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=0 spent=$0.24123
+- nav/sonnet/ON/rep1: [113765 188 3 1441 ok 0.07708 1 claude-sonnet-5-5] answer_ok=yes wall=5s hook_rows=2 spent=$0.31831
+- log/sonnet/OFF/rep1: [141721 268 4 659 ok 0.07071 0 claude-sonnet-5-5] answer_ok=yes wall=8s hook_rows=0 spent=$0.38902
+- log/sonnet/ON/rep1: [151097 316 4 671 ok 0.08142 1 claude-sonnet-5-5] answer_ok=yes wall=9s hook_rows=3 spent=$0.47043999999999997
+- image/sonnet/OFF/rep1: [114911 282 3 203201 ok 0.08528 0 claude-sonnet-5-5] answer_ok=yes wall=7s hook_rows=0 spent=$0.55572
+- image/sonnet/ON/rep1: [114320 280 3 56064 ok 0.07950 1 claude-sonnet-5-5] answer_ok=yes wall=6s hook_rows=3 spent=$0.63522
+- edit/sonnet/OFF/rep1: [217130 872 6 4572 ok 0.09377 0 claude-sonnet-5-5] answer_ok=yes wall=13s hook_rows=0 spent=$0.72899
+- edit/sonnet/ON/rep1: [189840 589 5 1257 ok 0.09001 1 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=4 spent=$0.8190000000000001
+- noisy/sonnet/ON/rep2: [152025 297 4 1580 ok 0.08265 1 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=3 spent=$0.9016500000000001
+- noisy/sonnet/OFF/rep2: [150079 268 4 9285 ok 0.08263 0 claude-sonnet-5-5] answer_ok=yes wall=9s hook_rows=0 spent=$0.98428
+- nav/sonnet/ON/rep2: [188679 288 5 999 ok 0.08521 1 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=4 spent=$1.06949
+- nav/sonnet/OFF/rep2: [176999 288 5 999 ok 0.07493 0 claude-sonnet-5-5] answer_ok=yes wall=10s hook_rows=0 spent=$1.14442
+- log/sonnet/ON/rep2: [151041 268 4 659 ok 0.08073 1 claude-sonnet-5-5] answer_ok=yes wall=10s hook_rows=3 spent=$1.22515
+- log/sonnet/OFF/rep2: [141717 268 4 659 ok 0.07071 0 claude-sonnet-5-5] answer_ok=yes wall=9s hook_rows=0 spent=$1.29586
+- image/sonnet/ON/rep2: [114320 280 3 56064 ok 0.07950 1 claude-sonnet-5-5] answer_ok=yes wall=6s hook_rows=3 spent=$1.37536
+- image/sonnet/OFF/rep2: [114914 282 3 203201 ok 0.08529 0 claude-sonnet-5-5] answer_ok=yes wall=7s hook_rows=0 spent=$1.46065
+- edit/sonnet/ON/rep2: [352637 1433 9 4307 ok 0.12381 1 claude-sonnet-5-5] answer_ok=yes wall=21s hook_rows=8 spent=$1.58446
+- edit/sonnet/OFF/rep2: [292745 1241 8 4735 ok 0.10670 0 claude-sonnet-5-5] answer_ok=yes wall=20s hook_rows=0 spent=$1.69116
+- noisy/sonnet/OFF/rep3: [150084 273 4 9285 ok 0.08270 0 claude-sonnet-5-5] answer_ok=yes wall=13s hook_rows=0 spent=$1.77386
+- noisy/sonnet/ON/rep3: [152028 295 4 1580 ok 0.08263 1 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=3 spent=$1.85649
+- nav/sonnet/OFF/rep3: [177004 288 5 999 ok 0.07494 0 claude-sonnet-5-5] answer_ok=yes wall=12s hook_rows=0 spent=$1.93143
+- nav/sonnet/ON/rep3: [188684 288 5 999 ok 0.08522 1 claude-sonnet-5-5] answer_ok=yes wall=12s hook_rows=4 spent=$2.01665
+- log/sonnet/OFF/rep3: [141877 348 4 659 ok 0.07184 0 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=0 spent=$2.0884899999999997
+- log/sonnet/ON/rep3: [0 0 0 0 no-transcript 0 0 -] answer_ok=no wall=6s hook_rows=0 spent=$2.0884899999999997
+  (no transcript: retry 1)
+- log/sonnet/ON/rep3: [148183 267 4 659 ok 0.07765 1 claude-sonnet-5-5] answer_ok=yes wall=11s hook_rows=3 spent=$2.1661399999999995
+- image/sonnet/OFF/rep3: [114911 282 3 203201 ok 0.08528 0 claude-sonnet-5-5] answer_ok=yes wall=7s hook_rows=0 spent=$2.2514199999999995
+- image/sonnet/ON/rep3: [114317 280 3 56064 ok 0.07949 1 claude-sonnet-5-5] answer_ok=yes wall=6s hook_rows=3 spent=$2.3309099999999994
+- edit/sonnet/OFF/rep3: [217165 944 6 4410 ok 0.09436 0 claude-sonnet-5-5] answer_ok=yes wall=15s hook_rows=0 spent=$2.4252699999999994
+- edit/sonnet/ON/rep3: [191391 950 5 1907 ok 0.09635 1 claude-sonnet-5-5] answer_ok=yes wall=15s hook_rows=4 spent=$2.5216199999999995
+
+results: /Users/muthuishere/.klark/worktrees/ctx-optimize/savings/e2e/results/savings-repl-sonnet.tsv   work dir kept: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-sav.nvWenX   spent $2.5216199999999995   uptime: 14:20  up 1 day,  4:37, 6 users, load averages: 17.22 18.94 17.89

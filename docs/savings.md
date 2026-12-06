@@ -1,0 +1,36 @@
+# What does ctx-optimize save? (measured 2026-12-06)
+
+**Short answer: on short agent tasks, about nothing, and slightly negative on cost. The wins are in specific shapes of work, and they are not enough on these tasks to beat the fixed price of the instruction block.**
+Full tables, method, list prices and raw rows: [e2e/results/savings-2026-12-06.md](../e2e/results/savings-2026-12-06.md). Runner: `e2e/savings/run.sh`.
+
+## What was measured
+
+A real Claude Code session per cell (klark, interactive), OFF (no ctx-optimize at all) vs ON (this branch's binary, installed for real: hooks, input-compress text + image, instruction block, `up` on the repo), on **Haiku 5.5** and **Sonnet 5.5**, five tasks (a noisy failing suite, code navigation in gin, a 1 MB log, a screenshot, a small edit), 3 reps per cell, then the whole thing run a second time as an independent batch. Every one of the 120 sessions answered correctly (checked on disk), so the numbers below are pure cost, not quality trade-offs. Prompt tokens = input + cache creation + cache read summed over turns, from the host transcript.
+
+## Result (sum of the five task medians; positive = ON saved)
+
+| | prompt tokens, batch 1 | prompt tokens, batch 2 | list-price cost, batch 1 | list-price cost, batch 2 |
+|---|---|---|---|---|
+| Haiku 5.5 | +3% | +3% | -5% | -5% |
+| Sonnet 5.5 | -5% | +0% | -7% | -4% |
+
+By task (prompt tokens, median, range across the two batches and the two models; best-of-3 in brackets):
+
+| task | result | why |
+|---|---|---|
+| noisy failing suite | -6% to -1% (best-of-3 up to +32% on Haiku) | the tool result did shrink (Sonnet 9.3 KB to 1.6 KB, -83%), but Claude Code already caps Bash output near 30 KB, so the agent never saw 534 KB, and the saved ~2k tokens roughly cancel the added instruction block |
+| code navigation (gin) | -7% to +36% | wins only when the graph shortens the run (3 turns instead of 5); the same cell lost 7% when it did not. This is the one real lever and it is high-variance at n=3 |
+| 1 MB log, one question | -7% to -6% | nothing to compress: the agent greps; ON pays the instruction block for no benefit |
+| screenshot | 0% to +1% | tool-result bytes fell 72% (203 KB to 56 KB), but Claude Code already downsizes images before the API, so tokens per turn barely move (about -200) |
+| add a parameter, update callers | -8% to +12% | fewer turns in some reps (5 vs 6), none in others |
+
+## What this says
+
+- **Fixed cost vs variable saving.** OFF already carries about 35-38k prompt tokens per turn (Claude Code's own system prompt, tools, skills). ON adds about **+2.3k per turn** (the instruction block and the hook context), roughly +6%, paid on every turn. Compression only repays that when a tool result is large *and* stays in the context for several turns. These tasks are 3-6 turns long, so the added block usually wins.
+- **Cost is a little worse than tokens**, because the extra block is written to the 1-hour cache at 2x the input price on the first turn, which is consistent with Sonnet's ON cells costing about 14% more on nav and log.
+- **Ranges, not the best cell.** The best-of-3 numbers (+32%, +36%) are real runs but they are the lucky draw in a distribution whose median is about zero. Quote the medians.
+- **What was not measured and could change the answer:** long sessions where big outputs persist for dozens of turns (this is where compression should compound), tasks where the OFF agent would read a large file whole, other hosts (Devin was not run), and the quality side (does the graph help on hard questions an agent would otherwise get wrong?).
+
+## Caveats
+
+n=3 per cell (two batches, 6 in total, never pooled in the tables); two parallel runners on a shared, busy Mac (load average 5-40 at start, recorded in the results file), so wall seconds are not a latency claim; list prices (not billed amounts), with Haiku's cache-read price assumed at 0.05x input; ON's `up` seconds are not counted in the wall column; the OFF arm is Claude Code with its own output and image limits, which is the honest baseline but shrinks the headroom.
