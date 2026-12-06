@@ -10,6 +10,12 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### OpenCode as a native host (ADR 2026-12-06-opencode-host)
+- `ctx-optimize install --opencode [--compress]` and `config input-compress on` write one managed OpenCode v2 plugin (`<config>/plugins/ctx-optimize.js`, `hooks = ALL` gate, never overwrites or removes a user file). It carries no logic: each completed tool call goes to `hook post-tool|pre-tool --host opencode` (the same `compress.Decide`, switches and artifacts as every host) and the plugin applies the reply, failing open.
+- Input compression of `shell`, `read`, `glob`, `grep`, `webfetch` and MCP results (MCP recognised by matching the tool's namespace (`ctx.tool.list()`) against the configured servers (`ctx.mcp.list()`) because the 2.3.0 event carries no namespace, and never by a namespace alone; Code Mode programs' inner calls are left alone; non-zero shell exits keep their errors and print `exit status: N`); image shrink (ADR 55) and the OCR card (ADR 56) on `read`, done after the read so OpenCode's external-directory permission is not involved; metrics rows with `host: "opencode"`.
+- `ctx-optimize delegate opencode on|off|status|models`: managed `ctx-*.md` subagent files with provider-qualified models (none hard-coded; no model = inherit).
+- Platform limitations are listed in docs/hooks.md (v2 plugin API only, background shell, Code Mode, no audit). Verified on a real OpenCode v2.3.0 session with a free local model (19 of 19, including MCP direct and Code Mode, and failure paths): see the ADR evidence and `e2e/results/`. OpenCode keeps only the last 2000 lines of a shell result before the hook sees it. A 1.x `opencode` that shadows the installer's v2 on PATH no longer blocks the install (the version probe runs only what `exec.LookPath` and `~/.opencode/bin` resolve, with a 3 s cap that kills the process group and reads at most 4 KB; an unreadable version installs with a warning). The plugin's MCP registry reads are raced against a 2 s timeout so a hung list never blocks tool calls.
+
 ## [0.19.0] — 2026-12-06
 
 Highlights:

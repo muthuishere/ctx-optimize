@@ -163,10 +163,10 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
 		return
 	}
-	if hostFlag(args) == "karya" {
+	if h := hostFlag(args); replaceHost(h) {
 		hookCwd = p.Cwd
 		defer func() { hookCwd = "" }()
-		hookPostToolKarya(args, stdout, p.SessionID, p.ToolName, p.ToolInput, p.ToolResponse, p.Cwd, p.Capabilities)
+		hookPostToolReplace(args, stdout, h, p.SessionID, p.ToolName, p.ToolInput, p.ToolResponse, p.Cwd, p.Capabilities)
 		return
 	}
 	if devinRunsItsOwn(args, p.TranscriptPath, "PostToolUse", skills.DevinPostToolCommand) {
@@ -501,6 +501,20 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — reads AGENTS.md and ~/.agents/skills natively")
+		}
+	case "opencode":
+		// ADR 2026-12-06-opencode-host. One plugin carries both lanes (text
+		// compression and the image shrink / OCR card); OpenCode reads AGENTS.md and
+		// ~/.claude/skills natively, so there is no session-check hook.
+		if compressOn {
+			p, changed, warn, err := skills.InstallOpenCodePluginChecked()
+			out = append(out, lifecycleNote("compress + image (plugin, execute.after, all tools)", p, changed, err))
+			if warn != "" {
+				out = append(out, "opencode warning: "+warn)
+			}
+		}
+		if sessionOn {
+			out = append(out, "session-check: covered — reads AGENTS.md and ~/.claude/skills natively")
 		}
 	default:
 		out = append(out, "lifecycle hooks: not supported for "+plat+" (no verified replacement or session API)")

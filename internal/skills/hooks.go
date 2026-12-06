@@ -404,6 +404,11 @@ func RemoveHooks() ([]string, error) {
 			removed = append(removed, kp)
 		}
 	}
+	if p, ok, err := RemoveOpenCodePlugin(); err != nil {
+		return removed, err
+	} else if ok {
+		removed = append(removed, p)
+	}
 	cp := filepath.Join(home, ".copilot", "hooks", "ctx-optimize.json")
 	if _, err := os.Stat(cp); err == nil {
 		if err := os.Remove(cp); err == nil {

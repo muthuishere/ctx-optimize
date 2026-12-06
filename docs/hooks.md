@@ -1,7 +1,7 @@
 # Lifecycle hooks (opt-in, off until switched on)
 
 Turn compression on with **one command**: `ctx-optimize config input-compress on` (`--project` for one repo). It sets the
-switches and installs the hooks below for every host found (Claude Code, Devin CLI); `off` leaves them installed as
+switches and installs the hooks below for every host found (Claude Code, Devin CLI, and OpenCode through [one plugin](#opencode-adr-2026-12-06-opencode-host)); `off` leaves them installed as
 pass-through. Everything ships off: after a release nothing changes for a user until they run it.
 
 `ctx-optimize install` keeps doing exactly what it did. The same hooks can be installed by hand (the manual path; it does not
@@ -169,6 +169,51 @@ The words follow the `compress.*` keys (`compress.shunt_mode`, `compress.shunt_l
 **No model is called by the gate.** It answers `permissionDecision: "deny"` and a reason; the lead decides whether to start the subagent. That is also the main limit: the saving exists only when the lead then delegates and the brief is smaller than the file. `usage --compress` prints one `shunt:` line (large reads seen, denied, passes by reason, and the lead tokens the denied reads would have cost, bytes/4) and never counts it as saved, because the worker's cost has to be subtracted first; the benchmark in `e2e/shunt/` measures that. Rows (`kind: "shunt"`: tool, lines, bytes, reason; no path, no command) are written only with `input-compress audit on`.
 
 How it differs from Spotify's plugin: `head -5 big` and `tail -20 big` are not blocked there and are here; a pipe anywhere disables their check, ours parses only a single simple command; their gate counts lines only (a minified one-liner passes); it cannot tell the lead from the worker; it still blocks when the worker is not set up; it uses the deprecated `{"decision":"block"}` shape. Their worker is a Portal/AiKA mode called through `portal-cli`; ours is the existing `ctx-scout` role, no new role and no new model setting.
+
+## OpenCode (ADR 2026-12-06-opencode-host)
+
+OpenCode v2 (verified on the v2.3.0 binary and the `anomalyco/opencode` v2 source, 2026-12-06) has no hook file: its extension
+point is a plugin module. `config input-compress on` (or `ctx-optimize install --opencode --compress`) writes **one** plugin,
+`<config>/plugins/ctx-optimize.js` (`<config>` = `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`),
+under the same `hooks = ALL` gate as Karya. A file of that name that is not ours is never overwritten or removed; `uninstall`
+removes only ours. The plugin has no logic: it registers `ctx.tool.hook("execute.after")` (and `execute.before`, only to know when a Code Mode program is running), pipes each completed call to
+`ctx-optimize hook post-tool|pre-tool --host opencode`, and applies the reply. It fails open: a missing binary, a crash, a timeout (15 s)
+or a bad reply leaves OpenCode's own result untouched. Override the binary with `CTX_OPTIMIZE_BIN`.
+
+| | OpenCode v2 |
+|---|---|
+| Input compression | **Yes**, every completed tool call with text-only content (`shell`, `read`, `glob`, `grep`, `webfetch`, MCP tools): the plugin replaces `result.content` (what the model sees) with the same preview and artifact as every other host; the structured `output`/`metadata` stay as OpenCode stored them |
+| Failing command | OpenCode reports a non-zero exit as a **completed** call; the real `exit_code` is passed on, the error lines are kept and the preview prints `exit status: N`. A tool that throws (`status: "error"`) is never touched |
+| Image shrink (ADR 55) / OCR card (ADR 56) | **Yes**, done after the read: the plugin asks `hook pre-tool --host opencode` what to hand the model, reads that copy itself and substitutes it into the result (a smaller image replaces the `data:` item; an OCR card replaces the picture with text). OpenCode's own resize runs after our hook. The input path is deliberately not rewritten (see below) |
+| Subagent routing | `ctx-optimize delegate opencode on|off|status|models` writes managed `ctx-*.md` agents ([delegate.md](delegate.md)) |
+| Metrics | the same `compress.ndjson` rows, `host: "opencode"`, so `usage`, `status` and the dashboard show it with no OpenCode-specific code |
+| Skills / instructions | OpenCode reads `~/.claude/skills` and AGENTS.md natively; there is no session-check hook |
+
+**Which results are replaced (allowlist).** Only `shell`, `read`, `glob`, `grep`, `webfetch` and MCP tools. `skill`, `subagent`, `question`, `todo`, `edit`, `write` and every other tool pass through whole, because a skill's instructions or a subagent's report must not be head/tail elided. The plugin filters and the binary enforces the same list (reason `tool-not-allowed`). **How an MCP tool is recognised:** the OpenCode 2.3.0 `execute.after` event carries only `tool, sessionID, agent, messageID, id, input, status, result` (no `info`, no `codemode`; newer builds add both and are honoured too). A namespace alone proves nothing: OpenCode also registers non-MCP namespaces (`browser`, `browser.*`, `console`'s watch) and third-party plugin tools. So the plugin reads, lazily at call time (MCP servers connect after startup; one shared in-flight read, at most once a second for names still unknown), the configured MCP server names from `ctx.mcp.list()` and the tool's namespace from `ctx.tool.list()`, and treats a tool as MCP only when its namespace is a configured server (OpenCode rewrites characters outside `[A-Za-z0-9_-]` in the server name to `_`), plus the two built-in `opencode_list_mcp_resources` / `opencode_read_mcp_resource` tools. Anything unproven, or a missing list, is left alone. MCP rows are recorded with `tool: "mcp"`.
+
+**Platform limitations (documented, not worked around):**
+- Only the **v2** plugin API (`{ id, setup(ctx) }`) is supported; **a 1.x runtime is refused, not supported.** The 1.x object form (`tool.execute.after` in a returned hooks object, the `@opencode-ai/plugin` 1.17.x types) is not used by the v2.3.0 binary (the string is absent from it). `install --opencode --compress` and `config input-compress on` run `opencode --version` (3 s cap each, the whole process group killed at the cap, so a background child cannot stretch it) on what `exec.LookPath` resolves (a relative PATH entry is never executed) and on `~/.opencode/bin/opencode`, and use the HIGHEST major (a Homebrew 1.x that shadows the installer's v2 does not block the install); a machine whose highest major is below 2 writes nothing and prints "OpenCode 1.x is a 1.x runtime … not installed". With no binary or no readable version (a config directory alone) the plugin is installed. The plugin also does nothing if `ctx.tool.hook` is absent. Note `~/.config/opencode/node_modules/@opencode-ai/plugin` is only the type package for the plugins you write and says nothing about the runtime.
+- The version probe reads at most 4 KB of the binary's stdout (a chatty binary is killed at once and counts as no version) and the refusal message shows only the first line, capped. If the version cannot be read at all (timeout, failure, nothing printed), the plugin is **installed with a warning** ("could not read the version of ...") rather than refused: it does nothing on a 1.x runtime. The plugin itself fails open too: each registry read it makes to recognise MCP tools (`ctx.mcp.list()`, `ctx.tool.list()`) is raced against a 2 s timeout, a read that never settles leaves that MCP result alone, and a later call retries.
+- No hook sees a result before OpenCode has produced it. What OpenCode truncates or spills itself (a shell command's own output cap and `fullOutputPath`) is upstream of us; the preview is of what OpenCode kept.
+- A background shell command returns a notice, not its output (`status: "running"`, `shellID`): left alone and recorded as `not-final`. The final output arrives later as a message the `execute.after` hook never sees, so it is **not** compressed.
+- **Code Mode is the default route for MCP tools in OpenCode** (the model writes a program inside the `execute` tool). The program's inner calls fire the same hook in the same shape with no flag, and the program reads their result, so the plugin leaves every call alone while an `execute` call of the same message is in flight (a parallel direct call in that message is left alone too; an event without session or message ids cannot be tracked and is treated as a direct call). A program that is aborted never fires its own `execute.after`, so the tracking entry is dropped when the session moves on to another message, and after 15 minutes in any case, and the `execute` result itself is not on the allowlist. A server configured with `"codemode": false` is offered as direct tools and is compressed. Verified on a real host: the direct call is compressed, a program calling an MCP tool sees all of the data.
+- Results that mix text with files (other than a `read` of an image) pass through; `status: "error"` carries no result to replace.
+- `audit` for `delegate opencode` reports nothing: OpenCode sessions are SQLite and the main binary has no database driver.
+- OpenCode itself keeps only the **last 2000 lines** of a shell result (the rest is in its own `shell/*.out`) before the hook runs, so the saved artifact holds that tail, and the preview says so. The OCR card uses the Claude wording.
+- Reading a saved artifact (`~/ctxoptimize/<repo>/artifacts/...`, outside the project): verified on a real OpenCode 2.3.0 `run` that both `ctx-optimize read-lines` (shell) and the read tool work with no `external_directory` rule set. In an interactive session with a stricter permission rule OpenCode may ask for that path; `read-lines` stays the first choice in the preview.
+- Verified on a real OpenCode v2.3.0 session (klark `ctx-optimize0test`, free local model, 19 of 19 checks: shell, failing command, image, artifact reads, MCP direct and Code Mode, binary missing, bad config, tool error). Evidence: ADR 2026-12-06-opencode-host section 5 and `e2e/results/opencode-2026-12-06-55895.md`. Re-run: `KLARK_SESSION=ctx-optimize0test MODEL=<provider/model> bash e2e/opencode/run.sh`.
+
+**Install, defaults, examples (OpenCode).**
+```sh
+ctx-optimize config input-compress on        # text + image; writes <config>/plugins/ctx-optimize.js when OpenCode is found
+ctx-optimize install --opencode --compress   # the same, by hand (and the skill into ~/.claude/skills, which OpenCode reads)
+ctx-optimize config input-compress audit on  # optional: the compress.ndjson rows (host "opencode") behind usage --compress
+CTX_OPTIMIZE_BIN=/path/to/ctx-optimize       # optional: which binary the plugin calls (default: ctx-optimize on PATH)
+ctx-optimize config input-compress off       # plugin stays as a pass-through (reason "disabled"); uninstall removes it
+```
+Defaults: compression and audit are **off** until you turn them on; the plugin is only written when `hooks` is `ALL` (`config hooks`) and OpenCode
+is found (config directory present or the binary on PATH or in `~/.opencode/bin`); an existing install (older versions had no OpenCode support) needs no
+migration, just run `config input-compress on` again to add the plugin. The thresholds are the shared `input-compress` keys (lines, bytes, max-lines, ...).
 
 ## Extension points
 

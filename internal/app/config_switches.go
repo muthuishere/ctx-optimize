@@ -335,7 +335,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 		return nil
 	}
 	home, _ := os.UserHomeDir()
-	for _, plat := range []string{"claude", "devin", "karya"} {
+	for _, plat := range []string{"claude", "devin", "karya", "opencode"} {
 		var found bool
 		var settings string
 		switch plat {
@@ -356,6 +356,15 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 				fmt.Fprintf(stdout, "host     hooks skipped (config hooks = %s) — install them yourself: %s\n", strings.ToUpper(orAll(hooksChoice)), manual)
 				continue
 			}
+		case "opencode":
+			// OpenCode's plugin is written under the same gate as Karya's file
+			// (hooks = ALL); found = on PATH, ~/.opencode/bin or its config dir.
+			settings, _ = skills.OpenCodePluginPath()
+			found = skills.OpenCodeFound()
+			if found && !allowed["opencode"] {
+				fmt.Fprintf(stdout, "opencode hooks skipped (config hooks = %s) — install them yourself: ctx-optimize install --opencode --compress\n", strings.ToUpper(orAll(hooksChoice)))
+				continue
+			}
 		case "devin":
 			settings, _ = skills.DevinConfigPath()
 			found = skills.OnPath("devin")
@@ -365,7 +374,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 			}
 		}
 		if !found {
-			if plat != "karya" { // the third adapter stays silent until it is announced
+			if plat != "karya" && plat != "opencode" { // the newer adapters stay silent when their host is absent
 				fmt.Fprintf(stdout, "%-8s host not found — skipped\n", plat)
 			}
 			continue

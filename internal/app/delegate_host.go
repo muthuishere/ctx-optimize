@@ -14,7 +14,7 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
-const delegateHostUsage = "usage: ctx-optimize delegate <hosts | claude <models|setup|on|off|status|audit>> [flags]"
+const delegateHostUsage = "usage: ctx-optimize delegate <hosts | claude|devin|opencode <models|setup|on|off|status|audit>> [flags]"
 
 func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 	reg, err := delegatehost.DefaultRegistry()
