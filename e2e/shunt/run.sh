@@ -4,11 +4,11 @@
 #   arm gate : identical, plus  config input-compress shunt-mode route  (the first whole read of a big file is denied -> route to ctx-scout)
 # Same binary, same fixture (a pristine copy of this repo's HEAD with the instruction files removed so a store/CLAUDE.md cannot
 # shortcut the reads), same prompt; only the shunt-mode setting differs.
-# Runs ONLY in the klark session ctx-optimize-test (export KLARK_SESSION=ctx-optimize-test; any other value is refused).
+# Runs ONLY in the klark session ctx-optimize0test (export KLARK_SESSION=ctx-optimize0test; any other value is refused).
 # Needs: klark, claude, go, python3, git. The session must be RUNNING: this script never starts it.
-# Usage: KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh
-#        REPS=1 KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh
-#        SETUP_ONLY=1 KLARK_SESSION=ctx-optimize-test bash e2e/shunt/run.sh    # builds + sets up both arms, touches no host, no klark
+# Usage: KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh
+#        REPS=1 KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh
+#        SETUP_ONLY=1 KLARK_SESSION=ctx-optimize0test bash e2e/shunt/run.sh    # builds + sets up both arms, touches no host, no klark
 # Numbers, read from the host's transcript files (never from prose): PRIMARY = the lead session's assistant messages
 # (input, cache write, cache read, output; one usage per message id, the last wins); WORKER = every assistant message in
 # <session>/subagents/agent-*.jsonl (the ctx-scout runs). Cost = those tokens x the per-million prices below (list prices as
@@ -16,7 +16,7 @@
 # the worker is NOT cheaper per token here: what the gate changes is how many tokens the PRIMARY carries, and the extra cost of
 # the worker. Latency = wall seconds from prompt to idle. Best of REPS = the lowest total cost among reps whose answer verified.
 set -u
-[ "${KLARK_SESSION:-}" = ctx-optimize-test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize-test (real-host tests run only there)" >&2; exit 2; }
+[ "${KLARK_SESSION:-}" = ctx-optimize0test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize0test (real-host tests run only there)" >&2; exit 2; }
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-shunt.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
