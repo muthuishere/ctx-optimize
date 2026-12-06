@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OpenCode host e2e (ADR 2026-12-06-opencode-host; dev-only, not in task ci): a REAL opencode v2 session against the REAL
-# installed plugin. Runs ONLY inside the klark session KLARK_SESSION (default ctx-optimize-test): if that session is not
+# installed plugin. Runs ONLY inside the klark session KLARK_SESSION (default ctx-optimize0test): if that session is not
 # running this script stops, it never starts it and never falls back to another session.
 # Config comes from the REAL installer (install --opencode --compress into a temp OPENCODE_CONFIG_DIR / HOME / XDG), pointing at
 # the binary built from this worktree; OpenCode's own data (its SQLite session store) is a temp XDG_DATA_HOME, so assertions read
@@ -15,7 +15,7 @@ set -u
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-oc.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
-KS=${KLARK_SESSION:-ctx-optimize-test}
+KS=${KLARK_SESSION:-ctx-optimize0test}
 trap 'ctxo_guard_finish $?' EXIT
 BIN="$WORK/bin/ctx-optimize"; OUT="$REPO/e2e/results/opencode-$(date +%Y-%m-%d)-$$.md"
 mkdir -p "$WORK/bin" "$(dirname "$OUT")"

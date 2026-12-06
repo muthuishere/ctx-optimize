@@ -89,13 +89,13 @@ parameter, `shell` tool, `exit_code`/`status` fields), `internal/app/hook_pretoo
   read text, read image, non-zero exit, background shell, code-mode, errors.
 - Plugin JS: executed under `node` against a fake `ctx` (no OpenCode needed) to prove the hook wiring and fail-open.
 - `task ci` green; existing Claude/Devin/Karya hook tests untouched and green; `task golden` not needed (no extract/query change).
-- Real host (klark `ctx-optimize-test` only): a real `opencode run` on a free local model; assertions from OpenCode's own DB:
+- Real host (klark `ctx-optimize0test` only; the 2026-12-06 evidence ran in the `ctx-optimize-test` stand-in): a real `opencode run` on a free local model; assertions from OpenCode's own DB:
   the shell tool part the model saw is the compressed text; the read part carries the shrunk image; `compress.ndjson` has
   `host:"opencode"` rows. **Status: done 2026-12-06, 15 of 15 (evidence below).**
 
 ## 5. Evidence: real-host e2e (2026-12-06)
 
-`e2e/opencode/run.sh`, klark session `ctx-optimize-test`, OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
+`e2e/opencode/run.sh`, klark session `ctx-optimize-test` (stand-in while `ctx-optimize0test` was down; the runner defaults to `ctx-optimize0test`), OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
 no paid API), commit `4377ffe` plus the script changes of this commit. Result file: `e2e/results/opencode-2026-12-06-64445.md`. The guard
 confirmed the real `~/ctxoptimize` config, audit log and the Claude/Devin settings were unchanged.
 
