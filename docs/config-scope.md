@@ -66,11 +66,24 @@ ctx-optimize trust --status     # trusted | untrusted | untrusted (changed since
 ctx-optimize trust --revoke
 ```
 
-On a terminal `up`/`add` ask once. The approval (`<store-root>/trust.json`) is tied to a hash of the declared commands, every repo file a command names (quoted or not), the build file of the runner it uses (Makefile for make, Taskfile.yml for task, package.json for npm/pnpm/yarn/bun, justfile for just), and the whole `.ctxoptimize/` tree except files the binary writes itself (config.json is covered by the command lines; `instructions.md`, baselines and `*.sample` are skipped). Editing any of them needs a new approval. Trust is a record of what you approved, not a sandbox: a command can still read or run other files in the repo, so it covers the declared command and these files only. Hooks never run a repo command; the session-start hint says `up` skips them until you run `trust`, and tells the agent not to approve for you. Explicit `remote push|pull` that you type are unchanged. **This is a behaviour change for existing repos that declare pull/adapters/sources: one approval each (CI: `up --trust`).** The other deliberate changes: a project's audit/output-delegation/shunt `on` counts only for a trusted repo; a global explicit `off` of one of those now vetoes a project `on`; `all off` (global or project) now stops the shunt gate; `adapters run` exits 1 when the repo is untrusted (it used to run and exit 0); a repo-shipped `ctx-scout` agent is ignored by the shunt gate until the repo is trusted; and a linked git worktree nested inside its main checkout no longer inherits the parent's `.ctxoptimize/config.json` (it uses its own, else the global scope).
+On a terminal `up`/`add` ask once. The approval (`<store-root>/trust.json`) is tied to a hash of the declared commands; the repo files a command names directly as a word on its command line (quoted or not, `--opt=path`, one level inside `sh -c "…"`) that resolve to a regular file inside the repo; the top-level build file of the runner it uses (Makefile for make, Taskfile.yml for task, package.json for npm/pnpm/yarn/bun, justfile for just); and every regular file under `.ctxoptimize/` (symlinked subdirectories are not followed) except the ones the binary writes itself (config.json is covered by the command lines; `instructions.md`, baselines and `*.sample` are skipped). Editing any of them needs a new approval. Trust is a record of what you approved, not a sandbox: a command can still read or run other files in the repo, so it covers the declared command and those files only. See "Not covered" below. Hooks never run a repo command; the session-start hint says `up` skips them until you run `trust`, and tells the agent not to approve for you. Explicit `remote push|pull` that you type are unchanged. **This is a behaviour change for existing repos that declare pull/adapters/sources: one approval each (CI: `up --trust`).** The other deliberate changes: a project's audit/output-delegation/shunt `on` counts only for a trusted repo; a global explicit `off` of one of those now vetoes a project `on`; `all off` (global or project) now stops the shunt gate; `adapters run` exits 1 when the repo is untrusted (it used to run and exit 0); a repo-shipped `ctx-scout` agent is ignored by the shunt gate until the repo is trusted; and a linked git worktree nested inside its main checkout no longer inherits the parent's `.ctxoptimize/config.json` (it uses its own, else the global scope).
 
 ## Migration
 
 No config rewrite. The shape an older dashboard wrote (boolean `image_gray`, flat `smart_*` keys) is read tolerantly and repaired on the next save (`config` warns on stderr). A project `shunt_mode: route` (or project audit/output-delegation `on`) now needs one `ctx-optimize trust` for that repo, and still loses to a global explicit `shunt` off or `all off`.
+
+## Trust: not covered
+
+Changes to these do NOT re-prompt, because the hash cannot see them:
+
+- Taskfile `includes:` and Makefile `include` (only the top-level build file is hashed)
+- what an npm/pnpm/yarn script target runs (`pull.js` behind `npm run pull`): only `package.json` is hashed
+- scripts called by other scripts and files a script `require()`s, sources or imports, unless they sit under `.ctxoptimize/`
+- a path held in an environment variable (`"$PULL_SCRIPT"`) and a repo `.env` that supplies a `$VAR`
+- absolute paths and symlink targets outside the repo
+- files under a symlinked `.ctxoptimize/` subdirectory that no command names (the tree walk does not follow symlinks)
+
+If a repo's pull or adapter reaches any of these, review them yourself before running `trust`.
 
 ## Known limits
 

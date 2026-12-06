@@ -3,11 +3,14 @@
 //
 // <store-root>/trust.json holds, per project directory, the sha256 of everything
 // that would execute or be switched on from that directory: the declared
-// commands (remote.pull, adapters, sources), the whole .ctxoptimize/ tree except
-// the files the binary writes itself, every file a command names (quoted or not),
-// and the build file of the runner a command uses (Makefile for make, Taskfile for
+// commands (remote.pull, adapters, sources), every regular file under .ctxoptimize/
+// (symlinked subdirectories are not followed) except the files the binary writes
+// itself, the repo files a command names directly as a word (quoted or not), and the
+// top-level build file of the runner a command uses (Makefile for make, Taskfile for
 // task, package.json for npm/pnpm/yarn/bun, justfile for just). A change to any of
-// them is untrusted again.
+// them is untrusted again. NOT covered: Taskfile/Makefile includes, what an npm script
+// target runs, scripts called by scripts, paths in env vars or a .env, absolute paths and
+// symlink targets outside the repo, files under a symlinked .ctxoptimize subdir.
 //
 // It is a record of what the user approved, not a sandbox: a command can still read
 // or run other files in the repo, so trust covers the declared command and these
