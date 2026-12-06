@@ -53,8 +53,12 @@ func TestMainBinaryDoesNotLinkToolNexus(t *testing.T) {
 	if err != nil {
 		t.Skipf("go list: %v", err)
 	}
-	if strings.Contains(string(b), "toolnexus") || strings.Contains(string(b), "internal/delegate") {
-		t.Fatal("the main binary links ToolNexus or the delegate package")
+	// internal/delegatehost (host-native subagent routing, ADR 2026-12-05) is the main
+	// binary's own package and is allowed; only the worker-loop package is the companion's.
+	for _, dep := range strings.Fields(string(b)) {
+		if strings.Contains(dep, "toolnexus") || strings.HasSuffix(dep, "/internal/delegate") {
+			t.Fatalf("the main binary links ToolNexus or the delegate package: %s", dep)
+		}
 	}
 }
 

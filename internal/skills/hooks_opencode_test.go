@@ -1,0 +1,153 @@
+package skills
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/muthuishere/ctx-optimize/internal/testpin"
+)
+
+func openCodeDir(t *testing.T) string {
+	t.Helper()
+	d := filepath.Join(t.TempDir(), "oc")
+	t.Setenv("OPENCODE_CONFIG_DIR", d)
+	return d
+}
+
+func TestOpenCodeConfigDirResolution(t *testing.T) {
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	home, _ := os.UserHomeDir()
+	x := filepath.Join(t.TempDir(), "xdg")
+	t.Setenv("XDG_CONFIG_HOME", x)
+	if d, _ := OpenCodeConfigDir(); d != filepath.Join(x, "opencode") {
+		t.Fatalf("XDG fallback: %s", d)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if d, _ := OpenCodeConfigDir(); d != filepath.Join(home, ".config", "opencode") {
+		t.Fatalf("home fallback: %s", d)
+	}
+	explicit := openCodeDir(t)
+	if d, _ := OpenCodeConfigDir(); d != explicit {
+		t.Fatalf("explicit: %s", d)
+	}
+	p, _ := OpenCodePluginPath()
+	if p != filepath.Join(explicit, "plugins", "ctx-optimize.js") {
+		t.Fatalf("plugin path: %s", p)
+	}
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(testpin.Root, "xdg"))
+	if p, err := OpenCodePluginPath(); err != nil {
+		t.Fatal(err)
+	} else {
+		testpin.Inside(t, "OpenCodePluginPath", p)
+	}
+}
+
+func TestOpenCodePluginInstallIsIdempotentAndManaged(t *testing.T) {
+	d := openCodeDir(t)
+	p, changed, err := InstallOpenCodePlugin()
+	if err != nil || !changed {
+		t.Fatalf("first install: changed=%v err=%v", changed, err)
+	}
+	if p != filepath.Join(d, "plugins", "ctx-optimize.js") {
+		t.Fatalf("wrong path %s", p)
+	}
+	b, _ := os.ReadFile(p)
+	s := string(b)
+	for _, want := range []string{OpenCodePluginMarker, `id: "ctx-optimize"`, `ctx.tool.hook("execute.after"`, "--host", "opencode", "CTX_OPTIMIZE_BIN"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("plugin lacks %q", want)
+		}
+	}
+	if _, changed, err := InstallOpenCodePlugin(); err != nil || changed {
+		t.Fatalf("second install must be a no-op: changed=%v err=%v", changed, err)
+	}
+	// an older managed copy is replaced
+	if err := os.WriteFile(p, []byte("// "+OpenCodePluginMarker+" v0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, changed, err := InstallOpenCodePlugin(); err != nil || !changed {
+		t.Fatalf("an old managed copy must be upgraded: changed=%v err=%v", changed, err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != string(OpenCodePluginSource()) {
+		t.Fatal("upgrade did not write the embedded plugin")
+	}
+}
+
+func TestOpenCodePluginNeverOverwritesOrRemovesAUserFile(t *testing.T) {
+	openCodeDir(t)
+	p, _ := OpenCodePluginPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const mine = "export default { id: 'mine', setup() {} }\n"
+	if err := os.WriteFile(p, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, changed, err := InstallOpenCodePlugin(); err == nil || changed {
+		t.Fatalf("must refuse a user file: changed=%v err=%v", changed, err)
+	}
+	if _, removed, err := RemoveOpenCodePlugin(); err != nil || removed {
+		t.Fatalf("must not remove a user file: removed=%v err=%v", removed, err)
+	}
+	if _, err := RemoveHooks(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != mine {
+		t.Fatal("the user's plugin was touched")
+	}
+}
+
+func TestOpenCodeUninstallRemovesOurPluginOnly(t *testing.T) {
+	d := openCodeDir(t)
+	p, _, err := InstallOpenCodePlugin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(d, "plugins", "klark-agent-state.js")
+	if err := os.WriteFile(other, []byte("// not ours\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range removed {
+		found = found || r == p
+	}
+	if !found {
+		t.Fatalf("RemoveHooks must report the plugin, got %v", removed)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatal("our plugin is still there")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("a neighbouring user plugin was removed")
+	}
+}
+
+func TestOpenCodeFoundAndHookPlatforms(t *testing.T) {
+	d := openCodeDir(t)
+	t.Setenv("PATH", t.TempDir()) // no opencode on PATH
+	if OpenCodeFound() {
+		t.Fatal("nothing present: must not be found")
+	}
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !OpenCodeFound() {
+		t.Fatal("the config dir marks the host as present")
+	}
+	for choice, want := range map[string]bool{"": true, "ALL": true, "CLAUDE": false, "AGENTS": false, "NONE": false} {
+		m, err := HookPlatforms(choice)
+		if err != nil || m["opencode"] != want {
+			t.Fatalf("HookPlatforms(%q)[opencode] = %v, want %v (err %v)", choice, m["opencode"], want, err)
+		}
+	}
+	if dir, err := SkillDirFor("opencode"); err != nil || !strings.Contains(dir, ".claude") {
+		t.Fatalf("OpenCode reads ~/.claude/skills: %s %v", dir, err)
+	}
+}

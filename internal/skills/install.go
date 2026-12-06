@@ -112,13 +112,14 @@ func SkillTargets(choice string) ([]string, error) {
 // ALL (default for ""; BOTH accepted as alias), or NONE. Devin itself never
 // gets a hook file — it reads the Claude hook and AGENTS.md natively. Karya
 // (v0.19.0) has its own hook file, ~/.karya/karya.json, and is written only
-// under ALL: CLAUDE means "Claude's file only" and AGENTS means "the
+// under ALL, as is OpenCode's plugin (<config>/plugins/ctx-optimize.js; ADR
+// 2026-12-06-opencode-host): CLAUDE means "Claude's file only" and AGENTS means "the
 // AGENTS.md family only", so neither narrows in a new file the user never
 // asked about.
 func HookPlatforms(choice string) (map[string]bool, error) {
 	switch strings.ToUpper(strings.TrimSpace(choice)) {
 	case "", "ALL", "BOTH":
-		return map[string]bool{"claude": true, "codex": true, "copilot": true, "karya": true}, nil
+		return map[string]bool{"claude": true, "codex": true, "copilot": true, "karya": true, "opencode": true}, nil
 	case "CLAUDE":
 		return map[string]bool{"claude": true}, nil
 	case "AGENTS":

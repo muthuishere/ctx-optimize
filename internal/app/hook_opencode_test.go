@@ -1,0 +1,192 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The payloads are what the embedded OpenCode plugin builds (internal/skills/
+// opencode_plugin.js) from OpenCode v2's execute.after event; the event shapes
+// come from the v2 source (packages/core/src/tool.ts, tool/plugin/shell.ts,
+// tool/plugin/read.ts), see openspec/changes/2026-12-06-opencode-host. The
+// real-host proof is the klark e2e (docs/e2e/opencode-host.md).
+
+var opencodeArgs = []string{"post-tool", "--host", "opencode"}
+
+func opencodePayload(tool string, input map[string]any, resp map[string]any, caps ...string) string {
+	if caps == nil {
+		caps = []string{"updatedToolOutput"}
+	}
+	b, _ := json.Marshal(map[string]any{
+		"session_id": "ses_test", "tool_name": tool, "tool_input": input,
+		"tool_response": resp, "capabilities": caps, "cwd": "/work/repo",
+	})
+	return string(b)
+}
+
+func opencodeShell(output string, exit int) string {
+	return opencodePayload("shell", map[string]any{"command": "go test ./..."},
+		map[string]any{"output": output, "isError": false, "exit_code": exit})
+}
+
+func opencodeRows(t *testing.T, root string) string {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(root, "compress.ndjson"))
+	return string(b)
+}
+
+func TestOpenCodeShellIsCompressedWithTheSharedDecision(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	big := manyLines(600)
+	o := karyaReply(t, runHook(t, opencodeShell(big, 0), opencodeArgs...))
+	if !strings.Contains(o, "40 | ERROR: Compilation failed") || !strings.Contains(o, "Original: ") || len(o) >= len(big) {
+		t.Fatalf("not compressed like every other host:\n%s", o)
+	}
+	if b, err := os.ReadFile(artifactOf(t, o)); err != nil || string(b) != big {
+		t.Fatal("artifact must hold exactly the tool output")
+	}
+	rows := opencodeRows(t, root)
+	if !strings.Contains(rows, `"host":"opencode"`) || !strings.Contains(rows, `"tool":"shell"`) || !strings.Contains(rows, `"outcome":"compressed"`) {
+		t.Fatalf("want an opencode/shell/compressed row:\n%s", rows)
+	}
+}
+
+// OpenCode reports a command that exited non-zero as a COMPLETED call: the real
+// exit status rides in the payload and the preview says so.
+func TestOpenCodeFailedCommandKeepsItsErrorsAndExitStatus(t *testing.T) {
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	o := karyaReply(t, runHook(t, opencodeShell(manyLines(600), 2), opencodeArgs...))
+	if !strings.Contains(o, "exit status: 2") || !strings.Contains(o, "ERROR: Compilation failed") {
+		t.Fatalf("a failing command must keep its error lines and show its status:\n%s", o)
+	}
+}
+
+func TestOpenCodeBackgroundShellNoticeIsNotCompressed(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	p := opencodePayload("shell", map[string]any{"command": "sleep 99"},
+		map[string]any{"output": manyLines(600), "isError": false, "status": "running"})
+	if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("a running command's notice must pass through: %q", out)
+	}
+	if !strings.Contains(opencodeRows(t, root), `"reason":"not-final"`) {
+		t.Fatalf("want a not-final passthrough row:\n%s", opencodeRows(t, root))
+	}
+}
+
+func TestOpenCodeOtherToolsReadGlobGrepWebfetchAndMCP(t *testing.T) {
+	big := manyLines(600)
+	for _, c := range []struct {
+		tool  string
+		input map[string]any
+	}{
+		{"read", map[string]any{"path": "/work/repo/big.log"}},
+		{"glob", map[string]any{"pattern": "**/*.go"}},
+		{"grep", map[string]any{"pattern": "TODO"}},
+		{"webfetch", map[string]any{"url": "https://example.com"}},
+		{"DocStore_getIssue", map[string]any{"id": "7"}},
+	} {
+		t.Run(c.tool, func(t *testing.T) {
+			t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+			p := opencodePayload(c.tool, c.input, map[string]any{"output": big, "isError": false})
+			if o := karyaReply(t, runHook(t, p, opencodeArgs...)); !strings.Contains(o, "Original: ") {
+				t.Fatalf("not compressed:\n%s", o)
+			}
+		})
+	}
+}
+
+func TestOpenCodeSmallResultsErrorsAndSwitchOffPassThrough(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	if out := runHook(t, opencodeShell("ok\n", 0), opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("small output must produce no reply: %q", out)
+	}
+	p := opencodePayload("shell", map[string]any{"command": "x"}, map[string]any{"output": manyLines(600), "isError": true})
+	if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("an error result must reach the model whole: %q", out)
+	}
+	if out := runHook(t, "not json", opencodeArgs...); out != "" {
+		t.Fatalf("bad payload must be silent: %q", out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"all":"off"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := runHookRaw(t, opencodeShell(manyLines(600), 0), opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("switch off: output must be untouched, got %q", out)
+	}
+}
+
+func TestOpenCodeShipsDarkAndNeedsTheReplaceCapability(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	if out := runHookRaw(t, opencodeShell(manyLines(600), 0), opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("ships dark: nothing on until the owner turns it on, got %q", out)
+	}
+	p := opencodePayload("shell", map[string]any{"command": "x"}, map[string]any{"output": manyLines(600), "isError": false}, "somethingElse")
+	if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("no replace capability: no reply, got %q", out)
+	}
+	if !strings.Contains(opencodeRows(t, root), `"reason":"no-replace-support"`) {
+		t.Fatalf("want a no-replace-support row:\n%s", opencodeRows(t, root))
+	}
+}
+
+func TestOpenCodeOwnCommandsAndArtifactReadsAreNeverCompressed(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	p := opencodePayload("shell", map[string]any{"command": "ctx-optimize read-lines /x --from 1 --to 900"},
+		map[string]any{"output": manyLines(600), "isError": false, "exit_code": 0})
+	if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("our own command must pass through: %q", out)
+	}
+	p = opencodePayload("read", map[string]any{"path": filepath.Join(root, "artifacts", "abc.txt")},
+		map[string]any{"output": manyLines(600), "isError": false})
+	if out := runHook(t, p, opencodeArgs...); strings.TrimSpace(out) != "" {
+		t.Fatalf("reading a saved output is a deliberate recovery: %q", out)
+	}
+}
+
+func TestOpenCodePreToolShrinksAnImageRead(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	dir := t.TempDir()
+	img := bigPNG(t, dir, "big.png", 1920, 1080)
+	// OpenCode v2's read input is {path, offset, limit}; the plugin passes it through as tool_input.
+	b, _ := json.Marshal(map[string]any{"session_id": "ses_test", "tool_name": "read", "cwd": dir,
+		"tool_input": map[string]any{"path": img}})
+	in := updatedInput(t, runHook(t, string(b), "pre-tool", "--host", "opencode"))
+	p, _ := in["path"].(string)
+	if p == "" || p == img || !strings.HasPrefix(p, filepath.Join(root, "artifacts", "images")) {
+		t.Fatalf("want a shrunk copy in the store, got %q", p)
+	}
+	if w, h := dimsOf(t, p); w != 1024 || h != 576 {
+		t.Fatalf("copy is %dx%d, want 1024x576", w, h)
+	}
+	rows := opencodeRows(t, root)
+	if !strings.Contains(rows, `"host":"opencode"`) || !strings.Contains(rows, `"kind":"image"`) {
+		t.Fatalf("want an opencode image row:\n%s", rows)
+	}
+}
+
+func TestOpenCodePreToolLeavesTextReadsAndOurOwnCopiesAlone(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	dir := t.TempDir()
+	b, _ := json.Marshal(map[string]any{"tool_name": "read", "cwd": dir, "tool_input": map[string]any{"path": filepath.Join(dir, "notes.txt")}})
+	if out := runHook(t, string(b), "pre-tool", "--host", "opencode"); strings.TrimSpace(out) != "" {
+		t.Fatalf("a text read must pass through: %q", out)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "artifacts", "images"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	own := bigPNG(t, filepath.Join(root, "artifacts", "images"), "x.png", 1920, 1080)
+	b, _ = json.Marshal(map[string]any{"tool_name": "read", "cwd": dir, "tool_input": map[string]any{"path": own}})
+	if out := runHook(t, string(b), "pre-tool", "--host", "opencode"); strings.TrimSpace(out) != "" {
+		t.Fatalf("a read of one of our copies must pass through: %q", out)
+	}
+}

@@ -151,8 +151,8 @@ func cardCapableTool(name string) bool {
 // hookHost names the host a hook call came from: devin when the hook is the
 // flagged Devin entry or Devin runs the Claude one, karya, else claude.
 func hookHost(f *flags, transcript string) string {
-	if f.strs["host"] == "karya" {
-		return "karya"
+	if h := f.strs["host"]; h == "karya" || h == "opencode" {
+		return h
 	}
 	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
 		return "devin"
