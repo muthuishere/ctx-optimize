@@ -10,6 +10,17 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-06
+
+Highlights:
+- `ctx-optimize run -- <cmd>`: run a build or test command and see only the failures and the exit status, with the full output kept (#54).
+- OCR cards for images (opt-in, `config input-compress image-mode ocr`): the agent gets the image's text first and picks a smaller or full copy only when it needs the pixels. Uses the OS's own OCR on macOS, Windows and WSL; your own command (e.g. tesseract) elsewhere.
+- `delegate claude on`: route Claude Code's subagents to a cheaper model, with four ready-made workers.
+- Optional shunt gate (`shunt-mode route`, off by default): a whole read of a very large file is routed to the cheap read-only worker once.
+- Code Mode `findCards` works in multi-module repos, and `query --json` / `card --json` print pure JSON (#53).
+
+Everything is off by default or only acts when typed: nothing changes for an existing install until you switch it on.
+
 ### shunt gate: optional PreToolUse gates for large reads (ADR 2026-12-06-shunt-gate)
 - New, OFF by default, Claude Code only: `ctx-optimize config input-compress shunt-mode route` installs one PreToolUse hook (`ctx-optimize hook shunt`, matcher `Read|Bash`). A whole `Read`, or a `cat`/`less`/`more`/`head -n BIG`/`tail -n BIG` dump, of a file over `shunt-lines` (350) lines or `shunt-bytes` (65536) bytes is denied once, with a reason that routes the lead to the cheap read-only `ctx-scout` subagent that `delegate claude on` installs. Modelled on Spotify's `shunt` plugin (read from its source); fixes what it gets wrong: `head -5 big` is not blocked, a minified one-liner is caught by bytes, a subagent's own reads are never blocked, and there is a fallback when no worker is installed.
 - Targeted reads pass untouched: any `offset`/`limit`/`pages`, small files, images/PDF/notebooks, `sed -n`, `grep`, `head`/`tail` with a small count, and any command with a pipe, redirect, chain, quote, glob or substitution. Safe fallback: mode off, an unreadable config, a non-Claude host (Devin and Karya unchanged), no `ctx-scout` installed, an `agent_id` on the input, an empty session id or a failure to remember the denial all let the original call run. The second whole read of the same file in a session is allowed.
