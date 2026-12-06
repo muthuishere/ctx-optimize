@@ -68,7 +68,7 @@ A repo's `.ctxoptimize/config.json` can declare `remote.pull`, adapter scripts a
 - `PUT /api/scope` (review fix 8) edits the file's own JSON object for the one key, so unknown keys and other settings survive; a value equal to what the file already says (JSON `true` counts as on) is a no-op: no write, no audit row.
 - Modules (review fix 2): `up`, `add` and the `trust` verb share one directory list (`trustDirs`): the root, a `module_of` child's own dir, and every module base (inside one module, only that module). `up --trust` and `trust` therefore approve module adapters; before, only `add --trust` did. The tests run with no global bypass (`trustAll(t, true)` is a per-test opt-in).
 - The SessionStart hint still says `ctx-optimize up` (it now safely skips untrusted commands) and, when untrusted commands exist, says so and names `ctx-optimize trust`. A hook never runs a repo command.
-- Backwards compatibility: this is the one deliberate behaviour change for existing repos with pull/adapters/sources: one approval per repo. CI sets `--trust` on its `up`. A repo with none of the three declared is unaffected.
+- Backwards compatibility: this is the deliberate behaviour change for existing repos with pull/adapters/sources: one approval per repo (the other two are listed under Migration: project-set risky keys, and nested linked worktrees). CI sets `--trust` on its `up`. A repo with none of the three declared is unaffected.
 
 ### 11. Dashboard: scope selector, effective value and source
 `GET /api/scope?path=<dir>` returns, per switch, `{key, global, project, effective, source, why, default, class}` for the project resolved from `path` (omitted = global only). `PUT /api/scope` (loopback + token + audited, like every mutation) sets `on|off|unset` for one key in ONE scope; a project write uses `projroot`, never touches the global file. The Settings screen gets a Global/Project selector (project path field) and shows the effective value with its source. The P0 compression form is unchanged.
@@ -85,6 +85,10 @@ Listings already do. A single-key read keeps its bare stdout (`on`/`off`/the val
 - Compression stays dark by default; nothing here changes a default.
 
 ## Migration
+**Compatibility notes (deliberate behaviour changes):**
+1. Repos declaring `remote.pull`, adapters or sources: one `ctx-optimize trust` (or `--trust` on `up`/`add`/`adapters run`) per repo, and again after the commands or the files they depend on change.
+2. A project that sets output delegation, audit or shunt `on` needs the repo to be trusted for it to count (decision 2, trust rule); previously a project `on` over an unset global applied at once.
+3. **A nested linked worktree no longer inherits the parent's config.** The project-root walk stops at the top of a linked worktree (`projroot.Find`, `gitwt.IsLinkedTop`), so a worktree that lives inside its main checkout (for example `<repo>/.klark/...`) now reads and writes its own `.ctxoptimize/config.json`, not the parent's, for switches, compression tuning and the `--project` write target. Before, the old per-feature walks climbed out of it and the worktree silently shared the parent's switches. A worktree is a git checkout, so it carries its own committed `.ctxoptimize/config.json`; one without a config now falls back to the global scope only.
 No config rewrite. A config written by the P0 dashboard shape is repaired by the loader (2d42dab). Existing `shunt_mode: route` repo configs (and project audit/output-delegation `on`) now need one `ctx-optimize trust` for that repo (review fix 4); they keep losing to a global explicit off. Repos with pull/adapters/sources need one `ctx-optimize trust` (or `up --trust`).
 
 ## Test plan
