@@ -14,7 +14,10 @@ import (
 
 // Runs the REAL embedded OpenCode plugin under node against the REAL ctx-optimize
 // binary, with a fake ctx that records ctx.tool.hook registrations and fake
-// execute.after events shaped like OpenCode v2's (packages/core/src/tool.ts).
+// execute.after events shaped like what the OpenCode 2.3.0 BINARY really sends (captured on a real
+// host, 2026-12-06): tool, sessionID, agent, messageID, id, input, status, result. There is NO info and
+// NO codemode field (the newer source adds both), so MCP is found through ctx.tool.list() and Code Mode
+// inner calls through the in-flight "execute" call.
 // It proves the wiring (what the plugin sends, what it applies, fail-open)
 // without OpenCode; the real host is e2e/opencode/run.sh. Skips without node or go.
 
@@ -58,36 +61,63 @@ const ocScript = `
 const cfg = JSON.parse(await (await import("node:fs/promises")).readFile(process.argv[2], "utf8"));
 const plugin = (await import(cfg.plugin)).default;
 const hooks = [];
-await plugin.setup({ location: { directory: cfg.cwd }, tool: { hook: async (name, cb) => { hooks.push([name, cb]); return { dispose() {} }; } } });
+const registry = [
+  { name: "mid_text", id: "e2ebig_mid_text", options: { namespace: "e2ebig", codemode: true } },
+  { name: "getIssue", id: "DocStore_getIssue", options: { namespace: "DocStore", codemode: false } },
+  { name: "read_mcp_resource", id: "opencode_read_mcp_resource", options: { namespace: "opencode", codemode: true } },
+  { name: "session_rename", id: "opencode_session_rename", options: { namespace: "opencode", codemode: true } },
+  { name: "shell", id: "shell", options: {} },
+];
+let listCalls = 0;
+const list = async () => { listCalls++; if (cfg.listMode === "throws") throw new Error("no list"); return registry; };
+await plugin.setup({ location: { directory: cfg.cwd }, tool: { list, hook: async (name, cb) => { hooks.push([name, cb]); return { dispose() {} }; } } });
 const after = hooks.find((h) => h[0] === "execute.after")[1];
+const before = hooks.find((h) => h[0] === "execute.before")[1];
 const out = { registered: hooks.map((h) => h[0]), id: plugin.id };
 const text = (s) => ({ type: "text", text: s });
 const shell = (body, exitCode, extra = {}) => ({
-  tool: "shell", status: "completed", codemode: false, sessionID: "ses_1", agent: "build", id: "call_1",
+  tool: "shell", status: "completed", sessionID: "ses_1", messageID: "msg_1", agent: "build", id: "call_1",
   input: { command: "go test ./..." },
   result: { output: { exitCode, output: body }, content: [text(body)], metadata: { status: "completed", ...extra } },
 });
+const base = (tool, extra) => ({ tool, status: "completed", sessionID: "ses_1", messageID: "msg_1", agent: "build", id: "call_x", input: {}, ...extra });
+const bigText = (tool, extra = {}) => base(tool, { result: { output: cfg.big, content: [text(cfg.big)] }, ...extra });
+const exec = (sid, mid, extra = {}) => base("execute", { sessionID: sid, messageID: mid, input: { code: "await tools.e2ebig.mid_text({})" }, ...extra });
 const cases = {
   shellBig: shell(cfg.big, 0),
   shellFailed: shell(cfg.big, 1),
-  shellSmall: shell("ok\\n", 0),
+  shellSmall: shell("ok\n", 0),
   shellRunning: { ...shell(cfg.big, null, { status: "running", shellID: "sh_1" }) },
-  shellCodemode: { ...shell(cfg.big, 0), codemode: true },
-  shellError: { tool: "shell", status: "error", codemode: false, sessionID: "ses_1", input: { command: "x" }, error: { message: "boom" } },
-  readText: { tool: "read", status: "completed", codemode: false, sessionID: "ses_1", input: { path: "/x/a.log" }, result: { content: [text(cfg.big)] } },
-  readImage: { tool: "read", status: "completed", codemode: false, sessionID: "ses_1", input: { path: cfg.imagePath },
-    result: { content: [text("image read successfully"), { type: "file", uri: "data:image/png;base64," + cfg.imageB64, mime: "image/png", name: cfg.imagePath }] } },
-  skillBig: { tool: "skill", status: "completed", codemode: false, sessionID: "ses_1", input: { name: "x" }, result: { content: [text(cfg.big)] } },
-  subagentBig: { tool: "subagent", status: "completed", codemode: false, sessionID: "ses_1", input: { agent: "a" }, result: { content: [text(cfg.big)] } },
-  unknownBig: { tool: "DocStore_getIssue", status: "completed", codemode: false, sessionID: "ses_1", input: {}, result: { content: [text(cfg.big)] } },
-  mcpBig: { tool: "DocStore_getIssue", info: { options: { namespace: "DocStore" } }, status: "completed", codemode: false, sessionID: "ses_1", input: {}, result: { content: [text(cfg.big)] } },
-  stringContent: { tool: "glob", status: "completed", codemode: false, sessionID: "ses_1", input: { pattern: "*" }, result: { content: cfg.big } },
+  shellError: base("shell", { status: "error", input: { command: "x" }, error: { message: "boom" } }),
+  readText: base("read", { input: { path: "/x/a.log" }, result: { content: [text(cfg.big)] } }),
+  readImage: base("read", { input: { path: cfg.imagePath },
+    result: { content: [text("image read successfully"), { type: "file", uri: "data:image/png;base64," + cfg.imageB64, mime: "image/png", name: cfg.imagePath }] } }),
+  skillBig: bigText("skill"),
+  subagentBig: bigText("subagent"),
+  stringContent: base("glob", { input: { pattern: "*" }, result: { content: cfg.big } }),
+  // MCP, with the REAL 2.3.0 event (no info, no codemode): found through ctx.tool.list()
+  mcpBig: bigText("DocStore_getIssue"),
+  mcpDirect: bigText("e2ebig_mid_text"),
+  mcpResource: bigText("opencode_read_mcp_resource"),
+  opencodeBuiltinBig: bigText("opencode_session_rename"),
+  unregisteredBig: bigText("Mystery_getIssue"),
+  // newer builds add info and codemode to the event: honoured when present
+  newInfoMcp: bigText("Mystery_getIssue", { info: { options: { namespace: "Mystery" } }, codemode: false }),
+  newCodemodeFlag: bigText("DocStore_getIssue", { info: { options: { namespace: "DocStore" } }, codemode: true }),
+  // Code Mode (the default route for MCP): a program's inner call fires the same hook while "execute" is in flight
+  codeInner: { pre: exec("ses_2", "msg_9"), ...bigText("e2ebig_mid_text", { sessionID: "ses_2", messageID: "msg_9" }) },
+  codeExecuteResult: exec("ses_2", "msg_9", { result: { output: { output: cfg.big, toolCalls: [], error: false }, content: [text(cfg.big)] } }),
+  afterCodeMode: bigText("e2ebig_mid_text", { sessionID: "ses_2", messageID: "msg_9" }),
+  codeErrorThenDirect: { pre: exec("ses_3", "msg_7"), ...exec("ses_3", "msg_7", { status: "error", error: { message: "boom" } }) },
+  afterCodeError: bigText("e2ebig_mid_text", { sessionID: "ses_3", messageID: "msg_7" }),
 };
 for (const [k, e] of Object.entries(cases)) {
-  const before = JSON.stringify(e.result ?? null);
+  if (e.pre) { await before(e.pre); delete e.pre; }
+  const snapshot = JSON.stringify(e.result ?? null);
   await after(e);
-  out[k] = { changed: JSON.stringify(e.result ?? null) !== before, result: e.result ?? null };
+  out[k] = { changed: JSON.stringify(e.result ?? null) !== snapshot, result: e.result ?? null };
 }
+out.listCalls = listCalls;
 console.log(JSON.stringify(out));
 `
 
@@ -115,7 +145,7 @@ func (r ocResult) parts(t *testing.T) []ocPart {
 	return ps
 }
 
-func runOpenCodePlugin(t *testing.T, bin string) map[string]json.RawMessage {
+func runOpenCodePlugin(t *testing.T, bin string, listMode ...string) map[string]json.RawMessage {
 	t.Helper()
 	dir := t.TempDir()
 	plugin := filepath.Join(dir, "plugin.mjs")
@@ -128,7 +158,11 @@ func runOpenCodePlugin(t *testing.T, bin string) map[string]json.RawMessage {
 	}
 	img := bigPNG(t, dir, "big.png", 1920, 1080)
 	raw, _ := os.ReadFile(img)
-	cfg, _ := json.Marshal(map[string]any{"plugin": "file://" + plugin, "cwd": dir, "big": manyLines(600),
+	lm := ""
+	if len(listMode) > 0 {
+		lm = listMode[0]
+	}
+	cfg, _ := json.Marshal(map[string]any{"plugin": "file://" + plugin, "cwd": dir, "big": manyLines(600), "listMode": lm,
 		"imagePath": img, "imageB64": base64.StdEncoding.EncodeToString(raw)})
 	cfgPath := filepath.Join(dir, "cfg.json")
 	script := filepath.Join(dir, "drive.mjs")
@@ -171,8 +205,8 @@ func TestOpenCodePluginAgainstTheRealBinary(t *testing.T) {
 	var reg []string
 	_ = json.Unmarshal(all["id"], &id)
 	_ = json.Unmarshal(all["registered"], &reg)
-	if id != "ctx-optimize" || len(reg) != 1 || reg[0] != "execute.after" {
-		t.Fatalf("plugin must register exactly execute.after under id ctx-optimize: %q %v", id, reg)
+	if id != "ctx-optimize" || len(reg) != 2 || reg[0] != "execute.before" || reg[1] != "execute.after" {
+		t.Fatalf("plugin must register execute.before (Code Mode tracking only) and execute.after under id ctx-optimize: %q %v", id, reg)
 	}
 	one := func(r ocResult) string {
 		ps := r.parts(t)
@@ -193,10 +227,15 @@ func TestOpenCodePluginAgainstTheRealBinary(t *testing.T) {
 	if r := ocCase(t, all, "readText"); !r.Changed {
 		t.Fatalf("a large text read must be compressed: %+v", r)
 	}
-	if r := ocCase(t, all, "mcpBig"); !r.Changed || !strings.Contains(one(r), "Original: ") {
-		t.Fatalf("a namespaced (MCP) tool must be compressed: %+v", r)
+	// MCP, on the REAL 2.3.0 event shape (no info, no codemode): found through ctx.tool.list()
+	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource", "newInfoMcp", "afterCodeMode", "afterCodeError"} {
+		if r := ocCase(t, all, k); !r.Changed || !strings.Contains(one(r), "Original: ") {
+			t.Fatalf("%s: an MCP result must be compressed: %+v", k, r)
+		}
 	}
-	for _, k := range []string{"shellSmall", "shellRunning", "shellCodemode", "shellError", "skillBig", "subagentBig", "unknownBig"} {
+	// not data tools, not registered, or a Code Mode program's own call: left exactly as OpenCode made them
+	for _, k := range []string{"shellSmall", "shellRunning", "shellError", "skillBig", "subagentBig", "opencodeBuiltinBig", "unregisteredBig",
+		"newCodemodeFlag", "codeInner", "codeExecuteResult", "codeErrorThenDirect"} {
 		if r := ocCase(t, all, k); r.Changed {
 			t.Fatalf("%s must be left exactly as OpenCode made it: %+v", k, r)
 		}
@@ -238,5 +277,22 @@ func TestOpenCodePluginFailsOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Without a working ctx.tool.list the plugin cannot tell MCP tools: they pass through, built-ins still compress.
+func TestOpenCodePluginWithoutAToolListLeavesMcpAlone(t *testing.T) {
+	bin := openCodeBinary(t)
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	seedAllOn(root)
+	all := runOpenCodePlugin(t, bin, "throws")
+	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource"} {
+		if r := ocCase(t, all, k); r.Changed {
+			t.Fatalf("%s: with no tool list an MCP result must be left alone: %+v", k, r)
+		}
+	}
+	if r := ocCase(t, all, "shellBig"); !r.Changed {
+		t.Fatal("built-ins do not need the list")
 	}
 }

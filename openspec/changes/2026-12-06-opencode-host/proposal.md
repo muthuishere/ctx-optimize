@@ -21,6 +21,7 @@ instead loads a module whose default export is `{ id, setup(ctx) }` and register
 | Question | v2 answer (evidence) |
 |---|---|
 | Events | `ctx.tool.hook`: `execute.before` {tool, sessionID, agent, messageID, id, input, codemode}; `execute.after` {…, input, status: completed (result) or error (error)}. Also session/shell/permission/aisdk/push hooks and a generic `ctx.event`. |
+| **Correction (2026-12-06, real binary)** | The v2.3.0 **binary** sends fewer fields than the source this table was read from: `execute.before` and `execute.after` carry only `tool, sessionID, agent, messageID, id, input` (+ `status, result` after); **no `info` (so no `options.namespace`) and no `codemode`**. Captured with a probe plugin on a real session. MCP is therefore recognised through `ctx.tool.list()` (items `{name, id, options:{namespace, codemode}}`, read lazily because MCP tools register after `setup`), and Code Mode inner calls through the in-flight `execute` call of the same `messageID`. Newer builds' `info`/`codemode` fields are honoured when present. In OpenCode's Code Mode (the default route for MCP tools) a program's inner call fires the same hook, and the program reads `output`, so inner calls are left alone. |
 | Rewrite tool **input** | Yes: `execute.before` event has a mutable `input`; the event object is what the runtime reads back (`tool.ts beforeExecute` returns the triggered event). It may also fail the call with a `Tool.Error`. |
 | Rewrite tool **output** | Yes: `execute.after` event has a mutable `result: {output?, content?, metadata?}`; the runtime then does `normalizeContent(afterEvent.result.content, afterEvent.result.output)` and that array is what the model sees. We replace `content` only and leave the structured `output`/`metadata` (stored for the UI). |
 | Replace an **image** | Yes: the read tool returns `content: [{type:"text"}, {type:"file", uri:"data:<mime>;base64,…", mime, name}]`. The after hook can swap that item. OpenCode runs its own `image.normalize` (resize/size limit) **after** our hook, so ours goes first. |
@@ -34,8 +35,7 @@ instead loads a module whose default export is `{ id, setup(ctx) }` and register
 **What OpenCode lacks (limitations to document):** no `PostToolUseFailure`-style replace for errors; no hook can see a
 tool result before OpenCode has produced it, so the shell output spill file and the model-facing truncation OpenCode
 applies itself are upstream of us; background shell results (`shellID`/`status:"running"`) are notices, not final output,
-and are left alone; the 1.x `tool.execute.*` object form and Code Mode (`codemode: true`) calls are not compressed (a Code
-Mode program consumes the structured output, so replacing text would not reach the model the way it does for a direct call).
+and are left alone; the 1.x `tool.execute.*` object form and Code Mode programs' inner calls are not compressed (see the correction row above: detected from the in-flight `execute` call, not from a flag the 2.3.0 binary does not send).
 
 ## 2. Decision
 
@@ -91,12 +91,12 @@ parameter, `shell` tool, `exit_code`/`status` fields), `internal/app/hook_pretoo
 - `task ci` green; existing Claude/Devin/Karya hook tests untouched and green; `task golden` not needed (no extract/query change).
 - Real host (klark `ctx-optimize0test` only; the 2026-12-06 evidence ran in the `ctx-optimize-test` stand-in): a real `opencode run` on a free local model; assertions from OpenCode's own DB:
   the shell tool part the model saw is the compressed text; the read part carries the shrunk image; `compress.ndjson` has
-  `host:"opencode"` rows. **Status: done 2026-12-06, 15 of 15 (evidence below).**
+  `host:"opencode"` rows. **Status: done 2026-12-06, 19 of 19 (evidence below).**
 
 ## 5. Evidence: real-host e2e (2026-12-06)
 
-`e2e/opencode/run.sh`, klark session `ctx-optimize-test` (stand-in while `ctx-optimize0test` was down; the runner defaults to `ctx-optimize0test`), OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
-no paid API), commit `4377ffe` plus the script changes of this commit. Result file: `e2e/results/opencode-2026-12-06-64445.md`. The guard
+`e2e/opencode/run.sh`, klark session `ctx-optimize0test` (the first 15 checks ran in the `ctx-optimize-test` stand-in), OpenCode v2.3.0, model `ollama/qwen3:30b-a3b-instruct-2507-q4_K_M` (local, free;
+no paid API), commit `6bd9a21` plus the plugin, test and script changes of the fix commit. Result file: `e2e/results/opencode-2026-12-06-18818.md` (19 of 19; re-run after the re-review finding that MCP was never detected on the real event shape). The guard
 confirmed the real `~/ctxoptimize` config, audit log and the Claude/Devin settings were unchanged.
 
 | check | observed |
@@ -108,6 +108,8 @@ confirmed the real `~/ctxoptimize` config, audit log and the Claude/Devin settin
 | OpenCode's own cap | OpenCode keeps only the last 2000 lines of a shell result (full text in its `shell/*.out`) **before** `execute.after`; the artifact therefore holds ~2000 lines, not 20,000. Documented in hooks.md |
 | image read | 1920x1080 PNG (877,779 bytes) became 1024x576 (463,080 bytes), one `image` row, reason `shrunk`; the original is not in the session DB |
 | artifact-path permission (review finding 3) | with no `external_directory` rule set, `opencode run` read `~/ctxoptimize/<repo>/artifacts/...` with its read tool (output contains the requested lines) and no permission record was created; `ctx-optimize read-lines` through the shell also worked. Interactive TUI prompts were not exercised, so the hint keeps `read-lines` as the first choice |
+| MCP, direct tool | zero-cost local stdio server (`e2e/compress/mcp_server.py`) as `e2edirect` with `codemode:false`: the event has no `info`/`codemode`; the plugin finds `e2edirect_mid_text` through `ctx.tool.list()`; one `tool:"mcp"` row, outcome compressed; OpenCode's stored result is the preview (the middle rows are absent) |
+| MCP, Code Mode | same server as `e2ecode` (default route): the model's program `tools.e2ecode.mid_text({})` fires the hook for its inner call; left alone (the only `mcp` row is the direct call) and the program printed `LINES=700`, i.e. it saw all the data |
 | failure: binary missing | `CTX_OPTIMIZE_BIN` pointing nowhere: run exit 0, the model got OpenCode's own result uncompressed, no metrics row |
 | failure: bad config | store `config.json` = `{not json`: run exit 0, result left uncompressed |
 | failure: tool error | `cat /nonexistent` and a read of a missing file: both errors reached the model unmodified, run exit 0 |

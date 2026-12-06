@@ -43,7 +43,10 @@ ctxo_pin_claude_dir "$H/.claude"
 PROV=""
 case "$MODEL" in ollama/*) # a local free model: declare the provider explicitly (the isolated config has no auto-discovery)
   PROV=$(printf ',"provider":{"ollama":{"npm":"@ai-sdk/openai-compatible","name":"Ollama","options":{"baseURL":"http://localhost:11434/v1"},"models":{"%s":{"name":"%s"}}}}' "${MODEL#ollama/}" "${MODEL#ollama/}");; esac
-printf '{"$schema":"https://opencode.ai/config.json","model":"%s","permission":{"edit":"allow","bash":"allow","webfetch":"allow"}%s}\n' "$MODEL" "$PROV" > "$C/opencode.json"
+# two stdio MCP servers (the zero-cost fixture of e2e/compress): e2edirect is offered as a direct tool (codemode false), e2ecode
+# takes OpenCode's default route for MCP tools, Code Mode (a program inside the execute tool)
+MCPJ=$(printf ',"mcp":{"e2edirect":{"type":"local","command":["python3","%s"],"enabled":true,"codemode":false},"e2ecode":{"type":"local","command":["python3","%s"],"enabled":true}}' "$REPO/e2e/compress/mcp_server.py" "$REPO/e2e/compress/mcp_server.py")
+printf '{"$schema":"https://opencode.ai/config.json","model":"%s","permission":{"edit":"allow","bash":"allow","webfetch":"allow"}%s%s}\n' "$MODEL" "$PROV" "$MCPJ" > "$C/opencode.json"
 ctxo_cell install
 OPENCODE_CONFIG_DIR="$C" ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress on >"$WORK/install.log" 2>&1
 OPENCODE_CONFIG_DIR="$C" ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress audit on >>"$WORK/install.log" 2>&1
@@ -135,23 +138,12 @@ if [ -n "$a" ]; then
     for i in $(seq 1 120); do sleep 5; [ -f "$WORK/oc2.exit" ] && break; done
     cp "$WORK/oc2.out" "$WORK/screen2.txt" 2>/dev/null
     k workspace close "${NP2%%:*}" >/dev/null 2>&1
-    python3 - "$DB" "$a" > "$WORK/db2.txt" 2>&1 <<'PY'
-import sqlite3, sys
-db, art = sys.argv[1:3]
-con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
-blob = "\n".join(str(r) for t, in con.execute("select name from sqlite_master where type='table'") for r in con.execute('select * from "%s"' % t))
-low = blob.lower()
-# read-lines through the shell: the row at line 10000 must be in the session's tool output
-print("SHELL_ROW_SEEN=%d" % (1 if "19700" in blob else 0))   # line 1700 of the artifact = 19700; only tool OUTPUT contains it
-# the read tool on the artifact: a row from line 15000 in the output, and whether a permission prompt/rejection is recorded for that path
-print("READ_ROW_SEEN=%d" % (1 if "19500" in blob else 0))   # line 1500 = 19500
-print("EXTERNAL_DIR_PERMISSION=%d" % (1 if ("external_directory" in low or "external directory" in low) else 0))
-PY
-    grep -q "SHELL_ROW_SEEN=1" "$WORK/db2.txt" && ok "read-lines through the shell reached the stored session (no read permission involved)" || no "read-lines via shell: row not found ($(tr '\n' ' ' < "$WORK/db2.txt" | head -c 200))"
-    if grep -q "EXTERNAL_DIR_PERMISSION=1" "$WORK/db2.txt"; then
-      no "reading the artifact path TRIGGERS OpenCode's external-directory permission: the preview hint must prefer 'ctx-optimize read-lines' (shell) over the read tool, see docs/hooks.md"
-    elif grep -q "READ_ROW_SEEN=1" "$WORK/db2.txt"; then ok "reading the artifact with the read tool did NOT trigger the external-directory permission"
-    else no "read tool on the artifact: neither the row nor a permission record was found; inspect $WORK/screen2.txt"; fi
+    # asserted on OpenCode's OWN stored tool parts (what the model was shown), not on a substring of the whole database:
+    # line 1700 of the artifact is 19700 and line 1500 is 19500; those numbers appear only in the output of the two calls
+    CK="python3 $HERE/check.py $DB"
+    if $CK --name shell --status completed --input-contains read-lines --text-contains 19700 --text-contains 19701 >/dev/null; then ok "read-lines through the shell: the stored call completed and returned lines 1700-1701 of the artifact"; else no "read-lines via shell: no completed shell part with the expected rows ($($CK --name shell --input-contains read-lines --dump | head -c 300))"; fi
+    if $CK --name read --status completed --input-contains "$a" --text-contains 19500 --text-contains 19501 >/dev/null; then ok "read tool on the artifact path: completed with lines 1500-1501, no external-directory block (stored part status completed)"
+    else no "read tool on the artifact: not completed with the expected rows (an external-directory permission would show here): $($CK --name read --input-contains "$a" --dump | head -c 400)"; fi
   else no "no pane for the artifact-read step"; fi
 else no "no artifact to read back"; fi
 # 3) Failure paths: the host must carry on, with OpenCode's own result, when the hook cannot help.
@@ -164,6 +156,28 @@ ocsession() { # label, extra --env flags, prompt -> $WORK/<label>.out/.exit (ope
   k workspace close "${np%%:*}" >/dev/null 2>&1
 }
 BIG="Run the shell command: seq 1 5000   Then reply only DONE."
+# MCP on the REAL event shape (OpenCode 2.3.0 sends no info/codemode): a direct MCP tool must be compressed; a Code Mode program's inner
+# MCP call must NOT be (the program reads the data), and the program must see all 700 lines.
+ctxo_cell mcp
+ocsession mcp "--env CTX_OPTIMIZE_STORE=$ST --env CTX_OPTIMIZE_BIN=$BIN --env PATH=$WORK/bin:$PATH" "Do these in order, no commentary. 1) Call the tool e2edirect_mid_text with no arguments. 2) Use the execute tool exactly once with this code and nothing else: const r = await tools.e2ecode.mid_text({}); console.log('LINES=' + r.split('\\n').length);   Then reply only DONE."
+python3 - "$S" > "$WORK/mcp-rows.txt" <<'PY'
+import json, os, sys
+d = i = 0
+for l in (open(sys.argv[1]) if os.path.exists(sys.argv[1]) else []):
+    e = json.loads(l)
+    if e.get("host") != "opencode" or e.get("kind") != "decision": continue
+    # the binary labels every MCP call tool=mcp; the direct call is one row, so any further mcp row is a Code Mode inner call
+    if e.get("tool") == "mcp":
+        i += 1
+        if e.get("outcome") == "compressed": d += 1
+print("DIRECT_COMPRESSED=%d" % d); print("MCP_ROWS=%d" % i)
+PY
+CK="python3 $HERE/check.py $DB"
+[ "$(cat "$WORK/mcp.exit" 2>/dev/null)" = 0 ] || no "mcp session: opencode did not finish ($(head -c 200 "$WORK/mcp.out" 2>/dev/null))"
+grep -q "DIRECT_COMPRESSED=[1-9]" "$WORK/mcp-rows.txt" && ok "MCP (direct tool e2edirect_mid_text): detected on the real event (no info/codemode fields) and compressed (host=opencode, tool=mcp row)" || no "MCP direct call: no compressed row ($(tr '\n' ' ' < "$WORK/mcp-rows.txt")); tools seen: $(grep -o '"tool":"[a-z0-9_]*"' "$S" | sort | uniq -c | tr '\n' ' ')"
+$CK --name e2edirect_mid_text --status completed --text-contains "Original: " --text-not-contains "MID-ROW-200" >/dev/null && ok "MCP: OpenCode's stored result for the direct call is the compressed preview" || no "MCP: stored direct result is not the preview ($($CK --name e2edirect_mid_text --dump | head -c 300))"
+grep -q "MCP_ROWS=1$" "$WORK/mcp-rows.txt" && ok "Code Mode: the program's inner MCP call was left alone (the only mcp row is the direct call)" || no "Code Mode: an inner call was compressed ($(tr '\n' ' ' < "$WORK/mcp-rows.txt"))"
+$CK --name execute --status completed --text-contains "LINES=700" >/dev/null && ok "Code Mode: the program saw all 700 lines of the MCP result" || no "Code Mode: program output missing LINES=700 ($($CK --name execute --dump | head -c 400))"
 ctxo_cell failure-missing-binary
 S0=$(grep -c . "$S"); 
 ocsession nobin "--env CTX_OPTIMIZE_STORE=$ST --env CTX_OPTIMIZE_BIN=$WORK/does-not-exist --env PATH=/usr/bin:/bin" "$BIG"

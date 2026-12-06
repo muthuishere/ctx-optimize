@@ -193,3 +193,27 @@ func TestOpenCodeV2OrUnknownRuntimeIsInstalled(t *testing.T) {
 		}
 	})
 }
+
+// A Homebrew 1.x ahead on PATH must not block the install when the installer's own v2 binary is present.
+func TestOpenCodeV2InDotOpencodeBeatsAShadowing1xOnPath(t *testing.T) {
+	d := openCodeDir(t)
+	fakeOpenCode(t, "1.18.30") // PATH = a dir holding only a 1.x opencode
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	v2 := filepath.Join(home, ".opencode", "bin")
+	if err := os.MkdirAll(v2, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(v2, "opencode"), []byte("#!/bin/sh\necho opencode v2.3.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if major, raw, ok := OpenCodeMajor(); !ok || major != 2 || !strings.Contains(raw, "2.3.0") {
+		t.Fatalf("the highest version must win: %d %q %v", major, raw, ok)
+	}
+	if _, changed, err := InstallOpenCodePlugin(); err != nil || !changed {
+		t.Fatalf("v2 is present: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "plugins", "ctx-optimize.js")); err != nil {
+		t.Fatal(err)
+	}
+}

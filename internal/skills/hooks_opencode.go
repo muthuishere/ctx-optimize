@@ -88,28 +88,52 @@ func OpenCodeBinary() string {
 
 var openCodeVersionRE = regexp.MustCompile(`v?(\d+)\.(\d+)\.(\d+)`)
 
-// OpenCodeMajor runs `opencode --version` (3 s cap) and returns its major version. ok is false when
-// there is no binary or the output has no version; the plugin is then installed (a config
+// openCodeCandidates lists every opencode executable: each PATH entry that has one, then the
+// installer's own ~/.opencode/bin (a Homebrew 1.x can shadow the v2 binary on PATH).
+func openCodeCandidates() []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if d != "" {
+			add(filepath.Join(d, "opencode"))
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		add(filepath.Join(home, ".opencode", "bin", "opencode"))
+	}
+	return out
+}
+
+// OpenCodeMajor runs `opencode --version` (3 s cap each) on every opencode found and returns the
+// HIGHEST major, so a 1.x that shadows a v2 binary on PATH does not block the install. ok is false
+// when there is no binary or no output has a version; the plugin is then installed (a config
 // directory alone is not evidence of a 1.x runtime). The decision is documented in
-// docs/hooks.md: this adapter supports the v2 plugin API only and REFUSES a 1.x runtime.
+// docs/hooks.md: this adapter supports the v2 plugin API only and REFUSES a 1.x-only machine.
 func OpenCodeMajor() (major int, raw string, ok bool) {
-	bin := OpenCodeBinary()
-	if bin == "" {
-		return 0, "", false
+	for _, bin := range openCodeCandidates() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		out, err := exec.CommandContext(ctx, bin, "--version").Output()
+		cancel()
+		if err != nil {
+			continue
+		}
+		r := strings.TrimSpace(string(out))
+		m := openCodeVersionRE.FindStringSubmatch(r)
+		if m == nil {
+			continue
+		}
+		n, _ := strconv.Atoi(m[1])
+		if !ok || n > major {
+			major, raw, ok = n, r, true
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "--version").Output()
-	if err != nil {
-		return 0, "", false
-	}
-	raw = strings.TrimSpace(string(out))
-	m := openCodeVersionRE.FindStringSubmatch(raw)
-	if m == nil {
-		return 0, raw, false
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n, raw, true
+	return major, raw, ok
 }
 
 // ErrOpenCodeV1 is returned when the installed OpenCode is a 1.x runtime.
