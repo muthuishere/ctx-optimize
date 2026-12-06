@@ -103,6 +103,14 @@ one_rep() { # arm rep
   (cd "$ws" && git init -q 2>/dev/null)
   ctxo_cell "$arm/$rep"
   sed "s#CTX_OPTIMIZE_STORE=$d/store #CTX_OPTIMIZE_STORE=$ST #g" "$d/claude-settings.json" > "$d/claude-settings-$rep.json"
+  # the agent_id probe: a PreToolUse hook on every tool that only logs whether agent_id / agent_type were on the input (ADR open check)
+  python3 -I - "$d/claude-settings-$rep.json" "$HERE/probe.py" "$ST/agentid.log" <<'PY'
+import json, sys
+p, probe, log = sys.argv[1:4]
+s = json.load(open(p))
+s.setdefault("hooks", {}).setdefault("PreToolUse", []).append({"matcher": "*", "hooks": [{"type": "command", "command": "python3 -I %s %s" % (probe, log), "timeout": 5}]})
+json.dump(s, open(p, "w"))
+PY
   local NP
   NP=$(k workspace create --cwd "$ws" --label "shunt-$arm" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { log "- $arm/rep$rep: no pane"; return; }
@@ -168,4 +176,12 @@ if "off" in best and "gate" in best:
     pct = lambda a, b: "n/a" if not a else "%+.1f%%" % (100.0 * (b - a) / a)
     print("\ngate vs off (best of reps): primary tokens %s, total cost %s, wall %s" % (pct(o["p"], g["p"]), pct(o["cost"], g["cost"]), pct(o["wall"], g["wall"])))
 PY
+# ---- the agent_id check (reviewer item 4): does Claude Code send agent_id to hooks for a ctx-scout subagent? ----
+{
+  echo; echo "## agent_id probe: tool calls seen by a PreToolUse hook, by whether agent_id was on the input"; echo
+  cat "$WORK"/arm-*/store-*/agentid.log 2>/dev/null | sort | uniq -c | sort -rn | sed 's/^ */- /'
+  n_sub=$(cat "$WORK"/arm-*/store-*/agentid.log 2>/dev/null | grep -c 'agent_id=yes')
+  if [ "$n_sub" -gt 0 ]; then echo; echo "agent_id WAS sent: $n_sub hook call(s) carried it (subagent tool calls). The gate's subagent pass-through is exercised."
+  else echo; echo "agent_id was NEVER sent in this run: either no subagent ran (check worker runs above) or Claude Code does not send it for this subagent kind. If a subagent ran and this is 0, the ADR must say the gate relies on deny-once alone."; fi
+} >> "$OUT"
 log ""; log "results: $OUT   work dir kept: $WORK"

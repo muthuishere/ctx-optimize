@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -139,14 +140,23 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 		st.reason = "no-worker" // nothing to route to: the original call runs
 	case p.SessionID == "":
 		st.reason = "no-session" // cannot remember a denial, so cannot promise the repeat escape
-	case shuntSeen(root, p.SessionID, big.path):
-		st.reason = "allowed-repeat"
 	default:
-		if !shuntRemember(root, p.SessionID, big.path) {
-			st.reason = "no-state" // a denial we cannot remember is a possible loop: allow
-			break
+		// ONE atomic check-and-remember over every file the call would dump: two parallel
+		// calls on the same file cannot both be the "first" read.
+		var paths []string
+		for _, c := range cands {
+			if !insideStoreRoot(root, c.path) {
+				paths = append(paths, c.path)
+			}
 		}
-		st.reason = "denied"
+		switch shuntClaim(root, p.SessionID, paths) {
+		case shuntFirst:
+			st.reason = "denied"
+		case shuntRepeat:
+			st.reason = "allowed-repeat"
+		default:
+			st.reason = "no-state" // a denial we cannot remember is a possible loop: allow
+		}
 	}
 	recordShunt(args, p.SessionID, p.Transcript, st)
 	if st.reason != "denied" {
@@ -275,12 +285,31 @@ func shuntCountLines(path string, limit int) (int, bool) {
 	return n, n > limit
 }
 
+// shuntQuotedMark stands in for the one quoted path while the line is tokenised. It holds a NUL,
+// which can never be in a real command line.
+const shuntQuotedMark = "\x00Q"
+
+// shuntQuotedRE: a command, then ONE double-quoted word (no $ backtick backslash or ! inside) or
+// one single-quoted word (anything but a quote), and nothing after it.
+var shuntQuotedRE = regexp.MustCompile("^([^'\"]+?)\\s+(?:\"([^\"$`\\\\!]*)\"|'([^']*)')$")
+
 // shuntBashCands is the Bash gate: ONE simple command that dumps files whole.
 // Anything with a pipe, redirect, chain, substitution, quote, glob or newline is
 // not parsed and passes (a conservative gate, never a clever one).
 func shuntBashCands(in map[string]any, cwd string, cfg shuntCfg) []shuntCand {
 	cmd, _ := in["command"].(string)
 	cmd = strings.TrimSpace(cmd)
+	// ONE plainly quoted path as the last word ('cat "big file.log"', cat 'a b.log') is accepted; nothing
+	// else about quotes is parsed. The quoted text is lifted out and swapped for a placeholder, the
+	// rest of the line must still pass the strict metacharacter check below.
+	quoted := ""
+	if m := shuntQuotedRE.FindStringSubmatch(cmd); m != nil {
+		quoted = m[2] + m[3]
+		if quoted == "" || strings.HasPrefix(quoted, "-") {
+			return nil
+		}
+		cmd = m[1] + " " + shuntQuotedMark
+	}
 	if cmd == "" || strings.ContainsAny(cmd, "|&;<>`$(){}\\\"'*?[]~\n\r") {
 		return nil
 	}
@@ -346,6 +375,11 @@ func shuntBashCands(in map[string]any, cwd string, cfg shuntCfg) []shuntCand {
 	}
 	if len(files) == 0 {
 		return nil
+	}
+	for i, fp := range files {
+		if fp == shuntQuotedMark {
+			files[i] = quoted
+		}
 	}
 	if headTail && count <= cfg.lines {
 		return nil // head -n 20 f, tail f, tail -n 100 f: a targeted read
@@ -448,36 +482,83 @@ func shuntStatePath(root, session string) string {
 	return filepath.Join(root, shuntStateDir, compressstats.SessionID(session)+".txt")
 }
 
-func shuntSeen(root, session, path string) bool {
-	data, err := os.ReadFile(shuntStatePath(root, session))
-	if err != nil {
-		return false
-	}
-	key := shuntKey(path)
-	for _, l := range strings.Fields(string(data)) {
-		if l == key {
-			return true
-		}
-	}
-	return false
-}
+type shuntClaimResult int
 
-func shuntRemember(root, session, path string) bool {
+const (
+	shuntNoState shuntClaimResult = iota // state unavailable (no store, unwritable, lock timeout): allow
+	shuntFirst                           // at least one file was not seen: deny, and every file is now remembered
+	shuntRepeat                          // every file was already denied in this session: allow
+)
+
+// shuntClaim is the atomic check-and-remember. Under a per-session O_EXCL lock
+// file (portable, no flock) it reads the session's hashes; if every path is
+// already there the call is a repeat, otherwise ALL the paths are appended
+// (a multi-file dump remembers every file, not just the largest) and the call
+// is the first. A lock that cannot be taken within about a second, or any I/O
+// failure, is shuntNoState: the original call runs.
+func shuntClaim(root, session string, paths []string) shuntClaimResult {
+	if len(paths) == 0 {
+		return shuntNoState
+	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return false
+		return shuntNoState
 	}
 	file := shuntStatePath(root, session)
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return false
+		return shuntNoState
+	}
+	unlock, ok := shuntLock(file + ".lock")
+	if !ok {
+		return shuntNoState
+	}
+	defer unlock()
+	seen := map[string]bool{}
+	if data, err := os.ReadFile(file); err == nil {
+		for _, l := range strings.Fields(string(data)) {
+			seen[l] = true
+		}
+	}
+	var fresh []string
+	for _, p := range paths {
+		if k := shuntKey(p); !seen[k] {
+			seen[k] = true
+			fresh = append(fresh, k)
+		}
+	}
+	if len(fresh) == 0 {
+		return shuntRepeat
 	}
 	shuntPrune(filepath.Dir(file), compress.DefaultKeepDays)
 	fh, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		return false
+		return shuntNoState
 	}
 	defer fh.Close()
-	_, err = fh.WriteString(shuntKey(path) + "\n")
-	return err == nil
+	if _, err := fh.WriteString(strings.Join(fresh, "\n") + "\n"); err != nil {
+		return shuntNoState
+	}
+	return shuntFirst
+}
+
+// shuntLock takes an exclusive lock by creating a file with O_EXCL. A lock
+// older than a few seconds is a dead holder's and is removed.
+func shuntLock(path string) (func(), bool) {
+	for i := 0; i < 200; i++ {
+		fh, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			fh.Close()
+			return func() { _ = os.Remove(path) }, true
+		}
+		if !os.IsExist(err) {
+			return nil, false
+		}
+		if info, serr := os.Stat(path); serr == nil && time.Since(info.ModTime()) > 5*time.Second {
+			_ = os.Remove(path)
+			continue
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return nil, false
 }
 
 func shuntPrune(dir string, keepDays int) {

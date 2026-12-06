@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/delegatehost"
 )
@@ -151,6 +153,7 @@ func TestShuntBashGateTable(t *testing.T) {
 	e := newShuntEnv(t)
 	big := e.file(t, "big.log", 2000)
 	e.file(t, "tiny.txt", 3)
+	e.file(t, "spaced name.log", 2000)
 	deny := []string{
 		"cat " + big,
 		"cat -n " + big,
@@ -162,6 +165,11 @@ func TestShuntBashGateTable(t *testing.T) {
 		"tail -n +10 " + big, // from line 10 to the end is a dump
 		"tail -n 5000 " + big,
 		"cat tiny.txt big.log", // one big file among several
+		"cat \"big.log\"",      // one plainly quoted path (no shell parsing beyond that)
+		"cat 'big.log'",
+		"cat -n \"big.log\"",
+		"head -n 4000 'big.log'",
+		"cat \"spaced name.log\"",
 	}
 	for i, c := range deny {
 		// every deny is the FIRST whole read of that file: use a fresh session each time
@@ -195,7 +203,14 @@ func TestShuntBashGateTable(t *testing.T) {
 		"cat *.log",
 		"cat $(echo " + big + ")",
 		"cat " + big + "; true",
-		"cat \"" + big + "\"",
+		"cat \"$HOME/big.log\"",    // an expansion inside quotes
+		"cat \"" + big + "\" | wc", // quoted AND piped
+		"cat \"" + big + "\" > /dev/null",
+		"cat \"a\" \"b\"", // two quoted words: not parsed
+		"cat \"big.log\" 'big.log'",
+		"cat \"\"",
+		"cat '-n'",
+		"echo hi; cat \"" + big + "\"",
 		"cat -",
 		"",
 	}
@@ -606,4 +621,96 @@ func chdir(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chdir(old) })
+}
+
+// Every file a multi-file dump names is remembered, not only the largest.
+func TestShuntMultiFileDumpRemembersEveryFile(t *testing.T) {
+	e := newShuntEnv(t)
+	a := e.file(t, "a.log", 400)
+	b := e.file(t, "b.log", 900) // the largest
+	c := e.file(t, "c.log", 500)
+	sess := map[string]any{"session_id": "multi"}
+	wantDeny(t, e.call(t, "Bash", map[string]any{"command": "cat a.log b.log"}, sess))
+	wantPass(t, "whole read of the smaller file named in the same dump", e.call(t, "Read", map[string]any{"file_path": a}, sess))
+	wantPass(t, "whole read of the largest", e.call(t, "Read", map[string]any{"file_path": b}, sess))
+	wantPass(t, "the same dump again", e.call(t, "Bash", map[string]any{"command": "cat a.log b.log"}, sess))
+	// one unseen file in the mix is a first read again
+	wantDeny(t, e.call(t, "Bash", map[string]any{"command": "cat a.log c.log"}, sess))
+	wantPass(t, "c now remembered", e.call(t, "Read", map[string]any{"file_path": c}, sess))
+}
+
+// Parallel tool calls on the same big file: exactly one is the first read.
+func TestShuntClaimIsAtomicUnderParallelCalls(t *testing.T) {
+	root := t.TempDir()
+	const n = 40
+	res := make(chan shuntClaimResult, n)
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		go func() {
+			<-start
+			res <- shuntClaim(root, "par", []string{"/x/big.go", "/x/other.go"})
+		}()
+	}
+	close(start)
+	counts := map[shuntClaimResult]int{}
+	for i := 0; i < n; i++ {
+		counts[<-res]++
+	}
+	if counts[shuntFirst] != 1 || counts[shuntRepeat] != n-1 || counts[shuntNoState] != 0 {
+		t.Fatalf("want 1 first and %d repeats, got first=%d repeat=%d nostate=%d", n-1, counts[shuntFirst], counts[shuntRepeat], counts[shuntNoState])
+	}
+	// the lock is released, and the state holds one line per file (no duplicates from the race)
+	if _, err := os.Stat(shuntStatePath(root, "par") + ".lock"); err == nil {
+		t.Error("lock file left behind")
+	}
+	b, _ := os.ReadFile(shuntStatePath(root, "par"))
+	if got := len(strings.Fields(string(b))); got != 2 {
+		t.Errorf("state lines: %d (%q)", got, b)
+	}
+	// two different files raced together: each is its own first
+	var first int32
+	done := make(chan struct{})
+	for _, p := range []string{"/y/a.go", "/y/b.go"} {
+		go func(p string) {
+			if shuntClaim(root, "par2", []string{p}) == shuntFirst {
+				atomic.AddInt32(&first, 1)
+			}
+			done <- struct{}{}
+		}(p)
+	}
+	<-done
+	<-done
+	if first != 2 {
+		t.Errorf("two different files are each a first read, got %d", first)
+	}
+}
+
+// The real thing: the hook entry point from parallel goroutines is covered above by the claim;
+// here the lock edge cases.
+func TestShuntLockStaleAndUnavailable(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "shunt"), 0o700)
+	lock := shuntStatePath(root, "stale") + ".lock"
+	os.WriteFile(lock, nil, 0o600)
+	old := time.Now().Add(-time.Minute)
+	os.Chtimes(lock, old, old)
+	if r := shuntClaim(root, "stale", []string{"/p"}); r != shuntFirst {
+		t.Errorf("a dead holder's lock must be taken over, got %v", r)
+	}
+	if shuntClaim(filepath.Join(root, "missing"), "s", []string{"/p"}) != shuntNoState {
+		t.Error("no store: no state")
+	}
+	if shuntClaim(root, "s", nil) != shuntNoState {
+		t.Error("no paths: no state")
+	}
+	// a fresh lock held by someone else for longer than we wait: allow, never block
+	held := shuntStatePath(root, "held") + ".lock"
+	os.WriteFile(held, nil, 0o600)
+	start := time.Now()
+	if r := shuntClaim(root, "held", []string{"/p"}); r != shuntNoState {
+		t.Errorf("a held lock must end as no-state, got %v", r)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Errorf("waited %v for a lock", time.Since(start))
+	}
 }
