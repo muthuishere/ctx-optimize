@@ -115,7 +115,7 @@ var verbFlags = map[string][]string{
 	"status":       {"ndjson"},
 	"update":       append([]string{"check", "hooks", "skills"}, agentTargets...),
 	"hook-context": {"format"},
-	"adapters":     {"force", "all"},
+	"adapters":     {"force", "all", "trust"},
 	"__autosync":   {"dir", "lock"},
 }
 

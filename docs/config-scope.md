@@ -61,7 +61,7 @@ A repo's `.ctxoptimize/config.json` can declare `remote.pull`, adapter scripts (
 
 ```
 ctx-optimize up                 # untrusted: prints what was skipped; the code/markdown graph still builds
-ctx-optimize trust              # review + approve (also: up --trust)
+ctx-optimize trust              # review + approve (also: up --trust, adapters run --trust)
 ctx-optimize trust --status     # trusted | untrusted | untrusted (changed since you approved)
 ctx-optimize trust --revoke
 ```

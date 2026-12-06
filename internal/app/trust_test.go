@@ -118,6 +118,32 @@ func TestUpSkipsUntrustedPullAndAdaptersButStillBuildsTheGraph(t *testing.T) {
 	}
 }
 
+// adapters run executes the same repo scripts as up, so it needs the same approval.
+func TestAdaptersRunIsGatedLikeUp(t *testing.T) {
+	repo, marker := trustFixture(t)
+	_, errOut := runCLI(t, 1, "adapters", "run", "--path", repo)
+	if exists(marker+".adapter") || !strings.Contains(errOut, "untrusted") || !strings.Contains(errOut, "ask the user to run: ctx-optimize trust") {
+		t.Fatalf("must refuse and say how to approve:\n%s", errOut)
+	}
+	runCLI(t, 0, "adapters", "run", "--path", repo, "--trust")
+	if !exists(marker + ".adapter") {
+		t.Fatal("adapters run --trust must approve and run")
+	}
+	os.Remove(marker + ".adapter")
+	runCLI(t, 0, "adapters", "run", "--path", repo)
+	if !exists(marker + ".adapter") {
+		t.Fatal("an approved repo's adapters run without a flag")
+	}
+	// A changed script is untrusted again.
+	os.Remove(marker + ".adapter")
+	script := filepath.Join(repo, ".ctxoptimize", "adapters", "m.sh")
+	os.WriteFile(script, []byte("touch '"+marker+".adapter'\n# edited\necho '"+trustBatch+"'\n"), 0o755)
+	runCLI(t, 1, "adapters", "run", "--path", repo)
+	if exists(marker + ".adapter") {
+		t.Fatal("an edited adapter ran on an old approval")
+	}
+}
+
 func TestTrustFlagApprovesAndRuns(t *testing.T) {
 	repo, marker := trustFixture(t)
 	runCLI(t, 0, "up", "--path", repo, "--trust")

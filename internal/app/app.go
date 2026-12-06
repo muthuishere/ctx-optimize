@@ -1297,6 +1297,13 @@ func cmdAdapters(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		// Same gate as up/add: a repo's adapter scripts run only for an approved repo.
+		if len(adapters) > 0 {
+			trustGate(f, storeRoot, []string{base}, stdout)
+			if !dirTrusted(storeRoot, base) {
+				return fmt.Errorf("adapters not run (untrusted repo commands in %s) — %s", base, untrustedHint)
+			}
+		}
 		s, err := store.Open(storeRoot, sc.storeKey)
 		if err != nil {
 			return err
