@@ -127,6 +127,36 @@ func TestScopePutRejectsBadInputAndNeedsTheToken(t *testing.T) {
 	}
 }
 
+// Editing one key keeps the file's key order and a literal & (no re-sort, no \u0026).
+func TestScopePutKeepsKeyOrderAndDoesNotEscapeHTML(t *testing.T) {
+	srv, root := testServer(t)
+	tok := token(t, srv)
+	cfg := filepath.Join(root, "config.json")
+	os.WriteFile(cfg, []byte("{\n  \"name\": \"a&b <c>\",\n  \"zeta\": 1,\n  \"compress\": {\"shunt_lines\": 9, \"alpha\": \"x&y\"},\n  \"input_compression\": \"off\"\n}\n"), 0o644)
+	for _, kv := range [][2]string{{"image_compression", "on"}, {"shunt", "on"}} {
+		resp, out := send(t, "PUT", srv.URL+"/api/scope", tok, mustJSON(t, scopePutBody{Scope: "global", Key: kv[0], Value: kv[1]}))
+		if resp.StatusCode != 200 {
+			t.Fatalf("%d %s", resp.StatusCode, out)
+		}
+	}
+	got, _ := os.ReadFile(cfg)
+	s := string(got)
+	if strings.Contains(s, "\\u00") {
+		t.Fatalf("HTML-escaped on write:\n%s", s)
+	}
+	idx := func(sub string) int { return strings.Index(s, sub) }
+	if !(idx("\"name\"") < idx("\"zeta\"") && idx("\"zeta\"") < idx("\"compress\"") && idx("\"compress\"") < idx("\"input_compression\"") && idx("\"input_compression\"") < idx("\"image_compression\"")) {
+		t.Fatalf("key order changed:\n%s", s)
+	}
+	if !strings.Contains(s, "a&b <c>") || !strings.Contains(s, "x&y") || !strings.Contains(s, `"shunt_mode": "route"`) {
+		t.Fatalf("values lost:\n%s", s)
+	}
+	var m map[string]any
+	if json.Unmarshal(got, &m) != nil {
+		t.Fatalf("not valid JSON:\n%s", s)
+	}
+}
+
 func auditRows(t *testing.T, root string) int {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, "audit.ndjson"))

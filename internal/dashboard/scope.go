@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -109,63 +110,159 @@ func storedWord(v any) string {
 	return ""
 }
 
-// setSwitchRaw sets one switch key in one config file by editing the file's own JSON object,
-// so every key the typed config does not know (and every other setting) survives. Shunt is
-// stored as compress.shunt_mode. It reports whether anything changed: a value equal to what the
-// file already says (JSON true counts as on) writes nothing.
-func setSwitchRaw(file, key, v string) (bool, error) {
-	raw := map[string]any{}
-	mode := os.FileMode(0o644)
-	if data, err := os.ReadFile(file); err == nil {
-		if err := json.Unmarshal(data, &raw); err != nil {
-			return false, fmt.Errorf("malformed %s: %v", file, err)
+// ordObj is a JSON object that keeps its keys in file order and each value's bytes untouched,
+// so editing one key leaves a committed config's layout and escapes (a literal &) as they were.
+type ordObj struct {
+	keys []string
+	vals map[string]json.RawMessage
+}
+
+func parseOrd(data []byte) (*ordObj, error) {
+	o := &ordObj{vals: map[string]json.RawMessage{}}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return o, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, fmt.Errorf("not a JSON object")
+	}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return nil, err
 		}
+		k, _ := kt.(string)
+		var rm json.RawMessage
+		if err := dec.Decode(&rm); err != nil {
+			return nil, err
+		}
+		o.set(k, rm)
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return nil, err
+	}
+	return o, nil
+}
+
+func (o *ordObj) set(k string, v json.RawMessage) {
+	if _, ok := o.vals[k]; !ok {
+		o.keys = append(o.keys, k)
+	}
+	o.vals[k] = v
+}
+
+func (o *ordObj) del(k string) {
+	if _, ok := o.vals[k]; !ok {
+		return
+	}
+	delete(o.vals, k)
+	for i, x := range o.keys {
+		if x == k {
+			o.keys = append(o.keys[:i], o.keys[i+1:]...)
+			break
+		}
+	}
+}
+
+// quote encodes a string without HTML escaping (& < > stay literal).
+func quote(s string) json.RawMessage {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n"))
+}
+
+func (o *ordObj) compact() json.RawMessage {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range o.keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.Write(quote(k))
+		b.WriteByte(':')
+		b.Write(o.vals[k])
+	}
+	b.WriteByte('}')
+	return b.Bytes()
+}
+
+// setSwitchRaw sets one switch key in one config file by editing the file's own JSON object,
+// so every key the typed config does not know (and every other setting, in its original order
+// and spelling) survives. Shunt is stored as compress.shunt_mode. It reports whether anything
+// changed: a value equal to what the file already says (JSON true counts as on) writes nothing.
+func setSwitchRaw(file, key, v string) (bool, error) {
+	mode := os.FileMode(0o644)
+	var data []byte
+	if d, err := os.ReadFile(file); err == nil {
+		data = d
 		if st, serr := os.Stat(file); serr == nil {
 			mode = st.Mode().Perm()
 		}
 	}
-	comp, _ := raw["compress"].(map[string]any)
+	raw, err := parseOrd(data)
+	if err != nil {
+		return false, fmt.Errorf("malformed %s: %v", file, err)
+	}
+	var comp *ordObj
+	if rc, ok := raw.vals["compress"]; ok {
+		if c, cerr := parseOrd(rc); cerr == nil {
+			comp = c
+		}
+	}
 	var cur string
 	if key == switches.Shunt {
-		switch m, _ := comp["shunt_mode"].(string); strings.ToLower(strings.TrimSpace(m)) {
-		case "route":
-			cur = "on"
-		case "off":
-			cur = "off"
+		if comp != nil {
+			var m string
+			_ = json.Unmarshal(comp.vals["shunt_mode"], &m)
+			switch strings.ToLower(strings.TrimSpace(m)) {
+			case "route":
+				cur = "on"
+			case "off":
+				cur = "off"
+			}
 		}
 	} else {
-		cur = storedWord(raw[key])
+		var anyV any
+		_ = json.Unmarshal(raw.vals[key], &anyV)
+		cur = storedWord(anyV)
 	}
 	if cur == v {
 		return false, nil
 	}
 	if key == switches.Shunt {
 		if v == "" {
-			delete(comp, "shunt_mode")
-			if len(comp) == 0 {
-				delete(raw, "compress")
+			if comp != nil {
+				comp.del("shunt_mode")
+				if len(comp.keys) == 0 {
+					raw.del("compress")
+				} else {
+					raw.set("compress", comp.compact())
+				}
 			}
 		} else {
 			if comp == nil {
-				comp = map[string]any{}
+				comp = &ordObj{vals: map[string]json.RawMessage{}}
 			}
-			comp["shunt_mode"] = shuntWordOf(v)
-			raw["compress"] = comp
+			comp.set("shunt_mode", quote(shuntWordOf(v)))
+			raw.set("compress", comp.compact())
 		}
 	} else if v == "" {
-		delete(raw, key)
+		raw.del(key)
 	} else {
-		raw[key] = v
+		raw.set(key, quote(v))
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return false, err
 	}
-	out, err := json.MarshalIndent(raw, "", "  ")
-	if err != nil {
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw.compact(), "", "  "); err != nil {
 		return false, err
 	}
+	out.WriteByte('\n')
 	tmp := file + ".tmp.ctxopt"
-	if err := os.WriteFile(tmp, append(out, '\n'), mode); err != nil {
+	if err := os.WriteFile(tmp, out.Bytes(), mode); err != nil {
 		return false, err
 	}
 	return true, os.Rename(tmp, file)
