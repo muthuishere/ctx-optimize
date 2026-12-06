@@ -163,12 +163,16 @@ func DefaultRegistry() (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewRegistry(claude, devin), nil
+	copilot, err := NewCopilotAdapter()
+	if err != nil {
+		return nil, err
+	}
+	return NewRegistry(claude, devin, copilot), nil
 }
 
 // IsKnownHost reports whether name is a registered host adapter.
 func IsKnownHost(name string) bool {
-	return name == "claude" || name == "devin"
+	return name == "claude" || name == "devin" || name == "copilot"
 }
 
 func (r *Registry) Get(name string) (HostAdapter, error) {
