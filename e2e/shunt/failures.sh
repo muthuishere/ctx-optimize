@@ -8,10 +8,10 @@
 #   f-subagent  : the lead is TOLD to use the ctx-scout subagent for the whole read; the subagent's own whole Read of the big file must
 #                 not be blocked (hook input carries agent_id) and the probe records whether Claude Code really sends agent_id/agent_type
 #   f-toolerror : the prompt makes the model Read a file that does not exist before the real one                       -> the failed Read is not gated; the task still completes
-# Runs ONLY in the klark session ctx-optimize-test (export KLARK_SESSION=ctx-optimize-test; any other value is refused).
-# Usage: KLARK_SESSION=ctx-optimize-test bash e2e/shunt/failures.sh      (REPS=1 default)
+# Runs ONLY in the klark session ctx-optimize0test (export KLARK_SESSION=ctx-optimize0test; any other value is refused).
+# Usage: KLARK_SESSION=ctx-optimize0test bash e2e/shunt/failures.sh      (REPS=1 default)
 set -u
-[ "${KLARK_SESSION:-}" = ctx-optimize-test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize-test (real-host tests run only there)" >&2; exit 2; }
+[ "${KLARK_SESSION:-}" = ctx-optimize0test ] || { echo "refusing: export KLARK_SESSION=ctx-optimize0test (real-host tests run only there)" >&2; exit 2; }
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/guard.sh"
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-shunt.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
