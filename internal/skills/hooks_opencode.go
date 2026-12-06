@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -88,21 +89,26 @@ func OpenCodeBinary() string {
 
 var openCodeVersionRE = regexp.MustCompile(`v?(\d+)\.(\d+)\.(\d+)`)
 
-// openCodeCandidates lists every opencode executable: each PATH entry that has one, then the
-// installer's own ~/.opencode/bin (a Homebrew 1.x can shadow the v2 binary on PATH).
+// openCodeCandidates lists the opencode executables worth asking for a version: what exec.LookPath
+// resolves (it refuses a relative PATH entry, so a planted ./opencode is never run) and the installer's
+// own ~/.opencode/bin/opencode (a Homebrew 1.x can shadow the v2 binary on PATH). Only absolute paths.
 func openCodeCandidates() []string {
 	var out []string
-	seen := map[string]bool{}
 	add := func(p string) {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && !seen[p] {
-			seen[p] = true
+		if !filepath.IsAbs(p) {
+			return
+		}
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			for _, q := range out {
+				if q == p {
+					return
+				}
+			}
 			out = append(out, p)
 		}
 	}
-	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
-		if d != "" {
-			add(filepath.Join(d, "opencode"))
-		}
+	if p, err := exec.LookPath("opencode"); err == nil {
+		add(p)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		add(filepath.Join(home, ".opencode", "bin", "opencode"))
@@ -110,17 +116,23 @@ func openCodeCandidates() []string {
 	return out
 }
 
-// OpenCodeMajor runs `opencode --version` (3 s cap each) on every opencode found and returns the
-// HIGHEST major, so a 1.x that shadows a v2 binary on PATH does not block the install. ok is false
-// when there is no binary or no output has a version; the plugin is then installed (a config
-// directory alone is not evidence of a 1.x runtime). The decision is documented in
+// openCodeVersionTimeout caps one `opencode --version` probe, including a background child that holds its stdout.
+const openCodeVersionTimeout = 3 * time.Second
+
+// OpenCodeMajor runs `opencode --version` (3 s cap each, whole process group killed on timeout) on each
+// candidate and returns the HIGHEST major, so a 1.x that shadows a v2 binary on PATH does not block the
+// install. ok is false when there is no binary or no output has a version; the plugin is then
+// installed (a config directory alone is not evidence of a 1.x runtime). The decision is documented in
 // docs/hooks.md: this adapter supports the v2 plugin API only and REFUSES a 1.x-only machine.
 func OpenCodeMajor() (major int, raw string, ok bool) {
 	for _, bin := range openCodeCandidates() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		out, err := exec.CommandContext(ctx, bin, "--version").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), openCodeVersionTimeout)
+		cmd := exec.CommandContext(ctx, bin, "--version")
+		ownProcessGroup(cmd)
+		out, err := cmd.Output()
+		timedOut := ctx.Err() != nil
 		cancel()
-		if err != nil {
+		if err != nil && !timedOut && !errors.Is(err, exec.ErrWaitDelay) { // a failing binary says nothing; a timeout or a lingering child still leaves the version it printed first
 			continue
 		}
 		r := strings.TrimSpace(string(out))

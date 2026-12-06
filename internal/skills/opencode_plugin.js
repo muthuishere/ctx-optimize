@@ -66,50 +66,94 @@ const partsOf = (content) =>
 const BUILTIN = new Set(["shell", "read", "glob", "grep", "webfetch"]);
 // MCP detection uses what the OpenCode 2.3.0 binary actually sends. Its execute.after event carries ONLY
 // tool, sessionID, agent, messageID, id, input, status, result (no info, no codemode; newer builds add both).
-// An MCP tool's name is "<server>_<tool>" and ctx.tool.list() returns every registered tool with its
-// options.namespace, but MCP tools register AFTER setup(), so the list is read lazily at call time.
-// The "opencode" namespace is OpenCode's own built-ins (session, worktree...), except its two MCP-resource tools.
+// An MCP tool's name is "<server>_<tool>" and its registry namespace is the server name with every character
+// outside [A-Za-z0-9_-] replaced by "_". OpenCode registers OTHER namespaces too (browser, console, third-party
+// plugin tools), so a namespace alone proves nothing: a tool is MCP only when its namespace is one of the
+// CONFIGURED MCP servers, from ctx.mcp.list() ({data:[{name,status}]}), and its namespace comes from
+// ctx.tool.list() ({id,options:{namespace}}). Both fill in after setup() (servers connect later), so they are
+// read lazily at call time, one shared in-flight read at a time, at most once a second for names still unknown.
+// Anything unproven is left alone. The two built-in MCP-resource tools are MCP data too.
 const MCP_RESOURCE_TOOLS = new Set(["opencode_list_mcp_resources", "opencode_read_mcp_resource"]);
-const dataNamespace = (ns, id) => typeof ns === "string" && ns !== "" && (ns !== "opencode" || MCP_RESOURCE_TOOLS.has(id));
-const registry = { names: new Map(), at: 0 };
-async function namespaceOf(ctx, name) {
-  if (registry.names.has(name)) return registry.names.get(name);
-  if (Date.now() - registry.at < 1000) return undefined; // an unknown name re-reads the list at most once a second
-  registry.at = Date.now();
-  try {
-    const list = await ctx.tool.list();
-    if (Array.isArray(list)) {
-      for (const t of list) {
+const normalizeServer = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "_");
+let now = () => Date.now();
+const registry = { names: new Map(), servers: new Set(), at: -Infinity, inflight: undefined };
+function refresh(ctx) {
+  if (registry.inflight) return registry.inflight;
+  registry.inflight = (async () => {
+    const [tools, servers] = await Promise.all([
+      Promise.resolve().then(() => ctx.tool.list()).catch(() => undefined),
+      Promise.resolve().then(() => ctx.mcp.list()).catch(() => undefined),
+    ]);
+    if (Array.isArray(tools)) {
+      for (const t of tools) {
         const id = isObject(t) ? (typeof t.id === "string" ? t.id : t.name) : undefined;
         if (typeof id === "string") registry.names.set(id, isObject(t.options) && typeof t.options.namespace === "string" ? t.options.namespace : "");
       }
     }
-  } catch {}
-  return registry.names.get(name);
+    const rows = Array.isArray(servers) ? servers : isObject(servers) && Array.isArray(servers.data) ? servers.data : [];
+    for (const s of rows) if (isObject(s) && typeof s.name === "string") registry.servers.add(normalizeServer(s.name));
+  })().finally(() => {
+    registry.at = now();
+    registry.inflight = undefined;
+  });
+  return registry.inflight;
 }
 async function isMcp(ctx, e) {
-  if (isObject(e.info) && isObject(e.info.options) && typeof e.info.options.namespace === "string") {
-    return dataNamespace(e.info.options.namespace, e.tool);
-  }
   if (typeof e.tool !== "string" || BUILTIN.has(e.tool)) return false;
-  return dataNamespace(await namespaceOf(ctx, e.tool), e.tool);
+  if (MCP_RESOURCE_TOOLS.has(e.tool)) return true;
+  const fromEvent = isObject(e.info) && isObject(e.info.options) && typeof e.info.options.namespace === "string" ? e.info.options.namespace : undefined;
+  const namespace = () => (fromEvent !== undefined ? fromEvent : registry.names.get(e.tool));
+  const proven = () => {
+    const ns = namespace();
+    return typeof ns === "string" && ns !== "" && registry.servers.has(ns);
+  };
+  if (proven()) return true;
+  const ns = namespace();
+  if (ns === "") return false; // a registered tool without a namespace is never MCP
+  if (registry.inflight) await registry.inflight;
+  else if (now() - registry.at >= 1000) await refresh(ctx);
+  return proven();
 }
 // Code Mode (the default route for MCP tools): the model writes a program inside the "execute" tool and
 // the program's inner calls fire execute.after too, in the SAME shape as a direct call, with the program
 // reading the result. 2.3.0 sets no codemode flag, so a call is treated as inner while an "execute" call
 // of the same message is in flight (conservative: a parallel direct call in that message is left alone too).
-const executing = new Map();
-const callKey = (e) => String(e.sessionID) + "|" + String(e.messageID);
+// execute.after does not fire on an abort (or when a later plugin's execute.before fails), so an entry can
+// leak: it is dropped when the session moves on to another message, and after EXECUTE_TTL_MS in any case.
+const EXECUTE_TTL_MS = 15 * 60 * 1000;
+const executing = new Map(); // "session|message" -> { count, at }
+const callKey = (e) =>
+  isObject(e) && typeof e.sessionID === "string" && e.sessionID !== "" && typeof e.messageID === "string" && e.messageID !== ""
+    ? e.sessionID + "|" + e.messageID
+    : undefined;
+function sweep(e) {
+  const t = now();
+  const prefix = isObject(e) && typeof e.sessionID === "string" ? e.sessionID + "|" : undefined;
+  const mine = callKey(e);
+  for (const [k, v] of executing) {
+    if (t - v.at > EXECUTE_TTL_MS || (prefix && k.startsWith(prefix) && k !== mine)) executing.delete(k);
+  }
+}
 function noteBefore(e) {
-  if (e && e.tool === "execute") executing.set(callKey(e), (executing.get(callKey(e)) || 0) + 1);
+  sweep(e);
+  const k = callKey(e);
+  if (!k || e.tool !== "execute") return;
+  const v = executing.get(k);
+  executing.set(k, { count: (v ? v.count : 0) + 1, at: now() });
 }
 function noteAfter(e) {
-  if (!e || e.tool !== "execute") return;
-  const n = (executing.get(callKey(e)) || 0) - 1;
-  if (n > 0) executing.set(callKey(e), n);
-  else executing.delete(callKey(e));
+  const k = callKey(e);
+  if (!k || e.tool !== "execute") return;
+  const v = executing.get(k);
+  if (v && v.count > 1) executing.set(k, { count: v.count - 1, at: v.at });
+  else executing.delete(k);
 }
-const insideCodeMode = (e) => e.codemode === true || (e.tool !== "execute" && (executing.get(callKey(e)) || 0) > 0);
+function insideCodeMode(e) {
+  if (e.codemode === true) return true;
+  sweep(e);
+  const k = callKey(e);
+  return e.tool !== "execute" && !!k && executing.has(k);
+}
 const isImageItem = (p) => isObject(p) && p.type === "file" && typeof p.mime === "string" && p.mime.startsWith("image/");
 
 // imageSwap handles a completed `read` of an image: ask the binary (ADR 55 shrink,
@@ -200,5 +244,5 @@ const plugin = {
   },
 };
 // Exposed for the adapter's own tests (node, a fake ctx); OpenCode reads id and setup only.
-plugin._internal = { onAfter, run, partsOf };
+plugin._internal = { onAfter, run, partsOf, setNow: (f) => { now = f; } };
 export default plugin;

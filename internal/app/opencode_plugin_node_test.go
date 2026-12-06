@@ -67,12 +67,24 @@ const registry = [
   { name: "read_mcp_resource", id: "opencode_read_mcp_resource", options: { namespace: "opencode", codemode: true } },
   { name: "session_rename", id: "opencode_session_rename", options: { namespace: "opencode", codemode: true } },
   { name: "shell", id: "shell", options: {} },
+  // a server whose name has characters OpenCode rewrites: "my.server" registers under the namespace "my_server"
+  { name: "do", id: "my_server_do", options: { namespace: "my_server", codemode: true } },
+  // namespaces that are NOT MCP servers: OpenCode's own browser and console tools, and a third-party plugin's
+  { name: "open", id: "browser_open", options: { namespace: "browser", codemode: true } },
+  { name: "page.snapshot", id: "browser_page_snapshot", options: { namespace: "browser.page", codemode: true } },
+  { name: "watch", id: "console_watch", options: { namespace: "console", codemode: true } },
+  { name: "lookup", id: "acme_lookup", options: { namespace: "acme", codemode: true } },
 ];
+const servers = { location: { directory: cfg.cwd }, data: [{ name: "e2ebig", status: { status: "connected" } }, { name: "DocStore", status: { status: "connected" } }, { name: "my.server", status: { status: "connected" } }] };
+let mcpCalls = 0;
 let listCalls = 0;
-const list = async () => { listCalls++; if (cfg.listMode === "throws") throw new Error("no list"); return registry; };
-await plugin.setup({ location: { directory: cfg.cwd }, tool: { list, hook: async (name, cb) => { hooks.push([name, cb]); return { dispose() {} }; } } });
+const list = async () => { listCalls++; await new Promise((r) => setTimeout(r, 20)); if (cfg.listMode === "throws") throw new Error("no list"); return registry; };
+const mcp = { list: async () => { mcpCalls++; await new Promise((r) => setTimeout(r, 20)); return servers; } };
+await plugin.setup({ location: { directory: cfg.cwd }, mcp, tool: { list, hook: async (name, cb) => { hooks.push([name, cb]); return { dispose() {} }; } } });
 const after = hooks.find((h) => h[0] === "execute.after")[1];
 const before = hooks.find((h) => h[0] === "execute.before")[1];
+let clock = Date.now();
+plugin._internal.setNow(() => clock);
 const out = { registered: hooks.map((h) => h[0]), id: plugin.id };
 const text = (s) => ({ type: "text", text: s });
 const shell = (body, exitCode, extra = {}) => ({
@@ -100,9 +112,15 @@ const cases = {
   mcpDirect: bigText("e2ebig_mid_text"),
   mcpResource: bigText("opencode_read_mcp_resource"),
   opencodeBuiltinBig: bigText("opencode_session_rename"),
+  mcpRewrittenName: bigText("my_server_do"),
+  browserBig: bigText("browser_open"),
+  browserDotBig: bigText("browser_page_snapshot"),
+  watchBig: bigText("console_watch"),
+  pluginNamespaceBig: bigText("acme_lookup"),
   unregisteredBig: bigText("Mystery_getIssue"),
   // newer builds add info and codemode to the event: honoured when present
-  newInfoMcp: bigText("Mystery_getIssue", { info: { options: { namespace: "Mystery" } }, codemode: false }),
+  newInfoMcp: bigText("DocStore_getIssue", { info: { options: { namespace: "DocStore" } }, codemode: false }),
+  newInfoNotMcp: bigText("Mystery_getIssue", { info: { options: { namespace: "Mystery" } }, codemode: false }),
   newCodemodeFlag: bigText("DocStore_getIssue", { info: { options: { namespace: "DocStore" } }, codemode: true }),
   // Code Mode (the default route for MCP): a program's inner call fires the same hook while "execute" is in flight
   codeInner: { pre: exec("ses_2", "msg_9"), ...bigText("e2ebig_mid_text", { sessionID: "ses_2", messageID: "msg_9" }) },
@@ -110,9 +128,27 @@ const cases = {
   afterCodeMode: bigText("e2ebig_mid_text", { sessionID: "ses_2", messageID: "msg_9" }),
   codeErrorThenDirect: { pre: exec("ses_3", "msg_7"), ...exec("ses_3", "msg_7", { status: "error", error: { message: "boom" } }) },
   afterCodeError: bigText("e2ebig_mid_text", { sessionID: "ses_3", messageID: "msg_7" }),
+  // an aborted program never fires execute.after: the entry must not outlive the message...
+  abortedProgram: { pre: exec("ses_4", "msg_a") , ...bigText("e2ebig_mid_text", { sessionID: "ses_4", messageID: "msg_a" }) },
+  nextMessageSameSession: bigText("e2ebig_mid_text", { sessionID: "ses_4", messageID: "msg_b" }),
+  backToTheAbortedMessage: bigText("e2ebig_mid_text", { sessionID: "ses_4", messageID: "msg_a" }),
+  // ...nor the TTL (the clock is the plugin's own, moved here)
+  ttlProgram: { pre: exec("ses_5", "msg_c"), ...bigText("e2ebig_mid_text", { sessionID: "ses_5", messageID: "msg_c" }) },
+  ttlLater: { clock: 16 * 60 * 1000, ...bigText("e2ebig_mid_text", { sessionID: "ses_5", messageID: "msg_c" }) },
+  // events with no ids cannot be tracked and must not collide on an "undefined|undefined" key
+  noIdsProgram: { pre: { tool: "execute", status: "completed", input: {} }, ...bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }) },
+  noIdsOther: bigText("e2ebig_mid_text", { sessionID: undefined, messageID: undefined }),
 };
+// two first-time MCP calls at once share ONE registry read (no call is skipped while the first one is loading)
+{
+  const a = bigText("e2ebig_mid_text", { id: "call_a" }), b = bigText("DocStore_getIssue", { id: "call_b" });
+  const sa = JSON.stringify(a.result), sb = JSON.stringify(b.result);
+  await Promise.all([after(a), after(b)]);
+  out.concurrent = { a: JSON.stringify(a.result) !== sa, b: JSON.stringify(b.result) !== sb, listCalls, mcpCalls };
+}
 for (const [k, e] of Object.entries(cases)) {
   if (e.pre) { await before(e.pre); delete e.pre; }
+  if (e.clock) { clock += e.clock; delete e.clock; }
   const snapshot = JSON.stringify(e.result ?? null);
   await after(e);
   out[k] = { changed: JSON.stringify(e.result ?? null) !== snapshot, result: e.result ?? null };
@@ -228,17 +264,27 @@ func TestOpenCodePluginAgainstTheRealBinary(t *testing.T) {
 		t.Fatalf("a large text read must be compressed: %+v", r)
 	}
 	// MCP, on the REAL 2.3.0 event shape (no info, no codemode): found through ctx.tool.list()
-	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource", "newInfoMcp", "afterCodeMode", "afterCodeError"} {
+	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource", "newInfoMcp", "mcpRewrittenName", "afterCodeMode", "afterCodeError",
+		"nextMessageSameSession", "backToTheAbortedMessage", "ttlLater", "noIdsProgram", "noIdsOther"} {
 		if r := ocCase(t, all, k); !r.Changed || !strings.Contains(one(r), "Original: ") {
 			t.Fatalf("%s: an MCP result must be compressed: %+v", k, r)
 		}
 	}
 	// not data tools, not registered, or a Code Mode program's own call: left exactly as OpenCode made them
+	// (namespaces that are not configured MCP servers - browser, console, a third-party plugin - are never MCP)
 	for _, k := range []string{"shellSmall", "shellRunning", "shellError", "skillBig", "subagentBig", "opencodeBuiltinBig", "unregisteredBig",
-		"newCodemodeFlag", "codeInner", "codeExecuteResult", "codeErrorThenDirect"} {
+		"newInfoNotMcp", "browserBig", "browserDotBig", "watchBig", "pluginNamespaceBig",
+		"newCodemodeFlag", "codeInner", "codeExecuteResult", "codeErrorThenDirect", "abortedProgram", "ttlProgram"} {
 		if r := ocCase(t, all, k); r.Changed {
 			t.Fatalf("%s must be left exactly as OpenCode made it: %+v", k, r)
 		}
+	}
+	var conc struct {
+		A, B                bool
+		ListCalls, McpCalls int
+	}
+	if err := json.Unmarshal(all["concurrent"], &conc); err != nil || !conc.A || !conc.B || conc.ListCalls != 1 || conc.McpCalls != 1 {
+		t.Fatalf("two first-time MCP calls at once must both be compressed from ONE registry read: %s (%v)", all["concurrent"], err)
 	}
 	img := ocCase(t, all, "readImage")
 	ips := img.parts(t)
@@ -287,10 +333,14 @@ func TestOpenCodePluginWithoutAToolListLeavesMcpAlone(t *testing.T) {
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
 	seedAllOn(root)
 	all := runOpenCodePlugin(t, bin, "throws")
-	for _, k := range []string{"mcpBig", "mcpDirect", "mcpResource"} {
+	for _, k := range []string{"mcpBig", "mcpDirect", "mcpRewrittenName", "browserBig"} {
 		if r := ocCase(t, all, k); r.Changed {
 			t.Fatalf("%s: with no tool list an MCP result must be left alone: %+v", k, r)
 		}
+	}
+	// the two built-in MCP-resource tools are identified by name, so they do not need the list
+	if r := ocCase(t, all, "mcpResource"); !r.Changed {
+		t.Fatal("opencode_read_mcp_resource is MCP data by name")
 	}
 	if r := ocCase(t, all, "shellBig"); !r.Changed {
 		t.Fatal("built-ins do not need the list")

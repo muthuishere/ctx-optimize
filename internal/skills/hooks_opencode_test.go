@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/testpin"
 )
@@ -215,5 +216,66 @@ func TestOpenCodeV2InDotOpencodeBeatsAShadowing1xOnPath(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(d, "plugins", "ctx-optimize.js")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A relative PATH entry (or an empty one) must never be executed: exec.LookPath refuses it, and so must the probe.
+func TestOpenCodeVersionProbeNeverRunsARelativePathEntry(t *testing.T) {
+	openCodeDir(t)
+	work := t.TempDir()
+	marker := filepath.Join(work, "ran")
+	if err := os.MkdirAll(filepath.Join(work, "rel"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	planted := "#!/bin/sh\ntouch " + marker + "\necho 9.0.0\n"
+	if err := os.WriteFile(filepath.Join(work, "rel", "opencode"), []byte(planted), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", "rel::/usr/bin")
+	if major, raw, ok := OpenCodeMajor(); ok {
+		t.Fatalf("nothing real is installed, yet a version was reported: %d %q", major, raw)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the planted ./rel/opencode was executed")
+	}
+}
+
+// A binary that backgrounds a long sleep (holding its stdout open) must not stretch the 3 s cap.
+func TestOpenCodeVersionProbeIsCappedEvenWithABackgroundChild(t *testing.T) {
+	openCodeDir(t)
+	bin := t.TempDir()
+	script := "#!/bin/sh\nsleep 12 &\necho opencode v2.3.0\n"
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	start := time.Now()
+	major, raw, ok := OpenCodeMajor()
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the probe took %v; the cap is 3 s", took)
+	}
+	if !ok || major != 2 || !strings.Contains(raw, "2.3.0") {
+		t.Fatalf("the version it printed before the timeout must count: %d %q %v", major, raw, ok)
+	}
+}
+
+// A binary that hangs without printing anything is killed at the cap (process group included).
+func TestOpenCodeVersionProbeKillsAHangingBinaryAtTheCap(t *testing.T) {
+	openCodeDir(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\nsleep 12\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	start := time.Now()
+	if _, _, ok := OpenCodeMajor(); ok {
+		t.Fatal("a binary that printed nothing has no version")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the probe took %v; the cap is 3 s", took)
 	}
 }
