@@ -80,7 +80,7 @@ tasks:
       - npm install
       - npm run dev
 
-  e2e:
+  dashboard-e2e:
     desc: End-to-end check of `serve` in a real headless browser (needs a running dashboard + Chrome)
     cmds:
       - node scripts/e2e/dashboard.mjs {{.CLI_ARGS}}

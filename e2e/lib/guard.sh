@@ -72,14 +72,19 @@ ctxo_store_run() {
 
 ctxo_cell() { printf '%s' "$*" > "$CTXO_GUARD_DIR/cell"; }
 
-# What "the owner's real machine" is, as one comparable text: hashes of the global config and every real Claude/Devin settings file,
+# What "the owner's real machine" is, as one comparable text: hashes of the global config and every real host config ctx-optimize can
+# write (Claude, Devin, Codex hooks, Copilot hooks, OpenCode, the unannounced host's config; `config input-compress on` writes several),
 # and the line count of the audit log (it is append-only, so a growing count means a mutation landed).
 ctxo_snap() {
   local f s
   for f in "$CTXO_REAL_HOME/ctxoptimize/config.json" "${CTXO_REAL_CCD:+$CTXO_REAL_CCD/settings.json}" "$CTXO_REAL_HOME/.claude/settings.json" \
-           "$CTXO_REAL_HOME/.claude-cys/settings.json" "$CTXO_REAL_HOME/.config/devin/config.json" "$CTXO_REAL_HOME/.codex/config.toml"; do
+           "$CTXO_REAL_HOME/.claude-cys/settings.json" "$CTXO_REAL_HOME/.config/devin/config.json" "$CTXO_REAL_HOME/.codex/config.toml" \
+           "$CTXO_REAL_HOME/.codex/hooks.json" "$CTXO_REAL_HOME/.karya/karya.json" \
+           "$CTXO_REAL_HOME/.copilot/hooks" "$CTXO_REAL_HOME/.config/opencode"; do
     [ -n "$f" ] || continue
-    if [ -e "$f" ]; then s=$(shasum -a 256 < "$f" | cut -c1-16); else s=absent; fi
+    # a directory (copilot hooks, opencode config) hashes its regular files' names and contents, sorted; symlinks are not followed
+    if [ -d "$f" ]; then s=$(cd "$f" && find . -type f -not -path '*/node_modules/*' -print 2>/dev/null | LC_ALL=C sort | while IFS= read -r x; do printf '%s ' "$x"; shasum -a 256 < "$x"; done | shasum -a 256 | cut -c1-16)
+    elif [ -e "$f" ]; then s=$(shasum -a 256 < "$f" | cut -c1-16); else s=absent; fi
     printf '%s %s\n' "$f" "$s"
   done
   # Copilot CLI: hook and agent files we may write (the research found this gap, G3), by content hash

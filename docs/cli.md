@@ -89,7 +89,7 @@ ctx-optimize config store-auto-prune on|off      # up / add / sync enforce that 
 ctx-optimize config input-compress on --project   # this repo only (committable; hooks are still user-level)
 ctx-optimize config input-compress on --global    # the machine-wide default (same as no flag)
 ctx-optimize config input-compress                # every setting: value, default, range, source; usage; where results are
-ctx-optimize config input-compress max-lines 100  # a setting (add --project for this repo; keep-days and max-store-mb are machine-only); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
+ctx-optimize config input-compress max-lines 100  # a setting (add --project for this repo; keep-days and max-store-mb are machine-only); keys: lines, bytes, line-bytes, max-lines, keep-days, max-store-mb, image-max-edge, shunt-mode, shunt-lines, shunt-bytes, smart-test-run, smart-diagnostics, smart-listing, smart-collapse
 ctx-optimize config                               # every key with its effective value + source (default|global|project)
 ```
 
@@ -315,6 +315,7 @@ automatically is in [hooks.md](hooks.md#images-the-agent-reads-adr-55).
 then a menu of pixel copies, which it writes to `<store>/artifacts/images/`. Needs an OCR engine; `ctx-optimize config input-compress image ocr-check` runs
 the engine on a built-in sample and says what is wrong when it cannot. Settings: `image-mode off|shrink|ocr`, `image-ocr-engine auto|os|command`,
 `image-ocr-command`, `image-ocr-format text|json|tesseract-tsv`, `image-ocr-timeout-ms`, `image-variants`, `image-small-floor`, `image-gray`.
+The opt-in large-read gate has its own three words (defaults `off`, 350, 65536; `ctx-optimize config input-compress shunt-mode route` installs the Claude hook, `off` leaves it passing through, `uninstall` removes it): `shunt-mode off|route`, `shunt-lines`, `shunt-bytes` ([hooks.md](hooks.md#the-shunt-gate-large-reads-go-to-the-cheap-worker-adr-2026-12-06)).
 
 ### A filter that cannot possibly match says so
 

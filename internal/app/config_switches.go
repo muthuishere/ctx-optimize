@@ -125,6 +125,9 @@ var tuningKeys = []struct {
 	{"image-variants", "compress.image_variants", "25,50", "percentages", "pixel copies offered on the card (the recommended and the full copy are always added)", true},
 	{"image-small-floor", "compress.image_small_floor", "25", "percent, 0 = default", "the recommended copy is never smaller than this", true},
 	{"image-gray", "compress.image_gray", "(none)", "percentages", "percentages that also get a grayscale copy (fewer bytes, same tokens)", true},
+	{"shunt-mode", "compress.shunt_mode", "off", "off|route", "OPT-IN gate: a whole Read or cat/less of a large file is denied with a pointer to the cheap ctx-scout subagent (route installs the Claude hook; off passes through). Needs: ctx-optimize delegate claude on", true},
+	{"shunt-lines", "compress.shunt_lines", "350", "lines, 0 = default", "shunt-mode: a whole read of a file over this many lines is routed", true},
+	{"shunt-bytes", "compress.shunt_bytes", "65536", "bytes, 0 = default", "shunt-mode: ...or over this many bytes (catches minified one-liners)", true},
 	{"smart-test-run", "compress.smart.test_run", "true", "true|false", "test-run aware preview", true},
 	{"smart-diagnostics", "compress.smart.diagnostics", "true", "true|false", "compiler/linter diagnostics preview", true},
 	{"smart-listing", "compress.smart.listing", "true", "true|false", "file-listing preview", true},
@@ -499,7 +502,7 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 		}
 		audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1] + " --project", Target: file,
 			BeforeHash: before, AfterHash: audit.FileHash(file)})
-		return nil
+		return afterShuntMode(f, dotted, args[1], storeRoot, stdout)
 	}
 	file := filepath.Join(storeRoot, "config.json")
 	before := audit.FileHash(file)
@@ -512,7 +515,18 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 	}
 	audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.set " + dotted + "=" + args[1], Target: file,
 		BeforeHash: before, AfterHash: audit.FileHash(file)})
-	return nil
+	return afterShuntMode(f, dotted, args[1], storeRoot, stdout)
+}
+
+// afterShuntMode is the host side effect of shunt-mode route: install the Claude
+// gate hook (once, idempotent) and say plainly whether the worker it routes to
+// exists. off leaves the hook installed and passing through. Never reached
+// from a read.
+func afterShuntMode(f *flags, dotted, val, storeRoot string, stdout io.Writer) error {
+	if dotted != "compress.shunt_mode" || val != "route" {
+		return nil
+	}
+	return ensureShuntHook(f, storeRoot, stdout)
 }
 
 // tuningSet: does this config hold an explicit value for the key?

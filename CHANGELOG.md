@@ -19,6 +19,27 @@ embeddings, no MCP, no network except your configured remote.**
 - Evidence: `e2e/copilot/run.sh` drives the real Copilot CLI 1.0.117 against a scripted fake endpoint at zero cost (`e2e/results/copilot-2026-12-06.md`, 57 passed, 0 failed); `e2e/lib/guard.sh` now also pins `COPILOT_HOME` and watches the real Copilot hook and agent directories.
 - Bundled skill: `references/hosts/copilot.md`.
 
+## [0.19.0] — 2026-12-06
+
+Highlights:
+- `ctx-optimize run -- <cmd>`: run a build or test command and see only the failures and the exit status, with the full output kept (#54).
+- OCR cards for images (opt-in, `config input-compress image-mode ocr`): the agent gets the image's text first and picks a smaller or full copy only when it needs the pixels. Uses the OS's own OCR on macOS, Windows and WSL; your own command (e.g. tesseract) elsewhere.
+- `delegate claude on`: route Claude Code's subagents to a cheaper model, with four ready-made workers.
+- Optional shunt gate (`shunt-mode route`, off by default): a whole read of a very large file is routed to the cheap read-only worker once.
+- Code Mode `findCards` works in multi-module repos, and `query --json` / `card --json` print pure JSON (#53).
+
+Everything is off by default or only acts when typed: nothing changes for an existing install until you switch it on.
+
+### shunt gate: optional PreToolUse gates for large reads (ADR 2026-12-06-shunt-gate)
+- New, OFF by default, Claude Code only: `ctx-optimize config input-compress shunt-mode route` installs one PreToolUse hook (`ctx-optimize hook shunt`, matcher `Read|Bash`). A whole `Read`, or a `cat`/`less`/`more`/`head -n BIG`/`tail -n BIG` dump, of a file over `shunt-lines` (350) lines or `shunt-bytes` (65536) bytes is denied once, with a reason that routes the lead to the cheap read-only `ctx-scout` subagent that `delegate claude on` installs. Modelled on Spotify's `shunt` plugin (read from its source); fixes what it gets wrong: `head -5 big` is not blocked, a minified one-liner is caught by bytes, a subagent's own reads are never blocked, and there is a fallback when no worker is installed.
+- Targeted reads pass untouched: any `offset`/`limit`/`pages`, small files, images/PDF/notebooks, `sed -n`, `grep`, `head`/`tail` with a small count, and any command with a pipe, redirect, chain, quote, glob or substitution. Safe fallback: mode off, an unreadable config, a non-Claude host (Devin and Karya unchanged), no `ctx-scout` installed, an `agent_id` on the input, an empty session id or a failure to remember the denial all let the original call run. The second whole read of the same file in a session is allowed.
+- The deny-once memory is atomic (an O_EXCL lock file per session; 24 parallel hook processes on one file: exactly one deny), a multi-file dump remembers every file it names, and one plainly quoted path (`cat "big file.log"`) is gated like an unquoted one.
+- New settings `shunt-mode off|route`, `shunt-lines`, `shunt-bytes` (`compress.shunt_mode|lines|bytes`, per repo with `--project`); `input-compress on` never turns the gate on. The gate makes no model call.
+- Real-host evidence and failure paths: `e2e/shunt/run.sh` (`TASK=lookup|enumerate|bigenum`, best of 3) and `e2e/shunt/failures.sh` (no worker, no binary, bad config, tool error, subagent read) with results under `e2e/results/shunt-*`; Claude Code sends `agent_id` for a ctx-scout subagent (verified live). The ADR records that the lead never delegated in the benchmark and that the saving is task dependent. `e2e/compress/run.sh` and `e2e/images/run.sh` now opt their throwaway stores in (compression ships dark), fixing their stale reds.
+- Audit: `kind: "shunt"` rows in `compress.ndjson` behind the audit switch (tool, lines, bytes, reason; no path or command); `usage --compress` prints one `shunt:` line and never counts it as saved.
+- Image shrink, OCR cards and PostToolUse compression are unchanged (tests pin them with the gate on).
+- Test-only: `TestMainBinaryDoesNotLinkToolNexus` matched the substring `internal/delegate` and so failed on the allowed `internal/delegatehost` import (red at HEAD); it now compares exact package paths.
+
 ### host-native subagent routing (`delegate <host>`, ADR 2026-12-05)
 - New expandable `internal/delegatehost` package (`HostAdapter` interface) with Phase 1 Claude Code adapter (`ctx-optimize delegate hosts`, `ctx-optimize delegate claude models|setup|on|off|status|audit`).
 - Dynamic model discovery (`claude models`) reads live models from `settings.json` + recent session logs and defaults to stable family aliases (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) so future model upgrades work without config edits.

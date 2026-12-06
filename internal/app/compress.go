@@ -84,6 +84,9 @@ func withProject(g *store.CompressConfig) *store.CompressConfig {
 	overS(&m.ImageVariants, p.ImageVariants)
 	over(&m.ImageSmallFloor, p.ImageSmallFloor)
 	overS(&m.ImageGray, p.ImageGray)
+	overS(&m.ShuntMode, p.ShuntMode) // ADR 2026-12-06 shunt gate
+	over(&m.ShuntLines, p.ShuntLines)
+	over(&m.ShuntBytes, p.ShuntBytes)
 	if p.Smart != nil {
 		s := store.CompressSmart{}
 		if m.Smart != nil {
@@ -230,12 +233,17 @@ func configCompressIn(args []string, c *store.CompressConfig, save func() error,
 	}
 	fields["compress.image_ocr_timeout_ms"] = &c.ImageOCRTimeoutMS
 	fields["compress.image_small_floor"] = &c.ImageSmallFloor
+	fields["compress.shunt_lines"] = &c.ShuntLines
+	fields["compress.shunt_bytes"] = &c.ShuntBytes
 	if sp := imageStringField(c, args[0]); sp != nil {
 		return configImageString(args, c, sp, save, label, stdout)
 	}
+	if args[0] == "compress.shunt_mode" {
+		return configImageString(args, c, &c.ShuntMode, save, label, stdout)
+	}
 	p, ok := fields[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.max_store_mb, compress.image_max_edge, %s", args[0], strings.Join(imageKeyNames(), ", "))
+		return fmt.Errorf("unknown config key %q — compress keys: compress.lines, compress.bytes, compress.line_bytes, compress.max_lines, compress.keep_days, compress.max_store_mb, compress.image_max_edge, %s, compress.shunt_mode, compress.shunt_lines, compress.shunt_bytes", args[0], strings.Join(imageKeyNames(), ", "))
 	}
 	if len(args) == 1 {
 		fmt.Fprintln(stdout, *p)
