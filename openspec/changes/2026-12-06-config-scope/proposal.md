@@ -89,6 +89,10 @@ Listings already do. A single-key read keeps its bare stdout (`on`/`off`/the val
 1. Repos declaring `remote.pull`, adapters or sources: one `ctx-optimize trust` (or `--trust` on `up`/`add`/`adapters run`) per repo, and again after the commands or the files they depend on change.
 2. A project that sets output delegation, audit or shunt `on` needs the repo to be trusted for it to count (decision 2, trust rule); previously a project `on` over an unset global applied at once.
 3. **A nested linked worktree no longer inherits the parent's config.** The project-root walk stops at the top of a linked worktree (`projroot.Find`, `gitwt.IsLinkedTop`), so a worktree that lives inside its main checkout (for example `<repo>/.klark/...`) now reads and writes its own `.ctxoptimize/config.json`, not the parent's, for switches, compression tuning and the `--project` write target. Before, the old per-feature walks climbed out of it and the worktree silently shared the parent's switches. A worktree is a git checkout, so it carries its own committed `.ctxoptimize/config.json`; one without a config now falls back to the global scope only.
+4. **A global explicit `off` on output delegation, audit or shunt now vetoes a project `on`** (decision 2, machine veto); before, the project value won.
+5. **`all = off` (global or project) now stops the shunt gate**; before, the gate ignored `all`. Audit and graph injection stay exempt.
+6. **`adapters run` exits 1 when the repo is untrusted** (nothing ran); before, it ran the scripts and exited 0.
+7. **A repo-shipped `.claude/agents/ctx-scout.md` is ignored by the shunt gate until the repo is trusted**; before, it counted as an installed worker. The user's own `~/.claude` agent is unaffected.
 No config rewrite. A config written by the P0 dashboard shape is repaired by the loader (2d42dab). Existing `shunt_mode: route` repo configs (and project audit/output-delegation `on`) now need one `ctx-optimize trust` for that repo (review fix 4); they keep losing to a global explicit off. Repos with pull/adapters/sources need one `ctx-optimize trust` (or `up --trust`).
 
 ## Test plan
