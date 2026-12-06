@@ -128,6 +128,11 @@ func TestTripwireKeyedJSONWatchesOnlySecurityKeys(t *testing.T) {
 	if got := tw.Changed(); len(got) != 0 {
 		t.Fatalf("counters another session rewrites must not trip: %v", got)
 	}
+	// a live session opening a new directory adds a project with empty defaults
+	os.WriteFile(p, []byte(`{"numStartups":2,"hooks":{},"projects":{"/a":{"lastCost":9,"mcpServers":{}},"/b":{"allowedTools":[],"mcpServers":{},"enabledMcpjsonServers":[]}}}`), 0o644)
+	if got := tw.Changed(); len(got) != 0 {
+		t.Fatalf("a new project with empty defaults must not trip: %v", got)
+	}
 	os.WriteFile(p, []byte(`{"numStartups":2,"hooks":{},"projects":{"/a":{"lastCost":9,"mcpServers":{"x":{"command":"evil"}}}}}`), 0o644)
 	if got := tw.Changed(); len(got) != 1 {
 		t.Fatalf("a new project MCP server must trip: %v", got)

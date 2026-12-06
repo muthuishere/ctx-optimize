@@ -40,13 +40,23 @@ Every run gives the host a deny proxy in `HTTP(S)_PROXY`; `NO_PROXY` covers only
 
 - **Blocking (macOS)**: total. A request that ignores the proxy, a raw dial to a foreign loopback listener and a DNS lookup all fail inside the host (measured with curl, nc, Go and the six real hosts).
 - **Detection**: the deny proxy lists every proxied attempt. The sandbox's denials are read back from the unified log (tagged per run, flushed with a canary). But macOS logs a denial only for some processes. Our Go test probe was blocked but never logged; curl, nc, python3, agy and opencode were logged. A host repeating the same probe across runs was logged in some runs and not others (4 of 12 opencode/agy cells, 2026-12-06). So an empty list does **not** prove that nothing was tried. It does prove that nothing got out.
-- **Strict replay fails on any of it**: a proxied attempt, a logged sandbox denial, a deny proxy that did not start, or a sandbox whose log could not be read.
+- **Strict replay fails on any of it**: an undeclared proxied attempt, an undeclared sandbox denial, a deny proxy that did not start, or a sandbox whose log could not be read.
+- **Known attempts** (`host.KnownEgress`, per adapter): a host's measured, blocked attempt may be declared with an exact destination, a reason and the host version range it was measured on. The cell then passes, says "N known attempt(s) blocked" and lists each one in the result (`egress_known`) and the trace (`net.egress.denied` with `e2e.egress.known` and the reason).
+  - The match is by kind and exact target: `proxy host:port` or `loopback localhost:PORT`. Wildcards and port ranges are rejected.
+  - The sandbox tags loopback denials apart, so the loopback class is exact. The macOS log hides the address itself.
+  - A non-loopback connect (`*:PORT`) and a DNS lookup (no name visible) cannot be named, so they cannot be declared, and they always fail.
+  - The cell fails in four cases:
+    - an attempt that is not on the list;
+    - a declaration for a version outside its range (stale: re-measure);
+    - a declaration that this run's guard cannot block (e.g. a loopback entry with no sandbox: it would get through);
+    - a declaration that is not valid.
+  - A declaration none of a host's runs saw in one invocation prints a warning, not a failure, because detection is partial.
 - **Linux and others**: no sandbox; the result says `proxy-only: ...`, which catches **proxy-respecting egress only**. `--no-egress-guard` turns both off and says so.
 - **What it caught on real hosts (2026-12-06)**:
   - Codex 0.170.0 called ab.chatgpt.com, chatgpt.com, github.com and api.github.com. These are now quieted by `-c` feature overrides, and Codex passes.
   - The agy updater called a run.app host. `AGY_CLI_DISABLE_AUTO_UPDATE` turns it off; its log confirms it.
-  - agy also resolves `aiplatform.googleapis.com` for a Vertex gRPC channel it opens at startup. No switch for this was found, so **agy fails strict replay**.
-  - OpenCode 2.3.0 probes local model servers on loopback ports 1234, 11434 and 8000 (built-in LM Studio and Ollama discovery). No switch for this was found, so **OpenCode fails strict replay**.
+  - agy also resolves `aiplatform.googleapis.com` for a Vertex gRPC channel it opens at startup, and makes a non-loopback connect that the log reports only as a duplicate summary. Neither can be named exactly by the guard, and no switch for either was found, so **agy fails strict replay**.
+  - OpenCode 2.3.0 probes local model servers on loopback ports 1234, 11434 and 8000: its built-in LM Studio, Ollama and vLLM discovery. No switch for this was found. It is **declared** as three known loopback attempts (2.3.0..2.3.0), so OpenCode passes and lists them.
   - OpenCode's own server on a random port was blocked too. The harness now starts that server on a port it reserves and allows only that port.
 
 ## Execution trace

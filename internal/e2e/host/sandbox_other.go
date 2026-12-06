@@ -18,6 +18,6 @@ func SandboxSupport() (bool, string) {
 func (s *Sandbox) Wrap(argv []string) []string { return argv }
 
 // Violations is unsupported here.
-func (s *Sandbox) Violations(context.Context, time.Time) ([]string, error) {
+func (s *Sandbox) Violations(context.Context, time.Time) ([]Violation, error) {
 	return nil, errors.New("network sandbox unsupported on " + runtime.GOOS)
 }

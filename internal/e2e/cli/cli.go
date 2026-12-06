@@ -258,6 +258,9 @@ func cmdRun(args []string, stdout, stderr io.Writer, x Extra) int {
 			}
 		}
 	}
+	for _, w := range run.UnseenKnown(results) {
+		fmt.Fprintln(stderr, w)
+	}
 	if *asJSON {
 		fmt.Fprintln(stdout, string(run.JSON(results, *withReq)))
 	} else {
@@ -290,6 +293,12 @@ func printResult(w io.Writer, r run.Result) {
 			note = "  (" + r.Note + ")"
 		}
 		fmt.Fprintf(w, "PASS %-20s %-9s %-7s %dms, %d model calls%s\n", r.Scenario, r.Host, r.HostVersion, r.DurationMs, r.ModelCalls, note)
+		if r.EgressSummary != "" {
+			fmt.Fprintf(w, "       %s:\n", r.EgressSummary)
+			for _, k := range r.EgressKnown {
+				fmt.Fprintf(w, "         - %s\n", k)
+			}
+		}
 		if r.Trace != nil && r.Trace.Path != "" {
 			fmt.Fprintf(w, "       trace: %s (%d events from %s)\n", r.Trace.Path, r.Trace.Events, strings.Join(r.Trace.Sources, ","))
 		}

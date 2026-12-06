@@ -133,10 +133,22 @@ func statusOf(code int) string {
 }
 
 // FromHarness adds the process lifecycle and the egress guard.
-func (b *Builder) FromHarness(start time.Time, dur time.Duration, exit int, timedOut bool, denied []string, guardChanged []string) {
+// Egress is one blocked attempt for the trace: "kind target", and whether the adapter declares it
+// (a known attempt: still denied, listed with its reason).
+type Egress struct {
+	Address string
+	Known   bool
+	Reason  string
+}
+
+func (b *Builder) FromHarness(start time.Time, dur time.Duration, exit int, timedOut bool, denied []Egress, guardChanged []string) {
 	b.Add(Event{Type: "agent.process.start", Actor: "harness", Source: SrcHarness}, start)
 	for _, d := range denied {
-		b.Add(Event{Type: "net.egress.denied", Actor: "host", Source: SrcHarness, Status: "denied", Decision: "deny", Attrs: map[string]any{"server.address": d}}, time.Time{})
+		attrs := map[string]any{"server.address": d.Address, "e2e.egress.known": d.Known}
+		if d.Known {
+			attrs["e2e.egress.reason"] = d.Reason
+		}
+		b.Add(Event{Type: "net.egress.denied", Actor: "host", Source: SrcHarness, Status: "denied", Decision: "deny", Attrs: attrs}, time.Time{})
 	}
 	st := "ok"
 	if timedOut {

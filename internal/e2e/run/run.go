@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/e2e/host"
@@ -103,15 +104,21 @@ type Result struct {
 	// connection and DNS lookup is blocked and reported), "proxy-only: ..." (only egress that
 	// honours HTTP(S)_PROXY is caught), or "off".
 	EgressGuard string `json:"egress_guard"`
-	// EgressViolations are the network accesses the sandbox blocked (process: target).
-	EgressViolations []string      `json:"egress_violations,omitempty"`
-	GuardPaths       int           `json:"guard_paths"`
-	GuardChanged     []string      `json:"guard_changed,omitempty"`
-	TapePath         string        `json:"tape,omitempty"`
-	WorkDir          string        `json:"work_dir,omitempty"`
-	StdoutTail       string        `json:"stdout_tail,omitempty"`
-	StderrTail       string        `json:"stderr_tail,omitempty"`
-	Trace            *TraceSummary `json:"trace,omitempty"`
+	// EgressViolations are the network accesses the sandbox blocked (process: kind target).
+	EgressViolations []string `json:"egress_violations,omitempty"`
+	// EgressKnown are the blocked attempts the adapter declares (host.KnownEgress: exact target,
+	// in its version range), each "kind target (blocked): reason"; EgressSummary says how many.
+	EgressKnown   []string `json:"egress_known,omitempty"`
+	EgressSummary string   `json:"egress_summary,omitempty"`
+	// EgressDeclared are the declarations that applied to this host version (for UnseenKnown).
+	EgressDeclared []string      `json:"egress_declared,omitempty"`
+	GuardPaths     int           `json:"guard_paths"`
+	GuardChanged   []string      `json:"guard_changed,omitempty"`
+	TapePath       string        `json:"tape,omitempty"`
+	WorkDir        string        `json:"work_dir,omitempty"`
+	StdoutTail     string        `json:"stdout_tail,omitempty"`
+	StderrTail     string        `json:"stderr_tail,omitempty"`
+	Trace          *TraceSummary `json:"trace,omitempty"`
 }
 
 // TraceSummary is what a traced run reports about its trace.
@@ -349,20 +356,27 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	if deny != nil {
 		res.EgressDenied = deny.Denied()
 	}
+	var attempts []egressAttempt
+	for _, d := range res.EgressDenied {
+		attempts = append(attempts, egressAttempt{Key: host.EgressProxy + " " + d, Show: "the host tried to reach " + d + " through the proxy (denied)"})
+	}
 	if sandbox != nil {
-		v, err := sandbox.Violations(ctx, started)
-		res.EgressViolations = v
+		vs, err := sandbox.Violations(ctx, started)
+		for _, v := range vs {
+			res.EgressViolations = append(res.EgressViolations, v.String())
+			attempts = append(attempts, egressAttempt{Key: v.Key(), Show: "the sandbox denied " + v.String()})
+		}
 		if err != nil {
 			res.Failures = append(res.Failures, "egress guard: "+err.Error())
 		}
 	}
-	if opt.Mode == Replay { // strict replay: the host may reach NOTHING but the harness
-		for _, d := range res.EgressDenied {
-			res.Failures = append(res.Failures, "egress: the host tried to reach "+d+" through the proxy (denied)")
-		}
-		for _, v := range res.EgressViolations {
-			res.Failures = append(res.Failures, "egress: the sandbox denied "+v)
-		}
+	known, egressFails, active := egressVerdict(ad.Name(), cap.Version, host.KnownEgressOf(ad), attempts, deny != nil, sandbox != nil, res.EgressGuard)
+	res.EgressKnown, res.EgressDeclared = known, active
+	if len(known) > 0 {
+		res.EgressSummary = fmt.Sprintf("%d known attempt(s) blocked", len(known))
+	}
+	if opt.Mode == Replay { // strict replay: nothing reaches past the harness but what is declared AND blocked
+		res.Failures = append(res.Failures, egressFails...)
 	}
 	res.GuardChanged = trip.Changed()
 
@@ -372,9 +386,15 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		for _, f := range fixtures {
 			b.Fixture(f)
 		}
-		denied := append([]string(nil), res.EgressDenied...)
-		for _, v := range res.EgressViolations {
-			denied = append(denied, "sandbox: "+v)
+		reasons := map[string]string{}
+		for _, k := range res.EgressKnown {
+			key, reason, _ := strings.Cut(k, " (blocked): ")
+			reasons[key] = reason
+		}
+		var denied []trace.Egress
+		for _, a := range attempts {
+			r, ok := reasons[a.Key]
+			denied = append(denied, trace.Egress{Address: a.Key, Known: ok, Reason: r})
 		}
 		b.FromHarness(started, hr.Duration, hr.ExitCode, hr.TimedOut, denied, res.GuardChanged)
 		b.FromProxy(res.Requests)

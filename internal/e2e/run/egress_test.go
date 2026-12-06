@@ -82,9 +82,9 @@ func TestStrictReplayBlocksAndReportsNonProxyEgress(t *testing.T) {
 	}
 	// blocked AND reported (platform binaries): the strict replay fails, naming each target
 	for _, c := range []struct{ probe, want string }{
-		{"exec-noproxy", "curl: network-outbound remote:*:80"},
-		{"exec-dial=" + ln.Addr().String(), "nc: network-outbound remote:*:" + port},
-		{"exec-dns", "curl: network-outbound /private/var/run/mDNSResponder"},
+		{"exec-noproxy", "curl: remote *:80"},
+		{"exec-dial=" + ln.Addr().String(), "nc: loopback localhost:" + port},
+		{"exec-dns", "curl: dns (name not visible)"},
 	} {
 		t.Run(strings.SplitN(c.probe, "=", 2)[0], func(t *testing.T) {
 			r := replayWith(t, tapes, c.probe)

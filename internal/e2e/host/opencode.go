@@ -95,6 +95,18 @@ rc=$?
 kill $srv 2>/dev/null; wait $srv 2>/dev/null
 exit $rc`
 
+// KnownEgress: OpenCode's built-in local-provider discovery dials these loopback origins at every
+// start (measured under the egress guard, 2026-12-06, ctx-optimize0test; the origins are literals
+// in the 2.3.0 binary: opencode.provider.lmstudio / ollama / vllm). No setting turns it off
+// (enabled_providers only gates use). The sandbox blocks all three.
+func (OpenCode) KnownEgress() []KnownEgress {
+	d := func(port, provider string) KnownEgress {
+		return KnownEgress{Kind: EgressLoopback, Target: "localhost:" + port, MinVersion: "2.3.0", MaxVersion: "2.3.0",
+			Reason: "built-in " + provider + " discovery probes http://127.0.0.1:" + port + " at start; no switch (measured 2026-12-06)"}
+	}
+	return []KnownEgress{d("1234", "LM Studio"), d("11434", "Ollama"), d("8000", "vLLM")}
+}
+
 func freePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

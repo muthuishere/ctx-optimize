@@ -343,4 +343,37 @@ Findings the trace surfaced:
   - AGY: `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Its updater had called a run.app host; its log confirms the switch.
   - OpenCode: its own server now runs on a harness-reserved port, with a per-run password, instead of `run --standalone`'s random port.
 - **Script mode with `--trace-dir`: 53 of 54 pass.** The one failure, copilot resilience-truncate (no model request within 20 s), passed 3 of 3 on re-run. The coverage doc was regenerated from this run.
-- **Open decision:** whether a host's known, measured and *blocked* attempts (the OpenCode probes, the AGY lookup) may be declared per adapter by exact match, so the cell passes while still listing them, or whether those hosts stay red in strict replay. Not built: the review said any denied egress fails.
+- **Decided since:** see "Known egress declarations" below.
+
+## Known egress declarations (2026-12-06, coordinator decision)
+
+Decision: declare a host's measured, blocked attempts narrowly instead of leaving the host red. Implemented as `host.KnownEgress` (per adapter, `KnownEgresser`), `run/knownegress.go` (the verdict and the cross-run warning) and the sandbox profile change below.
+
+- **What a declaration is**: kind + exact target + reason + `[MinVersion, MaxVersion]` inclusive. `Validate` rejects wildcards, port ranges, a missing reason or range, an inverted range, and every kind whose destination the guard cannot see.
+- **What the guard can see, measured**:
+  - the deny proxy: the exact `host:port`;
+  - the macOS sandbox log: the process and `remote:*:PORT` (the address is hidden), the resolver socket for DNS (no name), and for a repeat only "N duplicate report for ..." with no target at all.
+  - To make loopback exact, the profile now denies loopback with its own message (`TAG loopback`) and DNS with `TAG dns`. Last match wins, so the harness's allowed ports still pass, as tested.
+  - So only `proxy host:port` and `loopback localhost:PORT` can be declared.
+  - A non-loopback connect is `remote *:PORT`, a lookup is `dns (name not visible)`, and a duplicate-only summary is `(not logged)`. None of these match a declaration, so each always fails.
+  - This falls short of "host:port or DNS name" for remote and DNS: the guard cannot name them, so they are not declarable at all, rather than declarable by a pattern.
+- **Verdict in strict replay**:
+  - **Pass**, listing each one: every attempt is declared, in range and blocked. An attempt is only seen because it was refused or denied, so a matched one was blocked.
+  - **Fail** on:
+    - an undeclared attempt;
+    - a declaration whose range does not cover the installed version (including an unknown version);
+    - a declaration of a kind this run's guard cannot block (loopback without the sandbox, proxy without the deny proxy), because it would get through;
+    - an invalid declaration.
+  - **Warn** (stderr; not a failure): a declaration that applied to a host's runs in one invocation but none of them saw it.
+- **Where it shows**:
+  - `egress_known`, `egress_summary` ("N known attempt(s) blocked") and `egress_declared` in the result;
+  - the PASS line lists them;
+  - in the trace, `net.egress.denied` carries `e2e.egress.known` and `e2e.egress.reason`.
+- **Declared today**: OpenCode `loopback localhost:1234`, `localhost:11434` and `localhost:8000`, all for 2.3.0..2.3.0. These are its built-in LM Studio, Ollama and vLLM discovery; the origins are literals in the binary, and no setting stops them.
+- **Not declarable, so it fails**: AGY 1.5.25. It makes a DNS lookup (`aiplatform.googleapis.com` per its own gRPC log; the guard sees no name), plus a non-loopback connect that this run's log only summarised as a duplicate.
+- **Also fixed: the tripwire.** A hermetic run test tripped on the real `~/.claude.json`, because a live session had opened a new directory and added a project entry with empty defaults (`allowedTools: []`, `mcpServers: {}`). Empty values (null, "", false, [], {}) no longer count; a non-empty hook or MCP server still trips it, as tested.
+
+**Strict replay re-run** (klark session ctx-optimize0test, sandbox+proxy, dummy keys, $0):
+- **30 of 36 cells pass.** Claude, Codex, Copilot, Grok and OpenCode pass 6 of 6.
+- OpenCode listed "3 known attempt(s) blocked" in 2 cells and nothing in the other 4 (partial detection). Every declaration was seen at least once, so no warning was printed.
+- AGY fails 6 of 6 with `dns (name not visible)` and `remote (not logged)`.

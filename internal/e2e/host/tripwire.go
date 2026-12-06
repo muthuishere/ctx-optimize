@@ -72,7 +72,7 @@ func hashKeyed(p string) string {
 			if obj, ok := doc[parts[0]].(map[string]any); ok {
 				for name, v := range obj {
 					if vo, ok := v.(map[string]any); ok {
-						if x, ok := vo[parts[2]]; ok {
+						if x, ok := vo[parts[2]]; ok && !emptyJSON(x) {
 							sel[parts[0]+"/"+name+"/"+parts[2]] = x
 						}
 					}
@@ -80,12 +80,31 @@ func hashKeyed(p string) string {
 			}
 			continue
 		}
-		if v, ok := doc[k]; ok {
+		if v, ok := doc[k]; ok && !emptyJSON(v) {
 			sel[k] = v
 		}
 	}
 	b, _ := json.Marshal(sel) // map keys are sorted: stable
 	return hashBytes(b)
+}
+
+// emptyJSON: a key holding nothing (null, "", false, [], {}) carries no security state. A live
+// session adds a project entry with empty defaults (allowedTools: [], mcpServers: {}) whenever a
+// new directory is opened; that must not trip the wire (measured: it did, in a hermetic test).
+func emptyJSON(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case bool:
+		return !x
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
 }
 
 func hashBytes(b []byte) string {

@@ -31,17 +31,19 @@ func (s *Sandbox) Wrap(argv []string) []string {
 	return append([]string{sandboxExec, "-p", s.Profile()}, argv...)
 }
 
-var violationRe = regexp.MustCompile(`Sandbox: (.+?)\((\d+)\) deny\(\d+\) (network-outbound .*)`)
+// "Sandbox: proc(pid) deny(1) network-outbound TARGET\nTAG[ kind]"; a repeat is summarised as
+// "N duplicate report(s) for Sandbox: proc(pid) deny(1) network-outbound\nTAG[ kind]" with no target.
+var violationRe = regexp.MustCompile(`^(\d+ duplicate reports? for )?Sandbox: (.+?)\((\d+)\) deny\(\d+\) network-outbound ?([^\n]*)\n(\S+)(?: (\w+))?`)
 
 // Violations returns the network accesses the sandbox denied for this tag since 'since', as
-// "process: network-outbound <target>". It first triggers a tagged canary violation and waits
+// structured violations (kind and the exact target the log shows). It first triggers a tagged canary violation and waits
 // until the log shows it, so every earlier REPORTED violation has been flushed.
 //
 // Measured on macOS 26 (2026-12-06): the sandbox BLOCKS every process in the tree (connect gets
 // EPERM, DNS fails, a foreign loopback listener sees no connection), but the kernel only LOGS the
-// denial for Apple platform binaries (curl, nc, python3). A node or Go process is blocked
-// silently, so for those hosts this list is not a complete inventory; the block still holds.
-func (s *Sandbox) Violations(ctx context.Context, since time.Time) ([]string, error) {
+// denial for some processes (curl, nc, python3, agy, opencode; never our Go test probe), and a
+// repeat may only be summarised. So this list is not a complete inventory; the block still holds.
+func (s *Sandbox) Violations(ctx context.Context, since time.Time) ([]Violation, error) {
 	canary := exec.CommandContext(ctx, sandboxExec, "-p", s.Profile(), "/usr/bin/nc", "-z", "-w", "1", "127.0.0.1", "9")
 	_ = canary.Run()
 	canaryPid := 0
@@ -56,7 +58,7 @@ func (s *Sandbox) Violations(ctx context.Context, since time.Time) ([]string, er
 		if err != nil {
 			return nil, fmt.Errorf("reading sandbox violations: %v", err)
 		}
-		var got []string
+		var got []Violation
 		sawCanary := false
 		sc := bufio.NewScanner(bytes.NewReader(out))
 		sc.Buffer(make([]byte, 1<<20), 16<<20)
@@ -71,11 +73,14 @@ func (s *Sandbox) Violations(ctx context.Context, since time.Time) ([]string, er
 			if m == nil {
 				continue
 			}
-			if m[2] == fmt.Sprint(canaryPid) {
+			if m[5] != s.Tag {
+				continue
+			}
+			if m[3] == fmt.Sprint(canaryPid) {
 				sawCanary = true
 				continue
 			}
-			got = append(got, m[1]+": "+strings.TrimSpace(m[3]))
+			got = append(got, parseViolation(m[2], strings.TrimSpace(m[4]), m[6], m[1] != ""))
 		}
 		if sawCanary {
 			return dedupe(got), nil
@@ -87,14 +92,45 @@ func (s *Sandbox) Violations(ctx context.Context, since time.Time) ([]string, er
 	}
 }
 
-func dedupe(in []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
+func parseViolation(proc, target, kind string, duplicate bool) Violation {
+	v := Violation{Proc: proc, Kind: EgressRemote}
+	switch kind {
+	case EgressLoopback, EgressDNS:
+		v.Kind = kind
+	}
+	switch {
+	case duplicate || target == "":
+		v.Target = "(not logged)"
+	case v.Kind == EgressDNS:
+		v.Target = "(name not visible)"
+	default:
+		port := target[strings.LastIndex(target, ":")+1:]
+		if v.Kind == EgressLoopback {
+			v.Target = "localhost:" + port
+		} else {
+			v.Target = "*:" + port
 		}
+	}
+	return v
+}
+
+// dedupe drops repeats and a duplicate-only summary when the same process already has a full
+// report of that kind (a summary alone stays: an attempt nobody can name).
+func dedupe(in []Violation) []Violation {
+	full := map[string]bool{}
+	for _, v := range in {
+		if v.Target != "(not logged)" {
+			full[v.Proc+" "+v.Kind] = true
+		}
+	}
+	seen := map[Violation]bool{}
+	var out []Violation
+	for _, v := range in {
+		if seen[v] || (v.Target == "(not logged)" && full[v.Proc+" "+v.Kind]) {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
 	}
 	return out
 }
