@@ -126,3 +126,63 @@ func TestScopePutRejectsBadInputAndNeedsTheToken(t *testing.T) {
 		t.Errorf("no token: %d", resp.StatusCode)
 	}
 }
+
+func auditRows(t *testing.T, root string) int {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, "audit.ndjson"))
+	if err != nil {
+		return 0
+	}
+	return strings.Count(string(b), "\n")
+}
+
+// A PUT with the value the file already says writes nothing and logs nothing; a PUT that does
+// change one key keeps every key the typed config does not know (review fix 8).
+func TestScopePutUnchangedIsANoOpAndUnknownKeysSurvive(t *testing.T) {
+	srv, root := testServer(t)
+	tok := token(t, srv)
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
+	cases := map[string]struct{ file, path string }{
+		"global":  {filepath.Join(root, "config.json"), ""},
+		"project": {filepath.Join(repo, ".ctxoptimize", "config.json"), repo},
+	}
+	for scope, c := range cases {
+		hand := "{\"zzz_unknown\":{\"keep\":1},\"input_compression\":true,\"compress\":{\"image_gray_off\":\"30\",\"lines\":10}}"
+		os.WriteFile(c.file, []byte(hand), 0o644)
+		rows := auditRows(t, root)
+		put := func(key, val string) {
+			resp, out := send(t, "PUT", srv.URL+"/api/scope", tok, mustJSON(t, scopePutBody{Scope: scope, Path: c.path, Key: key, Value: val}))
+			if resp.StatusCode != 200 {
+				t.Fatalf("%s: %d %s", scope, resp.StatusCode, out)
+			}
+		}
+		put("input_compression", "on") // JSON true already means on
+		put("image_compression", "unset")
+		if got, _ := os.ReadFile(c.file); string(got) != hand {
+			t.Fatalf("%s: an unchanged value rewrote the file:\n%s", scope, got)
+		}
+		if auditRows(t, root) != rows {
+			t.Fatalf("%s: an unchanged value added an audit row", scope)
+		}
+		put("image_compression", "on")
+		var raw map[string]any
+		got, _ := os.ReadFile(c.file)
+		if err := json.Unmarshal(got, &raw); err != nil {
+			t.Fatal(err)
+		}
+		comp, _ := raw["compress"].(map[string]any)
+		if raw["image_compression"] != "on" || raw["zzz_unknown"] == nil || comp["image_gray_off"] != "30" || comp["lines"] != float64(10) {
+			t.Fatalf("%s: a change must keep unknown keys and other settings:\n%s", scope, got)
+		}
+		if auditRows(t, root) != rows+1 {
+			t.Fatalf("%s: a real change is exactly one audit row", scope)
+		}
+		put("shunt", "on")
+		put("shunt", "on")
+		if auditRows(t, root) != rows+2 {
+			t.Fatalf("%s: shunt on twice is one row", scope)
+		}
+	}
+}

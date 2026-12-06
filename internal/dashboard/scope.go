@@ -1,14 +1,16 @@
 package dashboard
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/audit"
 	"github.com/muthuishere/ctx-optimize/internal/project"
 	"github.com/muthuishere/ctx-optimize/internal/projroot"
-	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
@@ -92,40 +94,81 @@ func (s *server) handleScope(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func globalSwitchField(g *store.GlobalConfig, key string) *string {
-	switch key {
-	case switches.InputCompression:
-		return &g.InputCompression
-	case switches.ImageCompression:
-		return &g.ImageCompression
-	case switches.OutputDelegation:
-		return &g.OutputDelegation
-	case switches.CompressAudit:
-		return &g.CompressAudit
-	case switches.GraphInjection:
-		return &g.GraphInjection
-	case switches.All:
-		return &g.All
+// storedWord reads a stored switch value (string or JSON bool) as on|off, "" when unset or garbage.
+func storedWord(v any) string {
+	switch x := v.(type) {
+	case string:
+		w, _ := switches.Normalize(x)
+		return w
+	case bool:
+		if x {
+			return "on"
+		}
+		return "off"
 	}
-	return nil
+	return ""
 }
 
-func projectSwitchField(p *project.Config, key string) *string {
-	switch key {
-	case switches.InputCompression:
-		return &p.InputCompression
-	case switches.ImageCompression:
-		return &p.ImageCompression
-	case switches.OutputDelegation:
-		return &p.OutputDelegation
-	case switches.CompressAudit:
-		return &p.CompressAudit
-	case switches.GraphInjection:
-		return &p.GraphInjection
-	case switches.All:
-		return &p.All
+// setSwitchRaw sets one switch key in one config file by editing the file's own JSON object,
+// so every key the typed config does not know (and every other setting) survives. Shunt is
+// stored as compress.shunt_mode. It reports whether anything changed: a value equal to what the
+// file already says (JSON true counts as on) writes nothing.
+func setSwitchRaw(file, key, v string) (bool, error) {
+	raw := map[string]any{}
+	mode := os.FileMode(0o644)
+	if data, err := os.ReadFile(file); err == nil {
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return false, fmt.Errorf("malformed %s: %v", file, err)
+		}
+		if st, serr := os.Stat(file); serr == nil {
+			mode = st.Mode().Perm()
+		}
 	}
-	return nil
+	comp, _ := raw["compress"].(map[string]any)
+	var cur string
+	if key == switches.Shunt {
+		switch m, _ := comp["shunt_mode"].(string); strings.ToLower(strings.TrimSpace(m)) {
+		case "route":
+			cur = "on"
+		case "off":
+			cur = "off"
+		}
+	} else {
+		cur = storedWord(raw[key])
+	}
+	if cur == v {
+		return false, nil
+	}
+	if key == switches.Shunt {
+		if v == "" {
+			delete(comp, "shunt_mode")
+			if len(comp) == 0 {
+				delete(raw, "compress")
+			}
+		} else {
+			if comp == nil {
+				comp = map[string]any{}
+			}
+			comp["shunt_mode"] = shuntWordOf(v)
+			raw["compress"] = comp
+		}
+	} else if v == "" {
+		delete(raw, key)
+	} else {
+		raw[key] = v
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return false, err
+	}
+	out, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	tmp := file + ".tmp.ctxopt"
+	if err := os.WriteFile(tmp, append(out, '\n'), mode); err != nil {
+		return false, err
+	}
+	return true, os.Rename(tmp, file)
 }
 
 func shuntWordOf(v string) string {
@@ -160,29 +203,10 @@ func (s *server) handleScopePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var file string
+	var label string
 	switch b.Scope {
 	case "global":
-		g, err := store.LoadGlobalConfig(s.root)
-		if err != nil {
-			jsonError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		file = filepath.Join(s.root, "config.json")
-		before := audit.FileHash(file)
-		if b.Key == switches.Shunt {
-			if g.Compress == nil {
-				g.Compress = &store.CompressConfig{}
-			}
-			g.Compress.ShuntMode = shuntWordOf(v)
-		} else {
-			*globalSwitchField(g, b.Key) = v
-		}
-		if err := store.SaveGlobalConfig(s.root, g); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		_ = audit.Append(s.root, audit.Line{Actor: "dashboard", Action: "scope.set " + b.Key + "=" + orUnset(v) + " --global",
-			Target: file, BeforeHash: before, AfterHash: audit.FileHash(file)})
+		file, label = filepath.Join(s.root, "config.json"), "--global"
 	case "project":
 		if b.Path == "" {
 			jsonError(w, http.StatusBadRequest, "project scope needs a path")
@@ -192,31 +216,21 @@ func (s *server) handleScopePut(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, "path is not a directory: "+b.Path)
 			return
 		}
-		root := projroot.WriteRoot(b.Path) // the same resolver the CLI and the hooks use
-		p, err := project.Load(root)
-		if err != nil {
-			jsonError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		file = filepath.Join(root, filepath.FromSlash(project.FileName))
-		before := audit.FileHash(file)
-		if b.Key == switches.Shunt {
-			if p.Compress == nil {
-				p.Compress = &store.CompressConfig{}
-			}
-			p.Compress.ShuntMode = shuntWordOf(v)
-		} else {
-			*projectSwitchField(p, b.Key) = v
-		}
-		if err := project.Save(root, p); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		_ = audit.Append(s.root, audit.Line{Actor: "dashboard", Action: "scope.set " + b.Key + "=" + orUnset(v) + " --project",
-			Target: file, BeforeHash: before, AfterHash: audit.FileHash(file)})
+		// the same resolver the CLI and the hooks use
+		file, label = filepath.Join(projroot.WriteRoot(b.Path), filepath.FromSlash(project.FileName)), "--project"
 	default:
 		jsonError(w, http.StatusBadRequest, "scope must be global or project")
 		return
+	}
+	before := audit.FileHash(file)
+	changed, err := setSwitchRaw(file, b.Key, v)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if changed { // an unchanged value is a no-op: no write, no audit row
+		_ = audit.Append(s.root, audit.Line{Actor: "dashboard", Action: "scope.set " + b.Key + "=" + orUnset(v) + " " + label,
+			Target: file, BeforeHash: before, AfterHash: audit.FileHash(file)})
 	}
 	jsonOK(w, s.readScope(b.Path))
 }
