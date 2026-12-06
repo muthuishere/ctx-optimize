@@ -532,7 +532,7 @@ func upCore(args []string, stdout io.Writer) error {
 	}
 	// Repo-declared commands (remote.pull, adapters, sources) run only for an approved
 	// repo (ADR 2026-12-06-config-scope, 10); the graph itself still builds.
-	trustGate(f, storeRoot, []string{sc.rootDir}, stdout)
+	trustGate(f, storeRoot, trustDirs(sc), stdout)
 	// Flag pass-through for the gather lanes.
 	pass := []string{"--trust-checked=1"} // the gate above already ran (and printed) for this repo
 	if p := f.strs["path"]; p != "" {
@@ -1078,15 +1078,7 @@ func cmdAdd(args []string, stdout io.Writer, stdin io.Reader) error {
 		return err
 	}
 	if f.strs["trust-checked"] == "" { // up already ran the gate for this repo
-		gateDirs := []string{sc.rootDir}
-		if len(sc.modules) > 0 {
-			if tasks, terr := planTasks(sc.rootDir, sc.rootKey, sc.modules, map[string]bool{}); terr == nil {
-				for _, t := range tasks {
-					gateDirs = append(gateDirs, t.base)
-				}
-			}
-		}
-		trustGate(f, storeRoot, gateDirs, stdout)
+		trustGate(f, storeRoot, trustDirs(sc), stdout)
 	}
 	// --rebuild: drop the store first, then gather into an empty one. The
 	// blunt instrument for "resync from scratch". It exists because Replace is

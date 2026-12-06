@@ -12,10 +12,19 @@ import (
 
 const trustBatch = `{"producer":"mark","nodes":[{"id":"mark://x","label":"markx","kind":"topic","file_type":"messaging","source":"mark://x"}],"edges":[]}`
 
+// trustAll turns the test-only trust bypass on or off for ONE test. It is off by default: a
+// test that is about something else and gathers a fixture with adapters or a pull opts in with
+// trustAll(t, true); nothing global can hide a missing trust gate.
+func trustAll(t *testing.T, on bool) {
+	t.Helper()
+	old := trustBypass
+	trustBypass = on
+	t.Cleanup(func() { trustBypass = old })
+}
+
 func trustFixture(t *testing.T) (repo, marker string) {
 	t.Helper()
-	trustBypass = false
-	t.Cleanup(func() { trustBypass = true })
+	trustAll(t, false)
 	hostEnv(t)
 	t.Setenv("PATH", "/bin:/usr/bin") // the adapter and the pull run through sh; hostEnv hid every host CLI
 	repo = t.TempDir()
@@ -26,6 +35,71 @@ func trustFixture(t *testing.T) (repo, marker string) {
 		".ctxoptimize/adapters/m.sh": "touch '" + marker + ".adapter'\necho '" + trustBatch + "'\n",
 	})
 	return repo, marker
+}
+
+// moduleTrustFixture is a two-module repo whose services/api module ships an adapter.
+func moduleTrustFixture(t *testing.T) (repo, marker string) {
+	t.Helper()
+	trustAll(t, false)
+	hostEnv(t)
+	t.Setenv("PATH", "/bin:/usr/bin")
+	repo = t.TempDir()
+	marker = filepath.Join(t.TempDir(), "ran")
+	writeRepoAt(t, repo, map[string]string{
+		".ctxoptimize/config.json":                   `{"name":"mono","modules":[{"path":"services/api"},{"path":"services/worker"}]}`,
+		"services/api/a.go":                          "package api\n\nfunc Api() {}\n",
+		"services/worker/w.go":                       "package worker\n\nfunc Work() {}\n",
+		"services/api/.ctxoptimize/adapters/m.sh":    "touch '" + marker + ".api'\necho '" + trustBatch + "'\n",
+		"services/worker/.ctxoptimize/adapters/w.sh": "touch '" + marker + ".worker'\necho '" + trustBatch + "'\n",
+	})
+	return repo, marker
+}
+
+func TestUpWithoutTrustSkipsModuleAdapters(t *testing.T) {
+	repo, marker := moduleTrustFixture(t)
+	out, _ := runCLI(t, 0, "up", "--path", repo)
+	if exists(marker+".api") || exists(marker+".worker") {
+		t.Fatalf("a module adapter ran without approval:\n%s", out)
+	}
+	if !strings.Contains(out, "untrusted") {
+		t.Fatalf("must say what was skipped:\n%s", out)
+	}
+}
+
+func TestUpTrustApprovesModuleAdapters(t *testing.T) {
+	repo, marker := moduleTrustFixture(t)
+	runCLI(t, 0, "up", "--path", repo, "--trust")
+	if !exists(marker+".api") || !exists(marker+".worker") {
+		t.Fatal("up --trust must approve and run module adapters too")
+	}
+	os.Remove(marker + ".api")
+	runCLI(t, 0, "add", "--path", filepath.Join(repo, "services/api"), "--force")
+	if !exists(marker + ".api") {
+		t.Fatal("an approved module's adapter must run on a later plain add")
+	}
+}
+
+func TestTrustVerbCoversModules(t *testing.T) {
+	repo, marker := moduleTrustFixture(t)
+	if out, _ := runCLI(t, 0, "trust", "--path", repo); strings.Contains(out, "nothing to trust") || !strings.Contains(out, "services/api") {
+		t.Fatalf("trust at the root must list and approve the module adapters:\n%s", out)
+	}
+	runCLI(t, 0, "up", "--path", repo)
+	if !exists(marker+".api") || !exists(marker+".worker") {
+		t.Fatal("modules approved by the trust verb must run")
+	}
+}
+
+func TestTrustVerbInsideOneModuleApprovesOnlyThatModule(t *testing.T) {
+	repo, marker := moduleTrustFixture(t)
+	out, _ := runCLI(t, 0, "trust", "--path", filepath.Join(repo, "services/api"))
+	if strings.Contains(out, "nothing to trust") || strings.Contains(out, "services/worker") {
+		t.Fatalf("only the asked module:\n%s", out)
+	}
+	runCLI(t, 0, "up", "--path", repo)
+	if !exists(marker+".api") || exists(marker+".worker") {
+		t.Fatalf("api approved, worker not: api=%v worker=%v", exists(marker+".api"), exists(marker+".worker"))
+	}
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -112,8 +186,7 @@ func TestSessionStartHintNamesTheTrustStepAndNeverRuns(t *testing.T) {
 }
 
 func TestReposDeclaringNothingAreUnaffected(t *testing.T) {
-	trustBypass = false
-	t.Cleanup(func() { trustBypass = true })
+	trustAll(t, false)
 	hostEnv(t)
 	repo := scopeRepo(t, map[string]string{"a.go": "package a\n\nfunc Real() {}\n"})
 	out, _ := runCLI(t, 0, "up", "--path", repo)

@@ -23,9 +23,9 @@ import (
 // display line each; empty when nothing is declared) and the hash identifying that set.
 func declaredCommands(dir string) (lines []string, hash string) { return trust.Declared(dir) }
 
-// trustBypass is set ONLY by this package's TestMain, so the many gather tests that
-// are about something else keep running their fixtures' adapters and pulls; the trust
-// tests turn it off. No production path, flag or environment variable sets it.
+// trustBypass is set ONLY by a test that opts in with trustAll(t, true) (trust_test.go) because
+// it is about adapters/pulls, not the gate. It defaults to false for every test and no
+// production path, flag or environment variable sets it.
 var trustBypass bool
 
 // dirTrusted: nothing declared there, or an approval whose hash still matches.
@@ -55,6 +55,28 @@ var trustPrompt = func(stdout io.Writer, dir string, lines []string) bool {
 }
 
 const untrustedHint = "run: ctx-optimize trust   (reviews and approves them; or pass --trust to up/add)"
+
+// trustDirs are the directories whose declared commands a run in this scope would execute:
+// the root, a module_of child's own dir, and every module base under the scope (all of them
+// at a root, only the asked one inside a module). One list for up, add and the trust verb,
+// so what is gated, what is prompted and what `trust` approves are the same set.
+func trustDirs(sc *scope) []string {
+	dirs := []string{sc.rootDir}
+	if sc.cfgDir != "" && sc.cfgDir != sc.rootDir {
+		dirs = append(dirs, sc.cfgDir)
+	}
+	if len(sc.modules) > 0 {
+		if tasks, err := planTasks(sc.rootDir, sc.rootKey, sc.modules, map[string]bool{}); err == nil {
+			for _, t := range tasks {
+				if sc.kind == scopeModule && t.storeKey != sc.storeKey {
+					continue
+				}
+				dirs = append(dirs, t.base)
+			}
+		}
+	}
+	return dirs
+}
 
 // trustGate runs at the start of `up` and `add`: for each directory that declares
 // commands and is not approved, --trust approves it, a terminal is asked once,
@@ -88,7 +110,9 @@ func trustGate(f *flags, storeRoot string, dirs []string, stdout io.Writer) {
 }
 
 // cmdTrust is `ctx-optimize trust [--path P] [--status|--revoke]`: approve (the act
-// of typing it is the consent), inspect or withdraw the approval for the repo at P.
+// of typing it is the consent), inspect or withdraw the approval for the repo at P and,
+// at a multi-module root, for every module that declares commands (inside one module,
+// for that module).
 func cmdTrust(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
 	storeRoot, err := store.Root(f.strs["store"])
@@ -99,38 +123,53 @@ func cmdTrust(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	dir := sc.rootDir
-	lines, _ := declaredCommands(dir)
-	if len(lines) == 0 {
-		fmt.Fprintf(stdout, "%s declares no commands (remote.pull, adapters, sources): nothing to trust\n", dir)
+	type target struct {
+		dir   string
+		lines []string
+	}
+	var targets []target
+	seen := map[string]bool{}
+	for _, dir := range trustDirs(sc) {
+		rp := realPath(dir)
+		if seen[rp] {
+			continue
+		}
+		seen[rp] = true
+		if lines, _ := declaredCommands(dir); len(lines) > 0 {
+			targets = append(targets, target{dir, lines})
+		}
+	}
+	if len(targets) == 0 {
+		fmt.Fprintf(stdout, "%s declares no commands (remote.pull, adapters, sources): nothing to trust\n", sc.rootDir)
 		return nil
 	}
-	switch {
-	case f.bools["revoke"]:
-		if err := trust.Revoke(storeRoot, dir); err != nil {
-			return err
+	for _, tg := range targets {
+		switch {
+		case f.bools["revoke"]:
+			if err := trust.Revoke(storeRoot, tg.dir); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "trust revoked for %s\n", tg.dir)
+		case f.bools["status"]:
+			state := "untrusted"
+			if dirTrusted(storeRoot, tg.dir) {
+				state = "trusted"
+			} else if trust.Changed(storeRoot, tg.dir) {
+				state = "untrusted (the declared commands changed since you approved them)"
+			}
+			fmt.Fprintf(stdout, "%s: %s\n", tg.dir, state)
+			for _, l := range tg.lines {
+				fmt.Fprintf(stdout, "  %s\n", l)
+			}
+		default:
+			if err := recordTrust(storeRoot, tg.dir); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "trusted %s — up/add may now run:\n", tg.dir)
+			for _, l := range tg.lines {
+				fmt.Fprintf(stdout, "  %s\n", l)
+			}
 		}
-		fmt.Fprintf(stdout, "trust revoked for %s\n", dir)
-		return nil
-	case f.bools["status"]:
-		state := "untrusted"
-		if dirTrusted(storeRoot, dir) {
-			state = "trusted"
-		} else if trust.Changed(storeRoot, dir) {
-			state = "untrusted (the declared commands changed since you approved them)"
-		}
-		fmt.Fprintf(stdout, "%s: %s\n", dir, state)
-		for _, l := range lines {
-			fmt.Fprintf(stdout, "  %s\n", l)
-		}
-		return nil
-	}
-	if err := recordTrust(storeRoot, dir); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "trusted %s — up/add may now run:\n", dir)
-	for _, l := range lines {
-		fmt.Fprintf(stdout, "  %s\n", l)
 	}
 	return nil
 }

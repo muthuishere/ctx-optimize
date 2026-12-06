@@ -46,6 +46,7 @@ func (cliStub) Capture(_ context.Context, u string) (*schema.Batch, error) {
 // (hunter2xyzq) planted in success, failure, AND panic paths must appear in
 // neither the store tree, the repo tree, nor any captured output.
 func TestSourcesCLI(t *testing.T) {
+	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	sources.Register(cliStub{})
 	t.Cleanup(func() { sources.Unregister("stub") })
 

@@ -64,6 +64,7 @@ type scope struct {
 	modulePath string       // federation namespace prefix: module rel-path (single) or "" (multi) when kind == scopeModule
 	mod        *scan.Module // the resolved module when kind == scopeModule (carries Dirs/KeySeg/NSPrefix)
 	cfg        *project.Config
+	cfgDir     string        // the dir holding the nearest config (== rootDir except for a module_of child)
 	modules    []scan.Module // expanded, concrete (root configs only)
 }
 
@@ -97,7 +98,11 @@ func resolveScope(f *flags) (*scope, error) {
 			if err != nil {
 				return nil, err
 			}
-			return classifyScope(abs, dir, cfg)
+			sc, err := classifyScope(abs, dir, cfg)
+			if sc != nil {
+				sc.cfgDir = dir
+			}
+			return sc, err
 		}
 		if scopeBoundary(dir) {
 			break // a linked worktree is its own checkout: never inherit a config from above it

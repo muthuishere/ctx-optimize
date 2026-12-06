@@ -44,6 +44,7 @@ func runCLIIn(t *testing.T, storeRoot string, args ...string) (string, int) {
 // A broken adapter used to discard the whole gather. Now it costs only itself,
 // the rest is committed, and the failure is both printed and returned.
 func TestBrokenAdapterDoesNotDiscardTheGather(t *testing.T) {
+	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo := t.TempDir()
 	storeRoot := t.TempDir()
 	writeRepoAt(t, repo, map[string]string{
@@ -69,6 +70,7 @@ func TestBrokenAdapterDoesNotDiscardTheGather(t *testing.T) {
 // Containment is only honest if the incompleteness is recorded — a store
 // missing a lane must not answer as though it has one.
 func TestPartialGatherIsRecordedAsPartial(t *testing.T) {
+	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo := t.TempDir()
 	storeRoot := t.TempDir()
 	writeRepoAt(t, repo, map[string]string{
@@ -109,6 +111,7 @@ func TestPartialGatherIsRecordedAsPartial(t *testing.T) {
 // replaced. Deleting an adapter left its nodes in the graph forever — measured,
 // including under --force.
 func TestRetiredProducerIsReportedThenPrunable(t *testing.T) {
+	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo := t.TempDir()
 	storeRoot := t.TempDir()
 	adapter := filepath.Join(repo, ".ctxoptimize", "adapters", "mine.sh")
