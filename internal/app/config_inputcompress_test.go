@@ -115,6 +115,20 @@ func TestCLIConfigWriteKeepsTheGrayscaleStash(t *testing.T) {
 	}
 }
 
+func TestCLIConfigWriteSurvivesABoolGrayscaleStash(t *testing.T) {
+	hostEnv(t)
+	cfg := filepath.Join(os.Getenv("CTX_OPTIMIZE_STORE"), "config.json")
+	os.MkdirAll(filepath.Dir(cfg), 0o755)
+	os.WriteFile(cfg, []byte(`{"compress":{"image_gray_off":true,"lines":10}}`), 0o644)
+	_, errOut := runCLI(t, 0, "config", "input-compress", "max-lines", "40")
+	if !strings.Contains(errOut, "image_gray_off") {
+		t.Fatalf("must warn on stderr: %q", errOut)
+	}
+	if got := readFileStr(cfg); !strings.Contains(got, `"max_lines": 40`) {
+		t.Fatalf("the write must land:\n%s", got)
+	}
+}
+
 // ---- the one command ----
 
 func TestConfigInputCompressOnInstallsHooksAndTurnsOn(t *testing.T) {

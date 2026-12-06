@@ -36,3 +36,26 @@ func TestConfigWarningsNameTheCorruptedShape(t *testing.T) {
 		t.Fatalf("a healthy config warns: %v", w)
 	}
 }
+
+// A hand-written image_gray_off: true used to fail the whole config on every load and write.
+func TestLoadGlobalConfigToleratesNonStringImageGrayOff(t *testing.T) {
+	for _, in := range []string{"true", "false", "7", "null", `{"a":1}`} {
+		root := t.TempDir()
+		os.WriteFile(globalConfigPath(root), []byte(`{"compress":{"lines":9,"image_gray_off":`+in+`}}`), 0o644)
+		c, err := LoadGlobalConfig(root)
+		if err != nil {
+			t.Fatalf("image_gray_off=%s: %v", in, err)
+		}
+		if c.Compress == nil || c.Compress.Lines != 9 || c.Compress.ImageGrayOff != "" {
+			t.Fatalf("image_gray_off=%s: %+v", in, c.Compress)
+		}
+		if in != "null" && !strings.Contains(strings.Join(ConfigWarnings(root), "\n"), "image_gray_off") {
+			t.Fatalf("image_gray_off=%s: no warning", in)
+		}
+	}
+	root := t.TempDir()
+	os.WriteFile(globalConfigPath(root), []byte(`{"compress":{"image_gray_off":"30,60"}}`), 0o644)
+	if c, _ := LoadGlobalConfig(root); c.Compress.ImageGrayOff != "30,60" {
+		t.Fatalf("a string stash must still load: %+v", c.Compress)
+	}
+}

@@ -180,10 +180,20 @@ func (c *CompressConfig) UnmarshalJSON(b []byte) error {
 	type plain CompressConfig
 	aux := struct {
 		*plain
-		ImageGray json.RawMessage `json:"image_gray"`
+		ImageGray    json.RawMessage `json:"image_gray"`
+		ImageGrayOff json.RawMessage `json:"image_gray_off"`
 	}{plain: (*plain)(c)}
 	if err := json.Unmarshal(b, &aux); err != nil {
 		return err
+	}
+	// image_gray_off is only the dashboard's stash string; a hand-written non-string (true) reads
+	// as absent instead of failing the whole config (ConfigWarnings reports it).
+	c.ImageGrayOff = ""
+	if len(aux.ImageGrayOff) > 0 {
+		var off string
+		if json.Unmarshal(aux.ImageGrayOff, &off) == nil {
+			c.ImageGrayOff = off
+		}
 	}
 	c.ImageGray = ""
 	if len(aux.ImageGray) == 0 {
@@ -223,6 +233,12 @@ func ConfigWarnings(root string) []string {
 		var s string
 		if json.Unmarshal(g, &s) != nil {
 			out = append(out, "config.json: compress.image_gray is not a string of percentages (an older dashboard wrote a boolean); read as "+string(g)+" — rewritten on the next config save")
+		}
+	}
+	if g, ok := raw.Compress["image_gray_off"]; ok {
+		var s string
+		if json.Unmarshal(g, &s) != nil {
+			out = append(out, "config.json: compress.image_gray_off is not a string (it is the dashboard's grayscale stash); ignored and dropped on the next config save")
 		}
 	}
 	for _, k := range []string{"smart_test_run", "smart_diagnostics"} {
