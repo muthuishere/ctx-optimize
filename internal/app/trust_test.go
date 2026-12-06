@@ -173,6 +173,31 @@ func TestTrustPromptOnATerminalApprovesOnYes(t *testing.T) {
 	}
 }
 
+// The real prompt asks only on a terminal: /dev/null is a character device but not a terminal
+// (the old ModeCharDevice check would have printed the question into an agent's output).
+func TestTrustPromptNeverAsksWithoutATerminal(t *testing.T) {
+	devnull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devnull.Close()
+	old := os.Stdin
+	os.Stdin = devnull
+	defer func() { os.Stdin = old }()
+	var out strings.Builder
+	if trustPrompt(&out, "/repo", []string{"remote.pull: make pull"}) || out.Len() != 0 {
+		t.Fatalf("a prompt without a terminal must stay silent and answer no, wrote %q", out.String())
+	}
+}
+
+func TestUntrustedNoticeDoesNotAdvertiseTrustFlagToAnAgent(t *testing.T) {
+	repo, _ := trustFixture(t)
+	out, _ := runCLI(t, 0, "up", "--path", repo)
+	if strings.Contains(out, "--trust") || !strings.Contains(out, "ask the user to run: ctx-optimize trust") {
+		t.Fatalf("the skipped notice is read by agents:\n%s", out)
+	}
+}
+
 func TestSessionStartHintNamesTheTrustStepAndNeverRuns(t *testing.T) {
 	repo, marker := trustFixture(t)
 	t.Chdir(repo)

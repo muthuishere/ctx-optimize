@@ -40,8 +40,7 @@ func recordTrust(storeRoot, dir string) error { return trust.Record(storeRoot, d
 
 // trustPrompt asks once on a terminal; a var so tests can drive it.
 var trustPrompt = func(stdout io.Writer, dir string, lines []string) bool {
-	st, err := os.Stdin.Stat()
-	if err != nil || st.Mode()&os.ModeCharDevice == 0 {
+	if !stdinIsTerminal() { // a pipe, a file, /dev/null (an agent or CI): never ask, never block
 		return false
 	}
 	fmt.Fprintf(stdout, "%s declares commands ctx-optimize would run:\n", dir)
@@ -54,7 +53,9 @@ var trustPrompt = func(stdout io.Writer, dir string, lines []string) bool {
 	return strings.EqualFold(strings.TrimSpace(ans), "y") || strings.EqualFold(strings.TrimSpace(ans), "yes")
 }
 
-const untrustedHint = "run: ctx-optimize trust   (reviews and approves them; or pass --trust to up/add)"
+// untrustedHint is read by agents as well as people, so it never advertises --trust: approving
+// is the user's decision, made at a terminal, not something an agent does on their behalf.
+const untrustedHint = "ask the user to run: ctx-optimize trust"
 
 // trustDirs are the directories whose declared commands a run in this scope would execute:
 // the root, a module_of child's own dir, and every module base under the scope (all of them
