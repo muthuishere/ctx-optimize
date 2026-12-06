@@ -335,7 +335,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 		return nil
 	}
 	home, _ := os.UserHomeDir()
-	for _, plat := range []string{"claude", "devin", "karya", "opencode"} {
+	for _, plat := range []string{"claude", "devin", "karya", "opencode", "copilot"} {
 		var found bool
 		var settings string
 		switch plat {
@@ -356,6 +356,17 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 				fmt.Fprintf(stdout, "host     hooks skipped (config hooks = %s) — install them yourself: %s\n", strings.ToUpper(orAll(hooksChoice)), manual)
 				continue
 			}
+		case "copilot":
+			// Copilot CLI's compress hook file lives in its user-level hooks directory;
+			// written only when the hooks setting allows Copilot (ALL or AGENTS).
+			if dir, derr := skills.CopilotHooksDir(); derr == nil {
+				settings = filepath.Join(dir, "ctx-optimize-compress.json")
+			}
+			found = skills.CopilotFound()
+			if found && !allowed["copilot"] {
+				fmt.Fprintf(stdout, "copilot  hooks skipped (config hooks = %s) — install them yourself: ctx-optimize install --copilot --compress\n", strings.ToUpper(orAll(hooksChoice)))
+				continue
+			}
 		case "opencode":
 			// OpenCode's plugin is written under the same gate as Karya's file
 			// (hooks = ALL); found = on PATH, ~/.opencode/bin or its config dir.
@@ -374,7 +385,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 			}
 		}
 		if !found {
-			if plat != "karya" && plat != "opencode" { // the newer adapters stay silent when their host is absent
+			if plat != "karya" && plat != "opencode" && plat != "copilot" { // the newer adapters stay silent when their host is absent
 				fmt.Fprintf(stdout, "%-8s host not found — skipped\n", plat)
 			}
 			continue

@@ -25,6 +25,11 @@ func TestAppResolversStayInsideTheTempRoot(t *testing.T) {
 	} else {
 		testpin.Inside(t, "karya config", p)
 	}
+	if p, err := skills.CopilotHooksDir(); err != nil {
+		t.Fatal(err)
+	} else {
+		testpin.Inside(t, "copilot hooks dir", p)
+	}
 	root, err := store.Root("")
 	if err != nil {
 		t.Fatal(err)
@@ -32,4 +37,16 @@ func TestAppResolversStayInsideTheTempRoot(t *testing.T) {
 	testpin.Inside(t, "store root", root)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "cfg"))
 	testpin.Inside(t, "claude settings (custom dir)", skills.ClaudeSettingsPath(home))
+	t.Setenv("COPILOT_HOME", filepath.Join(t.TempDir(), "cp"))
+	if p, err := skills.CopilotHooksDir(); err != nil {
+		t.Fatal(err)
+	} else {
+		testpin.Inside(t, "copilot hooks dir (custom COPILOT_HOME)", p)
+	}
+	// the Copilot image copies live under the system temp dir, which the tests pin
+	if r := copilotImageRoot(); r == "" {
+		t.Fatal("copilotImageRoot refused the pinned temp dir")
+	} else {
+		testpin.Inside(t, "copilot image root", r)
+	}
 }

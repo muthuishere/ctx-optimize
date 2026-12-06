@@ -27,10 +27,6 @@ import (
 // file is never touched. Anything unexpected is a silent pass-through: no output,
 // the host runs the original call.
 func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
-	raw, err := io.ReadAll(stdin)
-	if err != nil {
-		return
-	}
 	var p struct {
 		ToolName   string         `json:"tool_name"`
 		ToolInput  map[string]any `json:"tool_input"`
@@ -38,8 +34,28 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		Transcript string         `json:"transcript_path"`
 		SessionID  string         `json:"session_id"`
 	}
-	if json.Unmarshal(raw, &p) != nil || p.ToolInput == nil || !isImageReadTool(p.ToolName) {
+	isCopilot := hostFlag(args) == copilotHostName // camelCase payload, modifiedArgs reply (ADR 2026-12-06-copilot-host)
+	if isCopilot {
+		var ok bool
+		if p.ToolName, p.ToolInput, p.Cwd, p.SessionID, ok = copilotPreFields(stdin); !ok {
+			return
+		}
+	} else {
+		raw, err := io.ReadAll(stdin)
+		if err != nil || json.Unmarshal(raw, &p) != nil {
+			return
+		}
+	}
+	if p.ToolInput == nil || !isImageReadTool(p.ToolName) {
 		return
+	}
+	// reply answers with the host's own shape: Claude/Devin/Karya updatedInput, Copilot modifiedArgs.
+	reply := func(key, newPath string) {
+		if isCopilot {
+			writeCopilotModifiedArgs(stdout, p.ToolInput, key, newPath)
+			return
+		}
+		writeUpdatedInput(stdout, p.ToolInput, key, newPath)
 	}
 	if devinRunsItsOwn(args, p.Transcript, "PreToolUse", skills.DevinPreToolCommand) {
 		return
@@ -79,10 +95,18 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	cfg := imageSettings(root, 0)
 	host := hookHost(f, p.Transcript)
+	// Copilot reads only the working directory and the system temp directory: its copy
+	// lives under a temp-dir pseudo root, not the store (copilotImageRoot).
+	shrinkRoot := root
+	if isCopilot {
+		if shrinkRoot = copilotImageRoot(); shrinkRoot == "" {
+			return
+		}
+	}
 	// A read of anything we wrote (a menu copy, the full copy) goes through
 	// untouched, before any mode logic: this is what keeps the model's own
 	// follow-up read from being turned into a card again.
-	if imgshrink.Inside(root, path) {
+	if imgshrink.Inside(root, path) || (isCopilot && imgshrink.Inside(shrinkRoot, path)) {
 		recordVariantRead(args, p.SessionID, p.Transcript, path)
 		return
 	}
@@ -91,7 +115,9 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	st := imageStat{mode: cfg.mode}
 	if cfg.mode == "ocr" {
-		if cardCapableTool(p.ToolName) {
+		if isCopilot {
+			st.fallback = copilotFileScopeNote // the card's menu copies would sit outside Copilot's file scope
+		} else if cardCapableTool(p.ToolName) {
 			card, cerr := buildCard(root, path, p.Cwd, host, cfg)
 			if cerr == nil {
 				st.reason, st.engine, st.ms, st.ocrLines, st.recPct, st.cardBytes = "card", card.Engine, card.MS, card.OCRLines, card.RecPct, card.Bytes
@@ -99,7 +125,7 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 				st.tokensAfter = card.Tokens
 				recordImage(args, p.SessionID, p.Transcript, st)
 				compress.Enforce(root, cfg.keep, storeCapMB(root), "images/"+filepath.Base(card.Path))
-				writeUpdatedInput(stdout, p.ToolInput, key, card.Path)
+				reply(key, card.Path)
 				return
 			}
 			st.fallback = imgcard.ReasonOf(cerr)
@@ -110,7 +136,7 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 			st.fallback = "tool-not-text" // view_image-style tools cannot open a text card
 		}
 	}
-	res := imgshrink.Shrink(root, path, cfg.edge, cfg.keep)
+	res := imgshrink.Shrink(shrinkRoot, path, cfg.edge, cfg.keep)
 	st.reason, st.fromW, st.fromH, st.toW, st.toH, st.bytesIn, st.bytesOut = imgshrink.StatReason(res), res.FromW, res.FromH, res.ToW, res.ToH, res.BytesIn, res.BytesOut
 	if !res.Changed {
 		st.toW, st.toH = res.FromW, res.FromH
@@ -118,9 +144,12 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	recordImage(args, p.SessionID, p.Transcript, st)
-	// The cap counts the copy just made with everything else, oldest first.
-	compress.Enforce(root, cfg.keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
-	writeUpdatedInput(stdout, p.ToolInput, key, res.Path)
+	// The cap counts the copy just made with everything else, oldest first (Copilot's copies
+	// sit in the temp dir, pruned by keep_days inside Shrink, not in the store).
+	if !isCopilot {
+		compress.Enforce(root, cfg.keep, storeCapMB(root), "images/"+filepath.Base(res.Path))
+	}
+	reply(key, res.Path)
 }
 
 // writeUpdatedInput answers PreToolUse with the same tool input and one path
@@ -153,6 +182,9 @@ func cardCapableTool(name string) bool {
 func hookHost(f *flags, transcript string) string {
 	if h := f.strs["host"]; h == "karya" || h == "opencode" {
 		return h
+	}
+	if f.strs["host"] == copilotHostName {
+		return copilotHostName
 	}
 	if f.strs["host"] == "devin" || (os.Getenv("DEVIN_PROJECT_DIR") != "" && transcript == "") {
 		return "devin"

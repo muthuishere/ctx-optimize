@@ -9,6 +9,9 @@
 # Usage: MODEL=<provider/model> bash e2e/opencode/run.sh      (MODEL defaults to the first free model `opencode models` lists)
 #        OPENCODE_AUTH=1 copies ~/.local/share/opencode/auth.json into the temp data dir for providers that need a login
 #        (the value is never printed; the copy is deleted with the temp dir).
+# Isolation: every opencode started here runs with --standalone, HOME and all four XDG dirs under the temp dir (opencode's default is a
+# shared background service; the owner's real "opencode serve --service" holds 127.0.0.1:49374). The PID listening there is
+# snapshotted before and after and the run fails if it changed.
 # It also asserts whether OpenCode's external-directory permission fires when the model reads a preview file under the store.
 # Regression: afterwards re-run `bash e2e/compress/run.sh` (Claude + Devin) from the same session.
 set -u
@@ -31,13 +34,22 @@ if ! k workspace list >"$WORK/ws.json" 2>&1 || grep -q server_not_running "$WORK
 fi
 OCBIN=$(command -v opencode) || { log "BLOCKED: opencode not on PATH"; exit 3; }
 # the pane shell has its own PATH (it can resolve another opencode, e.g. a 1.x one): always run THIS binary by absolute path
-MODEL=${MODEL:-$(opencode models 2>/dev/null | grep -i free | head -1)}
+# EVERY opencode this runner starts is isolated from the owner's real one: a private server (--standalone; without it the CLI uses the
+# shared background service, and the owner's real "opencode serve --service" holds 127.0.0.1:49374) and all four XDG dirs plus HOME
+# under $WORK. The owner's service is snapshotted before and after and must be the same process (checked at the end).
+H="$WORK/home"; X="$WORK/xdg"; D="$WORK/data"; XS="$WORK/xdg-state"; XC="$WORK/xdg-cache"; C="$WORK/occfg"; ST="$WORK/store"
+mkdir -p "$H" "$X" "$D/opencode" "$XS" "$XC" "$C" "$ST"
+OC_SVC_PORT=${OC_SVC_PORT:-49374}
+oc_svc() { local p; p=$(lsof -nP -iTCP:"$OC_SVC_PORT" -sTCP:LISTEN -t 2>/dev/null | head -1); [ -n "$p" ] && echo "pid=$p start=$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ')" || echo "none"; }
+ocx() { env HOME="$H" XDG_CONFIG_HOME="$X" XDG_DATA_HOME="$D" XDG_STATE_HOME="$XS" XDG_CACHE_HOME="$XC" OPENCODE_CONFIG_DIR="$C" "$OCBIN" "$@"; }
+SVC_BEFORE=$(oc_svc)
+MODEL=${MODEL:-$(ocx models --standalone 2>/dev/null | grep -i free | head -1)}
 [ -n "$MODEL" ] || { log "BLOCKED: no MODEL given and no free model listed by 'opencode models'"; exit 3; }
 
-log "# opencode host e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  model $MODEL  opencode $("$OCBIN" --version 2>&1 | head -1)  work $WORK"
+log "# opencode host e2e $(date -u +%FT%TZ)  commit $(cd "$REPO" && git rev-parse --short HEAD)  model $MODEL  opencode $(ocx --version 2>&1 | head -1)  work $WORK"
+log "- owner's opencode service on :$OC_SVC_PORT before: $SVC_BEFORE"
 (cd "$REPO" && go build -o "$BIN" ./cmd/ctx-optimize) || { log "build failed"; exit 1; }
 
-H="$WORK/home"; X="$WORK/xdg"; D="$WORK/data"; C="$WORK/occfg"; ST="$WORK/store"; mkdir -p "$H" "$X" "$D/opencode" "$C" "$ST"
 ctxo_pin_claude_dir "$H/.claude"
 [ "${OPENCODE_AUTH:-0}" = 1 ] && cp "$HOME/.local/share/opencode/auth.json" "$D/opencode/auth.json" 2>/dev/null
 PROV=""
@@ -69,10 +81,10 @@ PY
 ctxo_cell run
 NP=$(k workspace create --cwd "$FX" --label "oc-e2e" --no-focus \
   --env "CTX_OPTIMIZE_STORE=$ST" --env "CTX_OPTIMIZE_BIN=$BIN" --env "PATH=$WORK/bin:$PATH" --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" \
-  --env "XDG_DATA_HOME=$D" --env "OPENCODE_CONFIG_DIR=$C" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
+  --env "XDG_DATA_HOME=$D" --env "XDG_STATE_HOME=$XS" --env "XDG_CACHE_HOME=$XC" --env "OPENCODE_CONFIG_DIR=$C" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
 [ -n "$NP" ] || { no "no pane"; log "pass=$pass fail=$fail"; exit 1; }
 PROMPT="Do these in order, no commentary. 1) Run the shell command: seq 1 20000   2) Read the image file big.png with your read tool. 3) Run the shell command: sh -c 'seq 1 3000; exit 3'   Then reply only DONE."
-k pane run "$NP" "'$OCBIN' run --model $MODEL \"$PROMPT\" </dev/null > '$WORK/oc1.out' 2>&1; echo \$? > '$WORK/oc1.exit'" >/dev/null 2>&1
+k pane run "$NP" "'$OCBIN' run --standalone --model $MODEL \"$PROMPT\" </dev/null > '$WORK/oc1.out' 2>&1; echo \$? > '$WORK/oc1.exit'" >/dev/null 2>&1
 for i in $(seq 1 120); do sleep 5; [ -f "$WORK/oc1.exit" ] && break; done
 cp "$WORK/oc1.out" "$WORK/screen.txt" 2>/dev/null; log "- opencode run exit=$(cat "$WORK/oc1.exit" 2>/dev/null || echo timeout)"
 k workspace close "${NP%%:*}" >/dev/null 2>&1
@@ -131,10 +143,10 @@ if [ -n "$a" ]; then
   ctxo_cell artifact-read
   NP2=$(k workspace create --cwd "$FX" --label "oc-e2e-art" --no-focus \
     --env "CTX_OPTIMIZE_STORE=$ST" --env "CTX_OPTIMIZE_BIN=$BIN" --env "PATH=$WORK/bin:$PATH" --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" \
-    --env "XDG_DATA_HOME=$D" --env "OPENCODE_CONFIG_DIR=$C" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
+    --env "XDG_DATA_HOME=$D" --env "XDG_STATE_HOME=$XS" --env "XDG_CACHE_HOME=$XC" --env "OPENCODE_CONFIG_DIR=$C" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   if [ -n "$NP2" ]; then
     P2="Do these in order, no commentary. 1) Run the shell command: ctx-optimize read-lines $a --from 1700 --to 1701   2) Use your read tool on the file $a with offset 1500 and limit 2.   Then reply only DONE."
-    k pane run "$NP2" "'$OCBIN' run --model $MODEL \"$P2\" </dev/null > '$WORK/oc2.out' 2>&1; echo \$? > '$WORK/oc2.exit'" >/dev/null 2>&1
+    k pane run "$NP2" "'$OCBIN' run --standalone --model $MODEL \"$P2\" </dev/null > '$WORK/oc2.out' 2>&1; echo \$? > '$WORK/oc2.exit'" >/dev/null 2>&1
     for i in $(seq 1 120); do sleep 5; [ -f "$WORK/oc2.exit" ] && break; done
     cp "$WORK/oc2.out" "$WORK/screen2.txt" 2>/dev/null
     k workspace close "${NP2%%:*}" >/dev/null 2>&1
@@ -149,9 +161,9 @@ else no "no artifact to read back"; fi
 # 3) Failure paths: the host must carry on, with OpenCode's own result, when the hook cannot help.
 ocsession() { # label, extra --env flags, prompt -> $WORK/<label>.out/.exit (opencode's stdout), pane closed
   local lab="$1" extra="$2" prm="$3" np
-  np=$(k workspace create --cwd "$FX" --label "oc-e2e-$lab" --no-focus --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" --env "XDG_DATA_HOME=$D" --env "OPENCODE_CONFIG_DIR=$C" $extra 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
+  np=$(k workspace create --cwd "$FX" --label "oc-e2e-$lab" --no-focus --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" --env "XDG_DATA_HOME=$D" --env "XDG_STATE_HOME=$XS" --env "XDG_CACHE_HOME=$XC" --env "OPENCODE_CONFIG_DIR=$C" $extra 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$np" ] || return 1
-  k pane run "$np" "'$OCBIN' run --model $MODEL \"$prm\" </dev/null > '$WORK/$lab.out' 2>&1; echo \$? > '$WORK/$lab.exit'" >/dev/null 2>&1
+  k pane run "$np" "'$OCBIN' run --standalone --model $MODEL \"$prm\" </dev/null > '$WORK/$lab.out' 2>&1; echo \$? > '$WORK/$lab.exit'" >/dev/null 2>&1
   for i in $(seq 1 120); do sleep 5; [ -f "$WORK/$lab.exit" ] && break; done
   k workspace close "${np%%:*}" >/dev/null 2>&1
 }
@@ -192,5 +204,7 @@ else no "bad config.json: unexpected outcome ($(head -c 300 "$WORK/badcfg.out" 2
 ctxo_cell failure-tool-error
 ocsession toolerr "--env CTX_OPTIMIZE_STORE=$ST --env CTX_OPTIMIZE_BIN=$BIN --env PATH=$WORK/bin:$PATH" "Do these in order, no commentary. 1) Run the shell command: cat /nonexistent/ctxo-e2e-file   2) Use your read tool on /nonexistent/ctxo-e2e.txt   Then reply only DONE."
 if [ "$(cat "$WORK/toolerr.exit" 2>/dev/null)" = 0 ] && grep -qi "no such file\|not found\|ENOENT" "$WORK/toolerr.out"; then ok "tool error: the shell failure and the read error reached the model unmodified; the run finished (exit 0)"; else no "tool error: unexpected outcome ($(head -c 400 "$WORK/toolerr.out" 2>/dev/null))"; fi
+SVC_AFTER=$(oc_svc)
+[ "$SVC_AFTER" = "$SVC_BEFORE" ] && ok "owner's opencode service on :$OC_SVC_PORT untouched (before: $SVC_BEFORE; after: $SVC_AFTER)" || no "owner's opencode service on :$OC_SVC_PORT CHANGED (before: $SVC_BEFORE; after: $SVC_AFTER)"
 log ""; log "pass=$pass fail=$fail  (results: $OUT)"
 [ "$fail" = 0 ]

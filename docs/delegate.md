@@ -67,6 +67,24 @@ ctx-optimize delegate claude audit [--days 14] [--json]
 - **Host-routed skill:** The bundled `ctx-optimize` skill detects the active CLI and lazy-loads only `./references/hosts/claude.md` or `./references/hosts/devin.md` (zero cross-host prompt bloat).
 - **Expandable architecture:** Each CLI implements one `HostAdapter` in `internal/delegatehost/` (Phase 1: `claude`; Phase 2: `devin`, `codex`, etc.). See [ADR 2026-12-05](adr/2026-12-05-host-native-subagent-routing.md) and A/B evidence in `spikes/delegate-hosts-2026-12-05/AB_RESULTS.md` (-67.9% cost, -47.7% wall time, -81.8% Opus output tokens across 3 live scenarios).
 
+### GitHub Copilot CLI (`delegate copilot`, ADR 2026-12-06-copilot-host)
+
+```sh
+ctx-optimize delegate copilot models [--json]     # settings.json model, agent files, saved custom models, `copilot help config`
+ctx-optimize delegate copilot on [--dry-run] [--subagent-model M]
+ctx-optimize delegate copilot off [--dry-run]
+ctx-optimize delegate copilot status [--json]
+ctx-optimize delegate copilot audit [--days 14] [--json]
+```
+
+Copilot differs from Claude by design, and none of it is papered over:
+
+- **Config dir:** `$COPILOT_HOME` (default `~/.copilot`). `on` writes four marker-managed custom agents, `agents/ctx-scout.agent.md`, `ctx-builder`, `ctx-researcher`, `ctx-verifier`, with `name`, `description`, an optional `model:` and a `tools:` list that keeps the read-only roles read-only (verified: `--agent ctx-scout` cut the offered toolset 19 to 9). A file without our marker is never overwritten; `off` removes only what the ledger says we wrote (`~/ctxoptimize/delegate-host-copilot.json`). Copilot reads agent files per session, so start a new session after `on`/`off`.
+- **No model is hard-coded.** Model ids are whatever your Copilot plan or BYOK provider offers. With no `--subagent-model` a role carries no `model:` line and inherits the lead's model; there is no effort field.
+- **Routing is proven on BYOK (`COPILOT_PROVIDER_*`), zero cost:** when the lead calls the `task` tool with `agent_type: ctx-scout`, the sub-agent's request carries the agent file's `model:` and its scoped toolset, while the lead keeps `COPILOT_MODEL`. The one exception: `copilot --agent ctx-scout` makes the agent the main session, and a BYOK main session keeps `COPILOT_MODEL` (the `model:` line is not applied there). Hosted-model (subscription) sessions were not exercised.
+- **`audit` is real:** it sums `session.shutdown` `modelMetrics` and `agentMetrics` (main versus sub-agents) from `session-state/*/events.jsonl`.
+- There is no routing hook on Copilot (the lead picks a custom agent through its own agent tool), so `Routing hook: false` in `status`.
+
 ### Routing large reads to the scout (`shunt-mode`, ADR 2026-12-06)
 
 `ctx-scout` is also the worker of the optional large-read gate: with `config input-compress shunt-mode route`, a whole Read or `cat` of a file over 350 lines (or 64 KB) is denied once with a pointer to this role, and the lead delegates the read to it (see [hooks.md](hooks.md#the-shunt-gate-large-reads-go-to-the-cheap-worker-adr-2026-12-06)). Nothing about the roles changed: the gate looks for the `ctx-scout` agent file that `delegate claude on` installs, and allows the original read when it is missing, so it is inert until `delegate claude on` has run. A test pins that `ctx-scout` stays an enabled, read-only, haiku role that can `Read`. The external worker loop above (`delegate run`) is not used by the gate: it is a write-capable implementation worker, and a hook must not dial a model.

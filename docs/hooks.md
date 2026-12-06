@@ -1,7 +1,7 @@
 # Lifecycle hooks (opt-in, off until switched on)
 
 Turn compression on with **one command**: `ctx-optimize config input-compress on` (`--project` for one repo). It sets the
-switches and installs the hooks below for every host found (Claude Code, Devin CLI, and OpenCode through [one plugin](#opencode-adr-2026-12-06-opencode-host)); `off` leaves them installed as
+switches and installs the hooks below for every host found (Claude Code, Devin CLI, GitHub Copilot CLI, and OpenCode through [one plugin](#opencode-adr-2026-12-06-opencode-host)); `off` leaves them installed as
 pass-through. Everything ships off: after a release nothing changes for a user until they run it.
 
 `ctx-optimize install` keeps doing exactly what it did. The same hooks can be installed by hand (the manual path; it does not
@@ -10,6 +10,7 @@ flip the switch and prints `run: ctx-optimize config input-compress on`):
 ```
 ctx-optimize install --claude --compress        # PostToolUse (matcher *): compress any large tool result
 ctx-optimize install --devin --compress         # PostToolUse (matcher *) on Devin: exec (successful and failing commands) and every other tool
+ctx-optimize install --copilot --compress       # postToolUse + preToolUse hook file for GitHub Copilot CLI (see below)
 ctx-optimize install --claude --session-check   # SessionStart: one line, only if this repo needs `up`
 ctx-optimize uninstall                          # removes these and everything else we installed
 ```
@@ -95,6 +96,27 @@ installs done Devin makes one decision per call, and either install alone still 
 
 **Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (`TestSmallResultPassThroughCPUPin` guards a 2 ms ceiling on the in-process work, CPU time not wall time; measured about 0.15 ms. Process start is about 4 ms CPU
 on this machine and outside that test; the whole real hook call measured about 5 ms CPU per small result); the rest of a hook call is process start. Big results take longer by design (below).
+
+## GitHub Copilot CLI (ADR 2026-12-06-copilot-host)
+
+`config input-compress on` (or `install --copilot --compress`) writes ONE user-level hook file, `$COPILOT_HOME/hooks/ctx-optimize-compress.json` (default `~/.copilot/hooks/`; Windows `%USERPROFILE%\.copilot\hooks`), only when `copilot` is on PATH. It holds:
+
+- `postToolUse`, matcher `bash|powershell|view|grep|rg|glob|web_fetch` → `ctx-optimize hook post-tool --host copilot`. Large results are replaced through `modifiedResult` with the same preview, thresholds, artifacts and audit rows as every other host (rows carry `host: copilot`). Same switches: `input-compress`, `text`, `audit`; no new config keys.
+- `preToolUse`, matcher `view` → `ctx-optimize hook pre-tool --host copilot`: an image over `image-max-edge` (default 1024) is read from a shrunk copy through `modifiedArgs`. No `permissionDecision` is sent, so Copilot's own permission flow still applies.
+
+Both entries carry a `bash` and a `powershell` command. The pre-tool command is wrapped (`|| true` in bash; in PowerShell `$ErrorActionPreference = 'SilentlyContinue'; try { … } catch { } finally { exit 0 }`, so the exit is reached whatever the command does) because **Copilot's command `preToolUse` is fail-closed**: a crash, a missing binary or any non-zero exit would deny the tool call. With the wrapper a broken or missing ctx-optimize leaves the call running unchanged (proven: binary missing, bad config and a crashing worker all left the output and the image view intact). `postToolUse` is fail-open. We never register `postToolUseFailure`, so a failed tool always reaches the model whole. Verified on Copilot CLI 1.0.117; the payloads are camelCase (`toolName`, `toolArgs`, `toolResult.textResultForLlm`). `toolArgs` is typed unknown in Copilot's docs: an object (what 1.0.117 sends) or a string holding a JSON object are both parsed.
+
+How it behaves:
+
+- **Shell results:** Copilot reports a non-zero exit as a successful result; the real status is only in the trailer `<shellId: N completed with exit code C>`, which the hook reads and which the preview keeps (`exit status: C`). A result with no trailer is a background or still-running command and passes through (`not-final`).
+- **Huge shell output (`bash` / `powershell` only):** Copilot swaps a very large output (seen at 340 KB; 13.9 KB was not spilled) for a ~1 KB stub that names a spill file under the system temp dir. The hook follows it only when the WHOLE result is that stub (starts with the notice, stub-sized, one `Saved to:`, the preview, the shell trailer) and the file is one Copilot could have written: named `<ms>-copilot-tool-output-<pid>-<uuid>.txt`, directly in the system temp dir (symlinks resolved), a regular file you own with exactly one hard link (a hard link into the temp dir under Copilot's name is refused; not read on Windows), never a FIFO or device, modified within the last hour and not in the future (a few minutes of clock skew allowed), at most 64 MB, UTF-8, and starting with the very preview the stub carries (the stub must claim Copilot's own preview size, at least 400 characters, and the preview must equal the file's first characters exactly; a short preview binds nothing and is refused); it is opened once without blocking (`O_NONBLOCK`, so a FIFO swapped in cannot hang the hook) and the handle is checked again, must be the vetted file (`os.SameFile`), so a swap between check and read is refused. Anything else passes the stub through (`spill-unreadable`). The same notice inside a web page, a log or a grep hit is just text: it never makes the hook read a file.
+- **`view` of text:** Copilot refuses files above roughly 16-20 KB itself ("File too large to read at once", about 150 B), so only the window between our threshold and that cap can be compressed. Images are out of band: no `postToolUse` hook can see them, which is why the image lane is the `preToolUse` path rewrite.
+- **Saved originals and image copies live in the system temp dir** (`<tmp>/ctx-optimize-copilot-<uid>/artifacts`, images under `artifacts/images`), not in the store. For results: the e2e showed that Copilot's shell is denied a path outside the working dir and the temp dir in `-p` (the preview's default `read-lines <store path>` came back "Permission denied"), so on Copilot the preview names `ctx-optimize read-lines <path> --store <temp root> --from N --to M`, which the model's shell may run (proven: line 1500 recovered by the model through the shell, no denial). **Retention:** each save prunes that root by `keep-days` (default 7) and `max-store-mb` like the store, and the OS clears its temp dir; but the store-wide cap (`config store-max-mb`) and `ctx-optimize store prune` do NOT see it. To reclaim it by hand, delete `<system temp dir>/ctx-optimize-copilot-<uid>` (macOS: `$TMPDIR`, Linux: `/tmp`); nothing else lives there. For images: Copilot limits file access to the working directory and the system temp dir, and a rewritten path anywhere else is denied in `-p` and prompts interactively. The directory is created `0700` and refused if it is a symlink or owned by someone else. Same content-addressed names and `keep-days` pruning.
+- **OCR card mode degrades to shrink on Copilot** (its menu would point the model at copies outside the file scope); the stats row records `host-file-scope`.
+- Allow-list: `bash`, `powershell`, `view`, `grep`, `rg`, `glob`, `web_fetch`. Everything else (`edit`, `create`, `task`, `ask_user`, MCP tools) passes through; MCP results are not compressed until their shape is verified on a real server.
+- Not covered: Windows/PowerShell was not run on a real host; the interactive TUI was driven for the image scenario only (pty, `e2e/copilot/tui.py`: shrunk copy delivered, no permission prompt); repository-level hook files are not installed (they need folder trust and would write into your repo).
+
+Migration and defaults: nothing changes until you run `config input-compress on`; `uninstall` removes this file (and the `sessionStart` pointer file). A same-named file that is not ours is never overwritten or removed: ownership is the exact content we write, or an older version of it in which every entry holds only the keys we write (`type`, `matcher`, `timeoutSec` 30 or 15, the command lines) and every command line is exactly one of ours; an `env`, `cwd`, another `timeoutSec` or matcher, a chained command or any other key makes the file yours, never the mere presence of the word `ctx-optimize`. Evidence: [e2e/results/copilot-2026-12-06.md](../e2e/results/copilot-2026-12-06.md), checks against the real binary at zero cost (BYOK endpoint, no paid model).
 
 ## Never in the way
 

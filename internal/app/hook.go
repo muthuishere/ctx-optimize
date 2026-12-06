@@ -150,6 +150,10 @@ func (r *hookRec) setOut(d compress.Outcome, out string) {
 // tool passes through untouched so no saving is ever claimed that did not
 // happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
+	if hostFlag(args) == copilotHostName { // camelCase payload, modifiedResult reply (ADR 2026-12-06-copilot-host)
+		hookPostToolCopilot(args, stdout, stdin)
+		return
+	}
 	var p struct {
 		SessionID      string          `json:"session_id"`
 		ToolName       string          `json:"tool_name"`
@@ -501,6 +505,17 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 		if sessionOn {
 			out = append(out, "session-check: covered — reads AGENTS.md and ~/.agents/skills natively")
+		}
+	case "copilot":
+		// ADR 2026-12-06-copilot-host. One hook file carries both lanes: postToolUse
+		// compress (modifiedResult) and preToolUse image shrink (modifiedArgs). The
+		// sessionStart pointer is its own file, installed with the hooks.
+		if compressOn {
+			p, changed, err := skills.InstallCopilotCompress()
+			out = append(out, lifecycleNote("compress + image shrink (postToolUse, preToolUse view)", p, changed, err))
+		}
+		if sessionOn {
+			out = append(out, "session-check: covered — the sessionStart pointer hook is installed with the hooks")
 		}
 	case "opencode":
 		// ADR 2026-12-06-opencode-host. One plugin carries both lanes (text

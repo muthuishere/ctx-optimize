@@ -80,7 +80,7 @@ To keep ctx-optimize out of a repo's agent files entirely, run `ctx-optimize con
 One command, and it installs the hooks for you:
 
 ```sh
-ctx-optimize config input-compress on             # text + image; installs the hooks (Claude Code, Devin) if missing
+ctx-optimize config input-compress on             # text + image; installs the hooks (Claude Code, Devin, Copilot CLI) if missing
 ctx-optimize config input-compress text on|off    # tool-result (text) compression only
 ctx-optimize config input-compress image on|off   # image shrinking only
 ctx-optimize config input-compress audit on|off   # the measurement rows behind usage --compress; OFF by default (not the mutation log)
@@ -100,7 +100,7 @@ host. `off` leaves the hooks installed: they pass through untouched (reason `dis
 Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, else `~/.claude/settings.json` (skills and `CLAUDE.md` stay under `~/.claude`). Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
 file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
-Manual path: `install --claude --compress` installs only the hooks and prints `run: ctx-optimize config input-compress on`.
+Manual path: `install --claude --compress` (also `--devin`, `--copilot`) installs only the hooks and prints `run: ctx-optimize config input-compress on`. Copilot's hook file lives in `$COPILOT_HOME/hooks` (default `~/.copilot/hooks`); details and limits: [hooks.md](hooks.md#github-copilot-cli-adr-2026-12-06-copilot-host).
 OpenCode (v2): `config input-compress on` also writes the managed plugin `<config>/plugins/ctx-optimize.js` when OpenCode is found and `hooks` is `ALL`; `install --opencode --compress` does it by hand. A 1.x runtime is refused with a message, a user file of the same name is never overwritten. Details and limits: [hooks.md](hooks.md#opencode-adr-2026-12-06-opencode-host).
 
 **Audit (measurement) is its own switch, off by default (v0.18.1).** `config input-compress audit on` makes the hooks write the `compress.ndjson` rows that `usage --compress`, `status` and the dashboard read. Off, the hooks build and write nothing for it and compression is unchanged; `usage --compress` then says "audit is OFF" and prints the command instead of showing old rows as current (older rows stay readable). `all on|off` never touches it. It is not the mutation log: `audit.ndjson` (`ctx-optimize log`: who changed which config or store) is always on.
@@ -127,6 +127,7 @@ ctx-optimize delegate claude on [--dry-run] [--subagent-model M] [--subagent-eff
 ctx-optimize delegate claude off [--dry-run]
 ctx-optimize delegate claude status [--json]
 ctx-optimize delegate claude audit [--days 14] [--json]
+ctx-optimize delegate copilot models|setup|on|off|status|audit   # GitHub Copilot CLI: managed ctx-*.agent.md files in $COPILOT_HOME/agents (see delegate.md)
 ```
 
 OpenCode: `ctx-optimize delegate opencode models|setup|on|off|status|audit` (same flags; models are `provider/model`, a role with none inherits the lead's; `audit` is empty).

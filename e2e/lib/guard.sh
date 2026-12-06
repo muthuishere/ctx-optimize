@@ -14,6 +14,7 @@
 # as the FIRST statement of the trap). A runner with no trap of its own uses: trap 'ctxo_guard_finish $?' EXIT
 CTXO_REAL_HOME="$HOME"
 CTXO_REAL_CCD="${CLAUDE_CONFIG_DIR:-}"
+CTXO_REAL_COPILOT="${COPILOT_HOME:-$HOME/.copilot}"
 CTXO_GUARD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/ctxo-guard.XXXXXX") || exit 2
 CTXO_PARENT=$$
 : > "$CTXO_GUARD_DIR/cell"
@@ -27,6 +28,17 @@ ctxo_pin_claude_dir() { # $1 = directory under the runner's temp HOME (the same 
     [ -n "$rd" ] && [ "$d" = "$rd" ] && { echo "guard: CLAUDE_CONFIG_DIR $d equals a real config dir; refusing to start" >&2; exit 2; }
   done
   export CLAUDE_CONFIG_DIR="$d"
+}
+
+# ctxo_pin_copilot_dir: the same pin for GitHub Copilot CLI. `install --copilot`, `config input-compress on`, `delegate copilot on` and
+# `uninstall` write under $COPILOT_HOME/{hooks,agents} (default $HOME/.copilot); a shell that exports COPILOT_HOME would send them to the
+# owner's real Copilot config. Pins it under the runner's temp tree and refuses a real one.
+ctxo_pin_copilot_dir() { # $1 = directory under the runner's temp HOME
+  local d=$1
+  mkdir -p "$d" || exit 2
+  case "$d" in "${WORK:-/nonexistent}"/*) ;; *) echo "guard: $d is not under the runner's temp dir ${WORK:-<unset>}; refusing to start" >&2; exit 2;; esac
+  [ -e "$CTXO_REAL_COPILOT" ] && [ "$d" -ef "$CTXO_REAL_COPILOT" ] && { echo "guard: COPILOT_HOME $d is the real Copilot config dir ($CTXO_REAL_COPILOT); refusing to start" >&2; exit 2; }
+  export COPILOT_HOME="$d"
 }
 
 # ctxo_inside LABEL PATH: PATH must be non-empty and under the runner's temp dir $WORK (and never the real home's ctxoptimize).
@@ -46,6 +58,7 @@ ctxo_run() {
   ctxo_inside CTX_OPTIMIZE_STORE "$st" && ctxo_inside HOME "$hm" && ctxo_inside XDG_CONFIG_HOME "$xd" || return 97
   printf '%s run store=%s %s\n' "$(cat "$CTXO_GUARD_DIR/cell" 2>/dev/null)" "$st" "${*:2:2}" >> "$CTXO_GUARD_DIR/calls.log"
   [ -z "${CLAUDE_CONFIG_DIR:-}" ] || ctxo_inside CLAUDE_CONFIG_DIR "$CLAUDE_CONFIG_DIR" || return 97
+  [ -z "${COPILOT_HOME:-}" ] || ctxo_inside COPILOT_HOME "$COPILOT_HOME" || return 97
   env HOME="$hm" XDG_CONFIG_HOME="$xd" CTX_OPTIMIZE_STORE="$st" "$@"
 }
 # ctxo_store_run STORE CMD...: same, store only (HOME stays as the runner has it)
@@ -72,6 +85,11 @@ ctxo_snap() {
     # a directory (copilot hooks, opencode config) hashes its regular files' names and contents, sorted; symlinks are not followed
     if [ -d "$f" ]; then s=$(cd "$f" && find . -type f -not -path '*/node_modules/*' -print 2>/dev/null | LC_ALL=C sort | while IFS= read -r x; do printf '%s ' "$x"; shasum -a 256 < "$x"; done | shasum -a 256 | cut -c1-16)
     elif [ -e "$f" ]; then s=$(shasum -a 256 < "$f" | cut -c1-16); else s=absent; fi
+    printf '%s %s\n' "$f" "$s"
+  done
+  # Copilot CLI: hook and agent files we may write (the research found this gap, G3), by content hash
+  for f in "$CTXO_REAL_COPILOT/hooks" "$CTXO_REAL_COPILOT/agents"; do
+    if [ -d "$f" ]; then s=$(find "$f" -type f -exec shasum -a 256 {} + 2>/dev/null | sort | shasum -a 256 | cut -c1-16); else s=absent; fi
     printf '%s %s\n' "$f" "$s"
   done
   printf 'audit-lines %s\n' "$(wc -l < "$CTXO_REAL_HOME/ctxoptimize/audit.ndjson" 2>/dev/null | tr -d ' ')"
