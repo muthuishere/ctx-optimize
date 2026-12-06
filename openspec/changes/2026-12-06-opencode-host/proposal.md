@@ -166,3 +166,10 @@ message as a program, it is indistinguishable from the program's inner call and 
 in flight it is compressed as any other call.
 
 (Runner isolation, research finding G4, is carried by feat/ctx-copilot f7a8185, not by this change.)
+
+**Evidence.** Before the fix, on 101c3d5 plus debug logging only (not committed): e2e/opencode/run.sh 16/19, the three MCP checks failing, the plugin log
+showing `onAfter e2edirect_mid_text completed inCM true` and the registry read settled in 1-2 ms. After the fix, rebased onto feat/ctx-copilot f7a8185 and
+run with its isolated runner, on the committed tree 3875cec, with the local ollama model qwen3:30b-a3b-instruct-2507-q4_K_M (the default free model is
+unavailable on this machine), in klark session ctx-optimize0test: 20/20 (`e2e/results/opencode-2026-12-06-20397.md`), owner's service PID 13093 on
+127.0.0.1:49374 the same before and after, guard "real ~/ctxoptimize config, audit log, Claude and Devin settings UNCHANGED"; `task ci` green. Model ordering
+varies run to run (parallel or sequential calls); the unit test pins the parallel case deterministically.
