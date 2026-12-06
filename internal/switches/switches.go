@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/projroot"
-	"github.com/muthuishere/ctx-optimize/internal/trust"
 )
 
 // Key names, as typed in `ctx-optimize config <key> on|off`.
@@ -208,31 +207,23 @@ func Load(storeRoot, startDir string) State {
 		s.Project, s.HasProject = readFile(filepath.Join(dir, filepath.FromSlash(projroot.RelConfig)))
 		s.ProjectDir = dir
 		s.ProjectRaw = s.Project
-		s.gateProject(storeRoot)
+		s.gateProject()
 	}
 	return s
 }
 
-// gateProject applies the trust rule: a project may turn on a gated key (output delegation,
-// audit, shunt routing) only if the repo is trusted (the trust record) or the global already
-// says on. Otherwise the project value reads as unset, so a fresh clone cannot switch on file
-// writes or routing to an agent it ships. A project off, or any value for a plain key, is
-// untouched. The trust check hashes the repo, so it runs only when a project on would change
-// the answer.
-func (s *State) gateProject(storeRoot string) {
-	var pending []string
+// gateProject applies the machine rule: a project may turn on a gated key (output delegation,
+// audit, shunt routing) only when the global explicitly says on. With the global unset the
+// project's on is dropped (it reads as unset), so a fresh clone cannot switch on file writes
+// or routing for itself. With a global on it changes nothing; with a global off the machine
+// veto already decides. A project off, or any value for a plain key, is untouched.
+func (s *State) gateProject() {
 	for _, k := range []string{OutputDelegation, CompressAudit, Shunt} {
 		if s.Project.Get(k) == "on" && s.Global.Get(k) == "" {
-			pending = append(pending, k)
+			s.Project = s.Project.with(k, "")
+			s.Ignored = append(s.Ignored, k)
 		}
 	}
-	if len(pending) == 0 || trust.Trusted(storeRoot, s.ProjectDir) {
-		return
-	}
-	for _, k := range pending {
-		s.Project = s.Project.with(k, "")
-	}
-	s.Ignored = pending
 }
 
 // with returns v with one key replaced.
@@ -266,12 +257,12 @@ func (s State) IgnoredProject(key string) bool {
 	return false
 }
 
-// UntrustedNote is the one-line warning for an ignored project value (empty when none).
-func (s State) UntrustedNote(key string) string {
+// IgnoredNote is the one-line warning for an ignored project value (empty when none).
+func (s State) IgnoredNote(key string) string {
 	if !s.IgnoredProject(key) {
 		return ""
 	}
-	return fmt.Sprintf("this repo sets %s on, but it is not trusted, so that is ignored — ask the user to run: ctx-optimize trust", Display(key))
+	return fmt.Sprintf("this repo sets %s on, but the machine setting is not on, so that is ignored — a project can only turn it on when the global says on (ctx-optimize config %s on)", Display(key), Display(key))
 }
 
 // Resolved is one key's effective answer.
@@ -353,7 +344,7 @@ func (s State) Unreachable(key string, want bool) string {
 	}
 	switch {
 	case want && s.IgnoredProject(key):
-		return "effective value stays off — " + s.UntrustedNote(key)
+		return "effective value stays off — " + s.IgnoredNote(key)
 	case r.Vetoes:
 		return fmt.Sprintf("effective value stays %s — a global %s = off is a machine veto over a project on (unset it, or turn it on globally, to allow this repo)", onOff(r.On), Display(key))
 	case r.Key == All:

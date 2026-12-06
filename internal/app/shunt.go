@@ -22,7 +22,6 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/skills"
 	"github.com/muthuishere/ctx-optimize/internal/store"
 	"github.com/muthuishere/ctx-optimize/internal/switches"
-	"github.com/muthuishere/ctx-optimize/internal/trust"
 )
 
 // The shunt gate (ADR 2026-12-06-shunt-gate): an OPTIONAL PreToolUse hook that
@@ -143,7 +142,7 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	switch {
 	case p.AgentID != "":
 		st.reason = "subagent" // the worker's own read: never block the worker
-	case !shuntWorkerAvailable(root, p.Cwd):
+	case !shuntWorkerAvailable():
 		st.reason = "no-worker" // nothing to route to: the original call runs
 	case p.SessionID == "":
 		st.reason = "no-session" // cannot remember a denial, so cannot promise the repeat escape
@@ -447,36 +446,25 @@ func insideStoreRoot(root, p string) bool {
 }
 
 // shuntWorkerAvailable: is the cheap read-only worker role installed for Claude
-// Code? A ctx-scout agent file under $CLAUDE_CONFIG_DIR/agents (or ~/.claude), or
-// .claude/agents in the repo or a parent. No file, nothing to route to.
+// Code at USER level? A ctx-scout agent file under $CLAUDE_CONFIG_DIR/agents or
+// ~/.claude/agents. No file, nothing to route to.
 //
-// A repo-shipped agent counts only for a trusted repo (the trust record covers the file's
-// content): a fresh clone must not be able to point the gate at an agent it brought along
-// (ADR 2026-12-06-config-scope, decision 2). The user's own home .claude is theirs.
-func shuntWorkerAvailable(storeRoot, cwd string) bool {
+// A repo's own .claude/agents/ctx-scout.md is never used: a fresh clone must not be
+// able to point the gate at an agent it brought along (ADR 2026-12-06-config-scope,
+// decision 2). Only the worker the user installed counts.
+func shuntWorkerAvailable() bool {
 	name := shuntWorkerRole + ".md"
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			dir = filepath.Join(home, ".claude")
-		}
+	var dirs []string
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		dirs = append(dirs, d)
 	}
-	if dir != "" {
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".claude"))
+	}
+	for _, dir := range dirs {
 		if st, err := os.Stat(filepath.Join(dir, "agents", name)); err == nil && st.Mode().IsRegular() {
 			return true
 		}
-	}
-	for d := cwd; d != "" && filepath.IsAbs(d); {
-		if st, err := os.Stat(filepath.Join(d, ".claude", "agents", name)); err == nil && st.Mode().IsRegular() {
-			if home, herr := os.UserHomeDir(); (herr == nil && d == home) || trust.Trusted(storeRoot, d) {
-				return true
-			}
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			break
-		}
-		d = parent
 	}
 	return false
 }
@@ -635,8 +623,7 @@ func ensureShuntHook(f *flags, storeRoot string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "claude   %s\n", lifecycleNote("shunt gate (PreToolUse, Read|Bash)", p, changed, ierr))
 	audit.Append(storeRoot, audit.Line{Actor: "cli", Action: "config.hooks shunt", Target: settings,
 		BeforeHash: before, AfterHash: audit.FileHash(settings)})
-	cwd, _ := os.Getwd()
-	if !shuntWorkerAvailable(storeRoot, cwd) {
+	if !shuntWorkerAvailable() {
 		fmt.Fprintf(stdout, "warning: no %s subagent is installed, so the gate allows every read until one exists — run: ctx-optimize delegate claude on\n", shuntWorkerRole)
 	}
 	fmt.Fprintln(stdout, "restart Claude Code to load the new hook entry")

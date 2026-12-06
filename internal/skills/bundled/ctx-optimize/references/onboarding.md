@@ -15,6 +15,8 @@ ctx-optimize up               # pulls the team's prebuilt graph (or gathers if n
 ctx-optimize status --json    # confirm nodes > 0
 ```
 
+EXCEPTION: when the repo's config declares `remote.pull`, `adapters` or `sources` (or `.ctxoptimize/adapters/` holds scripts), `up`/`add` RUN those commands — never run them yourself; tell the user they can run `ctx-optimize up` themselves, and read the code normally until they have. (A `remote.pull` IS a declared command: here the user runs `up`, you do not.)
+
 `ctx-optimize init` now detects this itself: on a clone with a pull-declaring
 config and an empty local store, it prints the `remote pull` line and does
 NOTHING else — do not "fix" that by running `add`. A clone should PULL, never

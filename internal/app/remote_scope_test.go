@@ -163,7 +163,6 @@ func TestRemoteMigrationErrors(t *testing.T) {
 // with remote.pull + the transport script) but no local store. `up` runs
 // the declared pull; `init` has no job and redirects to `up`.
 func TestUpOnClone(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	if runtime.GOOS == "windows" {
 		t.Skip("transport script uses sh")
 	}
@@ -228,7 +227,6 @@ func TestUpOnClone(t *testing.T) {
 // up's fallback ladder: a broken pull command falls back to gathering from
 // source, loudly; with no remote at all it gathers directly.
 func TestUpFallsBackToGather(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	if runtime.GOOS == "windows" {
 		t.Skip("transport script uses sh")
 	}

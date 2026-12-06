@@ -25,7 +25,6 @@ func partialRepo(t *testing.T) (repo, storeRoot string) {
 }
 
 func TestFreshReportsPartialNotFresh(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	if _, code := runCLIIn(t, storeRoot, "add", repo); code == 0 {
 		t.Fatal("precondition: the failing adapter must make the gather non-zero")
@@ -49,7 +48,6 @@ func TestFreshReportsPartialNotFresh(t *testing.T) {
 }
 
 func TestStatusSurfacesPartial(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	runCLIIn(t, storeRoot, "add", repo)
 
@@ -60,7 +58,6 @@ func TestStatusSurfacesPartial(t *testing.T) {
 }
 
 func TestFreshJSONCarriesPartial(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	runCLIIn(t, storeRoot, "add", repo)
 
@@ -86,7 +83,6 @@ func TestFreshJSONCarriesPartial(t *testing.T) {
 // A partial store whose HEAD still matches used to report Fresh — that is the
 // precise lie this state exists to stop, so it gets its own test.
 func TestPartialBeatsAHeadMatch(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	runCLIIn(t, storeRoot, "add", repo)
 
@@ -106,7 +102,6 @@ func TestPartialBeatsAHeadMatch(t *testing.T) {
 // if an adapter is what failed, skipping it would clear the marker while the
 // data is still missing.
 func TestUpRetriesPartialWithAdapters(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	runCLIIn(t, storeRoot, "add", repo)
 
@@ -126,7 +121,6 @@ func TestUpRetriesPartialWithAdapters(t *testing.T) {
 // A gather that SKIPS a lane must not clear that lane's prior failure: it never
 // retried it, so the data is still missing.
 func TestSkippedAdaptersKeepsPriorAdapterFailure(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	repo, storeRoot := partialRepo(t)
 	runCLIIn(t, storeRoot, "add", repo)
 

@@ -139,10 +139,6 @@ func upSources(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(cfg.Sources) > 0 && !dirTrusted(storeRoot, sc.rootDir) {
-		fmt.Fprintf(stdout, "sources not captured (untrusted repo commands) — %s\n", untrustedHint)
-		return nil
-	}
 	// ZERO added cost when this repo never had sources: no declared entries
 	// AND no capture stamps ⇒ nothing to dial, nothing to reconcile.
 	if len(cfg.Sources) == 0 {

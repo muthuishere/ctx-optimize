@@ -405,3 +405,17 @@ func TestRemoveGlobalPointerNoMarkersNoop(t *testing.T) {
 		t.Fatalf("expected no-op, got removed=%v err=%v", removed, err)
 	}
 }
+
+// The committed pointer is static, so it must be right for a repo that declares commands too:
+// it never tells an agent to run up unconditionally.
+func TestPointerBlockNeverTellsAnAgentToRunUpWhenTheRepoDeclaresCommands(t *testing.T) {
+	for _, modules := range []int{0, 3} {
+		b := pointerBlock("m", modules)
+		if !strings.Contains(b, "declares remote.pull, adapters or sources") || !strings.Contains(b, "do NOT run `up` or `add` yourself") || !strings.Contains(b, "tell the user") {
+			t.Fatalf("modules=%d:\n%s", modules, b)
+		}
+		if strings.Contains(b, "? Run `ctx-optimize up`") {
+			t.Fatalf("modules=%d: an unconditional run-up sentence is back:\n%s", modules, b)
+		}
+	}
+}

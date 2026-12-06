@@ -192,8 +192,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdRemote(rest, stdout)
 	case "config":
 		err = cmdConfig(rest, stdout)
-	case "trust": // approve the commands a repo's config declares (ADR 2026-12-06-config-scope, 10)
-		err = cmdTrust(rest, stdout)
 	case "model":
 		err = cmdModel(rest, stdout, stderr)
 	case "delegate":
@@ -530,11 +528,8 @@ func upCore(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Repo-declared commands (remote.pull, adapters, sources) run only for an approved
-	// repo (ADR 2026-12-06-config-scope, 10); the graph itself still builds.
-	trustGate(f, storeRoot, trustDirs(sc), stdout)
 	// Flag pass-through for the gather lanes.
-	pass := []string{"--trust-checked=1"} // the gate above already ran (and printed) for this repo
+	pass := []string{}
 	if p := f.strs["path"]; p != "" {
 		pass = append(pass, "--path", p)
 	}
@@ -612,10 +607,6 @@ func upCore(args []string, stdout io.Writer) error {
 			return err
 		}
 		pull := pc.RemoteCommand("pull")
-		if pull != "" && !dirTrusted(storeRoot, sc.rootDir) {
-			fmt.Fprintln(stdout, "remote.pull not run (untrusted repo command) — gathering from source instead")
-			pull = ""
-		}
 		reuseFirst := false
 		if pull != "" && hasReuseSource(storeRoot, sc.rootKey, sc.rootDir) {
 			// A pulled graph describes the team's checkout, not this worktree's;
@@ -671,9 +662,9 @@ func upCore(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "store was gathered from another checkout (%s) — full re-gather from this one, adapters INCLUDED:\n", reports[0].Foreign)
 		addArgs = append(addArgs, "--force")
 	} else if overall == freshness.Partial {
-		fmt.Fprintf(stdout, "store is incomplete (%s) — full re-gather, adapters INCLUDED:\n", freshnessLine(reports, overall))
+		fmt.Fprintf(stdout, "store is incomplete (%s) — full re-gather, adapters INCLUDED:\n", freshnessLine(reports, overall, false))
 	} else {
-		fmt.Fprintf(stdout, "store is stale (%s) — fast re-gather, adapter scripts skipped:\n", freshnessLine(reports, overall))
+		fmt.Fprintf(stdout, "store is stale (%s) — fast re-gather, adapter scripts skipped:\n", freshnessLine(reports, overall, false))
 		addArgs = append(addArgs, "--no-adapters")
 	}
 	if err := cmdAdd(addArgs, stdout, strings.NewReader("")); err != nil {
@@ -843,9 +834,11 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// A project may turn on output delegation, audit or shunt only for a trusted repo.
-	for _, k := range switches.Load(storeRoot, sc.rootDir).Ignored {
-		fmt.Fprintf(stderrW, "warning: %s\n", switches.Load(storeRoot, sc.rootDir).UntrustedNote(k))
+	// A project may turn on output delegation, audit or shunt only when the global says on.
+	if st := switches.Load(storeRoot, sc.rootDir); len(st.Ignored) > 0 {
+		for _, k := range st.Ignored {
+			fmt.Fprintf(stderrW, "warning: %s\n", st.IgnoredNote(k))
+		}
 	}
 	pcfg := sc.cfg
 	if pcfg == nil {
@@ -1081,9 +1074,6 @@ func cmdAdd(args []string, stdout io.Writer, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if f.strs["trust-checked"] == "" { // up already ran the gate for this repo
-		trustGate(f, storeRoot, trustDirs(sc), stdout)
-	}
 	// --rebuild: drop the store first, then gather into an empty one. The
 	// blunt instrument for "resync from scratch". It exists because Replace is
 	// producer-scoped, so a RETIRED producer's nodes survive every incremental
@@ -1296,13 +1286,6 @@ func cmdAdapters(args []string, stdout io.Writer) error {
 		storeRoot, err := store.Root(f.strs["store"])
 		if err != nil {
 			return err
-		}
-		// Same gate as up/add: a repo's adapter scripts run only for an approved repo.
-		if len(adapters) > 0 {
-			trustGate(f, storeRoot, []string{base}, stdout)
-			if !dirTrusted(storeRoot, base) {
-				return fmt.Errorf("adapters not run (untrusted repo commands in %s) — %s", base, untrustedHint)
-			}
 		}
 		s, err := store.Open(storeRoot, sc.storeKey)
 		if err != nil {
@@ -1746,7 +1729,7 @@ func cmdStatus(args []string, stdout io.Writer) error {
 		defer fmt.Fprintf(stdout, "switches:%s  %s\n", swLine, hint)
 	}
 	fmt.Fprintf(stdout, "store:  %s\nnodes:  %d\nedges:  %d\nremote: %s", s.Dir, len(nodes), len(edges), orNone(remoteLine))
-	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall))
+	fmt.Fprintf(stdout, "\nfresh:  %s\n", freshnessLine(reports, overall, declaresCommands(sc.rootDir)))
 	fmt.Fprintf(stdout, "index:  %s\n", indexLine(indexState))
 	if !wikiStale.IsZero() {
 		fmt.Fprintf(stdout, "wiki:   NOT refreshed since %s — the graph is newer\n", wikiStale.Format("2006-01-02"))
@@ -1875,7 +1858,17 @@ func freshnessReports(s *store.Store, checkout string) ([]freshness.Report, fres
 }
 
 // freshnessLine renders a one-line human verdict for status / fresh.
-func freshnessLine(reports []freshness.Report, overall freshness.State) string {
+// runHint phrases a next step for whoever reads the line. When the repo declares commands
+// (remote.pull, adapters, sources) `up`/`add` run them, so an agent reading this is told to ask the
+// user rather than to run it (ADR 2026-12-06-config-scope, decision 10).
+func runHint(declares bool, verb, cmd string) string {
+	if declares {
+		return "ask the user to " + strings.ToLower(verb) + ": " + cmd
+	}
+	return verb + ": " + cmd
+}
+
+func freshnessLine(reports []freshness.Report, overall freshness.State, declares bool) string {
 	// Said first and regardless of the git verdict, because git freshness
 	// cannot see it: a store can be exactly at HEAD and still answer in a
 	// vocabulary the binary has stopped using. A reqsume store ended up holding
@@ -1891,7 +1884,7 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 	for _, r := range reports {
 		if r.Dated {
 			return "! DATED — this store's boundary answers came from a DIFFERENT rule set. " +
-				"Run: ctx-optimize add . --force (a plain `add` skips an unchanged tree)"
+				runHint(declares, "Run", "ctx-optimize add . --force") + " (a plain `add` skips an unchanged tree)"
 		}
 	}
 	switch overall {
@@ -1902,8 +1895,8 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 		// leaves the reader unable to judge whether their question is affected.
 		for _, r := range reports {
 			if len(r.Partial) > 0 {
-				return fmt.Sprintf("✗ PARTIAL — the last gather failed %d lane(s): %s; the store is INCOMPLETE. Re-run: ctx-optimize add .",
-					len(r.Partial), strings.Join(r.Partial, "; "))
+				return fmt.Sprintf("✗ PARTIAL — the last gather failed %d lane(s): %s; the store is INCOMPLETE. %s",
+					len(r.Partial), strings.Join(r.Partial, "; "), runHint(declares, "Re-run", "ctx-optimize add ."))
 			}
 		}
 		return "✗ PARTIAL — the last gather did not complete; the store is INCOMPLETE"
@@ -1915,11 +1908,11 @@ func freshnessLine(reports []freshness.Report, overall freshness.State) string {
 	default: // stale
 		for _, r := range reports {
 			if r.State == freshness.Stale && r.Foreign != "" {
-				return fmt.Sprintf("✗ STALE — this store was gathered from %s, not from this checkout (%s); run: ctx-optimize up", r.Foreign, r.Path)
+				return fmt.Sprintf("✗ STALE — this store was gathered from %s, not from this checkout (%s); %s", r.Foreign, r.Path, runHint(declares, "run", "ctx-optimize up"))
 			}
 			if r.State == freshness.Stale {
-				return fmt.Sprintf("✗ STALE — store at %s, repo now at %s; run: ctx-optimize add .",
-					shortSHA(r.StoreHead), shortSHA(r.CurrentHead))
+				return fmt.Sprintf("✗ STALE — store at %s, repo now at %s; %s",
+					shortSHA(r.StoreHead), shortSHA(r.CurrentHead), runHint(declares, "run", "ctx-optimize add ."))
 			}
 		}
 		return "✗ STALE"
@@ -1959,7 +1952,7 @@ func cmdFresh(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	} else {
-		fmt.Fprintln(stdout, freshnessLine(reports, overall))
+		fmt.Fprintln(stdout, freshnessLine(reports, overall, declaresCommands(sc.rootDir)))
 	}
 	return freshness.ExitCode(overall)
 }
@@ -3977,11 +3970,6 @@ commands:
                               are machine-wide); it prints the command that does
                               autosync off|lazy|block|unset, wiki on|off|unset
                               (wiki is --project only)
-  trust [--status|--revoke]   approve the commands this repo's config declares
-                              (remote.pull, adapters, sources): up/add run them
-                              only for an approved repo; --trust on up/add
-                              approves in one step; a changed script needs a
-                              new approval. Hooks never run repo commands
   model <status|test decision|completion>
   delegate <status|run --task-file F [--workspace D] [--resume ID]|cancel ID>
                               OPTIONAL ToolNexus decision/completion models,

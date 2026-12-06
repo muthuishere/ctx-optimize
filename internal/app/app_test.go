@@ -136,7 +136,6 @@ func TestEndToEnd(t *testing.T) {
 // expanded by the shell at run time) drive bare push, and "name" picks the
 // store folder — everything travels with the repo, no secret ever committed.
 func TestRepoConfigAdaptersAndRemote(t *testing.T) {
-	trustAll(t, true) // exercises adapters/pull/sources, not the trust gate
 	if runtime.GOOS == "windows" {
 		t.Skip("adapter command uses sh")
 	}

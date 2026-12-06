@@ -27,6 +27,8 @@ team's prebuilt store (gather fallback) · stale vs git HEAD → fast re-gather
 `--sources=always|never`; `--strict` fails on unset vars). Run it whenever;
 CI gate: `up && fresh`.
 
+**Agents:** EXCEPTION: when the repo's config declares `remote.pull`, `adapters` or `sources` (or `.ctxoptimize/adapters/` holds scripts), `up`/`add` RUN those commands — never run them yourself; tell the user they can run `ctx-optimize up` themselves, and read the code normally until they have.
+
 ## Pick by intent — the verb table
 
 | Intent | The ONE verb |
