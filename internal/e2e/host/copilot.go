@@ -16,11 +16,12 @@ type Copilot struct{}
 func (Copilot) Name() string { return "copilot" }
 
 func (Copilot) Detect(ctx context.Context) Capability {
-	c := Capability{Name: "copilot", Status: Verified, Wire: "anthropic-messages",
+	c := Capability{Name: "copilot", Wire: "anthropic-messages",
 		BaseURL:  "COPILOT_OFFLINE=true + COPILOT_PROVIDER_TYPE=anthropic + COPILOT_PROVIDER_BASE_URL + dummy COPILOT_PROVIDER_API_KEY + COPILOT_HOME",
 		Headless: "copilot -p <prompt> --allow-all-tools --output-format json --no-auto-update",
 		Reason:   "real binary ran against the fake model with a dummy key (research PoC; re-proven by ctx-e2e runs). Project-level hooks did not fire in -p mode (research G5); user-level hooks do"}
 	detect(ctx, &c, "copilot")
+	deriveStatus(&c)
 	return c
 }
 
@@ -42,5 +43,13 @@ func (Copilot) Prepare(e *Env, prompt string) (Launch, error) {
 }
 
 func (Copilot) RealConfigPaths(home string) []string {
-	return []string{filepath.Join(home, ".copilot", "hooks")}
+	dirs := []string{filepath.Join(home, ".copilot")}
+	if d := os.Getenv("COPILOT_HOME"); d != "" {
+		dirs = append(dirs, d)
+	}
+	var p []string
+	for _, d := range dirs {
+		p = append(p, filepath.Join(d, "hooks"), filepath.Join(d, "config.json"), filepath.Join(d, "mcp-config.json"))
+	}
+	return p
 }

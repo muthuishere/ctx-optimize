@@ -293,6 +293,29 @@ func TestReconcileInfersButNeverClaimsObservation(t *testing.T) {
 	}
 }
 
+func TestMislabelIsCheckedBothWays(t *testing.T) {
+	cases := []struct {
+		e    Event
+		want string
+	}{
+		{Event{Type: "subagent.start", Source: SrcProxy, Provenance: Observed}, "can only be inferred"},
+		{Event{Type: "tool.correlated", Source: SrcHarness, Provenance: Observed}, "can only be inferred"},
+		{Event{Type: "image.compare", Source: SrcHarness, Provenance: Observed}, "can only be inferred"},
+		{Event{Type: "model.request", Source: SrcProxy, Provenance: Inferred}, "can only be observed"},
+		{Event{Type: "hook.pre_tool", Source: SrcHook, Provenance: Inferred}, "can only be observed"},
+		{Event{Type: "tool.call", Source: SrcNative, Provenance: Inferred}, "can only be observed"},
+		{Event{Type: "compress.decision", Source: SrcAudit, Provenance: Inferred}, "can only be observed"},
+		{Event{Type: "subagent.start", Source: SrcHook, Provenance: Observed}, ""},
+		{Event{Type: "subagent.start", Source: SrcProxy, Provenance: Inferred}, ""},
+	}
+	for _, c := range cases {
+		f := Mislabeled(&Trace{Events: []Event{c.e}})
+		if (c.want == "") != (len(f) == 0) || (c.want != "" && !strings.Contains(f[0], c.want)) {
+			t.Errorf("%s/%s/%s: %v", c.e.Type, c.e.Source, c.e.Provenance, f)
+		}
+	}
+}
+
 func TestHookSubagentIsTiedToItsSpawningCall(t *testing.T) {
 	b := newB()
 	b.Native("claude", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"Async agent launched. agentId: a15d9b8c698f40272 (internal)"}]}}`))
@@ -344,6 +367,16 @@ func TestCoverageAndMatrix(t *testing.T) {
 	cov := tr.Coverage()
 	if strings.Join(cov["hook.pre"], ",") != "hook" || strings.Join(cov["parallel"], ",") != "proxy" || strings.Join(cov["fault"], ",") != "proxy" {
 		t.Fatalf("%v", cov)
+	}
+	if cov["image"] != nil || cov["decision"] != nil && strings.Join(cov["decision"], ",") != "hook" {
+		t.Fatalf("overclaim: %v", cov)
+	}
+	fx := newB()
+	fx.Add(Event{Type: "image.fixture", Source: SrcHarness}, t0)
+	fx.Add(Event{Type: "net.egress.denied", Source: SrcHarness, Decision: "deny"}, t0)
+	fx.Add(Event{Type: "agent.process.end", Source: SrcHarness}, t0)
+	if c := fx.Build().Coverage(); c["image"] != nil || c["decision"] != nil || c["lifecycle"] != nil || c["process"] == nil {
+		t.Fatalf("the harness's own fixture/egress/process must not count as host coverage: %v", c)
 	}
 	col := Column{Host: "claude", NoSource: map[string]string{"cost": "never reported"}}
 	col.Merge(tr)

@@ -21,11 +21,12 @@ type Agy struct{}
 func (Agy) Name() string { return "agy" }
 
 func (Agy) Detect(ctx context.Context) Capability {
-	c := Capability{Name: "agy", Status: Verified, Wire: "gemini-generate",
+	c := Capability{Name: "agy", Wire: "gemini-generate",
 		BaseURL:  "AGY_LLM_GATEWAY_URL=<proxy> + AGY_LLM_GATEWAY_API_KEY (dummy); isolated HOME (~/.gemini)",
 		Headless: "agy -p <prompt> --output-format stream-json --new-project --add-dir <proj> --dangerously-skip-permissions",
 		Reason:   "real binary ran against the fake model with a dummy key over its LLM-gateway mode (ctx-e2e runs, 2026-12-06)"}
 	detect(ctx, &c, "agy")
+	deriveStatus(&c)
 	return c
 }
 
@@ -33,6 +34,7 @@ func (Agy) Prepare(e *Env, prompt string) (Launch, error) {
 	env := e.Base()
 	env["AGY_LLM_GATEWAY_URL"] = e.ModelURL
 	env["AGY_LLM_GATEWAY_API_KEY"] = e2e.DummyKey
+	env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true" // its updater dials a run.app host (measured under the egress guard; its log confirms the switch)
 	return Launch{
 		Argv: []string{"agy", "-p", prompt, "--output-format", "stream-json", "--print-timeout", "120s",
 			"--new-project", "--add-dir", e.Proj, "--dangerously-skip-permissions"},

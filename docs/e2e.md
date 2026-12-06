@@ -32,13 +32,30 @@ Exit 0 = everything selected passed or was skipped (a skip always says why), 1 =
 Per scenario (`e2e.scenario/v1`, JSON, `internal/ctxe2e/scenarios/`), per host (`host_expect` replaces `expect`):
 exit code and timeout; number of model requests; strict assertions on the i-th tool result the host sent back (min/max bytes, contains, not-contains, regex, equals, after normalising the temp root, UUIDs, timestamps and per-host volatile text); host-reported token usage consistent with the scripted usage; a cost ceiling; text that must (or must not) have reached the model (`request_contains`/`request_absent`, the routing pointer); named post-run checks (the audit log's rows).
 
-Always asserted by the engine: no request carried a credential other than the dummy key (the value is never printed or stored); the owner's real host configs were not changed during the run (tripwire); in replay, no request without a fixture and no unconsumed fixture; the host process group is killed at the timeout.
+Always asserted by the engine: no request carried a credential other than the dummy key (the value is never printed or stored); the host never saw the caller's environment (an allowlist; secrets absent, asserted in the tests); the owner's real host configs were not changed during the run (tripwire: per host, the defaults and every directory its env vars name: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`/`OPENCODE_CONFIG`, `XDG_CONFIG_HOME`. Claude's settings, hooks and `~/.claude.json` are covered. That file is watched by its security keys only (hooks, MCP servers, env, permissions, per-project MCP/hooks/tools) because a live session rewrites the rest); in replay, no request without a fixture, no unconsumed fixture and **no egress attempt** (below); the host process group is killed at the timeout.
+
+## Egress guard (what it does, and what it does not)
+
+Every run gives the host a deny proxy in `HTTP(S)_PROXY`; `NO_PROXY` covers only loopback. On macOS the host also runs under `sandbox-exec` with a profile that denies all outbound network except the harness's own loopback ports (the model listener, the deny proxy, and a port the adapter chose for a server the host starts itself), and denies DNS (the `mDNSResponder` socket). The result says which guard ran (`egress_guard`).
+
+- **Blocking (macOS)**: total. A request that ignores the proxy, a raw dial to a foreign loopback listener and a DNS lookup all fail inside the host (measured with curl, nc, Go and the six real hosts).
+- **Detection**: the deny proxy lists every proxied attempt. The sandbox's denials are read back from the unified log (tagged per run, flushed with a canary). But macOS logs a denial only for some processes. Our Go test probe was blocked but never logged; curl, nc, python3, agy and opencode were logged. A host repeating the same probe across runs was logged in some runs and not others (4 of 12 opencode/agy cells, 2026-12-06). So an empty list does **not** prove that nothing was tried. It does prove that nothing got out.
+- **Strict replay fails on any of it**: a proxied attempt, a logged sandbox denial, a deny proxy that did not start, or a sandbox whose log could not be read.
+- **Linux and others**: no sandbox; the result says `proxy-only: ...`, which catches **proxy-respecting egress only**. `--no-egress-guard` turns both off and says so.
+- **What it caught on real hosts (2026-12-06)**:
+  - Codex 0.170.0 called ab.chatgpt.com, chatgpt.com, github.com and api.github.com. These are now quieted by `-c` feature overrides, and Codex passes.
+  - The agy updater called a run.app host. `AGY_CLI_DISABLE_AUTO_UPDATE` turns it off; its log confirms it.
+  - agy also resolves `aiplatform.googleapis.com` for a Vertex gRPC channel it opens at startup. No switch for this was found, so **agy fails strict replay**.
+  - OpenCode 2.3.0 probes local model servers on loopback ports 1234, 11434 and 8000 (built-in LM Studio and Ollama discovery). No switch for this was found, so **OpenCode fails strict replay**.
+  - OpenCode's own server on a random port was blocked too. The harness now starts that server on a port it reserves and allows only that port.
 
 ## Execution trace
 
 `--trace-dir` (or `expect.trace` in a scenario) traces the run: one `e2e.trace/v1` JSONL per run, built from the model wire (proxy), the host's own JSON output (native), payloads its own hooks handed a silent recorder (hook), ctx-optimize's audit log (audit) and the runner (harness). The sources are reconciled by tool-call id.
 
-- Every event says its `source` and `provenance`. An **inferred** event (output transformed, image compared, a subagent tied to its spawning call) is never marked observed.
+- Every event says its `source` and `provenance`, checked both ways on every traced run.
+  - Inferred-only: output transformed, image compared, tool correlated, and any subagent event attributed to the wire. One of these marked observed fails the run.
+  - Observed-only: anything from native, hook or audit, plus the wire's requests, responses, calls, deliveries, images and HTTP. One of these marked inferred fails the run.
 - Payloads are sizes, hashes and a bounded, normalised preview. Credential-shaped text is never previewed, and hidden reasoning is never read.
 - `expect.trace` asserts `require`/`forbid`/`sequence` matches, `sources`, and `no_unexpected_tools`.
 
@@ -62,10 +79,10 @@ Contracts (`internal/ctxe2e/contracts/`): `claude-posttool-large-bash`, `devin-p
 ## Add things
 
 - **A scenario**: drop an `e2e.scenario/v1` file in `internal/ctxe2e/scenarios/`, record its tapes (`--mode record --tapes internal/ctxe2e/tapes`), commit them. `TestEveryReplayScenarioHasACleanTapePerHost` fails until you do.
-- **Hosts today**: claude, codex, copilot, opencode, grok (`GROK_XAI_API_BASE_URL`), agy (`AGY_LLM_GATEWAY_URL`, Gemini wire) are verified; devin is detect-only (its login gate comes before any model call). Why this engine and not CodeSweep VCR, OrcaReplay, Dynobox or the VS Code harness: see "Reuse-first evaluation" in the ADR.
+- **Hosts today**: claude, codex, copilot, opencode, grok (`GROK_XAI_API_BASE_URL`) and agy (`AGY_LLM_GATEWAY_URL`, Gemini wire) have adapters proven against the fake model. devin is detect-only: its login gate comes before any model call. "verified" is not a constant. It is derived from the record in `internal/e2e/host/verified.go` (host → versions proven, with the date). An installed version not in the record shows `unverified` with the reason; run it, then add the version. Why this engine and not CodeSweep VCR, OrcaReplay, Dynobox or the VS Code harness: see "Reuse-first evaluation" in the ADR.
 - **A host**: implement `host.Adapter` (Detect, Prepare, RealConfigPaths; optionally `Volatile`), register it in `host.All()`. Prepare writes only inside the isolated root. Keep it `Unverified` (a `detectOnly` entry) until a run against the fake model passes.
 - **A project**: give `cli.Run` an `Extra` with your scenarios, setup hooks and checks (see `internal/ctxe2e`). Nothing in the engine changes.
 
 ## Not built (on purpose)
 
-A forward CONNECT proxy with a per-run CA (the four hosts do not need it; a deny-all CONNECT listener fails stray egress closed instead), WebSocket replay (the one host that tries it falls back to SSE after a 426), and recording from a real model (refused in code; owner-gated).
+A forward CONNECT proxy with a per-run CA (no host needs it: base URLs work; stray egress is refused by the deny proxy and, on macOS, the sandbox; see "Egress guard"), WebSocket replay (the one host that tries it falls back to SSE after a 426), and recording from a real model (refused in code; owner-gated).

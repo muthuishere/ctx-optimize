@@ -22,6 +22,7 @@ func (Copilot) TraceGaps() map[string]string {
 	return map[string]string{
 		"cost":    "copilot --output-format json prints no usage or cost",
 		"network": "COPILOT_OFFLINE=true: no non-model request was made",
+		"image":   "copilot 1.0.117 sends no image block to a model it does not know supports vision (the mock model); the harness's own fixture is not counted",
 	}
 }
 
@@ -30,6 +31,7 @@ func (OpenCode) TraceGaps() map[string]string {
 		"user.prompt": "opencode run --format json prints no prompt event and opencode has JS plugins, not command hooks",
 		"hook.pre":    "opencode has JS plugins, not command hooks (not wired)",
 		"hook.post":   "opencode has JS plugins, not command hooks (not wired)",
+		"lifecycle":   "opencode run --format json prints no session start or end event",
 	}
 }
 
@@ -44,5 +46,6 @@ func (Agy) TraceGaps() map[string]string {
 		"assistant.message": "agy stream-json carries the final answer only in its result event",
 		"cost":              "agy stream-json reports tokens, never a cost",
 		"subagent":          "invoke_subagent needs a subagent the project defined; none is in the synthetic repo",
+		"image":             "agy read_file on a PNG returns text, so no image block reaches the model; the harness's own fixture is not counted",
 	}
 }

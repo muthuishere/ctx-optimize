@@ -38,6 +38,9 @@ func StartDeny() (*Deny, error) {
 	return d, nil
 }
 
+// Addr is the listener's host:port.
+func (d *Deny) Addr() string { return d.ln.Addr().String() }
+
 // URL is the value for HTTP_PROXY / HTTPS_PROXY.
 func (d *Deny) URL() string { return "http://" + d.ln.Addr().String() }
 

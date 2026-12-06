@@ -85,6 +85,7 @@ type Result struct {
 	Scenario     string          `json:"scenario"`
 	Host         string          `json:"host"`
 	HostVersion  string          `json:"host_version,omitempty"`
+	HostStatus   string          `json:"host_status,omitempty"` // verified only when this version is in the verified-version record
 	Mode         Mode            `json:"mode"`
 	Pass         bool            `json:"pass"`
 	Skipped      string          `json:"skipped,omitempty"`
@@ -98,13 +99,19 @@ type Result struct {
 	Requests     []proxy.Record  `json:"requests,omitempty"`
 	Problems     []proxy.Problem `json:"problems,omitempty"`
 	EgressDenied []string        `json:"egress_denied,omitempty"`
-	GuardPaths   int             `json:"guard_paths"`
-	GuardChanged []string        `json:"guard_changed,omitempty"`
-	TapePath     string          `json:"tape,omitempty"`
-	WorkDir      string          `json:"work_dir,omitempty"`
-	StdoutTail   string          `json:"stdout_tail,omitempty"`
-	StderrTail   string          `json:"stderr_tail,omitempty"`
-	Trace        *TraceSummary   `json:"trace,omitempty"`
+	// EgressGuard says what guarded this run: "sandbox+proxy: ..." (macOS: every non-harness
+	// connection and DNS lookup is blocked and reported), "proxy-only: ..." (only egress that
+	// honours HTTP(S)_PROXY is caught), or "off".
+	EgressGuard string `json:"egress_guard"`
+	// EgressViolations are the network accesses the sandbox blocked (process: target).
+	EgressViolations []string      `json:"egress_violations,omitempty"`
+	GuardPaths       int           `json:"guard_paths"`
+	GuardChanged     []string      `json:"guard_changed,omitempty"`
+	TapePath         string        `json:"tape,omitempty"`
+	WorkDir          string        `json:"work_dir,omitempty"`
+	StdoutTail       string        `json:"stdout_tail,omitempty"`
+	StderrTail       string        `json:"stderr_tail,omitempty"`
+	Trace            *TraceSummary `json:"trace,omitempty"`
 }
 
 // TraceSummary is what a traced run reports about its trace.
@@ -151,7 +158,7 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		return res
 	}
 	cap := ad.Detect(ctx)
-	res.HostVersion = cap.Version
+	res.HostVersion, res.HostStatus = cap.Version, cap.Status
 	if !cap.Installed {
 		res.Skipped = cap.Reason
 		if res.Skipped == "" {
@@ -249,10 +256,21 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	env.ModelURL = "http://" + ln.Addr().String()
 
 	var deny *proxy.Deny
+	var sandbox *host.Sandbox
+	res.EgressGuard = "off (--no-egress-guard)"
 	if !opt.NoEgressGuard {
-		if deny, err = proxy.StartDeny(); err == nil {
-			defer deny.Close()
-			env.DenyURL = deny.URL()
+		if deny, err = startDeny(); err != nil {
+			res.Failures = append(res.Failures, "egress guard: the deny proxy did not start: "+err.Error())
+			return res
+		}
+		defer deny.Close()
+		env.DenyURL = deny.URL()
+		res.EgressGuard = "proxy-only (catches only proxy-respecting egress)"
+		if ok, why := sandboxSupport(); ok {
+			sandbox = &host.Sandbox{AllowPorts: []int{portOf(ln.Addr().String()), portOf(deny.Addr())}, Tag: "ctxe2e-" + randomTag()}
+			res.EgressGuard = "sandbox+proxy: " + why
+		} else {
+			res.EgressGuard = "proxy-only: " + why
 		}
 	}
 
@@ -303,10 +321,18 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		}
 	}
 	started := time.Now()
-	hr := host.Exec(ctx, host.Cmd{Argv: launch.Argv, Env: launch.Env, Dir: launch.Dir, Timeout: timeout})
+	argv := launch.Argv
+	if sandbox != nil {
+		sandbox.AllowPorts = append(sandbox.AllowPorts, launch.LoopbackPorts...)
+	}
+	if sandbox != nil {
+		argv = sandbox.Wrap(argv)
+	}
+	hr := host.Exec(ctx, host.Cmd{Argv: argv, Env: launch.Env, Dir: launch.Dir, Timeout: timeout})
 	res.ExitCode, res.TimedOut, res.DurationMs = hr.ExitCode, hr.TimedOut, hr.Duration.Milliseconds()
 	res.StdoutTail, res.StderrTail = tail(hr.Stdout, 600), tail(hr.Stderr, 600)
 	_ = os.WriteFile(filepath.Join(env.Root, "host.stdout"), hr.Stdout, 0o600) // inside the run root (kept only with --keep)
+	_ = os.WriteFile(filepath.Join(env.Root, "host.stderr"), hr.Stderr, 0o600)
 	if launch.ParseUsage != nil {
 		res.HostUsage = launch.ParseUsage(hr.Stdout)
 	}
@@ -323,6 +349,21 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 	if deny != nil {
 		res.EgressDenied = deny.Denied()
 	}
+	if sandbox != nil {
+		v, err := sandbox.Violations(ctx, started)
+		res.EgressViolations = v
+		if err != nil {
+			res.Failures = append(res.Failures, "egress guard: "+err.Error())
+		}
+	}
+	if opt.Mode == Replay { // strict replay: the host may reach NOTHING but the harness
+		for _, d := range res.EgressDenied {
+			res.Failures = append(res.Failures, "egress: the host tried to reach "+d+" through the proxy (denied)")
+		}
+		for _, v := range res.EgressViolations {
+			res.Failures = append(res.Failures, "egress: the sandbox denied "+v)
+		}
+	}
 	res.GuardChanged = trip.Changed()
 
 	res.Failures = append(res.Failures, Evaluate(exp, res.Requests, hr, res.HostUsage)...)
@@ -331,7 +372,11 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 		for _, f := range fixtures {
 			b.Fixture(f)
 		}
-		b.FromHarness(started, hr.Duration, hr.ExitCode, hr.TimedOut, res.EgressDenied, res.GuardChanged)
+		denied := append([]string(nil), res.EgressDenied...)
+		for _, v := range res.EgressViolations {
+			denied = append(denied, "sandbox: "+v)
+		}
+		b.FromHarness(started, hr.Duration, hr.ExitCode, hr.TimedOut, denied, res.GuardChanged)
 		b.FromProxy(res.Requests)
 		b.Native(ad.Name(), hr.Stdout)
 		if hookDir != "" {
@@ -350,7 +395,9 @@ func RunOne(ctx context.Context, sc Scenario, ad host.Adapter, opt Options) Resu
 			res.Trace.Path = p
 		}
 		if exp.Trace != nil {
-			res.Failures = append(res.Failures, trace.Check(tr, *exp.Trace)...)
+			res.Failures = append(res.Failures, trace.Check(tr, *exp.Trace)...) // includes Mislabeled
+		} else {
+			res.Failures = append(res.Failures, trace.Mislabeled(tr)...)
 		}
 	}
 	for _, name := range exp.Checks {

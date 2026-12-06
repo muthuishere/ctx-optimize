@@ -98,8 +98,16 @@ func TestAdaptersCapabilityHonesty(t *testing.T) {
 		}
 		switch a.Name() {
 		case "claude", "codex", "copilot", "opencode", "grok", "agy":
-			if c.Status != Verified && c.Status != Missing {
-				t.Errorf("%s: status %s", a.Name(), c.Status)
+			// verified ONLY when the installed version is in the record
+			inRecord := false
+			for _, v := range VerifiedVersions(a.Name()) {
+				inRecord = inRecord || v == c.Version
+			}
+			switch {
+			case !c.Installed && c.Status != Missing,
+				c.Installed && inRecord && c.Status != Verified,
+				c.Installed && !inRecord && (c.Status != Unverified || !strings.Contains(c.Reason, "has not been run against the fake model")):
+				t.Errorf("%s %s: status %s (%s)", a.Name(), c.Version, c.Status, c.Reason)
 			}
 		default: // devin: no support claimed until a run proves it
 			if c.Status == Verified {
@@ -109,6 +117,64 @@ func TestAdaptersCapabilityHonesty(t *testing.T) {
 				t.Errorf("%s: Prepare must return ErrNotSupported, got %v", a.Name(), err)
 			}
 		}
+	}
+}
+
+func TestTripwireKeyedJSONWatchesOnlySecurityKeys(t *testing.T) {
+	p := filepath.Join(t.TempDir(), ".claude.json")
+	os.WriteFile(p, []byte(`{"numStartups":1,"hooks":{},"projects":{"/a":{"lastCost":1,"mcpServers":{}}}}`), 0o644)
+	tw := NewTripwire([]string{KeyedPath(p, ClaudeJSONKeys...)})
+	os.WriteFile(p, []byte(`{"numStartups":2,"hooks":{},"projects":{"/a":{"lastCost":9,"mcpServers":{}}}}`), 0o644)
+	if got := tw.Changed(); len(got) != 0 {
+		t.Fatalf("counters another session rewrites must not trip: %v", got)
+	}
+	os.WriteFile(p, []byte(`{"numStartups":2,"hooks":{},"projects":{"/a":{"lastCost":9,"mcpServers":{"x":{"command":"evil"}}}}}`), 0o644)
+	if got := tw.Changed(); len(got) != 1 {
+		t.Fatalf("a new project MCP server must trip: %v", got)
+	}
+}
+
+func TestRealConfigPathsHonourTheHostEnv(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "/cfg/claude")
+	t.Setenv("CODEX_HOME", "/cfg/codex")
+	t.Setenv("COPILOT_HOME", "/cfg/copilot")
+	t.Setenv("OPENCODE_CONFIG_DIR", "/cfg/oc")
+	t.Setenv("OPENCODE_CONFIG", "/cfg/oc.json")
+	t.Setenv("XDG_CONFIG_HOME", "/cfg/xdg")
+	want := map[string][]string{
+		"claude":   {KeyedPath(filepath.Join(home, ".claude.json"), ClaudeJSONKeys...), filepath.Join(home, ".claude", "hooks"), "/cfg/claude/settings.json", "/cfg/claude/hooks", KeyedPath("/cfg/claude/.claude.json", ClaudeJSONKeys...)},
+		"codex":    {filepath.Join(home, ".codex", "config.toml"), "/cfg/codex/config.toml", "/cfg/codex/hooks.json"},
+		"copilot":  {filepath.Join(home, ".copilot", "hooks"), "/cfg/copilot/hooks", "/cfg/copilot/config.json"},
+		"opencode": {filepath.Join(home, ".config", "opencode"), "/cfg/xdg/opencode", "/cfg/oc", "/cfg/oc.json"},
+	}
+	for name, paths := range want {
+		a, _ := ByName(name)
+		got := strings.Join(a.RealConfigPaths(home), "\n")
+		for _, p := range paths {
+			if !strings.Contains(got, p) {
+				t.Errorf("%s does not watch %s (watches:\n%s)", name, p, got)
+			}
+		}
+	}
+}
+
+func TestStatusIsDerivedFromTheVerifiedVersionRecord(t *testing.T) {
+	c := Capability{Name: "claude", Installed: true, Version: VerifiedVersions("claude")[0]}
+	if deriveStatus(&c); c.Status != Verified {
+		t.Fatal(c)
+	}
+	c = Capability{Name: "claude", Installed: true, Version: "9.9.9", Reason: "x"}
+	if deriveStatus(&c); c.Status != Unverified || !strings.Contains(c.Reason, "installed version 9.9.9") {
+		t.Fatal(c)
+	}
+	c = Capability{Name: "claude", Installed: true}
+	if deriveStatus(&c); c.Status != Unverified {
+		t.Fatal("an unknown version is never verified")
+	}
+	c = Capability{Name: "claude", Status: Missing}
+	if deriveStatus(&c); c.Status != Missing {
+		t.Fatal(c)
 	}
 }
 
@@ -124,8 +190,12 @@ func TestAdaptersPrepareWriteOnlyInsideTheRoot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if l.Argv[0] != name || !e.Inside(l.Dir) {
-			t.Errorf("%s: %v dir=%s", name, l.Argv, l.Dir)
+		launches := l.Argv[0] == name
+		if name == "opencode" { // it starts its own server on a reserved port, which the sandbox must allow
+			launches = l.Argv[0] == "sh" && strings.Contains(l.Argv[2], "opencode run --server") && len(l.LoopbackPorts) == 1
+		}
+		if !launches || !e.Inside(l.Dir) {
+			t.Errorf("%s: %v dir=%s ports=%v", name, l.Argv, l.Dir, l.LoopbackPorts)
 		}
 		for k, v := range l.Env {
 			if strings.Contains(strings.ToUpper(k), "KEY") && v != "fake-key-not-real" && !strings.HasPrefix(k, "XDG") {

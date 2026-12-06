@@ -3,11 +3,13 @@ package host
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Tripwire records a content hash of the owner's REAL config paths and reports which changed.
@@ -49,7 +51,52 @@ func (t *Tripwire) Changed() []string {
 // Paths is how many distinct paths are watched.
 func (t *Tripwire) Paths() int { return len(t.paths) }
 
+// KeyedPath names a JSON file of which only some keys are watched ("path#k1,k2"; "a.*.b" walks
+// every entry of object a). For files another live process rewrites all the time.
+func KeyedPath(path string, keys ...string) string { return path + "#" + strings.Join(keys, ",") }
+
+func hashKeyed(p string) string {
+	path, spec, _ := strings.Cut(p, "#")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "absent"
+	}
+	var doc map[string]any
+	if json.Unmarshal(raw, &doc) != nil {
+		return "unparsable:" + hashBytes(raw)
+	}
+	sel := map[string]any{}
+	for _, k := range strings.Split(spec, ",") {
+		parts := strings.Split(k, ".")
+		if len(parts) == 3 && parts[1] == "*" {
+			if obj, ok := doc[parts[0]].(map[string]any); ok {
+				for name, v := range obj {
+					if vo, ok := v.(map[string]any); ok {
+						if x, ok := vo[parts[2]]; ok {
+							sel[parts[0]+"/"+name+"/"+parts[2]] = x
+						}
+					}
+				}
+			}
+			continue
+		}
+		if v, ok := doc[k]; ok {
+			sel[k] = v
+		}
+	}
+	b, _ := json.Marshal(sel) // map keys are sorted: stable
+	return hashBytes(b)
+}
+
+func hashBytes(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
 func hashPath(p string) string {
+	if strings.Contains(p, "#") {
+		return hashKeyed(p)
+	}
 	st, err := os.Lstat(p)
 	if err != nil {
 		return "absent"

@@ -172,10 +172,32 @@ func TestIsolation_EnvAllowlistAndPins(t *testing.T) {
 	if !r.Pass {
 		t.Fatalf("%v", r.Failures)
 	}
-	if !strings.Contains(r.StdoutTail, "HOME:") && r.WorkDir == "" {
-		t.Log("stdout tail too short to show env; checked via work dir")
+	// the fake host printed its whole environment (names, then every value that carries the
+	// caller's secrets) into host.stdout, kept in the run root
+	out, err := os.ReadFile(filepath.Join(r.WorkDir, "host.stdout"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	// re-run capturing the whole stdout through a setup hook is overkill: use the env directly
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if n, ok := strings.CutPrefix(line, "ENV:"); ok {
+			names = strings.Split(n, ",")
+		}
+	}
+	if len(names) == 0 {
+		t.Fatalf("the fake host printed no environment:\n%s", out)
+	}
+	for _, n := range names {
+		if n == "MY_SECRET_TOKEN" {
+			t.Fatalf("the caller's MY_SECRET_TOKEN reached the host (env: %v)", names)
+		}
+	}
+	if strings.Contains(string(out), "should-not-leak") {
+		t.Fatalf("a caller secret value reached the host:\n%s", out)
+	}
+	if !strings.Contains(string(out), "HOME:"+r.WorkDir) {
+		t.Fatalf("HOME is not inside the run root %s:\n%s", r.WorkDir, out)
+	}
 	e, err := host.NewEnv(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +217,7 @@ func TestIsolation_EnvAllowlistAndPins(t *testing.T) {
 }
 
 func TestEgressGuardRecordsAndRefuses(t *testing.T) {
-	r := RunOne(context.Background(), scen(t, bigShell), fakeAdapter{wire: "anthropic", egress: true}, opts(t))
+	r := RunOne(context.Background(), scen(t, bigShell), fakeAdapter{wire: "anthropic", egress: "connect"}, opts(t))
 	if !r.Pass {
 		t.Fatalf("%v", r.Failures)
 	}

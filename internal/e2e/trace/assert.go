@@ -171,9 +171,43 @@ func Check(t *Trace, x Expect) []string {
 	if x.NoUnexpectedTools {
 		fails = append(fails, unexpectedTools(t)...)
 	}
-	for _, e := range t.Events { // honesty: reconcile-only types must be inferred
-		if (e.Type == "tool.output.transformed" || e.Type == "image.compare" || e.Type == "tool.correlated") && e.Provenance != Inferred {
-			fails = append(fails, fmt.Sprintf("trace: %s at seq %d is marked %s; it can only be inferred", e.Type, e.Seq, e.Provenance))
+	fails = append(fails, Mislabeled(t)...)
+	return fails
+}
+
+// MustProvenance is the only provenance an event can honestly carry ("" = either):
+//   - inferred: what only reconcile derives (correlations, output transformed, image compared) and
+//     any subagent lifecycle event attributed to the model wire, which never shows a subagent start;
+//   - observed: what a source records directly (anything from native output, a hook or the audit
+//     log; the wire's own requests, responses, calls, deliveries, images and HTTP; the harness's
+//     process lifecycle, fixtures and egress denials).
+func MustProvenance(e Event) string {
+	switch e.Type {
+	case "tool.output.transformed", "image.compare", "tool.correlated":
+		return Inferred
+	}
+	if strings.HasPrefix(e.Type, "subagent.") && e.Source == SrcProxy {
+		return Inferred
+	}
+	switch e.Source {
+	case SrcNative, SrcHook, SrcAudit:
+		return Observed
+	}
+	switch e.Type {
+	case "model.request", "model.response", "tool.call.requested", "tool.result.delivered", "net.http", "image.delivered",
+		"image.fixture", "fixture", "agent.process.start", "agent.process.end", "net.egress.denied":
+		return Observed
+	}
+	return ""
+}
+
+// Mislabeled lists every event whose provenance is not the one its type and source allow, both
+// ways (an inference marked observed, an observation marked inferred).
+func Mislabeled(t *Trace) []string {
+	var fails []string
+	for _, e := range t.Events {
+		if want := MustProvenance(e); want != "" && e.Provenance != want {
+			fails = append(fails, fmt.Sprintf("trace: %s from %s at seq %d is marked %s; it can only be %s", e.Type, e.Source, e.Seq, e.Provenance, want))
 		}
 	}
 	return fails

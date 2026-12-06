@@ -21,12 +21,23 @@ type Codex struct{}
 func (Codex) Name() string { return "codex" }
 
 func (Codex) Detect(ctx context.Context) Capability {
-	c := Capability{Name: "codex", Status: Verified, Wire: "openai-responses",
+	c := Capability{Name: "codex", Wire: "openai-responses",
 		BaseURL:  "[model_providers.mock] base_url + env_key (dummy) + CODEX_HOME; websocket probe answered 426 -> SSE",
 		Headless: "codex exec --skip-git-repo-check --json --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust <prompt>",
 		Reason:   "real binary ran against the fake model with a dummy key (research PoC; re-proven by ctx-e2e runs)"}
 	detect(ctx, &c, "codex")
+	deriveStatus(&c)
 	return c
+}
+
+// codexQuiet turns off what codex 0.170.0 dials besides the model (measured under the strict-replay
+// egress guard: ab.chatgpt.com, chatgpt.com, github.com, api.github.com). Passed as -c overrides,
+// not written to config.toml, because a setup hook may already own the [features] table.
+var codexQuiet = []string{
+	"-c", "analytics.enabled=false", "-c", "feedback.enabled=false",
+	"-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.remote_plugin=false",
+	"-c", "features.plugin_sharing=false", "-c", "features.in_app_updates=false", "-c", "features.tool_suggest=false",
+	"-c", "features.skill_mcp_dependency_install=false", "-c", "features.api_key_model_discovery=false",
 }
 
 func (Codex) Prepare(e *Env, prompt string) (Launch, error) {
@@ -44,8 +55,8 @@ func (Codex) Prepare(e *Env, prompt string) (Launch, error) {
 	env := e.Base()
 	env["MOCK_LLM_KEY"] = e2e.DummyKey
 	return Launch{
-		Argv: []string{"codex", "exec", "--skip-git-repo-check", "--json", "--dangerously-bypass-approvals-and-sandbox",
-			"--dangerously-bypass-hook-trust", prompt},
+		Argv: append(append([]string{"codex", "exec"}, codexQuiet...), "--skip-git-repo-check", "--json", "--dangerously-bypass-approvals-and-sandbox",
+			"--dangerously-bypass-hook-trust", prompt),
 		Env: env, Dir: e.Proj, ParseUsage: parseCodexUsage,
 	}, nil
 }
@@ -57,7 +68,15 @@ func (Codex) Volatile() []*regexp.Regexp {
 }
 
 func (Codex) RealConfigPaths(home string) []string {
-	return []string{filepath.Join(home, ".codex", "config.toml"), filepath.Join(home, ".codex", "hooks.json")}
+	dirs := []string{filepath.Join(home, ".codex")}
+	if d := os.Getenv("CODEX_HOME"); d != "" {
+		dirs = append(dirs, d)
+	}
+	var p []string
+	for _, d := range dirs {
+		p = append(p, filepath.Join(d, "config.toml"), filepath.Join(d, "hooks.json"), filepath.Join(d, "hooks"))
+	}
+	return p
 }
 
 func parseCodexUsage(out []byte) HostUsage {

@@ -1,100 +1,98 @@
-Original: /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt
-Read specific lines: ctx-optimize read-lines /Users/muthuishere/ctxoptimize/artifacts/ab7a09aaa983440c.txt --from 5 --to 5
-1 | # ADR 2026-12-06 e2e-adapter: a cross-agent E2E adapter and test runner (`ctx-e2e`), engine first, ctx-optimize scenarios second
-2 | 
-3 | Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end. Extended the same day under the owner's REUSE-FIRST direction: the candidates were evaluated and measured ("Reuse-first evaluation"), the engine stays as the base, and Grok and AGY were added as verified hosts. Extended again the same day with the EXECUTION TRACE (dmcp task d235e4ec): see "Execution trace".
-4 | Builds on: the research in `~/muthu/deemwarworkspace/ctx-optimize-e2e-research/` (REPORT.md, PROXY-REUSE-companion.md, poc/). This ADR does not redo that research; every "proven" below is cited to a PoC run there or to a run in this branch.
-...
-6 | ## Problem
-7 | ctx-optimize's host-facing features (hooks that shrink tool output, a routing pointer, image shrink) are only proven end to end on Claude Code and Devin, by paid or free-plan model runs (about $0.01 each, not deterministic, never in CI). Codex, Copilot CLI and OpenCode have no end-to-end tier at all, and nothing tests what a host does on a 429, a 5xx, a stalled or broken stream while a hook runs. …
-...
-9 | The same need exists in Klark and Karya and other projects that drive coding agents. So the harness must be **reusable and extractable**, not wired to ctx-optimize.
-...
-11 | ## Decision
-12 | ### 1. Two layers, one dependency direction
-...
-14 | cmd/ctx-e2e                  thin shim -> internal/e2e/cli.Run(args, ..., ctxe2e.Registry())
-15 | internal/ctxe2e/             ctx-optimize SCENARIOS + setup hooks (install ctx-optimize into the isolated host config). Imports e2e. Nothing imports it except cmd/ctx-e2e.
-16 | internal/e2e/                the ENGINE. stdlib only. Imports NOTHING from ctx-optimize (enforced by a test that parses every import in the tree).
-17 |   tape/      cassette schema e2e.tape/v1 (JSONL, header line + exchanges), scrub, normalise
-18 |   wire/      per-protocol knowledge: Anthropic Messages + OpenAI Responses: request projection (tool results, tool names, usage), SSE builders
-19 |   sim/       scripted model: turns -> tool calls / text; tool resolver driven by the tool's own JSON schema (no per-host tool table)
-20 |   proxy/     explicit localhost base-URL reverse proxy: backend = sim | tape replay | recorder; fault layer; request log; strict miss handling
-21 |   host/      host adapters (Spec: detect, isolate, launch), isolation tripwire, process-group runner with timeout
-22 |   run/       scenario schema e2e.scenario/v1, orchestrator, assertions, metrics, report
-23 |   cli/       generic verbs: hosts, scenarios, run, matrix, tape check
-24 | ```
-25 | `internal/` not `pkg/`: nothing outside this module may depend on it yet, and extraction is a **move** of `internal/e2e` + `cmd/ctx-e2e` into a new module (path rewrite only, see Extraction plan). `pkg/e2e` would invite imports before the schemas are stable.
-...
-27 | The main binary does not link any of it (a test runs `go list -deps ./cmd/ctx-optimize` and fails on `internal/e2e`, `internal/ctxe2e`). `cmd/ctx-e2e` is a separate binary, built by `task build` beside the other two.
-...
-29 | ### 2. Traffic modes
-30 | | mode | what it is | default | upstream | egress |
-31 | |---|---|---|---|---|
-32 | | **script** | host -> localhost proxy -> in-process scripted simulator | yes | none (in process) | child gets a deny-all CONNECT proxy in HTTP(S)_PROXY; anything not loopback is refused and listed |
-33 | | **replay** | host -> proxy -> tape. Strict: no upstream, a request with no fixture is answered HTTP 400 with `x-should-retry: false` (so a host fails fast instead of retrying: an early build used 599 and OpenCode retried for 84 s) and is a FAILURE, an unconsumed fixture is a FAILURE, optionally the normalised tool-result text must equal the recorded one | for CI regression | none | as above |
-34 | | **record** | host -> proxy -> upstream; writes a tape | opt-in (`--record`) | **loopback only in this slice** (the simulator, i.e. a cassette generator). A non-loopback upstream is refused in code. Recording from a real model stays an owner-gated follow-up | request headers and request bodies are never stored; response headers allowlisted; bodies pass the scrub filter; the run happens in a synth…
-35 | | **real** | host -> its real provider, no proxy | never by this tool | - | out of scope: the existing `e2e/*` klark runs keep this |
-36 | 
-37 | An optional **forward CONNECT proxy with a per-run CA** (research option B) is **not built**: the four proven hosts do not need it (base URL works), it needs CA handling and a TLS stack to be reviewed, and Devin cannot use it without an OS-trust change which is forbidden. What IS built is the safe half: a **deny-all CONNECT listener** (no TLS, no CA, no trust change) that the child is pointed at s…
-38 | 
-39 | WebSocket: not built. The only host that tries it (Codex, GET with `Upgrade: websocket`) is answered 426 and falls back to SSE (proven in the PoC; Codex's own tests do the same). The proxy implements exactly that and logs it.
-40 | 
-41 | ### 3. Protocol coverage
-42 | - SSE streaming for both wires: Anthropic Messages (`message_start`, `content_block_*`, `message_delta`, `message_stop`) and OpenAI Responses (`response.created`, `response.output_item.done`, `response.completed`).
-43 | - Tool calls: a script turn `{"shell": "seq 1 20000"}` is resolved against the tool list the host sent, using each tool's JSON schema (a `command` string / `command` array / `cmd` property), so a new host needs no table entry.
-44 | - **Strict tool-result assertions**: the simulator and the proxy extract every tool result the host sent back (Anthropic `tool_result`, Responses `function_call_output`, OpenAI `role:tool`), and scenarios assert on their bytes, substrings, regex, or equality with a golden file. Volatile values are normalised before comparing or storing: the run's temp root -> `${ROOT}`, UUIDs -> `${uuid_N}`, tool-…
-45 | - Fault injection (declared in the scenario, applied by the proxy to the Nth model POST, on top of any backend): `429` / `500` / `503` / `529` (with `Retry-After: 0`), `stall` (headers, then silence until the client leaves), `truncate:N` (connection cut after N bytes), `broken` (valid SSE then malformed JSON event). The result records what the host did next (retried, exit code, wall time).
-46 | - Metrics/cost: per run, requests count, tool-result bytes per call, scripted usage, **host-reported usage** (parsed from the host's own JSON output), and the host's own cost figure when it prints one. Assertions: `max_requests`, `max_tool_result_bytes`, `usage: match`, `max_cost_usd`.
-47 | 
-48 | ### 4. Host adapters
-49 | One Go interface (`host.Adapter`): `Detect` (binary, version, status with a reason), `Prepare` (writes the isolated config, returns argv, env, and what to parse), `RealConfigPaths` (for the tripwire). Verified adapters in the first slice: **claude, codex, copilot, opencode**, each launched the way the PoC proved (research REPORT.md section 4: Claude `ANTHROPIC_BASE_URL` + `CLAUDE_CONFIG_DIR`; Code…
-...
-51 | The other three (**devin, agy, grok**) get **capability detection only**: installed? version? any documented or observed base-URL override? The matrix says "unverified" or "blocked" with the reason, and the adapter returns a clear `ErrNotSupported` from `Prepare`. **No support is claimed until a run proves it.** For hosts without a fake-model path the fallback is the **replay-contract tier**: reco…
-...
-53 | ### 5. Isolation and safety (the hard rules, as code)
-54 | - Every run gets a fresh temp root: `home/`, `xdg/{config,data,state,cache}/`, `proj/` (a synthetic repo), host-specific dirs under it. The child environment is built from an allowlist (PATH, TMPDIR, TERM=dumb, LANG) plus the adapter's variables; nothing else from the caller is inherited. A test fails if any inherited variable name contains KEY, TOKEN, SECRET or PASSWORD.
-55 | - Dummy credential only: the only credential value ever put in a child is the literal `fake-key-not-real`. The proxy logs header NAMES and one boolean (`cred_is_dummy`); it never stores or logs a header value. If a request arrives with a credential that is not the dummy, the run FAILS and the value is not printed.
-56 | - Tripwire: before and after a run the engine hashes each adapter's real config paths (Claude settings, `~/.codex/{config.toml,hooks.json}`, `~/.copilot/hooks`, `~/.config/opencode`, `~/.karya/karya.json`, devin config) and fails the run if one changed. Same idea as `e2e/lib/guard.sh`, in Go and per adapter.
-57 | - Timeouts: every host process runs in its own process group with a hard timeout (research gap G10: Claude does not bound a stalled stream by `API_TIMEOUT_MS`) and the whole group is killed on timeout or on cancellation; the temp root is removed unless `--keep`.
-58 | - Real-host and interactive runs: only inside klark session `ctx-optimize-test` (`KLARK_SESSION` exported explicitly), never from `go test`.
-59 | - No licensed code is copied: the proxy and cassette are re-implemented from the owner's own PoC (`poc/rrproxy`) and from the design rules of VS Code CapiReplayProxy (MIT) and CodeSweep VCR (Apache-2.0), which are **design reuse only**, so no NOTICE entry is required. The agentproxy code (AGPL/commercial) was not read or copied (only the research companion's summary of it) and nothing couples to t…
-60 | 
-61 | ### 6. ctx-optimize scenarios (outside the engine)
-62 | `internal/ctxe2e` registers named **setup hooks** (`ctxo.compress`, `ctxo.pointer`) that run `ctx-optimize` (the binary under test, from `--ctx-optimize` or PATH) with HOME / XDG / CLAUDE_CONFIG_DIR / CTX_OPTIMIZE_STORE all pinned inside the run's root, then ship two scenario files (embedded, JSON, versioned):
-63 | 1. **compress-large-bash**: the model asks the host to run a command that prints 20,000 lines. Claude: the model-visible tool result must be the compressed preview (`Original:` pointer, under the byte ceiling) and the host's own stream shows the scripted usage. Codex / Copilot / OpenCode: main installs no post-tool compression for them, so the scenario asserts the honest current behaviour (the hos…
-64 | 2. **routing-pointer**: with a store present in the synthetic repo and the prompt hook installed, the first model request must contain the fixed pointer sentence (`ctx-optimize: where a .ctxoptimize store exists, use ...`). Asserts per host that the steering text actually reaches the model.
-65 | Both run against the simulator (script mode) and replay from a committed tape (replay mode) in CI.
-...
-67 | ## Rejected
-68 | - WireMock / MockServer / VCR.py / go-vcr / MSW / Polly: per the research they either patch an in-process client (a CLI is a separate process) or are JVM and clumsy for multi-turn SSE.
-69 | - mitmproxy as the harness: proven, but adds Python and CA handling to CI; its replay hashes the raw body, which carries per-run values. Kept as the optional spike tool the research used.
-70 | - Building this inside agentproxy: it rewrites traffic; a replay proxy must be byte-faithful and fail closed.
-71 | - WebSocket replay now: no host needs it once 426 forces SSE.
-72 | - Real-model recording now: needs owner approval of a key and budget; the code refuses a non-loopback upstream.
-73 | 
-74 | ## Extraction plan
-75 | 1. `internal/e2e` has zero imports from this module (test-enforced), only stdlib. `internal/e2e/cli` takes a `Registry` (named setup hooks + embedded scenario FS) so a project plugs its own scenarios in without touching the engine.
-76 | 2. Extraction = `git subtree split` or copy of `internal/e2e` and `cmd/ctx-e2e` into `github.com/muthuishere/<name>`; rewrite the import prefix (one sed on `github.com/muthuishere/ctx-optimize/internal/e2e`); `internal/` stays valid inside the new module. ctx-optimize then depends on the released binary (`go install`) or vendors the module, and keeps only `internal/ctxe2e` (rewritten to import the…
-77 | 3. Schemas are versioned strings in the first field of every file: `e2e.tape/v1`, `e2e.scenario/v1`, `e2e.config/v1`. A reader refuses an unknown major version with a clear message. Adding a field is a minor change (unknown fields ignored); changing a meaning bumps v.
-78 | 4. Klark and Karya adopt it by shipping a `Registry` of their own scenarios; host adapters are shared (the point). Karya is a host the engine does not know yet: its adapter is a follow-up that needs its own verified base-URL path.
-79 | 5. Extraction is gated on: two hosts' tapes replaying in CI for a month, one non-ctx-optimize consumer's scenario passing, and the owner's naming/licence call. Until then it lives here.
-...
-81 | ## CI plan
-82 | - Every PR (`task ci`, hermetic, no host binary needed): vet, gofmt, `go test ./...` including `internal/e2e/...` with a **fake host** (a re-exec of the test binary that speaks both wires) so the whole runner, proxy, tape, faults, tripwire and assertions are exercised with no real CLI; the import-direction test; the main-binary-size guard (`go list -deps`).
-83 | - `task e2e-hosts` (new name; `task e2e` is already defined twice in Taskfile.yml, research gap G9, left alone): real hosts, replay mode from committed tapes, **`$0`**, a few seconds per host. Runs in the klark `ctx-optimize-test` session locally; on a CI runner only where the host binaries are installed and pinned (`claude install <ver>`, `npm i -g @openai/codex@<ver>`, `npm i -g @github/copilot@…
-84 | - Drift alarm: a nightly script-mode run re-records each host's request projection and diffs against the committed tape; a diff means the host changed shape.
-85 | - Real-model smoke stays in `e2e/*` (Claude haiku, Devin free plan) before a release.
-86 | 
-87 | ## Verification
-88 | Hermetic Go tests (stdlib, `t.TempDir`, no network beyond loopback): tape round trip and scrub (a credential-shaped string is never stored; request headers never stored); wire projection for both protocols; simulator turn logic and schema-driven tool resolution; proxy replay strictness (miss -> 599 + failure, unconsumed -> failure, strict tool-result mismatch -> failure); every fault kind observed…
-89 | Real-host runs (klark `ctx-optimize-test`, isolated temp HOME, dummy key): the four verified hosts x the two scenarios in script and replay, plus one fault cell per host where the PoC proved it. Capability matrix: a run of `ctx-e2e hosts` on this machine.
-90 | 
-91 | ## Limits (stated)
-92 | - "Dummy key" is proven by the request log on a Mac that also has real logins; no clean container was tried.
-93 | - Interactive TUI modes were not tested against the fake model (non-interactive only).
-94 | - Strict replay depends on the match key; the key (path + tools present + number of tool results so far) is correct for one tool per turn and in-order replay, and is not enough for parallel tool calls or several identical-shape side calls with different answers.
-95 | - Codex PostToolUse output contract is only partly documented; the Codex scenario asserts current passthrough, not a Codex compression.
+# ADR 2026-12-06 e2e-adapter: a cross-agent E2E adapter and test runner (`ctx-e2e`), engine first, ctx-optimize scenarios second
+
+Status: IMPLEMENTED as ONE vertical slice on branch feat/ctx-e2e-adapter (ADR written first; the 2026-12-06 task brief stands in for the owner sign-off on direction; local commits only: no push, no PR, no merge, no release). Results are under "Measured" at the end. Extended the same day under the owner's REUSE-FIRST direction: the candidates were evaluated and measured ("Reuse-first evaluation"), the engine stays as the base, and Grok and AGY were added as verified hosts. Extended again the same day with the EXECUTION TRACE (dmcp task d235e4ec): see "Execution trace".
+Builds on: the research in `~/muthu/deemwarworkspace/ctx-optimize-e2e-research/` (REPORT.md, PROXY-REUSE-companion.md, poc/). This ADR does not redo that research; every "proven" below is cited to a PoC run there or to a run in this branch.
+
+## Problem
+ctx-optimize's host-facing features (hooks that shrink tool output, a routing pointer, image shrink) are only proven end to end on Claude Code and Devin, by paid or free-plan model runs (about $0.01 each, not deterministic, never in CI). Codex, Copilot CLI and OpenCode have no end-to-end tier at all, and nothing tests what a host does on a 429, a 5xx, a stalled or broken stream while a hook runs. The research proved the missing tier is cheap: the real, unmodified host binary runs against a local fake model with a dummy key (Claude, Codex, Copilot, OpenCode; about 2 to 5 s, $0), and a small Go record/replay reverse proxy replays the recorded SSE with nothing behind it.
+
+The same need exists in Klark and Karya and other projects that drive coding agents. So the harness must be **reusable and extractable**, not wired to ctx-optimize.
+
+## Decision
+### 1. Two layers, one dependency direction
+```
+cmd/ctx-e2e                  thin shim -> internal/e2e/cli.Run(args, ..., ctxe2e.Registry())
+internal/ctxe2e/             ctx-optimize SCENARIOS + setup hooks (install ctx-optimize into the isolated host config). Imports e2e. Nothing imports it except cmd/ctx-e2e.
+internal/e2e/                the ENGINE. stdlib only. Imports NOTHING from ctx-optimize (enforced by a test that parses every import in the tree).
+  tape/      cassette schema e2e.tape/v1 (JSONL, header line + exchanges), scrub, normalise
+  wire/      per-protocol knowledge: Anthropic Messages + OpenAI Responses: request projection (tool results, tool names, usage), SSE builders
+  sim/       scripted model: turns -> tool calls / text; tool resolver driven by the tool's own JSON schema (no per-host tool table)
+  proxy/     explicit localhost base-URL reverse proxy: backend = sim | tape replay | recorder; fault layer; request log; strict miss handling
+  host/      host adapters (Spec: detect, isolate, launch), isolation tripwire, process-group runner with timeout
+  run/       scenario schema e2e.scenario/v1, orchestrator, assertions, metrics, report
+  cli/       generic verbs: hosts, scenarios, run, matrix, tape check
+```
+`internal/` not `pkg/`: nothing outside this module may depend on it yet, and extraction is a **move** of `internal/e2e` + `cmd/ctx-e2e` into a new module (path rewrite only, see Extraction plan). `pkg/e2e` would invite imports before the schemas are stable.
+
+The main binary does not link any of it (a test runs `go list -deps ./cmd/ctx-optimize` and fails on `internal/e2e`, `internal/ctxe2e`). `cmd/ctx-e2e` is a separate binary, built by `task build` beside the other two.
+
+### 2. Traffic modes
+| mode | what it is | default | upstream | egress |
+|---|---|---|---|---|
+| **script** | host -> localhost proxy -> in-process scripted simulator | yes | none (in process) | child gets a deny proxy in HTTP(S)_PROXY (anything proxied is refused and listed) and, on macOS, a sandbox-exec network profile (see "Review fixes": blocks all non-harness egress, logs only some of it) |
+| **replay** | host -> proxy -> tape. Strict: no upstream, a request with no fixture is answered HTTP 400 with `x-should-retry: false` (so a host fails fast instead of retrying: an early build used 599 and OpenCode retried for 84 s) and is a FAILURE, an unconsumed fixture is a FAILURE, optionally the normalised tool-result text must equal the recorded one | for CI regression | none | as above |
+| **record** | host -> proxy -> upstream; writes a tape | opt-in (`--record`) | **loopback only in this slice** (the simulator, i.e. a cassette generator). A non-loopback upstream is refused in code. Recording from a real model stays an owner-gated follow-up | request headers and request bodies are never stored; response headers allowlisted; bodies pass the scrub filter; the run happens in a synthetic temp repo only |
+| **real** | host -> its real provider, no proxy | never by this tool | - | out of scope: the existing `e2e/*` klark runs keep this |
+
+An optional **forward CONNECT proxy with a per-run CA** (research option B) is **not built**: the four proven hosts do not need it (base URL works), it needs CA handling and a TLS stack to be reviewed, and Devin cannot use it without an OS-trust change which is forbidden. What IS built is the safe half: a **deny-all CONNECT listener** (no TLS, no CA, no trust change) that the child is pointed at so stray hosts fail closed and are inventoried.
+
+WebSocket: not built. The only host that tries it (Codex, GET with `Upgrade: websocket`) is answered 426 and falls back to SSE (proven in the PoC; Codex's own tests do the same). The proxy implements exactly that and logs it.
+
+### 3. Protocol coverage
+- SSE streaming for both wires: Anthropic Messages (`message_start`, `content_block_*`, `message_delta`, `message_stop`) and OpenAI Responses (`response.created`, `response.output_item.done`, `response.completed`).
+- Tool calls: a script turn `{"shell": "seq 1 20000"}` is resolved against the tool list the host sent, using each tool's JSON schema (a `command` string / `command` array / `cmd` property), so a new host needs no table entry.
+- **Strict tool-result assertions**: the simulator and the proxy extract every tool result the host sent back (Anthropic `tool_result`, Responses `function_call_output`, OpenAI `role:tool`), and scenarios assert on their bytes, substrings, regex, or equality with a golden file. Volatile values are normalised before comparing or storing: the run's temp root -> `${ROOT}`, UUIDs -> `${uuid_N}`, tool-call ids -> ordinals, RFC3339 timestamps -> `${ts}`.
+- Fault injection (declared in the scenario, applied by the proxy to the Nth model POST, on top of any backend): `429` / `500` / `503` / `529` (with `Retry-After: 0`), `stall` (headers, then silence until the client leaves), `truncate:N` (connection cut after N bytes), `broken` (valid SSE then malformed JSON event). The result records what the host did next (retried, exit code, wall time).
+- Metrics/cost: per run, requests count, tool-result bytes per call, scripted usage, **host-reported usage** (parsed from the host's own JSON output), and the host's own cost figure when it prints one. Assertions: `max_requests`, `max_tool_result_bytes`, `usage: match`, `max_cost_usd`.
+
+### 4. Host adapters
+One Go interface (`host.Adapter`): `Detect` (binary, version, status with a reason), `Prepare` (writes the isolated config, returns argv, env, and what to parse), `RealConfigPaths` (for the tripwire). Verified adapters in the first slice: **claude, codex, copilot, opencode**, each launched the way the PoC proved (research REPORT.md section 4: Claude `ANTHROPIC_BASE_URL` + `CLAUDE_CONFIG_DIR`; Codex `model_providers.mock`, `wire_api="responses"`, `CODEX_HOME`, `--dangerously-bypass-hook-trust`; Copilot `COPILOT_OFFLINE` + `COPILOT_PROVIDER_*`, `COPILOT_HOME`; OpenCode custom provider in `XDG_CONFIG_HOME`, `run --standalone`).
+
+The other three (**devin, agy, grok**) get **capability detection only**: installed? version? any documented or observed base-URL override? The matrix says "unverified" or "blocked" with the reason, and the adapter returns a clear `ErrNotSupported` from `Prepare`. **No support is claimed until a run proves it.** For hosts without a fake-model path the fallback is the **replay-contract tier**: recorded hook payloads piped into `ctx-optimize hook` (research T1), which is a ctx-optimize scenario family, not engine; and the existing free-plan real-host run.
+
+### 5. Isolation and safety (the hard rules, as code)
+- Every run gets a fresh temp root: `home/`, `xdg/{config,data,state,cache}/`, `proj/` (a synthetic repo), host-specific dirs under it. The child environment is built from an allowlist (PATH, TMPDIR, TERM=dumb, LANG) plus the adapter's variables; nothing else from the caller is inherited. A test fails if any inherited variable name contains KEY, TOKEN, SECRET or PASSWORD.
+- Dummy credential only: the only credential value ever put in a child is the literal `fake-key-not-real`. The proxy logs header NAMES and one boolean (`cred_is_dummy`); it never stores or logs a header value. If a request arrives with a credential that is not the dummy, the run FAILS and the value is not printed.
+- Tripwire: before and after a run the engine hashes each adapter's real config paths (Claude settings, hooks and `~/.claude.json` by its security keys, `~/.codex/{config.toml,hooks.json,hooks}`, `~/.copilot/{hooks,config.json,mcp-config.json}`, `~/.config/opencode`, each also under the directory its env var names: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG`, `XDG_CONFIG_HOME`; `~/.karya/karya.json`, devin config) and fails the run if one changed. Same idea as `e2e/lib/guard.sh`, in Go and per adapter.
+- Timeouts: every host process runs in its own process group with a hard timeout (research gap G10: Claude does not bound a stalled stream by `API_TIMEOUT_MS`) and the whole group is killed on timeout or on cancellation; the temp root is removed unless `--keep`.
+- Real-host and interactive runs: only inside klark session `ctx-optimize-test` (`KLARK_SESSION` exported explicitly), never from `go test`.
+- No licensed code is copied: the proxy and cassette are re-implemented from the owner's own PoC (`poc/rrproxy`) and from the design rules of VS Code CapiReplayProxy (MIT) and CodeSweep VCR (Apache-2.0), which are **design reuse only**, so no NOTICE entry is required. The agentproxy code (AGPL/commercial) was not read or copied (only the research companion's summary of it) and nothing couples to the production masking proxy.
+
+### 6. ctx-optimize scenarios (outside the engine)
+`internal/ctxe2e` registers named **setup hooks** (`ctxo.compress`, `ctxo.pointer`) that run `ctx-optimize` (the binary under test, from `--ctx-optimize` or PATH) with HOME / XDG / CLAUDE_CONFIG_DIR / CTX_OPTIMIZE_STORE all pinned inside the run's root, then ship two scenario files (embedded, JSON, versioned):
+1. **compress-large-bash**: the model asks the host to run a command that prints 20,000 lines. Claude: the model-visible tool result must be the compressed preview (`Original:` pointer, under the byte ceiling) and the host's own stream shows the scripted usage. Codex / Copilot / OpenCode: main installs no post-tool compression for them, so the scenario asserts the honest current behaviour (the host's own truncation, tool result reached the model, usage matched) and is marked `expected: passthrough`; the day an adapter ships, the expectation flips in a reviewed diff.
+2. **routing-pointer**: with a store present in the synthetic repo and the prompt hook installed, the first model request must contain the fixed pointer sentence (`ctx-optimize: where a .ctxoptimize store exists, use ...`). Asserts per host that the steering text actually reaches the model.
+Both run against the simulator (script mode) and replay from a committed tape (replay mode) in CI.
+
+## Rejected
+- WireMock / MockServer / VCR.py / go-vcr / MSW / Polly: per the research they either patch an in-process client (a CLI is a separate process) or are JVM and clumsy for multi-turn SSE.
+- mitmproxy as the harness: proven, but adds Python and CA handling to CI; its replay hashes the raw body, which carries per-run values. Kept as the optional spike tool the research used.
+- Building this inside agentproxy: it rewrites traffic; a replay proxy must be byte-faithful and fail closed.
+- WebSocket replay now: no host needs it once 426 forces SSE.
+- Real-model recording now: needs owner approval of a key and budget; the code refuses a non-loopback upstream.
+
+## Extraction plan
+1. `internal/e2e` has zero imports from this module (test-enforced), only stdlib. `internal/e2e/cli` takes a `Registry` (named setup hooks + embedded scenario FS) so a project plugs its own scenarios in without touching the engine.
+2. Extraction = `git subtree split` or copy of `internal/e2e` and `cmd/ctx-e2e` into `github.com/muthuishere/<name>`; rewrite the import prefix (one sed on `github.com/muthuishere/ctx-optimize/internal/e2e`); `internal/` stays valid inside the new module. ctx-optimize then depends on the released binary (`go install`) or vendors the module, and keeps only `internal/ctxe2e` (rewritten to import the new module).
+3. Schemas are versioned strings in the first field of every file: `e2e.tape/v1`, `e2e.scenario/v1`, `e2e.config/v1`. A reader refuses an unknown major version with a clear message. Adding a field is a minor change (unknown fields ignored); changing a meaning bumps v.
+4. Klark and Karya adopt it by shipping a `Registry` of their own scenarios; host adapters are shared (the point). Karya is a host the engine does not know yet: its adapter is a follow-up that needs its own verified base-URL path.
+5. Extraction is gated on: two hosts' tapes replaying in CI for a month, one non-ctx-optimize consumer's scenario passing, and the owner's naming/licence call. Until then it lives here.
+
+## CI plan
+- Every PR (`task ci`, hermetic, no host binary needed): vet, gofmt, `go test ./...` including `internal/e2e/...` with a **fake host** (a re-exec of the test binary that speaks both wires) so the whole runner, proxy, tape, faults, tripwire and assertions are exercised with no real CLI; the import-direction test; the main-binary-size guard (`go list -deps`).
+- `task e2e-hosts` (new name; `task e2e` is already defined twice in Taskfile.yml, research gap G9, left alone): real hosts, replay mode from committed tapes, **`$0`**, a few seconds per host. Runs in the klark `ctx-optimize-test` session locally; on a CI runner only where the host binaries are installed and pinned (`claude install <ver>`, `npm i -g @openai/codex@<ver>`, `npm i -g @github/copilot@<ver>`; OpenCode pin method unchecked) with the macOS/Linux matrix. Nightly, not per PR, until the pins are verified on a runner.
+- Drift alarm: a nightly script-mode run re-records each host's request projection and diffs against the committed tape; a diff means the host changed shape.
+- Real-model smoke stays in `e2e/*` (Claude haiku, Devin free plan) before a release.
+
+## Verification
+Hermetic Go tests (stdlib, `t.TempDir`, no network beyond loopback): tape round trip and scrub (a credential-shaped string is never stored; request headers never stored); wire projection for both protocols; simulator turn logic and schema-driven tool resolution; proxy replay strictness (miss -> 599 + failure, unconsumed -> failure, strict tool-result mismatch -> failure); every fault kind observed by a plain HTTP client; deny-all CONNECT listener records and refuses; isolation (env allowlist, secrets-name scan, tripwire detects a changed file); runner timeout kills a process group (a child that sleeps); import-direction and main-binary tests; scenarios parse and validate. A full fake-host run covers the happy path in script, record and replay.
+Real-host runs (klark `ctx-optimize-test`, isolated temp HOME, dummy key): the four verified hosts x the two scenarios in script and replay, plus one fault cell per host where the PoC proved it. Capability matrix: a run of `ctx-e2e hosts` on this machine.
+
+## Limits (stated)
+- "Dummy key" is proven by the request log on a Mac that also has real logins; no clean container was tried.
+- Interactive TUI modes were not tested against the fake model (non-interactive only).
+- Strict replay depends on the match key; the key (path + tools present + number of tool results so far) is correct for one tool per turn and in-order replay, and is not enough for parallel tool calls or several identical-shape side calls with different answers.
+- Codex PostToolUse output contract is only partly documented; the Codex scenario asserts current passthrough, not a Codex compression.
 
 ## Reuse-first evaluation (owner direction 2026-12-06, dmcp tasks 090c4f11 + 5b322393)
 
@@ -117,7 +115,7 @@ Measured (not read):
 - **Dynobox's AGY harness needs an authenticated account** (docs/cli.md, docs/ci.md) and writes into the real `~/.gemini`. It has no fake-model path. AGY's `AGY_LLM_GATEWAY_URL` gateway mode (found in the binary, not in any candidate) is what made AGY runnable at $0.
 - **Devin** (no candidate covers it): with the binary's dev-provider variables pointed at a local logger, 3000.16.16 still stops at the interactive login picker; no model call is made.
 
-Decision: **keep this engine as the base; adopt the candidates' facts and one schema; copy no code.** No candidate replays real CLIs offline with deny-all egress, fault injection, strict tool-result assertions and a config tripwire, and the only Go candidate (a) cannot be imported (`internal/`), (b) leaks egress in replay, (c) passes unconsumed fixtures and (d) needs paid re-recording on every host update. A dependency would add a second proxy beside ours; a fork would mean re-adding everything in the right-hand columns. What is reused:
+Decision: **keep this engine as the base; adopt the candidates' facts and one schema; copy no code.** No candidate replays real CLIs offline with an egress guard, fault injection, strict tool-result assertions and a config tripwire, and the only Go candidate (a) cannot be imported (`internal/`), (b) leaks egress in replay, (c) passes unconsumed fixtures and (d) needs paid re-recording on every host update. A dependency would add a second proxy beside ours; a fork would mean re-adding everything in the right-hand columns. What is reused:
 
 | reused | from | how | licence handling |
 |---|---|---|---|
@@ -134,7 +132,7 @@ Extended (gaps no candidate covered), each proven by real runs here:
 
 ## Measured (2026-12-06, this machine, ctx-optimize built from this branch, every run inside klark session ctx-optimize-test)
 
-Capability matrix (`ctx-e2e hosts`; "verified" = a run in this branch against the fake model with the dummy key passed, script and replay):
+Capability matrix (`ctx-e2e hosts`; "verified" = a run in this branch against the fake model with the dummy key passed, script and replay; since the review fixes the status is derived from the version record in `host/verified.go`, not a constant):
 
 | host | version | status | wire | pointed at the fake model by | headless | notes |
 |---|---|---|---|---|---|---|
@@ -158,7 +156,7 @@ Scenarios, real hosts, **script mode: 30 of 30 pass (5 scenarios x 6 hosts)**; *
 
 Gaps (not hidden):
 1. **Devin** has no fake-model path: its login gate comes first (measured). Capability detection and hook-payload contracts only.
-2. The forward CONNECT proxy with a per-run CA is **not built** (only the deny-all CONNECT listener; no host needed it). Real-model recording is **refused in code**, so rebinding real tool-call ids is untested.
+2. The forward CONNECT proxy with a per-run CA is **not built** (only the deny proxy plus, on macOS, the sandbox; no host needed it). Real-model recording is **refused in code**, so rebinding real tool-call ids is untested.
 3. Copilot reports no token usage, so usage assertions skip it.
 4. Interactive TUI mode was never run against the fake model; non-interactive only.
 5. CI: `task e2e-hosts` needs the host binaries and the klark session; no hosted runner has the pinned installs, so it is local/nightly only.
@@ -258,7 +256,7 @@ Hook payloads observed:
 Findings the trace surfaced:
 
 - **Subagents.**
-  - **Claude 2.1.337 and OpenCode 2.3.0 run subagents asynchronously.** The spawning call returns at once ("Async agent launched …" or "working in the background"), and the main agent's next request goes out before the subagent's first. Claude hands the subagent's answer back to the main agent as a new user prompt (a second UserPromptSubmit, 743 bytes). OpenCode sends it as a later main request.
+  - **Claude 2.1.337 and OpenCode 2.3.0 run subagents asynchronously.** The spawning call returns at once ("Async agent launched successfully" or "The subagent is working in the background"), and the main agent's next request goes out before the subagent's first. Claude hands the subagent's answer back to the main agent as a new user prompt (a second UserPromptSubmit, 743 bytes). OpenCode sends it as a later main request.
   - **Copilot**: `task` with the first `agent_type` enum. Ancestry is observed natively (`subagent.started` carries the parent toolCallId).
   - **Grok**: `spawn_subagent`. The subagent hooks fire, but their payload names no parent; the tie to the spawning call is inferred from the proxy.
   - **Codex 0.170.0** offers `multi_agent_v1` in exec mode, but it answers "unsupported call".
@@ -298,3 +296,51 @@ Findings the trace surfaced:
 5. **Not exercised by any scenario:** MCP servers, skills and file-edit tools. The envelope and `tool_kind` support them.
 6. **Images.** Image transformations (resize, OCR) by ctx-optimize are not exercised, because image compression ships dark. The `image.compare` path is in place.
 7. **Retries and cancels.** Tool retries and cancels are not scripted. Model-level retries are visible as fault plus repeated request in the resilience traces.
+
+## Review fixes (2026-12-06, after the coordinator's BLOCK)
+
+1. **This ADR.** Since d0db29e it held a pasted compressed-read preview: line-number prefixes, truncation marks and a real home path. It was rebuilt from 9eebcb7, and the later sections were re-applied as real text. Every file the branch touches was then grepped for the compressed-read header, line-number prefixes and the truncation mark: none remain.
+2. **Egress in strict replay** (`run/run.go`, `host/sandbox*.go`).
+   - What fails a strict replay:
+     - a proxied attempt (the deny proxy's list);
+     - a sandbox denial read back from the unified log;
+     - a deny proxy that does not start;
+     - a sandbox log that cannot be read.
+   - **macOS.** The host runs under `sandbox-exec`. The profile denies network-outbound except loopback ports the harness owns: the model listener, the deny proxy, and a port an adapter reserves for a server the host starts itself (`Launch.LoopbackPorts`). It also denies the `mDNSResponder` socket, so DNS fails. Each denial carries a per-run tag. After the run a tagged canary denial is triggered, and the log is polled until the canary shows, so every denial logged before it has been flushed.
+   - **Measured.** Blocking is total. Proven in-process with Go, and in child processes with curl `--noproxy`, nc and a DNS lookup. A foreign loopback listener got 0 connections. Detection is partial:
+     - macOS logged the denials of curl, nc, python3, agy and opencode, but never those of the Go test probe;
+     - `(with report)` on a deny does not compile, and `(with send-signal ...)` never fired;
+     - a host repeating the same probe was logged in some runs and not in others (4 of 12 opencode/agy cells).
+     So the ADR and docs claim "everything blocked, some of it reported", never deny-all detection.
+   - **Linux and others.** The guard is `proxy-only` (proxy-respecting egress only), and the result says so.
+   - **Tests** (`run/egress_test.go`, fake host):
+     - a proxied CONNECT fails the run;
+     - curl `--noproxy`, a raw nc dial and a DNS lookup fail it, each named;
+     - the Go `noproxy`, raw-dial and DNS probes are asserted blocked, and the foreign listener sees nothing;
+     - a deny proxy that cannot start fails the run;
+     - proxy-only is said.
+3. **Coverage and status.**
+   - `trace/coverage.go` no longer counts the harness's `image.fixture` as "image", or the process lifecycle as "lifecycle"; both now sit in a separate "process" row. A decision needs a tool, or a pre-tool or permission hook.
+   - Copilot and AGY image, and OpenCode lifecycle, are now `unsupported` with the measured reason.
+   - `Status: Verified` is derived. `host/verified.go` records the proven versions, and the installed version must be one of them; otherwise the status is `unverified` with the reason.
+4. **Tripwire.**
+   - Claude: `~/.claude.json` (keyed: only hooks, MCP servers, env, permissions and per-project MCP, hooks and tools, because a live session rewrites the rest), settings.local.json and the hooks dirs, under both `~/.claude` and `CLAUDE_CONFIG_DIR`.
+   - Codex, Copilot and OpenCode honour `CODEX_HOME`, `COPILOT_HOME`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME`.
+5. **Provenance is checked both ways** (`trace.MustProvenance`, run on every traced run, with or without `expect.trace`).
+   - Inferred-only, failing if marked observed: output transformed, image compared, tool correlated, and any `subagent.*` from the proxy.
+   - Observed-only, failing if marked inferred: anything from native, hook or audit, and the wire's requests, responses, calls, deliveries, images and HTTP, plus the harness's process, fixture and denial events.
+6. **The env test asserts.** The fake host prints its environment names and any value carrying the caller's secrets into `host.stdout`. The test fails if `MY_SECRET_TOKEN` is among the names, if a "should-not-leak" value appears anywhere, or if `HOME` is outside the run root.
+
+**Real hosts under the guard** (klark session ctx-optimize0test, macOS sandbox + proxy, dummy keys, $0):
+
+- **Strict replay: 28 of 36 cells pass.** Claude, Codex, Copilot and Grok pass 6 of 6.
+- **The 8 failures are true positives**, egress the guard caught and blocked:
+  - OpenCode 2.3.0 probes 127.0.0.1 on ports 1234, 11434 and 8000. This is its built-in LM Studio and Ollama discovery; `enabled_providers` does not stop it.
+  - AGY 1.5.25 resolves `aiplatform.googleapis.com` (DNS) for a Vertex gRPC channel it opens at startup. The name comes from its own gRPC log; `GODEBUG=netdns=go` turned the denial into port 53.
+  - No switch was found for either.
+- **Quieted by measured switches:**
+  - Codex: `-c` overrides for analytics, feedback, apps, plugins, remote_plugin, plugin_sharing, in_app_updates, tool_suggest, skill_mcp_dependency_install and api_key_model_discovery. Before them it called ab.chatgpt.com, chatgpt.com, github.com and api.github.com.
+  - AGY: `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Its updater had called a run.app host; its log confirms the switch.
+  - OpenCode: its own server now runs on a harness-reserved port, with a per-run password, instead of `run --standalone`'s random port.
+- **Script mode with `--trace-dir`: 53 of 54 pass.** The one failure, copilot resilience-truncate (no model request within 20 s), passed 3 of 3 on re-run. The coverage doc was regenerated from this run.
+- **Open decision:** whether a host's known, measured and *blocked* attempts (the OpenCode probes, the AGY lookup) may be declared per adapter by exact match, so the cell passes while still listing them, or whether those hosts stay red in strict replay. Not built: the review said any denied egress fails.

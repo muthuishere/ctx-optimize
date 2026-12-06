@@ -8,7 +8,7 @@ import (
 
 // Categories are the coverage rows, in report order.
 var Categories = []string{
-	"lifecycle", "user.prompt", "assistant.message", "model.request", "model.usage", "cost",
+	"lifecycle", "process", "user.prompt", "assistant.message", "model.request", "model.usage", "cost",
 	"tool.call", "tool.result", "tool.ids", "hook.pre", "hook.post", "tool.error", "decision",
 	"subagent", "parallel", "image", "output.transformed", "compression", "network", "fault",
 }
@@ -18,8 +18,10 @@ func categoriesOf(e Event) []string {
 	var c []string
 	t := e.Type
 	switch {
-	case t == "agent.start" || t == "agent.end" || t == "agent.process.start" || t == "agent.process.end" || t == "hook.session_start" || t == "hook.session_end" || t == "hook.stop":
+	case t == "agent.start" || t == "agent.end" || t == "hook.session_start" || t == "hook.session_end" || t == "hook.stop":
 		c = append(c, "lifecycle")
+	case t == "agent.process.start" || t == "agent.process.end": // the runner sees the process, not the agent
+		c = append(c, "process")
 	case t == "prompt.user" || t == "hook.user_prompt":
 		c = append(c, "user.prompt")
 	case t == "assistant.message":
@@ -36,7 +38,7 @@ func categoriesOf(e Event) []string {
 		c = append(c, "hook.post", "tool.result")
 	case strings.HasPrefix(t, "subagent."):
 		c = append(c, "subagent")
-	case strings.HasPrefix(t, "image."):
+	case t == "image.delivered" || t == "image.compare": // image.fixture is the harness's own input, never coverage
 		c = append(c, "image")
 	case t == "tool.output.transformed":
 		c = append(c, "output.transformed")
@@ -54,7 +56,7 @@ func categoriesOf(e Event) []string {
 	if (e.Status == "error" || e.Status == "failed") && (strings.HasPrefix(t, "tool.") || strings.HasPrefix(t, "hook.post")) {
 		c = append(c, "tool.error")
 	}
-	if e.Decision != "" || t == "hook.pre_tool" {
+	if (e.Decision != "" && (e.ToolCallID != "" || e.Tool != "")) || t == "hook.pre_tool" || t == "hook.permission_denied" { // tool decisions only, not the egress guard's
 		c = append(c, "decision")
 	}
 	if _, ok := e.Attrs["gen_ai.usage.input_tokens"]; ok {

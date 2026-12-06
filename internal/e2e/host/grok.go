@@ -19,11 +19,12 @@ type Grok struct{}
 func (Grok) Name() string { return "grok" }
 
 func (Grok) Detect(ctx context.Context) Capability {
-	c := Capability{Name: "grok", Status: Verified, Wire: "openai-chat (+ openai-responses for the title)",
+	c := Capability{Name: "grok", Wire: "openai-chat (+ openai-responses for the title)",
 		BaseURL:  "GROK_XAI_API_BASE_URL=<proxy>/v1 + GROK_MODELS_BASE_URL + XAI_API_KEY (dummy); isolated HOME (~/.grok)",
 		Headless: "grok -p <prompt> --output-format stream-json --always-approve --no-memory --disable-web-search",
 		Reason:   "real binary ran against the fake model with a dummy key (ctx-e2e runs, 2026-12-06)"}
 	detect(ctx, &c, "grok")
+	deriveStatus(&c)
 	return c
 }
 

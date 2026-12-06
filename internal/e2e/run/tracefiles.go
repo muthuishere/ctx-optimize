@@ -2,10 +2,16 @@ package run
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/e2e/host"
+	"github.com/muthuishere/ctx-optimize/internal/e2e/proxy"
 	"github.com/muthuishere/ctx-optimize/internal/e2e/trace"
 )
 
@@ -22,6 +28,24 @@ func traceRecorder(env *host.Env) (string, error) {
 	script := "#!/bin/sh\n# ctx-e2e trace recorder: store the hook payload, print nothing\n" +
 		"f=$(mktemp \"" + dir + "/$1.XXXXXX\") && cat > \"$f\"\nexit 0\n"
 	return dir, os.WriteFile(filepath.Join(bin, "record-hook"), []byte(script), 0o755)
+}
+
+// seams for tests (a deny proxy that fails to start; a platform without the sandbox)
+var (
+	startDeny      = func() (*proxy.Deny, error) { return proxy.StartDeny() }
+	sandboxSupport = host.SandboxSupport
+)
+
+func portOf(addr string) int {
+	_, p, _ := net.SplitHostPort(strings.TrimPrefix(addr, "http://"))
+	n, _ := strconv.Atoi(p)
+	return n
+}
+
+func randomTag() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // writeTrace writes the JSONL trace, its timeline and its tree.

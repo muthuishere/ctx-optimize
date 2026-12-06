@@ -146,6 +146,9 @@ type Launch struct {
 	Env        map[string]string
 	Dir        string
 	ParseUsage func(stdout []byte) HostUsage
+	// LoopbackPorts are loopback ports of the host's own (a server it starts itself, on a port the
+	// adapter chose) that the network sandbox must let it reach; nothing else on loopback is.
+	LoopbackPorts []int
 }
 
 // Adapter is one host.

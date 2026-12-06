@@ -18,11 +18,12 @@ type Claude struct{}
 func (Claude) Name() string { return "claude" }
 
 func (Claude) Detect(ctx context.Context) Capability {
-	c := Capability{Name: "claude", Status: Verified, Wire: "anthropic-messages",
+	c := Capability{Name: "claude", Wire: "anthropic-messages",
 		BaseURL:  "ANTHROPIC_BASE_URL + dummy ANTHROPIC_API_KEY + CLAUDE_CONFIG_DIR",
 		Headless: "claude -p <prompt> --output-format stream-json --verbose --permission-mode bypassPermissions",
 		Reason:   "real binary ran against the fake model with a dummy key (research PoC; re-proven by ctx-e2e runs)"}
 	detect(ctx, &c, "claude")
+	deriveStatus(&c)
 	return c
 }
 
@@ -42,12 +43,23 @@ func (Claude) Prepare(e *Env, prompt string) (Launch, error) {
 }
 
 func (Claude) RealConfigPaths(home string) []string {
-	p := []string{filepath.Join(home, ".claude", "settings.json")}
+	dirs := []string{filepath.Join(home, ".claude")}
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
-		p = append(p, filepath.Join(d, "settings.json"))
+		dirs = append(dirs, d)
+	}
+	// ~/.claude.json (and <config dir>/.claude.json) is rewritten by every live Claude session
+	// (startup counters, caches), so only its security-relevant keys are watched (see KeyedPath)
+	p := []string{KeyedPath(filepath.Join(home, ".claude.json"), ClaudeJSONKeys...)}
+	for _, d := range dirs {
+		p = append(p, filepath.Join(d, "settings.json"), filepath.Join(d, "settings.local.json"), filepath.Join(d, "hooks"),
+			KeyedPath(filepath.Join(d, ".claude.json"), ClaudeJSONKeys...))
 	}
 	return p
 }
+
+// ClaudeJSONKeys are the .claude.json keys that change what a Claude session runs: hooks, MCP
+// servers, env, permissions, and the same keys inside every "projects" entry.
+var ClaudeJSONKeys = []string{"hooks", "mcpServers", "env", "permissions", "projects.*.mcpServers", "projects.*.hooks", "projects.*.allowedTools", "projects.*.enabledMcpjsonServers"}
 
 func parseClaudeUsage(out []byte) HostUsage {
 	var u HostUsage

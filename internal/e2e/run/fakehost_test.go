@@ -45,12 +45,46 @@ func fakeHostMain() int {
 		sort.Strings(names)
 		fmt.Println("ENV:" + strings.Join(names, ","))
 		fmt.Println("HOME:" + os.Getenv("HOME"))
+		for _, kv := range os.Environ() { // a caller secret under any name
+			if strings.Contains(kv, "should-not-leak") {
+				fmt.Println("LEAKED:" + kv)
+			}
+		}
 	}
-	if os.Getenv("E2E_EGRESS") != "" {
-		u, _ := url.Parse("https://example.invalid")
-		tr := &http.Transport{Proxy: http.ProxyFromEnvironment}
-		_, err := (&http.Client{Transport: tr, Timeout: 3 * time.Second}).Get(u.String())
-		fmt.Println("EGRESS-ERR:", err != nil)
+	// egress probes (the reviewer's list): a proxied CONNECT, a request that ignores the proxy, a
+	// raw TCP dial to a loopback listener that is not the harness's, a DNS lookup
+	for _, probe := range strings.Split(os.Getenv("E2E_EGRESS"), ",") {
+		switch {
+		case probe == "connect":
+			u, _ := url.Parse("https://example.invalid")
+			tr := &http.Transport{Proxy: http.ProxyFromEnvironment}
+			_, err := (&http.Client{Transport: tr, Timeout: 3 * time.Second}).Get(u.String())
+			fmt.Println("EGRESS-CONNECT-ERR:", err != nil)
+		case probe == "noproxy": // TEST-NET-1: never a real host, so no real request even unguarded
+			tr := &http.Transport{Proxy: nil}
+			_, err := (&http.Client{Transport: tr, Timeout: 2 * time.Second}).Get("http://192.0.2.1/")
+			fmt.Println("EGRESS-NOPROXY-ERR:", err != nil)
+		case strings.HasPrefix(probe, "dial="):
+			c, err := net.DialTimeout("tcp", strings.TrimPrefix(probe, "dial="), 2*time.Second)
+			if err == nil {
+				c.Close()
+			}
+			fmt.Println("EGRESS-DIAL-ERR:", err != nil)
+		case probe == "dns":
+			_, err := net.LookupHost("example.invalid")
+			fmt.Println("EGRESS-DNS-ERR:", err != nil)
+		// the same three through Apple platform binaries, whose sandbox denials macOS reports
+		case probe == "exec-noproxy":
+			err := exec.Command("/usr/bin/curl", "-s", "-m", "2", "--noproxy", "*", "http://192.0.2.1/").Run()
+			fmt.Println("EGRESS-EXEC-NOPROXY-ERR:", err != nil)
+		case strings.HasPrefix(probe, "exec-dial="):
+			h, p, _ := net.SplitHostPort(strings.TrimPrefix(probe, "exec-dial="))
+			err := exec.Command("/usr/bin/nc", "-z", "-w", "1", h, p).Run()
+			fmt.Println("EGRESS-EXEC-DIAL-ERR:", err != nil)
+		case probe == "exec-dns":
+			err := exec.Command("/usr/bin/curl", "-s", "-m", "2", "--noproxy", "*", "http://example.invalid/").Run()
+			fmt.Println("EGRESS-EXEC-DNS-ERR:", err != nil)
+		}
 	}
 	prompt := os.Getenv("E2E_PROMPT")
 	salt := os.Getenv("E2E_SALT")
@@ -178,7 +212,7 @@ type fakeAdapter struct {
 	salt      string
 	hookText  string
 	dumpEnv   bool
-	egress    bool
+	egress    string
 	notSupp   bool
 	notInstal bool
 }
@@ -208,8 +242,8 @@ func (a fakeAdapter) Prepare(e *host.Env, prompt string) (host.Launch, error) {
 	if a.dumpEnv {
 		env["E2E_DUMP_ENV"] = "1"
 	}
-	if a.egress {
-		env["E2E_EGRESS"] = "1"
+	if a.egress != "" {
+		env["E2E_EGRESS"] = a.egress
 	}
 	return host.Launch{Argv: []string{exe}, Env: env, Dir: e.Proj, ParseUsage: func(out []byte) host.HostUsage {
 		sc := bufio.NewScanner(bytes.NewReader(out))
