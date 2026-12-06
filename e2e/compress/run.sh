@@ -63,7 +63,7 @@ start_agent() { # $1 pane $2 host
   elif [ "$2" = claude ]; then
     k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --mcp-config $WORK/mcp.json --strict-mcp-config --session-id $(uuidgen | tr A-Z a-z)" >/dev/null 2>&1; sleep 5
   else
-    k agent start a --kind devin --pane "$P" -- --config "$WORK/devin-cfg.json" ${DEVIN_MODEL:+--model "$DEVIN_MODEL"} --permission-mode dangerous >/dev/null 2>&1
+    for _n in 1 2 3 4 5 6; do _o=$(k agent start a --kind devin --pane "$P" -- --config "$WORK/devin-cfg.json" ${DEVIN_MODEL:+--model "$DEVIN_MODEL"} --permission-mode dangerous 2>&1); echo "$_o" | grep -q '"error"' || break; sleep 3; done  # the fresh pane's shell is not always ready (agent_pane_busy)
   fi
   sleep 3
   local i scr

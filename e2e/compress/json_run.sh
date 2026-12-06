@@ -49,7 +49,7 @@ start_agent() { local P=$1
   if [ "$2" = claude ]; then
     k pane run "$P" "claude --model haiku --setting-sources project --settings $WORK/claude-settings.json --strict-mcp-config --session-id $(uuidgen | tr A-Z a-z)" >/dev/null 2>&1; sleep 5
   else
-    k agent start a --kind devin --pane "$P" -- --config "$WORK/devin-cfg.json" ${DEVIN_MODEL:+--model "$DEVIN_MODEL"} --permission-mode dangerous >/dev/null 2>&1
+    for _n in 1 2 3 4 5 6; do _o=$(k agent start a --kind devin --pane "$P" -- --config "$WORK/devin-cfg.json" ${DEVIN_MODEL:+--model "$DEVIN_MODEL"} --permission-mode dangerous 2>&1); echo "$_o" | grep -q '"error"' || break; sleep 3; done  # the fresh pane's shell is not always ready (agent_pane_busy)
   fi
   sleep 3; local i scr
   for i in 1 2 3 4; do
@@ -65,6 +65,8 @@ kprompt() { local o i; for i in 1 2 3 4; do o=$(k agent prompt "$@" 2>&1); echo 
 for host in $HOSTS; do
   log "## $host"
   ST="$WORK/store-$host"; mkdir -p "$ST"; ctxo_cell "$host"; ctxo_store_check "$ST" || continue
+  # compression ships dark since v0.18.0: opt this cell's store in (and its measurement rows), or nothing is compressed
+  ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress on >"$WORK/optin-$host.log" 2>&1 && ctxo_run "$ST" "$H" "$X" "$BIN" config input-compress audit on >>"$WORK/optin-$host.log" 2>&1 || no "$host: input-compress on/audit on failed: $(head -2 "$WORK/optin-$host.log")"
   NP=$(k workspace create --cwd "$FX" --label "json-$host" --no-focus --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$NP" ] || { no "$host: no pane"; continue; }
   start_agent "$NP" "$host"

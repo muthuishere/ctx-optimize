@@ -67,6 +67,22 @@ ctx-optimize delegate claude audit [--days 14] [--json]
 - **Host-routed skill:** The bundled `ctx-optimize` skill detects the active CLI and lazy-loads only `./references/hosts/claude.md` or `./references/hosts/devin.md` (zero cross-host prompt bloat).
 - **Expandable architecture:** Each CLI implements one `HostAdapter` in `internal/delegatehost/` (Phase 1: `claude`; Phase 2: `devin`, `codex`, etc.). See [ADR 2026-12-05](adr/2026-12-05-host-native-subagent-routing.md) and A/B evidence in `spikes/delegate-hosts-2026-12-05/AB_RESULTS.md` (-67.9% cost, -47.7% wall time, -81.8% Opus output tokens across 3 live scenarios).
 
+### Devin CLI (`delegate devin`, ADR 2026-12-06-devin-routing-shunt): routed workers, EXPERIMENTAL
+
+Devin's custom subagents are labelled **experimental by Devin itself** (verified on Devin 3000.16.16); the label is repeated in every `delegate devin` result.
+
+```sh
+ctx-optimize delegate devin on [--dry-run] [--subagent-model M]   # four workers + agent.subagent_model, restart Devin after
+ctx-optimize delegate devin status | off
+```
+
+- **What `on` writes** (user level only, never a repo): `~/.config/devin/agents/ctx-scout.md`, `ctx-builder.md`, `ctx-researcher.md`, `ctx-verifier.md`, each carrying the `<!-- ctx-optimize:managed:delegate-host -->` marker, with `allowed-tools` scoped per role (scout and verifier read-only) and `model:` pinned to the model you chose. The model is never hard-coded: `--subagent-model`, else the cheapest model `devin models` lists as recommended; if none can be found it warns and writes none.
+- **Why it also sets `agent.subagent_model`:** on the free plan a worker with no model fails (`no API providers are available`). `on` records the previous value in the state ledger and sets it; `off` puts the previous value back (and leaves a value you changed since). A file of yours with a ctx-* name is never overwritten or deleted (`on` refuses).
+- **Verified, not assumed:** after writing, `on` runs `devin doctor --json` and reports whether the four profiles load.
+- **`subagents_enabled: false`** in Devin's config: reported, and nothing is changed (no worker files, `agent.subagent_model`, or routing hook).
+- **Dispatch:** Devin's `run_subagent` takes `profile: ctx-scout` (also `is_background`); skills can run as `agent:<profile>`. Restart Devin after `on`/`off`.
+- **Gate:** `ctx-optimize config shunt on` adds the Devin PreToolUse entry; see [hooks.md](hooks.md#the-shunt-gate-on-devin).
+
 ### GitHub Copilot CLI (`delegate copilot`, ADR 2026-12-06-copilot-host)
 
 ```sh

@@ -528,8 +528,15 @@ func (d *DevinAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error) 
 		}
 	}
 
-	// 2. SessionStart --host devin hook (exact dedupe)
-	if cfg.InstallHook {
+	// 2. SessionStart --host devin hook (exact dedupe). The pointer tells the model to route to the ctx-* workers, so with
+	// subagents_enabled:false (no workers will be written) it is neither installed nor removed: "report it and change nothing".
+	subDisabled := false
+	if v, ok := devinCfg["subagents_enabled"].(bool); ok && !v {
+		subDisabled = true
+	}
+	if subDisabled {
+		// left exactly as found
+	} else if cfg.InstallHook {
 		if upsertSessionStartHook(devinCfg, ClaudeHookEvent, "", DevinRoutingHookCmd, 5) {
 			rep.Changed = true
 			rep.Actions = append(rep.Actions, ChangeAction{

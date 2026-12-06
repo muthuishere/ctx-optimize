@@ -10,6 +10,16 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Added
+- **Devin: routed workers (EXPERIMENTAL).** `delegate devin on` writes four marker-managed user-level subagents (`~/.config/devin/agents/ctx-scout|ctx-builder|ctx-researcher|ctx-verifier.md`, tools scoped per role, model pinned to a discovered model) and sets `agent.subagent_model`, ledger-backed (`off` restores your previous value); it verifies with `devin doctor --json`, and does nothing when `subagents_enabled` is false. Devin labels custom subagents experimental, and so does every `delegate devin` result. A free-plan worker with no model fails, which is why the model is set.
+- **Devin: the shunt gate.** `config shunt on` adds a Devin PreToolUse entry (`read`, `exec` cat of a big file, `run_subagent`, `read_subagent`); the first whole read is denied once with a reason the model sees, a worker's own reads are never blocked, and no worker means pass-through. Same keys (`shunt_lines`/`shunt_bytes`), config scope, machine veto and audit rows as Claude. See docs/hooks.md.
+- Real-host Devin e2e: `e2e/devin/run.sh` (deterministic delegate checks plus live cells, up to 3 attempts each, flakes reported), recorded payloads in `internal/app/testdata/devin/3000.16.16/`.
+
+Limits (stated, not hidden):
+- Devin sends no `agent_id` and fires the lead's hooks for a subagent's calls, so the gate identifies workers by a per-session window (foreground: dispatch to result; background: dispatch until `read_subagent` reports completion; 30-minute expiry). Parallel tool calls in one message, the Ctrl+B edge and background subagents can let a lead read pass; every error leans toward allowing. `SubagentStop` never fires on Devin.
+- The GPT-class models Devin offers mostly read through `exec` (`cat`, `sed -n`), not the `read` tool; the gate handles both.
+- Verified on Devin 3000.16.16 with the small connected models (lead gpt-6-sol-low, workers gpt-6-luna-none).
+
 ## [0.20.0] — 2026-12-06
 
 Highlights:

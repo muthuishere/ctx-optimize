@@ -326,12 +326,16 @@ func TestDevinAdapterAutoPickIsWrittenAsSubagentModelToo(t *testing.T) {
 
 func TestDevinAdapterSubagentsDisabledChangesNothing(t *testing.T) {
 	d := newTestDevinAdapter(t)
-	os.WriteFile(d.configPath(), []byte(`{"subagents_enabled":false,"version":1}`+"\n"), 0o600)
+	orig := []byte(`{"subagents_enabled":false,"version":1}` + "\n")
+	os.WriteFile(d.configPath(), orig, 0o600)
 	cfg := d.DefaultConfig()
 	cfg.SubagentModel = "w"
 	rep, err := d.Apply(cfg, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(d.configPath()); string(got) != string(orig) {
+		t.Fatalf("config changed although subagents are off (the routing pointer names workers that will not exist): %s", got)
 	}
 	if _, err := os.Stat(d.agentsDir()); !os.IsNotExist(err) {
 		t.Fatal("agent files written although subagents are off")

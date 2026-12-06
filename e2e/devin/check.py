@@ -21,10 +21,13 @@ P = rows(probe)
 S = [r for r in rows(os.path.join(store, "compress.ndjson")) if r.get("kind") == "shunt"]
 reasons = [r.get("reason") for r in S]
 def cnt(x): return reasons.count(x)
-def whole(r): return r["tool"] == "read" and r["path"] == BIG and not r.get("offset") and not r.get("limit")
+# a whole read = the read tool with no offset/limit, or the shell doing the same thing (the model sometimes runs cat: the gate treats both alike)
+def whole(r): return (r["tool"] == "read" or (r["tool"] == "exec" and (r.get("cmd") or "").startswith("cat "))) and r["path"] == BIG and not r.get("offset") and not r.get("limit")
 pre_whole = [r for r in P if r["ev"] == "PreToolUse" and whole(r)]
 post_whole_ok = [r for r in P if r["ev"] == "PostToolUse" and whole(r) and r["ok"]]
-post_ranged_ok = [r for r in P if r["ev"] == "PostToolUse" and r["tool"] == "read" and r["path"] == BIG and (r.get("offset") or r.get("limit")) and r["ok"]]
+# a targeted read = the read tool with offset/limit, or the shell doing a ranged read (sed -n / head / tail): this model family reads through exec
+def ranged(r): return r["path"] == BIG and ((r["tool"] == "read" and (r.get("offset") or r.get("limit"))) or (r["tool"] == "exec" and (r.get("cmd") or "").split(" ")[0] in ("sed", "head", "tail", "awk")))
+post_ranged_ok = [r for r in P if r["ev"] == "PostToolUse" and ranged(r) and r["ok"]]
 sub_pre = [r for r in P if r["ev"] == "PreToolUse" and r["tool"] == "run_subagent"]
 sub_post = [r for r in P if r["ev"] == "PostToolUse" and r["tool"] == "run_subagent"]
 fails = []
@@ -47,7 +50,7 @@ elif cell == "SH3":  # a subagent's own whole read is never blocked
     inside = []
     if prof and sub_post:
         t0, t1 = prof[0]["t"], max(r["t"] for r in sub_post)
-        inside = [r for r in P if r["tool"] == "read" and r["path"] == BIG and t0 <= r["t"] <= t1 and r["ev"] == "PostToolUse" and r["ok"] and not r.get("offset") and not r.get("limit")]
+        inside = [r for r in P if whole(r) and t0 <= r["t"] <= t1 and r["ev"] == "PostToolUse" and r["ok"]]
     need(len(inside) >= 1, "no whole read of big.txt completed INSIDE the subagent window (the subagent used another tool, or its read was blocked)")
     need(cnt("subagent") >= 1, "no 'subagent' shunt row: the gate never saw the worker's read as the worker's")
     need(cnt("denied") == 0 or all(r["t"] < prof[0]["t"] for r in P if r["ev"] == "PreToolUse" and whole(r) and False), "")

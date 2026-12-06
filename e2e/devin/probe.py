@@ -12,8 +12,8 @@ out = tr.get("output") if isinstance(tr, dict) else None
 mark = os.environ.get("PROBE_MARK", "")
 row = {
     "t": time.time(), "ev": p.get("hook_event_name"), "tool": p.get("tool_name"), "sid": p.get("session_id"),
-    "path": os.path.basename(str(ti.get("file_path") or ti.get("path") or "")), "offset": ti.get("offset"), "limit": ti.get("limit"),
-    "cmd": (ti.get("command") or "")[:80] if p.get("tool_name") == "exec" else None,
+    "path": os.path.basename(str(ti.get("file_path") or ti.get("path") or (str(ti.get("command") or "").split() or [""])[-1].strip("'\"") if p.get("tool_name") == "exec" else ti.get("file_path") or ti.get("path") or "")), "offset": ti.get("offset"), "limit": ti.get("limit"),
+    "cmd": (ti.get("command") or "")[:400] if p.get("tool_name") == "exec" else None,
     "profile": ti.get("profile"), "bg": bool(ti.get("is_background")),
     "ok": (tr.get("success") if isinstance(tr, dict) else None), "has_mark": bool(mark and isinstance(out, str) and mark in out),
     "err": (str(tr.get("error"))[:120] if isinstance(tr, dict) and tr.get("error") else None),
