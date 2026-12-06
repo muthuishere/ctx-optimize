@@ -54,7 +54,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 	}
 	fmt.Fprintf(w, "compression · %s · %s\n", scope, s.File)
 	if s.Audit == "off" {
-		if s.Decisions == 0 && s.Recoveries == 0 && (s.Images == nil || s.Images.Count == 0) {
+		if s.Decisions == 0 && s.Recoveries == 0 && (s.Images == nil || s.Images.Count == 0) && s.Shunt == nil {
 			fmt.Fprintf(w, "audit is OFF: no numbers are being collected, so there is nothing to show. %s\n", AuditOnHint)
 			return
 		}
@@ -63,6 +63,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 	if s.Decisions == 0 && s.Recoveries == 0 {
 		fmt.Fprintln(w, "no compression decisions recorded yet")
 		printImageSummary(w, s.Images)
+		printShuntSummary(w, s.Shunt)
 		return
 	}
 	fmt.Fprintf(w, "decisions %d (compressed %d, passthrough %d) · recoveries %d\n",
@@ -89,6 +90,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 		}
 	}
 	printImageSummary(w, s.Images)
+	printShuntSummary(w, s.Shunt)
 	if s.Session == "" && len(s.Sessions) > 0 {
 		fmt.Fprintln(w, "sessions:")
 		for _, r := range s.Sessions {
@@ -129,4 +131,20 @@ func human(n int) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
+}
+
+// printShuntSummary is the one shunt line: how many whole reads were routed to
+// the worker and the lead tokens they would have cost. Not counted as saved:
+// the worker's brief is not subtracted here (the benchmark measures that).
+func printShuntSummary(w io.Writer, sh *compressstats.ShuntSummary) {
+	if sh == nil || sh.Count == 0 {
+		return
+	}
+	var parts []string
+	for r, n := range sh.Reasons {
+		parts = append(parts, fmt.Sprintf("%s %d", r, n))
+	}
+	sort.Strings(parts)
+	fmt.Fprintf(w, "shunt: %d large read(s) seen, %d denied and routed to the worker (~%d lead tokens not read whole; not counted as saved, the worker's brief is not subtracted) · %s\n",
+		sh.Count, sh.Denied, sh.TokensRouted, strings.Join(parts, ", "))
 }

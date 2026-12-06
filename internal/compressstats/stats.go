@@ -95,6 +95,16 @@ type ImageSummary struct {
 	Recent       []ImageRow     `json:"recent"`
 }
 
+// ShuntSummary totals the shunt-gate decisions (ADR 2026-12-06). TokensRouted
+// is the estimate (bytes/4) of the reads the lead was spared; it is NOT a saving
+// until the worker's brief is subtracted, so it is never added to the saved totals.
+type ShuntSummary struct {
+	Count        int            `json:"count"`
+	Denied       int            `json:"denied"`
+	Reasons      map[string]int `json:"reasons"`
+	TokensRouted int            `json:"tokens_routed"`
+}
+
 // Path is the ndjson file under a store root.
 func Path(root string) string { return filepath.Join(root, fileName) }
 
@@ -319,6 +329,7 @@ type Summary struct {
 	LastEvent      string         `json:"last_event,omitempty"`
 	Images         *ImageSummary  `json:"images,omitempty"`
 	Run            *RunSummary    `json:"run,omitempty"`
+	Shunt          *ShuntSummary  `json:"shunt,omitempty"`
 	Session        string         `json:"session_filter,omitempty"`
 	File           string         `json:"file"`
 }
@@ -444,6 +455,19 @@ func Summarize(root, session string) (*Summary, error) {
 				From: dims(e.FromW, e.FromH), To: dims(e.ToW, e.ToH), TokensBefore: e.TokensBefore, TokensAfter: e.TokensAfter, Reason: e.Reason})
 			if len(im.Recent) > 10 {
 				im.Recent = im.Recent[len(im.Recent)-10:]
+			}
+		case "shunt":
+			if session != "" && e.Session != session {
+				continue
+			}
+			if sum.Shunt == nil {
+				sum.Shunt = &ShuntSummary{Reasons: map[string]int{}}
+			}
+			sum.Shunt.Count++
+			sum.Shunt.Reasons[e.Reason]++
+			if e.Reason == "denied" {
+				sum.Shunt.Denied++
+				sum.Shunt.TokensRouted += e.TokensBefore
 			}
 		case "recovery":
 			owners := artSess[e.Artifact]

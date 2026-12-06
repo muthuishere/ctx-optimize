@@ -158,6 +158,9 @@ type CompressConfig struct {
 	ImageSmallFloor   int            `json:"image_small_floor,omitempty"`    // lowest recommended percentage, default 25
 	ImageGray         string         `json:"image_gray,omitempty"`           // percentages that also get a grayscale copy; empty = none
 	MaxStoreMB        int            `json:"max_store_mb,omitempty"`         // artifact directory cap, oldest removed first (default 1024, ADR 54)
+	ShuntMode         string         `json:"shunt_mode,omitempty"`           // off | route (ADR 2026-12-06 shunt gate; default off, route is opt-in)
+	ShuntLines        int            `json:"shunt_lines,omitempty"`          // a whole read of a file over this many lines is routed to the worker (default 350)
+	ShuntBytes        int            `json:"shunt_bytes,omitempty"`          // ...or over this many bytes (default 65536; catches minified one-liners)
 	Smart             *CompressSmart `json:"smart,omitempty"`                // smart preview opt-outs (ADR 51); absent or true = on
 }
 

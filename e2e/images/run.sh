@@ -116,6 +116,8 @@ run_case() { # host arrival tech
   sid=$(uuidgen | tr A-Z a-z); cfg="$WORK/devin-cfg-$name.json"; cp "$DSET" "$cfg"
   key=$sid; [ "$host" = devin ] && key=$cfg
   ctxo_cell "$name"; ctxo_store_check "$WORK/store" || return
+  # compression ships dark since v0.18.0: the product cells must opt this throwaway store in or the hook is a pass-through
+  [ "$tech" = product ] && { ctxo_run "$WORK/store" "$WORK/home" "$WORK/xdg" "$WORK/bin/ctx-optimize" config input-compress on >>"$WORK/product-optin.log" 2>&1 || log "product opt-in failed: $(head -2 "$WORK/product-optin.log")"; }
   local before; before=$(fsig "$dir/img.png")
   local P; new_pane "$dir" "img-$name" --env "IMG_CASE_DIR=$ev" --env "IMG_MODE=$mode" --env "IMG_SUBST=$subst" --env "IMG_HOST=$host" --env "PATH=$PRODPATH" --env "CTX_OPTIMIZE_STORE=$WORK/store"; P=$NP
   [ -n "$P" ] || { log "SKIP $name (no pane)"; return; }
