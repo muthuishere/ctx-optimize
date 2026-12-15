@@ -1,0 +1,17 @@
+{
+ "hook_event_name": "PostToolUse",
+ "tool_name": "run_subagent",
+ "tool_input": {
+  "title": "Grep ROW-5 in bigfile",
+  "task": "grep ROW-5 in src/bigfile.txt, one line. Working directory: /work/fx. Report the matching line(s) back, one line.",
+  "profile": "xdg-scout"
+ },
+ "tool_use_id": "run_subagent:2#ceb0729b04f74e1d8df80ee1b8d2d917",
+ "tool_response": {
+  "success": false,
+  "output": null,
+  "error": "Subagent error: Permission denied: no API providers are available"
+ },
+ "session_id": "parallel-velvet",
+ "prompt_id": "22928d0d-061f-449a-9ce1-f61ff0dc2a9a"
+}

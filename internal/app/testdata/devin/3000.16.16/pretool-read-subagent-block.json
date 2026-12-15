@@ -1,0 +1,11 @@
+{
+ "hook_event_name": "PreToolUse",
+ "tool_name": "read_subagent",
+ "tool_input": {
+  "agent_id": "952d5fba",
+  "block": true
+ },
+ "tool_use_id": "read_subagent:0#cc",
+ "session_id": "zesty-toaster",
+ "prompt_id": "c5be7055-c173-4c26-bd5c-41a99275b870"
+}
