@@ -1,0 +1,22 @@
+{
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/work/repo",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "model": "claude-sonnet-5-6",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "p",
+  "scratchpad_dir": "/work/scratch",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {
+    "file_path": "/work/repo/file",
+    "limit": 200
+  },
+  "tool_name": "Read",
+  "tool_use_id": "toolu_013bwXbV2DD45nkC68uejDdY",
+  "transcript_path": "/work/transcript.jsonl"
+}

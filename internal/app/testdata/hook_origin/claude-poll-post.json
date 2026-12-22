@@ -1,0 +1,25 @@
+{
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/work/repo",
+  "duration_ms": 1092,
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "model": "claude-sonnet-5-6",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "p",
+  "scratchpad_dir": "/work/scratch",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {},
+  "tool_name": "Poll",
+  "tool_response": {
+    "content": "x",
+    "eventCount": 0,
+    "remainingWakeCount": 0
+  },
+  "tool_use_id": "toolu_01Efch3BhNyXspE7pAsDV9t8",
+  "transcript_path": "/work/transcript.jsonl"
+}
