@@ -163,6 +163,8 @@ elif field 1 head <"$WORK/rw" | grep -q "Original: "; then no "compressed after 
 else ok "after a workflow that names call_tool, the result is left whole ($(field 1 bytes <"$WORK/rw") bytes, agy's own cut; read from the real transcript)"; fi
 grep '"reason":"script-internal"' "$ST/compress.ndjson" | grep -q '"origin":"script"' && ok "the row says script-internal, origin script" || no "no script-internal row"
 grep '"host":"agy"' "$ST/compress.ndjson" | grep -q '"origin":"direct"' && ok "a direct agy call is recorded as read by the model" || no "no direct agy row"
+n=$(grep '"kind":"shunt"' "$ST/compress.ndjson" | grep -c -v '"origin"')
+[ "$n" = 0 ] && grep -q '"kind":"shunt"' "$ST/compress.ndjson" && ok "every agy gate row says who made the call" || no "agy gate rows without origin: $n"
 
 log ""; log "## logging"
 inst usage --compress >"$WORK/usage.txt" 2>&1; head -20 "$WORK/usage.txt" | sed 's/^/  /' | tee -a "$OUT" >/dev/null

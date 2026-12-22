@@ -82,7 +82,7 @@ func hookShuntAgy(args []string, p *agyPrePayload, stdout io.Writer) {
 	}
 	if auditOn(root) {
 		_, keep := compressOptions(parseFlags(args), root)
-		compressstats.Record(root, keep, compressstats.Event{Kind: "shunt", Host: agyHostName,
+		compressstats.Record(root, keep, compressstats.Event{Kind: "shunt", Origin: string(hookOrigin), Host: agyHostName,
 			Session: compressstats.SessionID(p.Root), Tool: tool, Reason: reason,
 			Lines: big.lines, BytesIn: int(big.size), TokensBefore: int(big.size) / 4})
 	}
