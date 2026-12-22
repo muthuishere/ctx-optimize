@@ -64,6 +64,7 @@ type groundTruth struct {
 	byID        map[string]*schema.Node
 	byLowerLbl  map[string]*schema.Node // after ResolveVia's tie-break
 	edgesByNode map[string][]schema.Edge
+	defFiles    map[string]map[string]bool // files defining each label (ADR 2026-12-22-same-name-definitions)
 }
 
 func buildGroundTruth(nodes []schema.Node, edges []schema.Edge) *groundTruth {
@@ -107,6 +108,15 @@ func buildGroundTruth(nodes []schema.Node, edges []schema.Edge) *groundTruth {
 				return 1
 			}
 		}
+		if rank(n) == 0 && n.Kind != "file" {
+			if g.defFiles == nil {
+				g.defFiles = map[string]map[string]bool{}
+			}
+			if g.defFiles[k] == nil {
+				g.defFiles[k] = map[string]bool{}
+			}
+			g.defFiles[k][n.Source] = true
+		}
 		switch {
 		case !seen:
 			g.byLowerLbl[k] = n
@@ -128,6 +138,10 @@ func buildGroundTruth(nodes []schema.Node, edges []schema.Edge) *groundTruth {
 func (g *groundTruth) resolve(name string) (*schema.Node, string, bool) {
 	if n, ok := g.byID[name]; ok {
 		return n, "exact-id", true
+	}
+	// A bare name defined in several files is not the index's to pick.
+	if !strings.Contains(name, ".") && len(g.defFiles[strings.ToLower(name)]) > 1 {
+		return nil, "", false
 	}
 	if n, ok := g.byLowerLbl[strings.ToLower(name)]; ok {
 		return n, "exact-label", true
@@ -224,7 +238,10 @@ func TestEquivalenceHermetic(t *testing.T) {
 	nodes := []schema.Node{
 		{ID: "pkg/a.go::Alpha", Label: "Alpha", Kind: "function", FileType: "code", Source: "a.go", Location: "L1"},
 		{ID: "module://Alpha", Label: "Alpha", Kind: "import", FileType: "code", Source: "a.go", Location: "L2"},
-		{ID: "pkg/b.go::Alpha", Label: "Alpha", Kind: "function", FileType: "code", Source: "b.go", Location: "L3"},
+		{ID: "pkg/b.go::Alpha", Label: "Alpha", Kind: "function", FileType: "code", Source: "a.go", Location: "L3"},
+		// One bare name in two files: the index declines, the full path refuses.
+		{ID: "pkg/g.go::Delta", Label: "Delta", Kind: "function", FileType: "code", Source: "g.go", Location: "L1"},
+		{ID: "pkg/h.go::Delta", Label: "Delta", Kind: "function", FileType: "code", Source: "h.go", Location: "L1"},
 		{ID: "pkg/c.go::beta", Label: "beta", Kind: "function", FileType: "code", Source: "c.go", Location: "L4"},
 		{ID: "pkg/d.go::BETA", Label: "BETA", Kind: "function", FileType: "code", Source: "d.go", Location: "L5"},
 		{ID: "cfg#tabbed", Label: "with\ttab", Kind: "config_key", FileType: "config", Source: "Makefile", Location: "L6"},

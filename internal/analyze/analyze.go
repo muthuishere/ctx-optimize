@@ -6,6 +6,7 @@ package analyze
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -39,7 +40,11 @@ type AmbiguousError struct {
 
 func (e *AmbiguousError) Error() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%q has no exact match and several near names score alike — refusing to guess; pick one:", e.Name)
+	why := "has no exact match and several near names score alike"
+	if !slices.ContainsFunc(e.Candidates, func(c Candidate) bool { return !strings.EqualFold(c.Label, e.Name) }) {
+		why = "names several definitions"
+	}
+	fmt.Fprintf(&b, "%q %s — refusing to guess; pick one:", e.Name, why)
 	for _, c := range e.Candidates {
 		fmt.Fprintf(&b, "\n  %s  [%s]  %s", c.Label, c.Kind, c.ID)
 		// The location is the difference between a list you can act on and a
@@ -91,13 +96,20 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 		}
 		return hit
 	}
-	if hit := byLabel(name); hit != nil {
-		return hit, "exact-label", nil
+	named := func(want string) (*schema.Node, error) {
+		hit := byLabel(want)
+		if hit == nil {
+			return nil, nil
+		}
+		return sameName(nodes, name, hit)
+	}
+	if hit, err := named(name); hit != nil || err != nil {
+		return hit, "exact-label", err
 	}
 	norm := normalizeName(name)
 	if norm != name {
-		if hit := byLabel(norm); hit != nil {
-			return hit, "exact-label", nil
+		if hit, err := named(norm); hit != nil || err != nil {
+			return hit, "exact-label", err
 		}
 	}
 	// A qualified name matches a label's tail BEFORE it is cut to its last
@@ -118,8 +130,8 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 		}
 	}
 	if base := lastSegment(norm); base != "" && !strings.EqualFold(base, norm) {
-		if hit := byLabel(base); hit != nil {
-			return hit, "last-segment", nil
+		if hit, err := named(base); hit != nil || err != nil {
+			return hit, "last-segment", err
 		}
 	} else if norm != "" {
 		if hit, err := memberMatch(nodes, name, norm); hit != nil || err != nil {
