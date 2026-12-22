@@ -16,6 +16,7 @@ import (
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
@@ -116,7 +117,7 @@ type Instance struct {
 
 func (e *Engine) NewInstance(ctx context.Context) (*Instance, error) {
 	cfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("ts-%d", e.names.Add(1)))
-	mod, err := e.rt.InstantiateModule(ctx, e.compiled, cfg)
+	mod, err := e.rt.InstantiateModule(experimental.WithMemoryAllocator(ctx, guestMemory), e.compiled, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("instantiate: %w", err)
 	}

@@ -34,6 +34,11 @@ import (
 //
 // Upper bound is therefore (GOMAXPROCS-1) + modules_in_flight workers, versus
 // modules_in_flight x (GOMAXPROCS-1) before.
+// maxWorkers bounds the pool on many-core machines. Each instance still costs
+// about 27 MB of resident memory, so past this the extra workers buy memory,
+// not speed: ADR 2026-12-22-guest-memory-outside-go-heap has the curve.
+const maxWorkers = 10
+
 var (
 	slotMu    sync.Mutex
 	slotsUsed int
@@ -49,7 +54,7 @@ func reserveWorkers(want int) int {
 	slotMu.Lock()
 	defer slotMu.Unlock()
 
-	total := runtime.GOMAXPROCS(0) - 1
+	total := min(runtime.GOMAXPROCS(0)-1, maxWorkers)
 	if total < 1 {
 		total = 1
 	}

@@ -17,6 +17,7 @@ embeddings, no MCP, no network except your configured remote.**
   compressed. On agy the same applies once the transcript shows a `run_workflow` script that may call tools.
 
 ### Changed
+- **`add` uses far less memory** on macOS and Linux: parser memory now lives outside the Go heap and is committed only as used, and the parse pool is capped at 10 workers. The graph is unchanged. Windows gets the worker cap only.
 - **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read
   back and net (net can be negative). Rows written by earlier versions, and hosts that do not say who reads a result, are listed
   apart and not counted. **Copilot CLI does not say who reads a result, so its savings are not counted yet.** Reading a saved
