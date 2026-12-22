@@ -16,7 +16,8 @@ big text results, smaller images, cheaper subagents for delegated work, and a ga
 graph is the base; the other four are **off until you switch them on**. Support differs on Claude Code, opencode,
 Devin and agy (Google Antigravity CLI), and some of it is experimental:
 [what works on which host](https://muthuishere.github.io/ctx-optimize/#what-works-on-which-host). We have **not shown a
-lower total bill** for a whole session, and when Claude Code runs tools from inside a script, those results are not
+lower total bill**: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used
+about 6% more tokens and cost about 7% more ([docs/savings.md](docs/savings.md)). And when Claude Code runs tools from inside a script, those results are not
 compressed (v0.21.1 and earlier still hand the script a preview).
 
 One static Go binary gathers a repo — and, via native sources, its databases,

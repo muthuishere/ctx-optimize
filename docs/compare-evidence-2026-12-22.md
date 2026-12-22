@@ -12,6 +12,22 @@ Graphify hook claim. "Not found" means searched and not confirmed. Paths are rel
 | GitNexus | 38461ce7012764f602ee25328f0da6edfc85b024 | 2026-12-22 | v1.6.13-rc line |
 | CodeGraphContext | 2148986db87ee15b8c718714d1ebd9251c4e73c2 | 2026-12-17 | 0.6.15 |
 
+## Second check of compression, image shrink and delegation
+Same day, a separate reader per tool was asked to disprove the first pass, searching the whole source for: truncate,
+summarise, compact, compress, condense, trim, PostToolUse, updatedToolOutput, updatedMCPToolOutput,
+additionalContext, tool.execute.after, afterShellExecution, AfterTool, resize, downscale, thumbnail, sharp, Pillow,
+subagent, sub-agent, agents/, Task tool, delegate, model routing. Keyword search and targeted reads, not a full read.
+
+| tool | output compression | image shrink | delegation |
+|---|---|---|---|
+| Graphify | not found (hooks only nudge or deny: hooks/hooks.json, graphify/cli.py:102,115) | not found (graphify/llm.py:890-907) | partly: subagents to build its own graph (graphify/skill.md:226, 280-282; skill-devin.md:5) |
+| CodeGraph | not found (UserPromptSubmit only: src/installer/targets/claude.ts:443-487) | not found | not found |
+| SpannerCG | not found (src/installer/targets/claude.ts:476) | not found | not found |
+| GitNexus | not found (hooks only append: hooks/claude/claude-hook-runtime.cjs:333, hooks/opencode/gitnexus-plugin.js:555-560) | not found | partly: gitnexus/skills/gitnexus-review/ci-personas/*.md, SKILL.md:177, 184, 203 |
+| CodeGraphContext | not found (own responses only: src/codegraphcontext/server.py:122-180) | not found | not found |
+
+GitNexus upstream moved to 02afb0af during the check; that diff touches only package.json and a test tool.
+
 ## Limits on their own answers
 None of these rewrites another tool's output, as far as we found.
 - Graphify: graphify/terse.py:1 (compact query output)

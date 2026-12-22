@@ -303,7 +303,7 @@ Two kinds of evidence, both runnable.
 corpus gathered in **0.67s vs 8.88s**, queries **~4× faster**, a smaller
 store. Methodology beside the raw data in [`benchmarks/`](benchmarks/).
 
-**What an agent actually saves.** A headless harness lets the *same* model
+**What one agent benchmark measured.** A headless harness lets the *same* model
 answer a set of questions **three ways** over OpenRouter — plain shell,
 ctx-optimize, and graphify — and reports the provider's own token/cost
 accounting (`usage.include=true`), not our estimate. Last public CI run on
@@ -320,8 +320,9 @@ ctx-optimize answers most questions in a single `query`/`card` call; both arms
 answered correctly with `file:line` citations (a cheaper wrong answer is a
 loss, not a saving).
 
-That table is a single CI run of a question-answering harness on one small repo, not typical agent use. Measured
-whole sessions showed no net saving on short tasks: see
+**Limits of that table:** it is one CI run of a question-answering harness on one small repo, not a coding session
+and not typical agent use. We have not shown a lower total bill: in a test of 30 short Claude Code sessions (15 with everything
+on, 15 without), the full product used about 6% more tokens and cost about 7% more. See
 [docs/savings.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md).
 
 **Run it yourself — no source needed**, it uses the published CLI:
@@ -350,13 +351,17 @@ golden keys:
 | Haiku 4.5 · Claude Code | **72** | 13.6 | 18 |
 | gpt-4o-mini · toolnexus, one-shot | **54** | 9.4 | 24 |
 
-The store is model-portable: the cheapest Claude tier lands 90% of frontier
+The store is model-portable: the smallest Claude tier lands 90% of frontier
 quality at half the wall time, and a $0.15/M-token model reaches ~70% — for
 $0.015 total — when the mandatory protocol from the committed
 `.ctxoptimize/instructions.md` card ("Small models & custom runtimes") is
 pinned in its system prompt. Without that protocol the same small model
-scored 23/80. One-shot per question beats a continuous loop: same score,
-7× cheaper, no cross-question bleed.
+scored 23/80. One-shot per question beat a continuous loop: about the same score (54 vs 56) for about a seventh of the
+cost ($0.015 vs $0.107), with no cross-question bleed.
+
+**Limits of the ladder:** one run per model on one repo (2026-07-17), 8 questions, judged blind by one model session.
+The one-shot and loop comparison is one small model in two harnesses. It compares our own setups, not using
+ctx-optimize against not using it.
 
 ## .ctxoptimize/ — config that travels with the repo
 

@@ -22,15 +22,15 @@ All of these build a code graph. They differ in what they do around it. This tab
 | Non-code sources | 9 live connectors (databases, Kafka, NATS, S3, OpenAPI), Markdown, your adapters | Postgres, SQL, documents, PDF, Office, images, audio, video, URLs | in-repo Terraform, config keys, SQL maps, routes | in-repo Terraform, SQL maps, some config | Markdown, notebooks, API spec files | MySQL, Cassandra, Redis schemas, Terraform, build files |
 | Tool-output compression | yes, off by default | not found | not found | not found | not found | not found |
 | Image shrink | yes, off by default | not found | not found | not found | not found | not found |
-| Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | partly: its review skill uses subagents where the host supports them | not found |
+| Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | partly: its review skill ships reviewer prompts and runs subagents | not found |
 | Large-read gate | yes, by size, off by default | partly: hooks steer reads and searches to the graph; strict mode refuses once | not found; a prompt hook adds graph context | not found; a prompt hook adds graph context | not found; search hooks add graph context | not found |
 | Hosts | Claude Code, opencode, Devin, agy (experimental), Codex, Copilot | 20+ assistants | 18 named | 8 named | 8+ and any MCP client | many, by setup wizard |
 | Runtime needed | one Go binary | Python; no key for code only | bundled runtime, SQLite | Node; Cloud Spanner, or Spanner Omni in Docker for a shared graph | Node, embedded database | Python, embedded or server graph database |
 | License | MIT | Apache-2.0 | MIT | MIT | PolyForm Noncommercial | MIT |
 
-All five of the others limit or compact the size of their own answers; we did not find any of them shortening other tools' output.
+All five of the others limit or compact the size of their own answers; we did not find any of them shortening other tools' output or shrinking the images an agent reads.
 
-What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column came after v0.21.1. We have not shown a lower total bill for a whole session, and when Claude Code runs tools from inside a script, those results are not compressed (v0.21.1 and earlier still hand the script a preview).
+What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column came after v0.21.1. We have not shown a lower total bill: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). And when Claude Code runs tools from inside a script, those results are not compressed (v0.21.1 and earlier still hand the script a preview).
 
 ### Where others are ahead
 

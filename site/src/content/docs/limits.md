@@ -11,9 +11,9 @@ The category’s number. Independent 2026-08 session bench: **nobody hit 60%**. 
 
 CodeGraph answers about **4× faster**: **0.86 s** against our **3.64 s** median on five kernel questions, measured side by side. ripgrep returns matching lines sooner still. They get the line (or a type name) sooner. We get the **symbol** — 4 of 5 useful top hits on that set, against CodeGraph’s 0. On gather we are ahead of those graphs (recorded together at 118 s vs 290 s vs 528 s, when our gather still built the markdown wiki; **61 s** on v0.15 alone; GitNexus did not finish). “Fastest code graph” is not a sentence we use.
 
-## Compression exists on two hosts
+## Compression is not the same on every host
 
-Compression is off until you run `ctx-optimize config input-compress on`. Result replacement is verified on Claude Code and Devin CLI. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. We measured bytes saved per result, not whole-session cost. [Details](/ctx-optimize/compression/#limits).
+Compression is off until you run `ctx-optimize config input-compress on`. Result replacement was verified on Claude Code and Devin CLI, then on opencode and Copilot CLI (v0.20.0). agy came after v0.21.1, is experimental and was tested with a fake model only. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Host by host: [what works on which host](/ctx-optimize/#what-works-on-which-host). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. Bytes saved per result are not session cost: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). [Details](/ctx-optimize/compression/#limits).
 
 ## Measurement and the store are capped, not unbounded
 
