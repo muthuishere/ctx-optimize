@@ -54,6 +54,14 @@ The preview holds up to 100 lines, each with its original line number: three fro
 
 A result is replaced only when the preview is smaller than it. Your own `ctx-optimize` commands, images and failed saves pass through untouched.
 
+## Code mode (scripts that call tools)
+
+If your agent runs tools from inside a script, the hook compresses what the **script** receives, not what the model reads.
+A script that parses the result will see the preview instead, and the bytes shown as saved by `usage --compress` did not
+necessarily leave the model's context. In one week of real use this was most of the logged figure; see
+[Real use, December 2026](/ctx-optimize/benchmarks/#real-use-december-2026). Turn it off with
+`ctx-optimize config input-compress off` if your scripts need exact output.
+
 ## Get the full text back
 
 ```bash
@@ -89,7 +97,7 @@ Tune with `ctx-optimize config input-compress max-lines 60` (add `--project` for
 
 Claude Code does not offer the model Grep, Glob or WebFetch by default (search goes through Bash), so those rows matter only when you enable those tools. WebFetch already returns a small summary and passes through.
 
-Measured on Devin, `seq 1 20000`: 43,154 bytes became 576, and `read-lines` reached line 10,000. Measured on Claude with the real hook: Grep 201,785 to 1,279 bytes, Read of 1,500 lines 67,305 to 1,036. Estimated tokens are bytes divided by 4, not a tokenizer count.
+Measured on Devin, `seq 1 20000`: 43,154 bytes became 576, and `read-lines` reached line 10,000. Measured on Claude with the real hook: Grep 201,785 to 1,279 bytes, Read of 1,500 lines 67,305 to 1,036. Estimated tokens are bytes divided by 4, not a tokenizer count. These are bytes cut from single results, not context saved in a session.
 
 ## Numbers
 
@@ -105,7 +113,7 @@ ctx-optimize config input-compress audit on      # start collecting
 ctx-optimize config input-compress audit off     # stop; old rows stay readable
 ```
 
-Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
+Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. "Saved" here means bytes cut from results, not necessarily bytes kept out of the model's context (see [Code mode](#code-mode-scripts-that-call-tools)). Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
 
 ## Images
 

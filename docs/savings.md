@@ -1,5 +1,10 @@
 # What does ctx-optimize save? (measured 2026-12-06)
 
+## Real use, 2026-12-15 to 22: far below the logged figure
+
+One developer, mostly code mode: the log claims 384 MB saved; the real context saving is between about zero and about
+11 MB (~3M estimated tokens), against 77 MB of tool results that entered context. Details and limits: [real-use-2026-12.md](real-use-2026-12.md).
+
 ## Update, full product on Claude Code (Sonnet 5.5 lead, 2026-12-06): still no net saving on short tasks
 
 The batches below used an older build (hooks, instruction block and graph only: no worker routing, no large-read gate). We re-ran the same five tasks with the **full product on** (`delegate claude on` workers, `shunt-mode route`, everything else as before), Sonnet 5.5 lead, 3 reps per arm per task, 30 sessions, all answers correct, with the workers' transcripts now counted (the old script read the lead only). Report, method, every cell and raw rows: [e2e/results/savings-claude-full-2026-12-06.md](../e2e/results/savings-claude-full-2026-12-06.md).

@@ -320,6 +320,10 @@ ctx-optimize answers most questions in a single `query`/`card` call; both arms
 answered correctly with `file:line` citations (a cheaper wrong answer is a
 loss, not a saving).
 
+That table is a single CI run of a question-answering harness on one small repo, not typical agent use. Measured
+whole sessions showed no net saving on short tasks: see
+[docs/savings.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md).
+
 **Run it yourself — no source needed**, it uses the published CLI:
 
 ```sh

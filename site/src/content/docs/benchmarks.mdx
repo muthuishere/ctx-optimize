@@ -135,7 +135,7 @@ Your teammate pulls a 52 KB config, not a gigabyte of index.
 
 ## Input compression, measured
 
-Bytes per result, from committed real-host runs. Not measured: whole-session cost or tokens spent. Estimated tokens are bytes divided by 4.
+Bytes per result, from committed real-host runs. Not measured: whole-session cost or tokens spent. Estimated tokens are bytes divided by 4. Bytes cut from one result are not context saved in a session: see [Real use, December 2026](#real-use-december-2026).
 
 | host | what was measured | result |
 |---|---|---|
@@ -149,6 +149,36 @@ Bytes per result, from committed real-host runs. Not measured: whole-session cos
 Each cell ran once, so 13 of 13 is not a rate. Claude gives the hook an inline clip of 30,000 characters for a large Bash result; the hook reads the full text from the file Claude names, and when that file is absent it sees only the clip. Claude `Read` over about 25k tokens fails before any hook runs. [Details and limits](/ctx-optimize/compression/#limits). Raw results: `e2e/results/` in the repo.
 
 No competitor in the field has a comparable row; none was run against ours, so there is no pinned or unpinned comparison here.
+
+## Real use, December 2026
+
+One developer's own Claude Code sessions, 15 to 22 December, with compression on. The tool's own
+"saved" figure **overstates the real saving by a wide margin**: the real one is somewhere between about zero and 3 million
+tokens.
+
+| what | figure | what it is |
+|---|---|---|
+| Logged by the tool as saved | 384 MB (~96M tokens) | bytes, tokens estimated as bytes / 4. **Not a context saving**, see below |
+| Of that, one long research session | 321 MB | large files read by its scripts; without it the log says 62 MB |
+| Floor: previews answering the model's own calls, less copies read back | about 0 | 0.30 MB saved, 0.44 MB read back, checked against transcripts |
+| Ceiling: adding previews a script then handed to the model | about 11 MB (~3M tokens) | assumes the script would otherwise have printed them in full |
+| Tool results that did enter context in the same period | 77 MB | for scale |
+
+22.8 MB of logged rows could not be matched to a transcript and are in neither figure. Repeated commands could not be
+measured in code mode.
+
+Why the gap: this developer works mostly in code mode, where a script makes the tool calls and only what it returns
+reaches the model. The hook compressed the script's data, not the model's context. It also **broke scripts**: 73 times a
+script tried to parse a preview as JSON and failed. A fix is proposed, not shipped.
+
+- **Whole sessions:** turns were smaller after compression was switched on, but working style, tasks and models changed too.
+  None of it can be credited to compression. In our controlled runs short tasks showed no net saving.
+- **Images:** 350 shrunk, about 560k tokens saved by the hook's own estimate; not checked against transcripts.
+- **Subagent routing:** the lead often asked for a bigger model than the agent's default (about 4 in 10 dispatches).
+  Whether routing saved money could not be measured. The cheap search agent's saving is about 0.4% of subagent cost.
+- **Devin:** not confirmed. No real Devin use in this period, only test runs.
+
+One user, one working style. If your agent calls tools directly, the result may differ, and we have not measured it.
 
 ## Provenance
 
