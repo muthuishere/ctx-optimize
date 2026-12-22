@@ -13,7 +13,7 @@ ctx-optimize up
 ```
 
 The first `up` in a repo writes `.ctxoptimize/` and a pointer block in `CLAUDE.md` / `AGENTS.md` (commit them), gathers into
-`~/ctxoptimize/<name>/`, and is a no-op when the store is already fresh. Monorepos: it
+`~/ctxoptimize/<name>/`, and is a no-op when the store is already fresh (from the next release it re-reads once after an upgrade). Monorepos: it
 scans modules; curate `config.json` if the list is wrong, then `up` again.
 
 Later `up` runs leave `CLAUDE.md` / `AGENTS.md` alone; `ctx-optimize init` refreshes the pointer block. Optional, for your agent CLI: `ctx-optimize install --claude` (or
@@ -36,7 +36,7 @@ ctx-optimize sync                        # you edited — refresh the store
 ```
 
 Cite the `file:line`. Open the file only for a body the store did not show. If `card`
-says `unattributed callers`, believe that.
+says `unattributed callers`, believe that. If `change-plan` or `affected` says the answer is incomplete, the test list is not the whole list.
 
 ## As an architect
 

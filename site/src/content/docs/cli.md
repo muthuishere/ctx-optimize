@@ -117,7 +117,7 @@ Every verb below: **when** to run it, **what to type**, **what happens**. Global
 
 **Do.** `ctx-optimize up`
 
-**Does.** No config → writes `.ctxoptimize/` (monorepos via scan) and gathers. Empty store + `remote.pull` → pull (failed pull gathers locally). No remote → gather. Stale vs HEAD → fast re-gather, adapters skipped. Fresh → no-op. Idempotent.
+**Does.** No config → writes `.ctxoptimize/` (monorepos via scan) and gathers. Empty store + `remote.pull` → pull (failed pull gathers locally). No remote → gather. Stale vs HEAD → fast re-gather, adapters skipped. Fresh → no-op, except once after an upgrade (from the next release), when it re-reads the repo. Idempotent.
 
 ### init
 
@@ -195,6 +195,8 @@ ctx-optimize add BILLING_DB_URL
 
 **Do.** `ctx-optimize card Store.Merge`
 
+From the next release a bare method name (`Merge`) resolves when only one `Type.method` has it, and a name that does not exist exits 1 and lists similar symbols if there are any.
+
 **Does.** Signature, doc, `file:line`, callers, callees. Id, exact label, or fuzzy. Strips invented qualifiers. Miss → nearest labels.
 
 ### change-plan
@@ -202,6 +204,8 @@ ctx-optimize add BILLING_DB_URL
 **When.** You are about to edit.
 
 **Do.** `ctx-optimize change-plan Store.Merge [--json]`
+
+From the next release, when call sites cannot be attributed, `change-plan` and `affected` say so and mark the test list incomplete. TypeScript and JavaScript functions bound to `const` are listed, but calls to and from them are not tracked yet.
 
 **Does.** Signature + callers + blast + tests to run + co-change, with a confidence footer. Alias: `plan`.
 

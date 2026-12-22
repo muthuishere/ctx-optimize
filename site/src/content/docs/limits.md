@@ -33,7 +33,7 @@ Autosync default is **off**. A watcher you never invoke is not freshness. After 
 
 ## We do not invent callers
 
-A name declared more than once is **AMBIGUOUS** — a shortlist, filtered out of `affected` / `change-plan` / `path` unless you ask. Blast radius is a **floor**. `Match` eight times in mux returns the file, not a guessed caller.
+A name declared more than once is **AMBIGUOUS** — a shortlist, filtered out of `affected` / `change-plan` / `path` unless you ask. Blast radius is a **floor**. TypeScript and JavaScript functions bound to `const` are in the graph (from the next release), but calls to and from them are not tracked yet; `card`, `affected` and `change-plan` say so. `Match` eight times in mux returns the file, not a guessed caller.
 
 ## We have not beaten Serena or potpie on a clock
 

@@ -66,7 +66,7 @@ useful 0 times to our 4. Numbers for all of it in [Proof](#proof).
 5. **Complete answers, not pointer lists** — `card` returns signature + doc +
    callers/callees with `file:line`, so the agent doesn't reopen the file.
    `change-plan` composes the whole "I'm about to edit X" answer — callers,
-   blast radius, which tests to run — in a single call. What we measured and
+   blast radius, which tests to run (and when that list is incomplete) — in a single call. What we measured and
    kept: **impact-answer correctness**, onboarding traces, wall time. What we
    measured and dropped: token savings — Claude Code −0.2%, Codex +3.0%, so we
    don't claim it ([CRITIQUE.md](docs/CRITIQUE.md)).

@@ -25,7 +25,7 @@ bootstraps (monorepos via scan) and gathers · config present but templates
 missing → fills in the inert samples (never overwriting anything you wrote) · committed config with a
 `remote.pull` and no local store → pulls the team's prebuilt graph (falls
 back to gathering, loudly) · declared module stores missing → gathers exactly
-those · stale vs git HEAD → fast re-gather · fresh → no-op. Recorded
+those · stale vs git HEAD → fast re-gather · fresh → no-op (except once after an upgrade, when it re-reads the repo). Recorded
 [native sources](sources.md) re-capture after the gather (24h TTL;
 `--sources=always|never`, `--strict`, `--prune-sources`).
 
@@ -225,7 +225,8 @@ what's registered; get the paste-ready setup card for a source scheme.
 Scope follows your cwd: inside a module dir you get that module (zero hits
 escalate repo-wide); at a monorepo root, queries federate via the navigator
 (`--modules all|a,b`, `--root`). Name resolution is honest: fuzzy matches
-announce themselves, fuzzy ties refuse with candidates (`--fuzzy` overrides).
+announce themselves, fuzzy ties refuse with candidates (`--fuzzy` overrides). A bare method name resolves to its one `Type.method`;
+a name that does not exist says so (exit 1) instead of answering with a look-alike.
 
 ### `code` — one program instead of many verb calls
 
