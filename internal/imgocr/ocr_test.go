@@ -243,11 +243,15 @@ func TestRealOSEngineReadsTheSample(t *testing.T) {
 	if err := os.WriteFile(p, SamplePNG(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e, err := Config{Engine: "os"}.Resolve()
+	// This test asks whether the OS engine reads the sample, not whether it does so
+	// inside the hook's 5 s budget: that budget is wall-clock, and Vision calls
+	// queue behind every other caller on a loaded machine.
+	e, err := Config{Engine: "os", TimeoutMS: 60000}.Resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
 	res, err := Run(e, p)
+	t.Logf("os ocr took %d ms", res.MS)
 	if err != nil || !strings.Contains(strings.ToUpper(Text(res.Lines)), "4242") {
 		t.Fatalf("%+v %v", res, err)
 	}
