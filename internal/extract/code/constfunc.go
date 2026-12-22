@@ -1,5 +1,7 @@
 package code
 
+import "github.com/muthuishere/ctx-optimize/internal/schema"
+
 // Functions bound to a name in the JS family (ADR 2026-12-22-const-bound-functions):
 // `const f = () => …` at module scope, and a class field holding a function.
 // Neither is a declaration node type in the grammars, so LangSpec.Decls cannot
@@ -80,6 +82,24 @@ func boundFunction(raw []RawNode, i int, ancestors []int, typeOf, text func(RawN
 		}
 	}
 	return constFunc{kind, name, start}, true
+}
+
+// dropShadowedBound removes a bound function whose id another declaration
+// already holds (TS: `interface X` beside `const X = () => …`).
+func dropShadowedBound(nodes []schema.Node) []schema.Node {
+	declared := map[string]bool{}
+	for _, n := range nodes {
+		if n.Metadata["calls"] != "untracked" {
+			declared[n.ID] = true
+		}
+	}
+	out := nodes[:0]
+	for _, n := range nodes {
+		if n.Metadata["calls"] != "untracked" || !declared[n.ID] {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func moduleLevel(raw []RawNode, ancestors []int, typeOf func(RawNode) string) bool {

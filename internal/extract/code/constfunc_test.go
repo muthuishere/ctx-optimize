@@ -8,6 +8,30 @@ import (
 	"github.com/muthuishere/ctx-optimize/internal/schema"
 )
 
+// TypeScript lets a type and a value share a name. The type was there first:
+// the bound function must not take its node.
+func TestConstBoundNeverReplacesADeclaration(t *testing.T) {
+	root := t.TempDir()
+	src := "export interface Printable { p(): void }\nexport const Printable = () => 1\n" +
+		"var SomeClass = function () {}\nclass SomeClass {}\n"
+	if err := os.WriteFile(filepath.Join(root, "m.ts"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := Extract(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string][]string{}
+	for _, n := range batch.Nodes {
+		kinds[n.Label] = append(kinds[n.Label], n.Kind)
+	}
+	for label, want := range map[string]string{"Printable": "interface", "SomeClass": "class"} {
+		if got := kinds[label]; len(got) != 1 || got[0] != want {
+			t.Errorf("%s = %v, want [%s]", label, got, want)
+		}
+	}
+}
+
 // Functions bound to a name in TS/JS/TSX (ADR 2026-12-22-const-bound-functions).
 func TestConstBoundFunctions(t *testing.T) {
 	const js = `// addOne adds one.

@@ -1146,6 +1146,7 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 			})
 		}
 	}
+	res.nodes = dropShadowedBound(res.nodes)
 	return res
 }
 
