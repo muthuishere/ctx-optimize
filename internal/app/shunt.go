@@ -131,8 +131,13 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 		default:
 			return
 		}
+	case "opencode":
+		var ok bool
+		if tool, p.ToolInput, p.Cwd, ok = openCodeShuntInput(tool, p.ToolInput, p.Cwd); !ok {
+			return
+		}
 	default:
-		return // Karya, OpenCode, Copilot: unchanged
+		return // Karya, Copilot: unchanged
 	}
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
@@ -234,6 +239,9 @@ func shuntReason(host, tool string, c shuntCand) string {
 	}
 	if host == "devin" {
 		return devinShuntReason(size, how, c)
+	}
+	if host == "opencode" {
+		return openCodeShuntReason(size, how, c)
 	}
 	return fmt.Sprintf("ctx-optimize shunt: %s is %s, too large to load whole into your context. "+
 		"Delegate the read: start the %s subagent (Agent tool, subagent_type %q) with this file path and your specific question; it returns a short file:line brief and the file never enters your context. "+
@@ -638,7 +646,10 @@ func ensureShuntHook(f *flags, storeRoot string, stdout io.Writer) error {
 	if err := ensureShuntHookClaude(f, storeRoot, stdout); err != nil {
 		return err
 	}
-	return ensureShuntHookDevin(f, storeRoot, stdout)
+	if err := ensureShuntHookDevin(f, storeRoot, stdout); err != nil {
+		return err
+	}
+	return ensureShuntHookOpenCode(f, storeRoot, stdout)
 }
 
 func ensureShuntHookClaude(f *flags, storeRoot string, stdout io.Writer) error {

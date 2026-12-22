@@ -177,6 +177,59 @@ func frontmatterValue(doc, key string) string {
 	return ""
 }
 
+// cheapModelTokens are the words providers put in their small models' ids, best first.
+// Only matched as whole "-" separated words, so "gemini" never counts as "mini".
+var cheapModelTokens = []string{"flash", "mini", "haiku", "lite", "nano", "small", "luna"}
+
+// autoSubagentModel is the worker model when the user chose none. OpenCode's model list carries
+// no prices, so: the user's own small_model; else the newest small-named model of the SAME provider
+// as the configured main model (its credential is known to work). Otherwise none: the workers
+// inherit the main model, which saves no money, and the note says so.
+func (o *OpenCodeAdapter) autoSubagentModel() (model, note string) {
+	m, _, err := readSettingsMap(o.settingsPath())
+	if err != nil {
+		m = nil
+	}
+	if s, _ := m["small_model"].(string); s != "" {
+		return s, "worker model " + s + " (your small_model)"
+	}
+	const none = "no cheaper model found: the workers inherit your main model (pass --subagent-model <provider/model>)"
+	main, _ := m["model"].(string)
+	// Everything before the last "/": "deepseek", or "openrouter/z-ai" for a routed id, so the pick never
+	// jumps to another vendor's model.
+	cut := strings.LastIndex(main, "/")
+	if cut <= 0 {
+		return "", none
+	}
+	provider := main[:cut]
+	models, err := o.DiscoverModels()
+	if err != nil {
+		return "", none
+	}
+	for _, tok := range cheapModelTokens {
+		best := ""
+		for _, mo := range models { // sorted by id: the last match is the newest version
+			i := strings.LastIndex(mo.ID, "/")
+			if i <= 0 || mo.ID[:i] != provider {
+				continue
+			}
+			name := mo.ID[i+1:]
+			if strings.Contains(name, ":") { // routing variants (":free", ":tee"): not a plain model
+				continue
+			}
+			words := "-" + name + "-"
+			// "-fast" variants are priced above their base model
+			if strings.Contains(words, "-"+tok+"-") && !strings.Contains(words, "-fast-") {
+				best = mo.ID
+			}
+		}
+		if best != "" {
+			return best, "worker model " + best + " (picked by name from " + provider + "; change it with --subagent-model)"
+		}
+	}
+	return "", none
+}
+
 // modelFor is the model written into a role: ForceModel overrides every role with the
 // default; otherwise the role's own choice, then the default, then none (inherit).
 func (o *OpenCodeAdapter) modelFor(cfg HostConfig, rc RoleConfig) string {
@@ -225,6 +278,9 @@ func renderOpenCodeAgent(rc RoleConfig, model string) []byte {
 			shell = "ask"
 		}
 		sb.WriteString("  - action: shell\n    resource: \"*\"\n    effect: " + shell + "\n")
+		// No "allow" pattern for the store's read verbs: OpenCode 2.3.0 matches the command without its
+		// redirect, so "ctx-optimize search x . > f" ran and wrote f (e2e/opencode/scout_shell.sh). The cost:
+		// in a non-interactive run the scout's shell calls are rejected.
 	}
 	sb.WriteString("---\n")
 	sb.WriteString(ManagedMarker + "\n\n")
@@ -253,6 +309,12 @@ func (o *OpenCodeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, erro
 
 	plannedWrites := map[string][]byte{}
 	var plannedDeletes, next []string
+	auto := ""
+	if cfg.InstallAgents && cfg.SubagentModel == "" {
+		var note string
+		auto, note = o.autoSubagentModel()
+		rep.Actions = append(rep.Actions, ChangeAction{Target: o.agentsDir(), Op: "note", Summary: note})
+	}
 	if cfg.InstallAgents {
 		for _, name := range roleNames {
 			rc := cfg.Roles[name]
@@ -266,6 +328,9 @@ func (o *OpenCodeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, erro
 				continue
 			}
 			model := o.modelFor(cfg, rc)
+			if model == "" {
+				model = auto
+			}
 			want := renderOpenCodeAgent(rc, model)
 			shown := model
 			if shown == "" {

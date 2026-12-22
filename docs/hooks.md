@@ -173,7 +173,7 @@ ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
 
 ## The shunt gate: large reads go to the cheap worker (ADR 2026-12-06)
 
-Opt-in, off by default, Claude Code only. A frontier lead model that reads a 2,000-line file whole pays for every line on every later turn. With the gate on, the first WHOLE read of a large file is denied with a one-paragraph reason that points at the cheap read-only `ctx-scout` subagent (the role `ctx-optimize delegate claude on` installs, haiku by default); the subagent reads the file and returns a short file:line brief, so the file never enters the lead's context. Inspired by Spotify's `shunt` plugin (spotify/portal-ai-plugins); the differences are listed below.
+Opt-in, off by default, on Claude Code, Devin and OpenCode (on OpenCode the plugin asks before a lead `read` or `shell` call; subagent sessions are never asked about, and it needs `delegate opencode on`). A frontier lead model that reads a 2,000-line file whole pays for every line on every later turn. With the gate on, the first WHOLE read of a large file is denied with a one-paragraph reason that points at the cheap read-only `ctx-scout` subagent (the role `ctx-optimize delegate claude on` installs, haiku by default); the subagent reads the file and returns a short file:line brief, so the file never enters the lead's context. Inspired by Spotify's `shunt` plugin (spotify/portal-ai-plugins); the differences are listed below.
 
 ```
 ctx-optimize delegate claude on                      # installs the ctx-scout role (once)

@@ -175,6 +175,40 @@ function noteAfter(e) {
   if (v && v.count > 1) executing.set(k, { count: v.count - 1, at: v.at });
   else executing.delete(k);
 }
+// A subagent runs in a child session (parentID). The gate must never block a worker's own read, so an
+// unknown answer counts as "subagent": the call is let through. A session's parent never changes.
+const children = new Map();
+async function isSubagent(ctx, sessionID) {
+  if (typeof sessionID !== "string" || !sessionID) return true;
+  if (!children.has(sessionID)) {
+    const r = await withTimeout(ctx.session?.get?.({ sessionID }));
+    const info = isObject(r) && isObject(r.data) ? r.data : r;
+    if (!isObject(info) || info.id !== sessionID) return true;
+    children.set(sessionID, typeof info.parentID === "string" && info.parentID !== "");
+  }
+  return children.get(sessionID);
+}
+
+// The large-read gate: ask the binary before a whole read or dump. It answers with a deny reason only when
+// the user switched the gate on, a worker agent is installed and the file is large; the reason is thrown, which
+// is how an OpenCode plugin refuses a call. Everything else, including any failure here, lets the call run.
+const GATED = new Set(["read", "shell"]);
+async function gate(ctx, e, cwd) {
+  if (!isObject(e) || !GATED.has(e.tool) || !isObject(e.input)) return undefined;
+  // A program's own call is the program's to read, and a subagent is never gated.
+  if (await insideCodeMode(ctx, e)) return undefined;
+  if (await isSubagent(ctx, e.sessionID)) return undefined;
+  const reply = await run("shunt", {
+    session_id: e.sessionID,
+    hook_event_name: "PreToolUse",
+    tool_name: e.tool,
+    tool_input: e.input,
+    cwd,
+  });
+  const out = reply?.hookSpecificOutput;
+  return out?.permissionDecision === "deny" && typeof out.permissionDecisionReason === "string" ? out.permissionDecisionReason : undefined;
+}
+
 async function insideCodeMode(ctx, e) {
   if (e.codemode === true) return true;
   sweep(e);
@@ -255,12 +289,16 @@ const plugin = {
   async setup(ctx) {
     if (!ctx || !ctx.tool || typeof ctx.tool.hook !== "function") return; // not the v2 plugin API: do nothing
     const cwd = (ctx && ctx.location && ctx.location.directory) || process.cwd();
-    // execute.before only tracks Code Mode programs in flight; it never changes a call.
+    // execute.before tracks Code Mode programs in flight and applies the large-read gate. It never rewrites a
+    // call. The one thing it throws is the gate's deny reason.
     try {
-      await ctx.tool.hook("execute.before", (e) => {
+      await ctx.tool.hook("execute.before", async (e) => {
+        let reason;
         try {
           noteBefore(e);
+          reason = await gate(ctx, e, cwd);
         } catch {}
+        if (reason) throw new Error(reason);
       });
     } catch {}
     await ctx.tool.hook("execute.after", async (e) => {
