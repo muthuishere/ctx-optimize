@@ -17,6 +17,13 @@ embeddings, no MCP, no network except your configured remote.**
   compressed. On agy the same applies once the transcript shows a `run_workflow` script that may call tools.
 
 ### Changed
+- **Upgrading re-reads each repo once:** the next `add` or `up` re-extracts even if no file changed.
+- **A bare method name resolves** to its one `Type.method` in `card`, `affected`, `explain`, `change-plan` and `path`.
+- **A name that does not exist now says so** (exit code 1, up to five similar symbols) instead of answering with a
+  look-alike. `--fuzzy` takes the first suggestion.
+- **TypeScript/JavaScript functions bound to `const` are in the graph.** Calls to and from them are not tracked yet, so
+  their callers may be incomplete; `card`, `affected` and `change-plan` say so.
+- **Skill:** the query table row now asks for likely code names, matching the rule above it.
 - **`add` uses far less memory** on macOS and Linux: parser memory now lives outside the Go heap and is committed only as used, and the parse pool is capped at 10 workers. The graph is unchanged. Windows gets the worker cap only.
 - **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read
   back and net (net can be negative). Rows written by earlier versions, and hosts that do not say who reads a result, are listed
