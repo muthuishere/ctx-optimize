@@ -55,8 +55,11 @@ func devinWorkerAvailable() bool {
 
 // shuntWorkerAvailableFor routes the worker lookup by host.
 func shuntWorkerAvailableFor(host string) bool {
-	if host == "devin" {
+	switch host {
+	case "devin":
 		return devinWorkerAvailable()
+	case "opencode":
+		return openCodeWorkerAvailable()
 	}
 	return shuntWorkerAvailable()
 }
