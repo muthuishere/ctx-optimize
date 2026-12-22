@@ -672,7 +672,10 @@ func afterShuntMode(f *flags, dotted, val, storeRoot string, toProject bool, std
 		fmt.Fprintln(stdout, "the shunt hook is machine-wide, so a project setting does not install it. To install it (once): ctx-optimize config shunt on   — and ctx-optimize delegate claude on for the ctx-scout worker it routes to.")
 		return nil
 	}
-	return ensureShuntHook(f, storeRoot, stdout)
+	if err := ensureShuntHook(f, storeRoot, stdout); err != nil {
+		return err
+	}
+	return ensureShuntHookAgy(storeRoot, stdout)
 }
 
 // tuningSet: does this config hold an explicit value for the key?

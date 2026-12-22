@@ -20,27 +20,30 @@ import (
 // against the REWRITTEN arguments (measured on 1.6.2: a deny rule on the original
 // path does not stop the copy), so every doubt is a silent pass-through: an empty
 // reply, and AGY runs the original call under the user's own rules.
+type agyPrePayload struct {
+	Cwd        string   `json:"cwd"`
+	Workspaces []string `json:"workspacePaths"`
+	Conv       string   `json:"conversationId"`
+	Root       string   `json:"rootConversationId"`
+	ToolCall   struct {
+		Name string         `json:"name"`
+		Args map[string]any `json:"args"`
+	} `json:"toolCall"`
+}
+
 func hookPreToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
-	var p struct {
-		Cwd        string   `json:"cwd"`
-		Workspaces []string `json:"workspacePaths"`
-		Conv       string   `json:"conversationId"`
-		Root       string   `json:"rootConversationId"`
-		ToolCall   struct {
-			Name string         `json:"name"`
-			Args map[string]any `json:"args"`
-		} `json:"toolCall"`
-	}
+	var p agyPrePayload
 	raw, err := io.ReadAll(stdin)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.ToolCall.Name != "read_file" {
-		return
-	}
-	path, _ := p.ToolCall.Args["Path"].(string)
-	if path == "" || !imgshrink.IsImagePath(path) {
+	if err != nil || json.Unmarshal(raw, &p) != nil {
 		return
 	}
 	hookCwd = p.Cwd
 	defer func() { hookCwd = "" }()
+	path, _ := p.ToolCall.Args["Path"].(string)
+	if p.ToolCall.Name != "read_file" || !imgshrink.IsImagePath(path) {
+		hookShuntAgy(args, &p, stdout)
+		return
+	}
 	if !hookSwitchOn(args, switches.ImageCompression, p.Cwd) {
 		return
 	}

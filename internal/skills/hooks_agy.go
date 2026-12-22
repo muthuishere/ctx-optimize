@@ -27,6 +27,7 @@ const (
 	// The image lane (config input-compress agy-image on, off by default): a PreToolUse
 	// entry on the file tool only.
 	AgyPreMatcher     = "read_file"
+	AgyShuntMatcher   = "read_file|run_command" // once the large-read gate was switched on
 	AgyPreToolCommand = "ctx-optimize hook pre-tool --host agy"
 )
 
@@ -81,7 +82,7 @@ func SyncAgyImageHook() (string, bool, error) {
 	return InstallAgyCompress()
 }
 
-func agyOwnerDoc() map[string]any {
+func agyOwnerDoc(shunt bool) map[string]any {
 	doc := map[string]any{
 		"PostToolUse": []any{map[string]any{
 			"matcher": AgyPostMatcher,
@@ -90,9 +91,16 @@ func agyOwnerDoc() map[string]any {
 			}},
 		}},
 	}
+	matcher := ""
 	if agyImageWanted() {
+		matcher = AgyPreMatcher
+	}
+	if shunt {
+		matcher = AgyShuntMatcher
+	}
+	if matcher != "" {
 		doc["PreToolUse"] = []any{map[string]any{
-			"matcher": AgyPreMatcher,
+			"matcher": matcher,
 			"hooks": []any{map[string]any{
 				"type": "command", "command": AgyPreToolCommand, "timeout": 30,
 			}},
@@ -163,7 +171,13 @@ func agyReadHooks(p string) (map[string]json.RawMessage, bool, error) {
 
 // InstallAgyCompress adds the "ctx-optimize" owner entry to hooks.json, keeping
 // every other owner as it is. A second run changes nothing.
-func InstallAgyCompress() (string, bool, error) {
+func InstallAgyCompress() (string, bool, error) { return installAgy(false) }
+
+// InstallAgyShunt also adds the large-read gate's PreToolUse matcher. It stays
+// until uninstall; the switch is read by the hook on every call.
+func InstallAgyShunt() (string, bool, error) { return installAgy(true) }
+
+func installAgy(shunt bool) (string, bool, error) {
 	p, err := AgyHooksPath()
 	if err != nil {
 		return "", false, err
@@ -172,7 +186,8 @@ func InstallAgyCompress() (string, bool, error) {
 	if err != nil {
 		return p, false, err
 	}
-	want, err := json.Marshal(agyOwnerDoc())
+	shunt = shunt || bytes.Contains(m[AgyOwnerKey], []byte(AgyShuntMatcher))
+	want, err := json.Marshal(agyOwnerDoc(shunt))
 	if err != nil {
 		return p, false, err
 	}

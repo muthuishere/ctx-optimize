@@ -38,7 +38,7 @@ agyrun() {
   (cd "$P" && env -i PATH="$WORK/bin:$PATH" TERM=xterm TMPDIR="${TMPDIR:-/tmp}" HOME="$H" XDG_CONFIG_HOME="$H/.config" \
     CTX_OPTIMIZE_STORE="$ST" CTX_OPTIMIZE_NO_AUTO_INSTALL=1 AGY_LLM_GATEWAY_URL="http://127.0.0.1:$(cat "$WORK/port")" \
     AGY_LLM_GATEWAY_API_KEY=dummy-key AGY_CLI_DISABLE_AUTO_UPDATE=true \
-    agy -p "run the scripted steps" --output-format stream-json --print-timeout 120s --new-project --add-dir "$P" >"$WORK/$1.out" 2>&1)
+    agy -p "run the scripted steps" --output-format stream-json --print-timeout 120s --new-project --add-dir "$P" ${3:-} >"$WORK/$1.out" 2>&1)
   kill "$FAKE" 2>/dev/null; FAKE=""
 }
 chk() { python3 -I "$REPO/e2e/agy/check.py" "$WORK/$1.reqs" "$2"; }
@@ -119,6 +119,43 @@ for a in ctx-scout ctx-builder ctx-researcher ctx-verifier; do
   is "$a ran on its tier" "$(echo "$line" | awk '{print $2}')" "$want"
   case "$line" in *" ran") ok "$a executed its tool";; *) no "$a: no tool result";; esac
 done
+
+log ""; log "## large-read gate (config shunt on; off by default)"
+inst config shunt on >"$WORK/g.log" 2>&1 || no "config shunt on failed: $(head -c 300 "$WORK/g.log")"
+grep -q '"read_file|run_command"' "$HJ" && ok "the gate added run_command to the PreToolUse entry" || no "no gate matcher in hooks.json"
+seq 1 900 >"$P/gate.txt"; seq 1 901 >"$P/gate2.txt"
+printf '{"lead":[%s,%s]}' "$(step_read "$P/gate.txt")" "$(step_read "$P/gate.txt")" >"$WORK/s-g.json"
+agyrun gate "$WORK/s-g.json"; chk gate results >"$WORK/rg"
+field 0 head <"$WORK/rg" | grep -q "ctx-optimize shunt" && ok "first whole read denied, the model received the reason" || no "no denial: $(field 0 head <"$WORK/rg" | head -c 200)"
+field 1 head <"$WORK/rg" | grep -q "ctx-optimize shunt" && no "the repeat read was denied too" || ok "the repeat read is allowed"
+printf '{"lead":[%s]}' "$(step_cmd "cat $P/gate.txt")" >"$WORK/s-gc.json"
+agyrun gatecat "$WORK/s-gc.json"; chk gatecat results | grep -q "ctx-optimize shunt" && ok "cat of a large file is denied" || no "cat not gated: $(chk gatecat results | head -c 200)"
+printf '{"lead":[{"name":"invoke_subagent","args":{"TypeName":"ctx-scout","Role":"e2e worker","Prompt":"read it"}},%s],"threads":[{"match":"You are a fast read-only scout","steps":[%s]}]}' "$(step_cmd 'sleep 4')" "$(step_read "$P/gate2.txt")" >"$WORK/s-gs.json"
+agyrun gatesub "$WORK/s-gs.json"
+python3 -I - "$ST/compress.ndjson" >"$WORK/shunt.rows" <<'PY'
+import json, sys
+for l in open(sys.argv[1]):
+    e = json.loads(l)
+    if e.get("kind") == "shunt" and e.get("host") == "agy":
+        print("  row tool=%s reason=%s lines=%s" % (e.get("tool"), e.get("reason"), e.get("lines")))
+PY
+cat "$WORK/shunt.rows" | tee -a "$OUT"
+grep -q "reason=subagent" "$WORK/shunt.rows" && ok "the worker's own whole read is not blocked" || no "no subagent row"
+
+log ""; log "## script mode (run_workflow)"
+printf '{"lead":[{"name":"run_workflow","args":{"Script":"r = await call_tool(\\"run_command\\")","Description":"e2e","WaitMsBeforeAsync":10000}},%s]}' "$(step_cmd 'seq 1 20000')" >"$WORK/s-w.json"
+agyrun wf "$WORK/s-w.json" --dangerously-skip-permissions; chk wf results >"$WORK/rw" # headless auto-denies run_workflow without it
+field 0 head <"$WORK/rw" | grep -q "call_tool' is not defined" && log "  call_tool is not enabled in this configuration (NameError), so script tool calls could not be observed" || log "  run_workflow said: $(field 0 head <"$WORK/rw" | head -c 200)"
+if [ "$(field 1 name <"$WORK/rw")" != run_command ]; then no "no command result after the workflow: $(head -c 200 "$WORK/rw")"
+elif field 1 head <"$WORK/rw" | grep -q "Original: "; then no "compressed after a call_tool workflow"
+else ok "after a workflow that names call_tool, the result is left whole ($(field 1 bytes <"$WORK/rw") bytes, agy's own cut; read from the real transcript)"; fi
+grep -q '"reason":"script-possible"' "$ST/compress.ndjson" && ok "the row says script-possible" || no "no script-possible row"
+
+log ""; log "## logging"
+inst usage --compress >"$WORK/usage.txt" 2>&1; head -20 "$WORK/usage.txt" | sed 's/^/  /' | tee -a "$OUT" >/dev/null
+inst usage --compress --json >"$WORK/usage.json" 2>&1
+grep -q '"host":"agy"' "$ST/compress.ndjson" && ok "audit rows carry host agy" || no "no agy rows"
+grep -q "agy" "$WORK/usage.json" && ok "usage --compress reports agy" || no "usage --compress does not mention agy"
 
 log ""; log "## uninstall"
 inst delegate agy off >>"$WORK/d.log" 2>&1

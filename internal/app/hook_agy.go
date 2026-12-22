@@ -51,13 +51,14 @@ func agyStatsTool(tool string) string {
 }
 
 type agyPayload struct {
-	Cwd      string  `json:"cwd"`
-	Conv     string  `json:"conversationId"`
-	Root     string  `json:"rootConversationId"`
-	Artifact string  `json:"artifactDirectoryPath"`
-	Result   *string `json:"result"`
-	Error    string  `json:"error"`
-	ToolCall struct {
+	Cwd        string  `json:"cwd"`
+	Conv       string  `json:"conversationId"`
+	Root       string  `json:"rootConversationId"`
+	Artifact   string  `json:"artifactDirectoryPath"`
+	Transcript string  `json:"transcriptPath"`
+	Result     *string `json:"result"`
+	Error      string  `json:"error"`
+	ToolCall   struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`
 	} `json:"toolCall"`
@@ -100,6 +101,10 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	if !agyAllowed(p.ToolCall.Name) {
 		rec.ev.Reason = "tool-not-allowed"
+		return
+	}
+	if agyScriptPossible(p.Transcript) {
+		rec.ev.Reason = "script-possible" // a program may be reading this result, not the model
 		return
 	}
 	root := rec.root
