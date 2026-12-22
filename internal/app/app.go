@@ -91,6 +91,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// `--help` must never trigger an install — and suppressed entirely in CI,
 	// off a TTY, or under CTX_OPTIMIZE_NO_AUTO_INSTALL. See firstrun.go
 	// (ADR 2026-08-15-skills-on-by-default, D1).
+	switch cmd {
+	case "add", "up", "sync", "init": // they gather: a closed stdout must not stop them
+		stdout = tolerateClosedStdout(stdout)
+	}
 	maybeFirstRunInstall(cmd, stdout, stderr)
 	// Lever 3 — lazy autosync (ADR 2026-07-24-lazy-autosync): a read verb on a
 	// stale store either resyncs inline (block) or spawns a detached child and

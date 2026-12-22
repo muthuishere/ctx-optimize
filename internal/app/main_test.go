@@ -15,6 +15,9 @@ func TestMain(m *testing.M) {
 		ocrHelperMain()
 		return
 	}
+	if os.Getenv("CTXO_PIPE_HELPER") != "" { // the closed-pipe test re-runs this binary as the CLI
+		os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	cleanup := testpin.Pin()
 	code := m.Run()
 	cleanup()

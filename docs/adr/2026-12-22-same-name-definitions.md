@@ -1,6 +1,6 @@
 # A bare name with several definitions is refused
 
-Status: built 2026-12-22 on the coordinator's instruction (the bug and both options specified there).
+Status: ACCEPTED 2026-12-22, owner go-ahead 2026-12-22 (relayed by the coordinator).
 
 ## Problem
 
