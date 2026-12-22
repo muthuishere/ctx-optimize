@@ -1,6 +1,6 @@
 # ADR 2026-12-22: Per-file incremental re-gather
 
-- **Status:** proposed (internal; no code until the owner agrees)
+- **Status:** per-file cache deferred; only the small store-commit change is committed (see Decision below)
 - **Date:** 2026-12-22
 - **Evidence:** internal one-file-edit timings of 2026-12-22 (below)
 
@@ -54,3 +54,26 @@ Estimates for the 9.0s run, scaling the shares above (not measured; a cache hit 
 | + imports, docs and index free | about 1.9s |
 
 So 2.5s needs the cache **and** an incremental commit, import resolve, docs lane and index. That is more than this ADR, and likely more than 300 lines.
+
+## Decision (2026-12-22): small changes only
+
+- **(a) Committed; keep or drop is the coordinator's call on the gates below:** parallel NDJSON encode plus a single per-producer ownership index in `store.ReplaceAll`. Graph and index files are byte-identical to the old code's.
+- **(b) Per-file extraction cache: deferred, owner prefers small changes.**
+- **(c) Incremental commit, import resolve, docs lane and index: deferred, owner prefers small changes.**
+
+Measured: kubernetes one-function edit, old and new binary alternating on the same tree, **load 20 to 47** (heavier than the 9.0s run).
+
+| | result |
+|---|---|
+| wall, old minus new, 16 pairs | median 3.4s of about 29s (range -9.4 to +15.4; 14 of 16 faster) |
+| peak RSS, new against old, 16 pairs | median +3.6% (range -19% to +20%) |
+| CPU, old minus new, 16 pairs | median 1.15s |
+| peak RSS, store phase dominating (`GOMAXPROCS=2`, 4 pairs) | median -4.8% (range -7.3% to +5.5%) |
+| cold build, one run each | CPU 53.4s old, 51.9s new |
+| graph files after every edit, and a cold build | identical |
+
+Limits: scaled to the 9.0s run the saving is about 1.0s, which is **not measured** and only just meets the 1s bar. The RSS spread on this box is far wider than the 5% limit, so and 7 of the 16 default-setting pairs are above +5%. The `GOMAXPROCS=2` run is the cleaner memory reading. The added ownership index is an estimated few tens of MB. Raw numbers: `benchmarks/results/replaceall-2026-12-22.md`.
+
+## Upgrades
+
+`code.ExtractorVersion` is hashed into the tree signature. Bump it whenever an extractor's output changes for an unchanged file; the next gather then re-reads the tree once.
