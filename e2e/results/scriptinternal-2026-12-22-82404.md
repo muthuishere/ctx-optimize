@@ -1,4 +1,4 @@
-# script-internal real host 2026-12-22T08:43:46Z  head add0c03  base bd1524e  model sonnet
+# script-internal real host 2026-12-22T09:56:55Z  head abb0f5f  base bd1524e  model sonnet
 2.1.355 (Claude Code)
 
 ## before
@@ -20,12 +20,12 @@
 - PASS before: the old binary replaced or denied a script's call and the same script fails
 
 ## direct (code mode off)
-- ids: Bash toolu_01BPorRPu62ug5hvX1RBPYDb Bash toolu_01HZW3fZfVv6unHnZ4TGHfC6 
+- ids: Bash toolu_01P5GphHgscAcgTDq3BcLqed Bash toolu_0119FcYPXZ8xnjC8SF1fxKoS 
 - usage: {'decisions': 2, 'compressed': 1, 'recoveries': 1, 'bytes_gross': 29225, 'bytes_read_back': 28, 'bytes_saved': 29197, 'script_internal': None}
 - PASS direct: toolu_ ids only
 - PASS direct: an ordinary call is still compressed and marked direct
 - PASS direct: the recovery row carries the same session as the compressed row
 - PASS direct: usage counts gross, read back and net
 
-work dir: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-script.8QJRYn
+work dir: /private/var/folders/cb/fw9_2_fd39n1jn_xm5r7q1dh0000gn/T/ctxo-script.qj6aGF
 RESULT: PASS

@@ -2,7 +2,7 @@
 
 Status: built on branch feat/agy-host; owner approved the change on 2026-12-22. Verified on **agy 1.6.2** (the installed
 1.6.1 updated itself during the work) against a scripted fake Gemini-wire model: no login, nothing billed.
-Real-host result: `e2e/results/agy-2026-12-22-56163.md` (45/45). The draft of this revision was written after the first
+Real-host result: `e2e/results/agy-2026-12-22-35160.md` (47/47). The draft of this revision was written after the first
 build of the code, not before it. Notes and limits: `e2e/results/agy-1.6.2-notes.md`.
 
 ## Capability table

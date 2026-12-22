@@ -1,4 +1,4 @@
-# opencode managed workers 2026-12-22T08:48:19Z  commit add0c03  lead opencode/big-pickle  worker opencode/deepseek-v4.1-flash-free  opencode opencode v2.3.0
+# opencode managed workers 2026-12-22T10:01:49Z  commit abb0f5f  lead opencode/big-pickle  worker opencode/deepseek-v4.1-flash-free  opencode opencode v2.3.0
 - PASS delegate opencode on
 - PASS four managed agents pin the worker model
 - opencode run exit=0
@@ -12,4 +12,4 @@
 - PASS ctx-verifier read the file
 - PASS delegate opencode off removes the four agents
 
-pass=11 fail=0  (results: /Users/muthuishere/.klark/worktrees/ctx-optimize/agy-host/e2e/results/opencode-agents-2026-12-22-42055.md)
+pass=11 fail=0  (results: /Users/muthuishere/.klark/worktrees/ctx-optimize/agy-host/e2e/results/opencode-agents-2026-12-22-34784.md)
