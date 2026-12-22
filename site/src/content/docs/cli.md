@@ -71,7 +71,7 @@ ctx-optimize uninstall                 # remove everything install wrote (stores
 |---|---|
 | the skill | `~/.claude/skills/` (Claude Code, Copilot) and/or `~/.agents/skills/` (the cross-CLI `SKILL.md` standard). Controlled by the `skills` setting. |
 | the prompt hook | `~/.claude/settings.json` (Claude) and the AGENTS-family hook files (`~/.codex/hooks.json`, copilot). Controlled by the `hooks` setting. **Devin needs no hook file** — it reads the Claude hook and `AGENTS.md` natively. |
-| the repo pointer block | Written by `init` into `CLAUDE.md` / `AGENTS.md`, marker-fenced so your surrounding text is never touched and a re-init never duplicates it. Controlled by the `instructions` setting. |
+| the repo pointer block | Written by `init` (or the first `up`) into `CLAUDE.md` / `AGENTS.md`, marker-fenced so your surrounding text is never touched and a re-init never duplicates it. Controlled by the `instructions` setting. |
 | `.ctxoptimize/instructions.md` | The committed **usage card** — the deep doc the pointer block references. Version-stamped managed block, refreshed upgrade-only by `init`/`up`; anything your team writes outside the markers is left alone. |
 
 The pointer block is **gated**: it opens by telling the agent to check that `ctx-optimize` is actually installed, and to read the code normally if it isn't. A teammate who never installs the binary is never worse off. All four surfaces refresh together on `ctx-optimize update`.
@@ -492,7 +492,9 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **Does.** Prints the version.
 
-## `.ctxoptimize/config.json` — the only thing we put in your repo.
+## `.ctxoptimize/config.json` — the committed config
+
+`init` (or `up`, the first time in a repo) adds `.ctxoptimize/` and a pointer block in `CLAUDE.md` / `AGENTS.md` (the ones you already have; both if you have neither), all meant to be committed. Later `up` runs refresh only our own marked block in `.ctxoptimize/instructions.md` and add back any missing sample file.
 
 Scaffolded by `init` — alongside an inert `example.js.sample` adapter, the git-lane transport samples `push.js.sample` / `pull.js.sample`, and `remote.example.md` — owned by you, committed so the whole team's agents inherit it. Every field:
 

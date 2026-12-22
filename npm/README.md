@@ -165,8 +165,9 @@ ctx-optimize status --json
 ```
 
 - The store is **plain files** (ndjson/json/md) — diffable, portable, at
-  `~/ctxoptimize/<repo-name>/`. The only thing in your repo is the
-  committable `.ctxoptimize/` directory.
+  `~/ctxoptimize/<repo-name>/`. In your repo: the
+  `.ctxoptimize/` directory and a pointer block in `CLAUDE.md` / `AGENTS.md`, both meant to be committed
+  (written by `init`, or by the first `up`).
 - **Sharing is your script.** `remote push` / `remote pull` run the commands
   declared in the committed config — the binary ships no transport of its
   own. Queries always run on the local folder. See

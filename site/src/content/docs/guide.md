@@ -12,12 +12,11 @@ cd your-repo
 ctx-optimize up
 ```
 
-`up` writes `.ctxoptimize/` if needed (commit that), gathers into
+The first `up` in a repo writes `.ctxoptimize/` and a pointer block in `CLAUDE.md` / `AGENTS.md` (commit them), gathers into
 `~/ctxoptimize/<name>/`, and is a no-op when the store is already fresh. Monorepos: it
 scans modules; curate `config.json` if the list is wrong, then `up` again.
 
-Optional, for the team: `ctx-optimize init` writes the pointer block into `AGENTS.md` /
-`CLAUDE.md`. Optional, for your agent CLI: `ctx-optimize install --claude` (or
+Later `up` runs leave `CLAUDE.md` / `AGENTS.md` alone; `ctx-optimize init` refreshes the pointer block. Optional, for your agent CLI: `ctx-optimize install --claude` (or
 `--codex` / `--copilot` / `--devin`). Grok already reads the Claude skill directory.
 
 There is no API key and no server.

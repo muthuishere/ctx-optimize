@@ -152,7 +152,7 @@ Those are bytes per result, not session cost; [whole sessions are above](#built-
 
 **It extends without a release.** 12 languages embedded; any other language from its tree-sitter grammar URL, compiled in pure Go. Same drop-in door for your framework's routes, your build tool's manifests, and adapters for anything else — Postgres, Kafka, S3 and OpenAPI ship as native connectors.
 
-**It stays out of your repo.** The store lives outside the tree. What gets committed is 52 KB of config. Your teammate pulls that, not a gigabyte of index.
+**It stays out of your repo.** The store lives outside the tree. What gets committed is 52 KB of config and a short pointer block in `CLAUDE.md` / `AGENTS.md`. Your teammate pulls that, not a gigabyte of index.
 
 **Monorepos are the designed case.** One store per module plus a federating navigator, so editing one service re-gathers that service — not the whole tree.
 

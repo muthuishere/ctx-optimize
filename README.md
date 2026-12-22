@@ -134,8 +134,8 @@ Install ctx-optimize for this repo and set yourself up to use it:
 2. cd into the repo root and run: ctx-optimize up
 3. run: ctx-optimize install --claude     (or --codex / --copilot, or plain
    `install` for every agent CLI you detect)
-4. run: ctx-optimize init                 (writes the committed pointer block
-   so my teammates' agents inherit it too)
+4. tell me to commit .ctxoptimize/ and the CLAUDE.md / AGENTS.md pointer block
+   that `up` wrote, so my teammates' agents inherit it too
 
 From now on answer my code questions with its verbs — query, card,
 change-plan, affected, boundaries — instead of grep-and-read, and cite the
@@ -150,7 +150,8 @@ The skill is **always installed globally** (`~/.claude/skills/` or
 gets wired up. The one optional piece is the always-on rule added to your
 **global** `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md` — that is what makes an
 agent reach for the store unprompted. `ctx-optimize uninstall` removes all
-three. Only `init` touches the repo, and it writes files meant to be committed.
+three. `init` (or `up`, the first time in a repo) adds `.ctxoptimize/` and a pointer block in `CLAUDE.md` / `AGENTS.md` (the ones you already have; both if you have neither), all meant to be committed. Later `up` runs refresh only our own marked block in `.ctxoptimize/instructions.md` and add back any missing sample file.
+Running `init` again refreshes the pointer blocks.
 
 By hand:
 

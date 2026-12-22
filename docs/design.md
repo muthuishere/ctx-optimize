@@ -22,8 +22,8 @@ door takes any producer.
 ## `.ctxoptimize/` — config that travels with the repo
 
 The store itself lives outside your repo, at `~/ctxoptimize/<repo-name>/`, as
-plain sorted ndjson/json/md. The only thing committed into the repo is this
-directory:
+plain sorted ndjson/json/md. What is committed into the repo is this
+directory, plus a pointer block in `CLAUDE.md` / `AGENTS.md`. The directory:
 
 ```
 .ctxoptimize/
