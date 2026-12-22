@@ -9,8 +9,10 @@ func TestAgyCommandLinesAllowList(t *testing.T) {
 		ps   string
 		want string
 	}{
-		{"", ""},
-		{"/usr/sbin/cupsd -l\nvim notes", ""},
+		{"", "session-uncertain"},
+		{"/usr/sbin/cupsd -l\nvim notes", "session-uncertain"},
+		{"node /opt/agy/cli.js --settings x", "session-uncertain"},
+		{"/usr/sbin/cupsd -l\nagy -p x", ""},
 		{"agy", ""},
 		{"/Users/a/.local/bin/agy -p run --output-format=stream-json -model m --new-project --add-dir /tmp/x", ""},
 		{"agy -settings {}", "session-settings"},

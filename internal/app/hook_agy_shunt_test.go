@@ -9,6 +9,28 @@ import (
 )
 
 // agyPreCapture is the captured PreToolUse payload with this call's fields set.
+// An agy file we cannot use must not fail `config shunt on` for the other hosts.
+func TestAgyShuntHookSkipsAnUnusableFile(t *testing.T) {
+	for _, body := range []string{"null", "// mine\n{}"} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		if err := os.MkdirAll(filepath.Join(home, ".gemini", "antigravity-cli"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(home, ".gemini", "config", "hooks.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if err := ensureShuntHookAgy(t.TempDir(), &out); err != nil || !strings.Contains(out.String(), "no gate") {
+			t.Fatalf("%q: err %v, output %q", body, err, out.String())
+		}
+	}
+}
+
 func agyPreCapture(t *testing.T, tool string, args map[string]any, conv, cwd, transcript string) string {
 	t.Helper()
 	name := "pretool-run-command"

@@ -101,6 +101,8 @@ printf '{"lead":[%s]}' "$(step_read "$P/big.png")" >"$WORK/s2.json"
 agyrun img "$WORK/s2.json"; is "shrunk copy delivered" "$(chk img image)" 1024x683
 settings() { printf '%s' "$1" >"$H/.gemini/antigravity-cli/settings.json"; }
 settings "{\"permissions\":{\"deny\":[\"read_file($P/other.txt)\"]}}"
+agyrun imgflag "$WORK/s2.json" --disable-slash-commands; is "an agy flag outside the allow-list turns the lane off" "$(chk imgflag image)" 2000x1333
+grep -q '"reason":"session-settings"' "$ST/compress.ndjson" && ok "the row says session-settings" || no "no session-settings row"
 agyrun imgother "$WORK/s2.json"; is "a deny rule on ANOTHER file turns the lane off" "$(chk imgother image)" 2000x1333
 settings "{\"permissions\":{\"deny\":[\"read_file($P/big.png)\"]}}"
 agyrun imgdeny "$WORK/s2.json"

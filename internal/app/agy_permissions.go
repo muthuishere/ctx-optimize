@@ -102,6 +102,7 @@ var agyHarmlessFlags = map[string]bool{
 // may contain a space cannot be told from a program followed by arguments, so it
 // counts as uncertain. A dash word inside a prompt counts as a flag.
 func agyCommandLines(ps string) string {
+	seen := false
 	for _, line := range strings.Split(ps, "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {
@@ -113,6 +114,7 @@ func agyCommandLines(ps string) string {
 			}
 			continue
 		}
+		seen = true
 		for _, a := range f[1:] {
 			if !strings.HasPrefix(a, "-") {
 				continue // a value or a positional
@@ -122,6 +124,11 @@ func agyCommandLines(ps string) string {
 				return "session-settings"
 			}
 		}
+	}
+	// agy started this hook, so a list without it cannot see it (another name, a
+	// wrapper): its flags are unknown
+	if !seen {
+		return "session-uncertain"
 	}
 	return ""
 }

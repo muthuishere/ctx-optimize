@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -131,11 +130,8 @@ func ensureShuntHookAgy(storeRoot string, stdout io.Writer) error {
 	path, _ := skills.AgyHooksPath()
 	before := audit.FileHash(path)
 	p, changed, err := skills.InstallAgyShunt()
-	if errors.Is(err, skills.ErrAgyForeignKey) {
+	if err != nil { // the user's file to fix: say so, and let the other hosts' gate stand
 		_, err = fmt.Fprintf(stdout, "agy      no gate: %v\n", err)
-		return err
-	}
-	if err != nil {
 		return err
 	}
 	if changed {

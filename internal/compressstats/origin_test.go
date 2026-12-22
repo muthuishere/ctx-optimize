@@ -2,6 +2,30 @@ package compressstats
 
 import "testing"
 
+// `run` rows have their own section; image rows count when marked (a script's
+// image read reaches the model), and unmarked ones are totalled apart.
+func TestRunRowsAndImageOrigins(t *testing.T) {
+	root := t.TempDir()
+	Record(root, 7, Event{Kind: "decision", Host: "run", Session: "s", Outcome: "compressed", BytesIn: 900, BytesShown: 900, BytesOut: 90})
+	for _, o := range []string{"direct", "script", ""} {
+		Record(root, 7, Event{Kind: "image", Host: "claude", Origin: o, Reason: "shrunk", TokensBefore: 100, TokensAfter: 40})
+	}
+	s, err := Summarize(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Unmarked != nil || s.BytesSaved != 0 || s.Run == nil || s.Run.Commands != 1 {
+		t.Fatalf("a run row is never saved and never unmarked: %+v", s)
+	}
+	Record(root, 7, Event{Kind: "decision", Host: "claude", Session: "s", Origin: "direct", Outcome: "passthrough"})
+	if s, _ = Summarize(root, ""); len(s.Sessions) != 1 || s.Sessions[0].Host != "claude" {
+		t.Fatalf("a session that also used run is named after its agent: %+v", s.Sessions)
+	}
+	if im := s.Images; im.TokensBefore != 200 || im.TokensSaved != 120 || im.Unmarked == nil || im.Unmarked.Count != 1 || im.Unmarked.TokensBefore != 100 {
+		t.Fatalf("images: %+v %+v", im, im.Unmarked)
+	}
+}
+
 // Only what a model read directly is "saved", less what it read back (ADR 2026-12-22).
 func TestSavedCountsDirectRowsMinusReadBack(t *testing.T) {
 	root := t.TempDir()

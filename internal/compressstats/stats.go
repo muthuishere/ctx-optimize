@@ -440,6 +440,10 @@ func Summarize(root, session string) (*Summary, error) {
 			r = &SessionRow{Session: id, Host: host}
 			sess[id] = r
 		}
+		// a session is named after its agent host, not after a `run` it made
+		if host != "" && host != "run" && (r.Host == "" || r.Host == "run") {
+			r.Host = host
+		}
 		return r
 	}
 	for _, e := range evs {
@@ -474,6 +478,7 @@ func Summarize(root, session string) (*Summary, error) {
 			r := row(e.Session, e.Host)
 			r.Decisions++
 			switch {
+			case e.Host == "run": // its own section: what the host would have shown is unknown
 			case isArtifactRead(e) && e.Origin == "direct":
 				// a Read or cat of a saved original: read back, not a new result
 				if direct[e.Artifact] != nil {
