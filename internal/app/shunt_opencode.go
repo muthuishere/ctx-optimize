@@ -14,7 +14,8 @@ import (
 // The shunt gate on OpenCode (ADR 2026-12-22-host-parity). The decision is the shared hookShunt;
 // only the payload shape, the worker lookup, the deny wording and the install differ. OpenCode's
 // plugin hook is the transport: it asks before a `read` or `shell` call and fails the call with the
-// deny reason. A subagent runs in a child session, which the plugin reports as agent_id.
+// deny reason. A subagent runs in a child session: the plugin never asks the binary about one, so OpenCode
+// writes no "subagent" audit row (Claude and Devin do).
 
 // openCodeShuntInput maps OpenCode's tool and input names onto the ones the gate reads. An unknown
 // tool returns ok=false (the call runs).
@@ -76,7 +77,7 @@ func ensureShuntHookOpenCode(f *flags, storeRoot string, stdout io.Writer) error
 		return err
 	}
 	if !allowed["opencode"] {
-		fmt.Fprintf(stdout, "opencode shunt plugin skipped (config hooks = %s) — install it yourself: ctx-optimize install --opencode\n", strings.ToUpper(orAll(choice)))
+		fmt.Fprintf(stdout, "opencode shunt plugin skipped (config hooks = %s) — install it yourself: ctx-optimize install --opencode --compress\n", strings.ToUpper(orAll(choice)))
 		return nil
 	}
 	path, changed, warn, err := skills.InstallOpenCodePluginChecked()

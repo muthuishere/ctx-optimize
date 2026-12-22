@@ -24,10 +24,3 @@ for r in roles:
     else:
         print("FAIL %s ran on %s, not %s" % (r, m, worker))
     print(("PASS %s read the file" if marker in text else "FAIL %s never saw the file content") % r)
-    if r == "ctx-scout":
-        for line in text.split("\n"):
-            for c in (json.loads(line).get("content") or []):
-                if isinstance(c, dict) and c.get("type") == "tool" and c.get("name") == "shell":
-                    st = c.get("state") or {}
-                    ran = st.get("status") == "completed" and "ctx-optimize search" in json.dumps(st.get("input"))
-                    print("%s ctx-scout shell command %s" % ("PASS" if ran else "FAIL", "ran" if ran else "did not run: %s %s %s" % (json.dumps(st.get("input"))[:200], st.get("status"), json.dumps(st.get("error"))[:200])))

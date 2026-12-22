@@ -195,10 +195,13 @@ func (o *OpenCodeAdapter) autoSubagentModel() (model, note string) {
 	}
 	const none = "no cheaper model found: the workers inherit your main model (pass --subagent-model <provider/model>)"
 	main, _ := m["model"].(string)
-	provider, _, ok := strings.Cut(main, "/")
-	if !ok {
+	// Everything before the last "/": "deepseek", or "openrouter/z-ai" for a routed id, so the pick never
+	// jumps to another vendor's model.
+	cut := strings.LastIndex(main, "/")
+	if cut <= 0 {
 		return "", none
 	}
+	provider := main[:cut]
 	models, err := o.DiscoverModels()
 	if err != nil {
 		return "", none
@@ -206,8 +209,12 @@ func (o *OpenCodeAdapter) autoSubagentModel() (model, note string) {
 	for _, tok := range cheapModelTokens {
 		best := ""
 		for _, mo := range models { // sorted by id: the last match is the newest version
-			p, name, _ := strings.Cut(mo.ID, "/")
-			if p != provider {
+			i := strings.LastIndex(mo.ID, "/")
+			if i <= 0 || mo.ID[:i] != provider {
+				continue
+			}
+			name := mo.ID[i+1:]
+			if strings.Contains(name, ":") { // routing variants (":free", ":tee"): not a plain model
 				continue
 			}
 			words := "-" + name + "-"
@@ -246,9 +253,6 @@ func needsShell(rc RoleConfig) bool {
 	return false
 }
 
-// openCodeReadVerbs are the ctx-optimize verbs that only read the store.
-var openCodeReadVerbs = []string{"query", "card", "change-plan", "affected", "path", "hubs", "nodes", "edges", "deps", "search", "boundaries", "read-lines"}
-
 // renderOpenCodeAgent writes one agent file. Read-only roles deny the edit tools (edit, write
 // and patch share OpenCode's "edit" permission) and gate the shell, which can write whatever
 // the edit tools cannot: "deny" for a role that never needs it, "ask" for one that does (the
@@ -274,13 +278,9 @@ func renderOpenCodeAgent(rc RoleConfig, model string) []byte {
 			shell = "ask"
 		}
 		sb.WriteString("  - action: shell\n    resource: \"*\"\n    effect: " + shell + "\n")
-		if shell == "ask" {
-			// An "ask" is rejected outright in a non-interactive run, which left the scout unable to run the one
-			// tool its description starts with. Only the store's read verbs are allowed outright.
-			for _, v := range openCodeReadVerbs {
-				sb.WriteString("  - action: shell\n    resource: \"ctx-optimize " + v + " *\"\n    effect: allow\n")
-			}
-		}
+		// No "allow" pattern for the store's read verbs: OpenCode 2.3.0 matches the command without its
+		// redirect, so "ctx-optimize search x . > f" ran and wrote f (e2e/opencode/scout_shell.sh). The cost:
+		// in a non-interactive run the scout's shell calls are rejected.
 	}
 	sb.WriteString("---\n")
 	sb.WriteString(ManagedMarker + "\n\n")

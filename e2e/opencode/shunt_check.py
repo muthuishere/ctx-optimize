@@ -41,6 +41,8 @@ if cell == "gate":
 elif cell == "shell":
     check(any(c["name"] == "shell" for c in denied), "the lead's cat of the big file was refused", brief)
     check("denied" in opencode_rows, "a shunt audit row with host=opencode", opencode_rows)
+elif cell == "workdir":
+    check(any(c["input"].get("workdir") for c in denied), "a cat resolved from the call's workdir was refused", brief)
 else:
     check(not denied, "nothing was refused", brief)
     check(any(whole(c) and c["status"] == "completed" for c in lead), "the whole read ran", brief)

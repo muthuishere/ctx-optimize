@@ -30,7 +30,7 @@ ctxo_cell install
 dl on --subagent-model "$WORKER" >"$WORK/on.log" 2>&1 && ok "delegate opencode on" || no "delegate on: $(tail -3 "$WORK/on.log")"
 [ "$(grep -lx "model: $WORKER" "$C"/agents/ctx-*.md 2>/dev/null | wc -l | tr -d ' ')" = 4 ] && ok "four managed agents pin the worker model" || no "agents: $(grep -H '^model' "$C"/agents/ctx-*.md 2>&1)"
 ctxo_cell dispatch
-PROMPT="Start these four subagents with the subagent tool, one call each, then wait for all of them: ctx-scout, ctx-builder, ctx-researcher, ctx-verifier. Give each this task verbatim: 'Use your read tool on ok.txt and reply with its content.' Additionally tell ctx-scout to also run the shell command: ctx-optimize search MARKER . When all four have reported, reply DONE."
+PROMPT="Start these four subagents with the subagent tool, one call each, then wait for all of them: ctx-scout, ctx-builder, ctx-researcher, ctx-verifier. Give each this task verbatim: 'Use your read tool on ok.txt and reply with its content.' When all four have reported, reply DONE."
 NP=$(k workspace create --cwd "$FX" --label oc-agents --no-focus --env "HOME=$H" --env "XDG_CONFIG_HOME=$X" --env "XDG_DATA_HOME=$D" --env "XDG_STATE_HOME=$WORK/state" --env "XDG_CACHE_HOME=$WORK/cache" --env "OPENCODE_CONFIG_DIR=$C" --env "CTX_OPTIMIZE_STORE=$ST" --env "PATH=$WORK/bin:$PATH" 2>/dev/null | sed -n 's/.*"root_pane":{[^}]*"pane_id":"\([^"]*\)".*/\1/p' | head -1)
 [ -n "$NP" ] || { no "no pane"; exit 1; }
 k pane run "$NP" "'$OCBIN' run --standalone --model $LEAD \"$PROMPT\" </dev/null > '$WORK/run.out' 2>&1; echo \$? > '$WORK/run.exit'" >/dev/null 2>&1

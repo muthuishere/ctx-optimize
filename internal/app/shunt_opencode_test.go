@@ -112,9 +112,11 @@ await plugin.setup({
   session: { get: async ({ sessionID }) => { if (!sessions[sessionID]) throw new Error("no such session"); return sessions[sessionID]; } },
 });
 const out = {};
-for (const id of ["child", "unknown", "lead"]) {
+await hooks["execute.before"]({ tool: "execute", sessionID: "lead", messageID: "p", input: {} });
+for (const id of ["child", "unknown", "program", "lead"]) {
   try {
-    await hooks["execute.before"]({ tool: "read", sessionID: id, messageID: "m", input: { path: "big.txt" } });
+    const [sid, mid] = id === "program" ? ["lead", "p"] : [id, "m" + id];
+    await hooks["execute.before"]({ tool: "read", sessionID: sid, messageID: mid, input: { path: "big.txt" } });
     out[id] = "";
   } catch (e) { out[id] = String(e.message); }
 }
@@ -132,8 +134,8 @@ console.log(JSON.stringify(out));
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
-	if got["child"] != "" || got["unknown"] != "" {
-		t.Fatalf("a subagent, or a session we cannot identify, is never gated: %+v", got)
+	if got["child"] != "" || got["unknown"] != "" || got["program"] != "" {
+		t.Fatalf("a subagent, a program's call, or a session we cannot identify, is never gated: %+v", got)
 	}
 	if !strings.Contains(got["lead"], "ctx-optimize shunt") {
 		t.Fatalf("the lead's whole read must be refused: %+v", got)

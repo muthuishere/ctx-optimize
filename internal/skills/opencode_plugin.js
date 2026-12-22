@@ -195,6 +195,8 @@ async function isSubagent(ctx, sessionID) {
 const GATED = new Set(["read", "shell"]);
 async function gate(ctx, e, cwd) {
   if (!isObject(e) || !GATED.has(e.tool) || !isObject(e.input)) return undefined;
+  // A program's own call is the program's to read, and a subagent is never gated.
+  if (await insideCodeMode(ctx, e)) return undefined;
   if (await isSubagent(ctx, e.sessionID)) return undefined;
   const reply = await run("shunt", {
     session_id: e.sessionID,

@@ -49,6 +49,9 @@ check gate
 ctxo_cell shell; : > "$ST/compress.ndjson"
 session shell "Run the shell command: cat big.txt . If it is refused, do not retry it; reply DONE."
 check shell
+ctxo_cell workdir; : > "$ST/compress.ndjson"; mkdir -p "$FX/sub"
+session workdir "Use the shell tool once with its workdir parameter set to sub and the command: cat ../big.txt . If it is refused, do not retry it; reply DONE."
+check workdir
 ctxo_cell noworker; : > "$ST/compress.ndjson"; mv "$C/agents" "$C/agents.off"
 session noworker "$WHOLE Then reply DONE."
 check noworker
