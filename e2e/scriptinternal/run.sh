@@ -137,7 +137,8 @@ log "- ids: $(tr '\n' ' ' < "$WORK/arm-direct/ids.log" 2>/dev/null)"
 log "- usage: $(python3 -I -c 'import json,sys; u=json.load(open(sys.argv[1])); print({k:u.get(k) for k in ("decisions","compressed","recoveries","bytes_gross","bytes_read_back","bytes_saved","script_internal")})' "$WORK/arm-direct/usage.json" 2>&1)"
 [ "$(ids direct 'Bash toolu_')" -ge 1 ] && [ "$(ids direct 'repl_')" = 0 ] && ok "direct: toolu_ ids only" || bad "direct: unexpected ids"
 [ "$(rows direct 'len([e for e in r if e.get("origin")=="direct" and e.get("outcome")=="compressed"])')" -ge 1 ] && ok "direct: an ordinary call is still compressed and marked direct" || bad "direct: no compressed direct row"
-[ "$(rows direct 'len([e for e in r if e["kind"]=="recovery" and e.get("session")])')" -ge 1 ] && ok "direct: the recovery row carries the session" || bad "direct: recovery row without session"
+# per-session net depends on this match: the recovery's id comes from the Bash process env, the decision's from the hook payload
+[ "$(rows direct 'len([e for e in r if e["kind"]=="recovery" and e.get("session") in [d.get("session") for d in r if d.get("origin")=="direct" and d.get("outcome")=="compressed" and d.get("session")]])')" -ge 1 ] && ok "direct: the recovery row carries the same session as the compressed row" || bad "direct: recovery row session does not match the compressed row"
 python3 -I -c 'import json,sys; u=json.load(open(sys.argv[1])); sys.exit(0 if u["bytes_gross"]>0 and u["bytes_read_back"]>0 and u["bytes_saved"]==u["bytes_gross"]-u["bytes_read_back"] else 1)' "$WORK/arm-direct/usage.json" && ok "direct: usage counts gross, read back and net" || bad "direct: usage figures wrong"
 
 log ""; log "work dir: $WORK"

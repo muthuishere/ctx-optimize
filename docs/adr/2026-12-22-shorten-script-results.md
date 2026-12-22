@@ -8,7 +8,13 @@
 
 In Claude code mode the only text that reaches the model is what `REPL` and `Poll` return. The real-use report puts them at 98%
 of the bytes that entered context. We no longer compress inside scripts, so this is where any text saving would have to come from.
-Claude Code **does honour** `updatedToolOutput` for both (verified 2.1.355, sentinel test).
+In one run on 2.1.355 a sentinel put in place of a `REPL` result and of a `Poll` result reached the model (`updatedToolOutput`
+honoured). What that run showed, **observed once and not yet pinned by fixtures**:
+
+- `PostToolUse` on `REPL` fires when the script **settles**, also when the call had only answered `(dispatched #N)`. Its input has
+  `tool_input.code` and the response's `result`, `stdout`, `stderr`.
+- A replacement there is what the model then gets, as the `<log>` and `<result>` of the script's event, whichever `Poll` delivers it.
+- A `Poll` the harness adds itself (id `poll_...`) fired **no** hook.
 
 A second measurement, local transcripts of the last 8 days (674 files, subagents included, so wider than the report's scope;
 sizes and categories only):
@@ -23,30 +29,26 @@ from a person or agent.
 
 ## Proposal
 
-A `PostToolUse` hook on `REPL` and `Poll`, **off by default**, that cuts only the middle of long plain output.
+A `PostToolUse` hook on `REPL` only, **off by default**, that cuts the middle of long plain output. `Poll` is left alone: cutting
+at `REPL` needs no parsing of the event envelope (its nonces, tags, messages from people and agents are never touched), needs no
+map from an event back to its script, and covers events that a harness-added `Poll` delivers.
 
-**What may change:** the text inside a `<log>` or `<result>` of a settled `repl-eval` event (`Poll`), or the `result`/`stdout`
-strings (`REPL`), when the part is over the threshold. Kept lines are byte for byte, head and tail, with line numbers and a
-`read-lines` pointer to the saved full text, as today.
-
-**The envelope is never edited:** the first `<system>` line that names the nonces, every `<event>` open and close tag with its
-attributes, `<tools-used-before-summary>`, the order of events, and the response's other fields (`eventCount`,
-`remainingWakeCount`, `provenance`, `toolsUsed`). Event authenticity rests on those nonces. If the content does not parse
-exactly as expected, pass it through.
+**What may change:** the `result` and `stdout` strings, each when over the threshold. Kept lines are byte for byte, head and tail,
+with line numbers and a `read-lines` pointer to the saved full text, as today. Other response fields are returned as received.
 
 **Never touched** (the whole result):
 
-1. any event that is not a settled `repl-eval`: user messages, peer or `klark msg` messages, task notifications, scheduled
-   prompts, `repl-status`, and anything unrecognised;
-2. `<error>` elements, `[stderr]` lines, `is_error` results, and output with failure markers (`FAIL`, `panic:`, a traceback);
-3. results with images;
-4. a recovery: output of a script that ran `read-lines` or read a saved artifact, or the model can never see the full text;
-5. a script that asks for it (an opt-out comment in its code);
-6. anything under the threshold, and anything whose full copy could not be saved.
+1. a script that reported an error, anything in `stderr`, or failure markers (`FAIL`, `panic:`, a traceback);
+2. results with images;
+3. a recovery: `tool_input.code` runs `read-lines` or reads a saved artifact, or the model can never see the full text;
+4. a script that asks for it (an opt-out comment in its code);
+5. anything under the threshold, and anything whose full copy could not be saved.
 
 ## What it could save
 
-Upper bounds for the 8 days, plain output only, before any recovery (tokens = bytes / 4, an estimate):
+Upper bounds for the 8 days, plain output only, before any recovery (tokens = bytes / 4, an estimate). These count delivered
+`REPL` and `Poll` results, a stand-in for what the `REPL` hook would see. The sizes were recorded **while scripts still received
+previews**, so returns after that fix are likely larger and these figures are not a forecast:
 
 | threshold / kept | results cut | MB removed | ~tokens |
 |---|---|---|---|
@@ -69,10 +71,8 @@ third, and 13% with the cautious setting. **The real figure will be lower, and c
 
 ## Open questions
 
-- `Poll` delivers output of an earlier script. Rules 4 and 5 need the event's `eval="N"` tied to that script's code; the hook
-  would have to keep that map, and the response of a `REPL` call that only dispatched was not captured.
-- The `REPL` and `Poll` response shapes and the event format are undocumented; they need fixtures and a real-host check that
-  fails when they change.
+- A second run and fixtures for the three observations above, with a real-host check that fails when they change.
+- What a script that **failed** reports to the hook (`PostToolUseFailure` cannot replace output).
 - Claude Code already caps each returned part at about 30,000 characters, which bounds both the gain and the harm.
 
 ## Alternative

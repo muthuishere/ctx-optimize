@@ -154,12 +154,8 @@ func (r *hookRec) setOut(d compress.Outcome, out string) {
 // tool passes through untouched so no saving is ever claimed that did not
 // happen. Devin's payload (tool "exec") goes to hookPostToolDevin.
 func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
-	raw, err := io.ReadAll(stdin)
-	if err != nil {
-		return
-	}
 	if hostFlag(args) == copilotHostName { // camelCase payload, modifiedResult reply (ADR 2026-12-06-copilot-host)
-		hookPostToolCopilot(args, stdout, bytes.NewReader(raw))
+		hookPostToolCopilot(args, stdout, stdin)
 		return
 	}
 	var p struct {
@@ -171,7 +167,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		Cwd            string          `json:"cwd"`
 		Capabilities   []string        `json:"capabilities"` // Karya lists what its PostToolUse reply can do
 	}
-	if json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
+	raw, err := io.ReadAll(stdin)
+	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
 		return
 	}
 	hookOrigin = toolCallOrigin(hookHost(parseFlags(args), p.TranscriptPath), raw)
