@@ -16,9 +16,10 @@ import (
 // AGY reads ~/.gemini/config/hooks.json, whose top-level keys are OWNER names
 // (klark and herdr already live there). We own exactly one key, "ctx-optimize",
 // and touch nothing else. PostToolUse is a GROUPED event (matcher + hooks); a flat
-// entry under it never fires (measured on 1.5.25). We register no PreToolUse: AGY
-// treats a PreToolUse reply that carries no decision as a block, and no image lane
-// is proven, so there is nothing for that hook to do.
+// entry under it never fires (measured on 1.5.25, not re-run since). PostToolUse is
+// always registered; PreToolUse only when the image switch is on (read_file) or the
+// large-read gate was switched on (read_file and run_command). 1.6.2 treats a
+// PreToolUse reply with no decision as neutral; 1.5.25 treated it as a block.
 const (
 	AgyHostFlag        = " --host agy"
 	AgyPostToolCommand = PostToolCommand + AgyHostFlag

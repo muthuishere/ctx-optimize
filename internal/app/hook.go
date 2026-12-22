@@ -606,8 +606,8 @@ func installLifecycle(plat string, compressOn, sessionOn bool) []string {
 		}
 	case "agy":
 		// ADR 2026-12-07-agy-host (EXPERIMENTAL). One owner entry in hooks.json:
-		// PostToolUse compress (overwriteResult). No image lane, no session hook:
-		// AGY reads AGENTS.md natively.
+		// PostToolUse compress (overwriteResult); the same entry gains PreToolUse when
+		// the image switch is on. No session hook: AGY reads AGENTS.md natively.
 		if compressOn {
 			p, changed, err := skills.InstallAgyCompress()
 			out = append(out, lifecycleNote("compress (PostToolUse, data tools)", p, changed, err))

@@ -14,7 +14,7 @@ import (
 )
 
 // AGY (Google Antigravity CLI) host adapter, EXPERIMENTAL (ADR 2026-12-07-agy-host).
-// Verified on agy 1.5.25 (internal/app/testdata/agy/1.5.25): a PostToolUse command
+// Verified on agy 1.6.2 (internal/app/testdata/agy/1.6.2): a PostToolUse command
 // hook gets camelCase JSON on stdin ({toolCall{id,name,args}, result, error,
 // artifactDirectoryPath, cwd, conversationId, rootConversationId, ...}) and answers
 // {"overwriteResult": "<text>"} to replace what the model sees. AGY truncates a long
