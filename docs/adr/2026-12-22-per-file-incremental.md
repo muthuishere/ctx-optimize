@@ -1,6 +1,6 @@
 # ADR 2026-12-22: Per-file incremental re-gather
 
-- **Status:** per-file cache deferred; only the small store-commit change is committed (see Decision below)
+- **Status:** per-file cache deferred; store-commit change not adopted. Only `code.ExtractorVersion` shipped (see Upgrades)
 - **Date:** 2026-12-22
 - **Evidence:** internal one-file-edit timings of 2026-12-22 (below)
 
@@ -57,7 +57,7 @@ So 2.5s needs the cache **and** an incremental commit, import resolve, docs lane
 
 ## Decision (2026-12-22): small changes only
 
-- **(a) Committed; keep or drop is the coordinator's call on the gates below:** parallel NDJSON encode plus a single per-producer ownership index in `store.ReplaceAll`. Graph and index files are byte-identical to the old code's.
+- **(a) Not adopted: 9.87 vs 9.82 s** (kubernetes one-file edit, main against a branch that carried it with the other 2026-12-22 changes, 5 alternating pairs, median pair difference -0.05 s; the bar was 1 s). The code is not in the tree: parallel NDJSON encode plus a single per-producer ownership index in `store.ReplaceAll`. Graph and index files are byte-identical to the old code's.
 - **(b) Per-file extraction cache: deferred, owner prefers small changes.**
 - **(c) Incremental commit, import resolve, docs lane and index: deferred, owner prefers small changes.**
 

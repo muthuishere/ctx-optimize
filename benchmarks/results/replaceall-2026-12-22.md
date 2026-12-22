@@ -2,7 +2,8 @@
 
 Internal measurement, not for publication. go-kubernetes `39683505b6`, `add .`,
 one function appended to `pkg/kubelet/kubelet.go` per pair, old and new binary
-alternating, M5 Pro 18 cores, load 20 to 47. Old = `d7bd6d2`, new = `f525f6c`.
+alternating, M5 Pro 18 cores, load 20 to 47. Old = without the change, new = with it.
+**The change was not adopted** (see the ADR); these numbers are kept as the record.
 
 Each cell: wall s / CPU s / peak RSS GB.
 

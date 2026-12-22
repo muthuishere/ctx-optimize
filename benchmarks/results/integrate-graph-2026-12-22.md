@@ -31,4 +31,5 @@ No node id from main is missing or changed kind.
 | peak RSS MB | 4848 | 2691 | -2154 |
 
 The branch as a whole (worker cap, store commit change and graph changes together) is level with main on a one-file edit.
-The store commit change alone was not isolated.
+The store commit change was in that build and is not adopted: its bar was a 1 s saving.
+`integrate/graph-final` is this branch without it, plus the unattributed-callers change; the numbers above were not re-taken for it.

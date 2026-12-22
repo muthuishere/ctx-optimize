@@ -23,6 +23,8 @@ embeddings, no MCP, no network except your configured remote.**
   look-alike. `--fuzzy` takes the first suggestion.
 - **TypeScript/JavaScript functions bound to `const` are in the graph.** Calls to and from them are not tracked yet, so
   their callers may be incomplete; `card`, `affected` and `change-plan` say so.
+- **`change-plan` and `affected` say when call sites could not be attributed:** the test list is marked incomplete and
+  possible test files are named, instead of "none reachable".
 - **Skill:** the query table row now asks for likely code names, matching the rule above it.
 - **`add` uses far less memory** on macOS and Linux: parser memory now lives outside the Go heap and is committed only as used, and the parse pool is capped at 10 workers. This change does not alter the graph. Windows gets the worker cap only.
 - **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read
