@@ -3,9 +3,11 @@ package skills
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/store"
 )
@@ -49,7 +51,8 @@ func AgyFound() bool {
 	if err != nil {
 		return false
 	}
-	st, err := os.Stat(filepath.Join(home, ".gemini"))
+	// a bare ~/.gemini belongs to the Gemini CLI: agy keeps its own folder in it
+	st, err := os.Stat(filepath.Join(home, ".gemini", "antigravity-cli"))
 	return err == nil && st.IsDir()
 }
 
@@ -76,7 +79,7 @@ func SyncAgyImageHook() (string, bool, error) {
 	if err != nil {
 		return p, false, err
 	}
-	if _, ok := m[AgyOwnerKey]; !ok {
+	if have, ok := m[AgyOwnerKey]; !ok || !agyEntryIsOurs(have) {
 		return p, false, nil
 	}
 	return InstallAgyCompress()
@@ -166,7 +169,45 @@ func agyReadHooks(p string) (map[string]json.RawMessage, bool, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, true, fmt.Errorf("%s is not a JSON object (%v); leaving it alone", p, err)
 	}
+	if m == nil { // "null" parses, into nothing
+		return nil, true, fmt.Errorf("%s is not a JSON object; leaving it alone", p)
+	}
 	return m, true, nil
+}
+
+// ErrAgyForeignKey: hooks.json has a "ctx-optimize" entry we did not write.
+var ErrAgyForeignKey = errors.New(`hooks.json already has a "ctx-optimize" entry that is not ours; leaving it alone`)
+
+// agyEntryIsOurs: the owner entry runs at least one command and every command in
+// it is a ctx-optimize hook.
+func agyEntryIsOurs(raw json.RawMessage) bool {
+	var events map[string]any
+	if json.Unmarshal(raw, &events) != nil {
+		return false
+	}
+	n := 0
+	for _, v := range events {
+		groups, ok := v.([]any)
+		if !ok {
+			continue // a setting such as "enabled"
+		}
+		for _, g := range groups {
+			gm, _ := g.(map[string]any)
+			hs, _ := gm["hooks"].([]any)
+			if c, ok := gm["command"].(string); ok {
+				hs = append(hs, map[string]any{"command": c})
+			}
+			for _, h := range hs {
+				hm, _ := h.(map[string]any)
+				c, _ := hm["command"].(string)
+				if !strings.HasPrefix(c, "ctx-optimize hook ") {
+					return false
+				}
+				n++
+			}
+		}
+	}
+	return n > 0
 }
 
 // InstallAgyCompress adds the "ctx-optimize" owner entry to hooks.json, keeping
@@ -192,6 +233,9 @@ func installAgy(shunt bool) (string, bool, error) {
 		return p, false, err
 	}
 	have, ok := m[AgyOwnerKey]
+	if ok && !agyEntryIsOurs(have) {
+		return p, false, ErrAgyForeignKey
+	}
 	if ok && jsonEqual(have, want) {
 		return p, false, nil
 	}
@@ -222,7 +266,7 @@ func RemoveAgyHooks() (string, bool, error) {
 	if err != nil || !exists {
 		return p, false, err
 	}
-	if _, ok := m[AgyOwnerKey]; !ok {
+	if have, ok := m[AgyOwnerKey]; !ok || !agyEntryIsOurs(have) {
 		return p, false, nil
 	}
 	delete(m, AgyOwnerKey)

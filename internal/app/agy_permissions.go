@@ -79,23 +79,69 @@ func agyReadRestricted(workspaces []string) string {
 			return "read-rule"
 		}
 	}
-	// `--settings` adds rules for one session only and reaches no file we can see.
+	// A running agy's own command line can add rules no file holds (`--settings`).
 	out, err := agyProcessArgs()
 	if err != nil {
 		return "process-list-unavailable"
 	}
-	for _, line := range strings.Split(string(out), "\n") {
+	return agyCommandLines(string(out))
+}
+
+// agyHarmlessFlags are the only agy flags known not to change which files may be
+// read. An allow-list: a flag not named here, known or new, turns the lane off.
+var agyHarmlessFlags = map[string]bool{
+	"p": true, "print": true, "prompt": true, "i": true, "prompt-interactive": true, "print-timeout": true,
+	"output-format": true, "input-format": true, "log-file": true, "model": true, "effort": true,
+	"c": true, "continue": true, "r": true, "resume": true, "conversation": true,
+	"new-project": true, "project": true, "add-dir": true,
+}
+
+// agyCommandLines reads `ps -o args=` output, where the arguments are joined by
+// spaces and quoting is lost. It returns "" only when every agy command line can
+// be read with certainty and holds nothing but harmless flags. An agy path that
+// may contain a space cannot be told from a program followed by arguments, so it
+// counts as uncertain. A dash word inside a prompt counts as a flag.
+func agyCommandLines(ps string) string {
+	for _, line := range strings.Split(ps, "\n") {
 		f := strings.Fields(line)
-		if len(f) == 0 || filepath.Base(f[0]) != "agy" {
+		if len(f) == 0 {
+			continue
+		}
+		if filepath.Base(f[0]) != "agy" {
+			if agyPathWithSpace(f) {
+				return "session-uncertain"
+			}
 			continue
 		}
 		for _, a := range f[1:] {
-			if strings.HasPrefix(a, "--settings") || strings.HasPrefix(a, "--gemini_dir") {
+			if !strings.HasPrefix(a, "-") {
+				continue // a value or a positional
+			}
+			name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+			if !agyHarmlessFlags[name] {
 				return "session-settings"
 			}
 		}
 	}
 	return ""
+}
+
+// agyPathWithSpace: the line may start with a path to agy that holds spaces
+// ("/Users/a b/bin/agy"): an absolute first word, then, before any flag, a word
+// ending in "/agy".
+func agyPathWithSpace(f []string) bool {
+	if !strings.HasPrefix(f[0], "/") {
+		return false
+	}
+	for _, w := range f[1:] {
+		if strings.HasPrefix(w, "-") {
+			return false
+		}
+		if strings.HasSuffix(w, "/agy") {
+			return true
+		}
+	}
+	return false
 }
 
 // agyHasReadRule walks a parsed config for deny/ask lists.

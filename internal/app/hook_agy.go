@@ -87,7 +87,7 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	hookOrigin = toolCallOrigin(agyHostName, raw)
 	defer func() { hookOrigin = originUnknown }()
-	if hookOrigin == originScript {
+	if hookOrigin == originScript && hookSwitchOn(args, switches.InputCompression, p.Cwd) {
 		recordScriptInternalAgy(args, sess, p, command)
 		return
 	}

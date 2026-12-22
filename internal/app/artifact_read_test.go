@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -57,6 +59,21 @@ func TestArtifactReadIsSubtracted(t *testing.T) {
 				t.Fatalf("gross %d, read back %d, net %d, recoveries %d", s.BytesGross, s.BytesReadBack, s.BytesSaved, s.Recoveries)
 			}
 		})
+	}
+}
+
+// Switched off, a script's result is logged "disabled", not "script-internal".
+func TestScriptCallWithCompressionOffIsDisabled(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", root)
+	seedAllOn(root) // audit on
+	if err := os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"all":"off","compress_audit":"on"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runHookDefault(t, fixturePayload(t, "claude-script-bash-post", func(map[string]any) {}), "post-tool")
+	ev := statsEvents(t, root)
+	if len(ev) != 1 || ev[0].Reason != "disabled" {
+		t.Fatalf("want one disabled row, got %+v", ev)
 	}
 }
 

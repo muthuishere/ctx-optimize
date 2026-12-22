@@ -47,7 +47,8 @@ build of the code, not before it. Notes and limits: `e2e/results/agy-1.6.2-notes
   **agy checks permission rules against the rewritten path**: measured, a `deny` on the original did not stop the copy.
   So the lane fails closed. It stays off when any config scope holds a deny or ask rule that is not clearly about
   commands, MCP, writes or URLs; when a config cannot be read or parsed; when `toolPermission` is `strict`; when a running
-  agy has `--settings` or `--gemini_dir`; or when the path, symlinks resolved, is outside the workspace.
+  agy's command line has any flag outside a short allow-list of harmless ones, or cannot be read for certain (a path that
+  may contain a space); or when the path, symlinks resolved, is outside the workspace.
   Not visible to a hook: organisation rules pushed from the cloud and rules added by plugins.
 - Gate: the shared shunt thresholds, deny-once memory and audit reasons (`config shunt on`).
 - Delegation: `delegate agy on|off|status`. scout `flash_lite` (high-volume search the lead checks), builder `flash`

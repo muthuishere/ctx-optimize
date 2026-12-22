@@ -401,7 +401,8 @@ func RemoveHooks() ([]string, error) {
 		removed = append(removed, p)
 	}
 	if p, ok, err := RemoveAgyHooks(); err != nil {
-		return removed, err
+		// an agy file we cannot read is the user's to fix: leave it, remove the rest
+		fmt.Fprintf(os.Stderr, "warning: agy hooks not removed: %v\n", err)
 	} else if ok {
 		removed = append(removed, p)
 	}

@@ -215,7 +215,8 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	hookOrigin = toolCallOrigin(hookHost(parseFlags(args), p.TranscriptPath), raw)
 	defer func() { hookOrigin = originUnknown }()
-	if hookOrigin == originScript {
+	// switched off, a script's call is logged "disabled" like any other
+	if hookOrigin == originScript && hookSwitchOn(args, switches.InputCompression, p.Cwd) {
 		// A program reads this result, not the model: a preview would be taken for the data
 		// (ADR 2026-12-22-script-internal-tool-output). Left untouched, never counted as saved.
 		hookCwd = p.Cwd
