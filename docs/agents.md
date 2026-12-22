@@ -88,8 +88,10 @@ under "Small models & custom runtimes": query first via shell, answer only
 from tool output, cite `file:line`, say "not found" after two empty
 queries. Measured on a linux-kernel store (8-question bench, blind-judged):
 23/80 without the protocol → 54/80 with it — ~70% of frontier quality at
-~1/100th the cost. One-shot per question beats a continuous conversation
-(same score, 7× cheaper, no cross-question bleed).
+~1/100th the cost. One-shot per question beat a continuous
+conversation: about the same score (54 vs 56) for about a seventh of the cost ($0.015 vs $0.107), with no
+cross-question bleed. Limits: one run of one small model on 8 questions, our two harnesses against each other, not
+ctx-optimize against not using it.
 
 Full numbers: [`benchmarks/agent-model-bench/`](../benchmarks/agent-model-bench/).
 

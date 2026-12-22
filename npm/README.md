@@ -352,7 +352,7 @@ golden keys:
 | gpt-4o-mini · toolnexus, one-shot | **54** | 9.4 | 24 |
 
 The store is model-portable: the smallest Claude tier lands 90% of frontier
-quality at half the wall time, and a $0.15/M-token model reaches ~70% — for
+quality in 13.6 s per question (17.5 to 24.6 s for the larger ones), and a $0.15/M-token model reaches ~70% — for
 $0.015 total — when the mandatory protocol from the committed
 `.ctxoptimize/instructions.md` card ("Small models & custom runtimes") is
 pinned in its system prompt. Without that protocol the same small model

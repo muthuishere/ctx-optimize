@@ -841,7 +841,7 @@ Updates the binary (npm installs via npm; standalone binaries from GitHub Releas
 
 ### `change-plan` — the composed "I'm about to change X" answer
 
-One bounded call returns the signature, callers, blast radius, **which tests to run** (affected filtered to test declarations), historical co-changes, and a confidence footer separating extracted from inferred evidence. **One call in place of the query → card → affected chain** it replaces. Alias: `plan`. (We do not claim it saves you tokens — that claim was measured and killed; see [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md) and the [graded run](/ctx-optimize/benchmarks/#2-a-cheaper-model-gets-the-same-answer), where the store arm made 15.0 tool calls per run against the shell arm's 42.7.)
+One bounded call returns the signature, callers, blast radius, **which tests to run** (affected filtered to test declarations), historical co-changes, and a confidence footer separating extracted from inferred evidence. **One call in place of the query → card → affected chain** it replaces. Alias: `plan`. (We do not claim it saves you tokens — that claim was measured and killed; see [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md) and the [graded run](/ctx-optimize/benchmarks/#2-a-cheaper-model-came-close), where the store arm made 15.0 tool calls per run against the shell arm's 42.7.)
 
 ## Routes, dependencies, subsystems, co-change — and a real dashboard.
 

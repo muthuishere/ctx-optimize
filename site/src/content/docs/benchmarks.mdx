@@ -9,7 +9,7 @@ import DropInLayer from '../../components/DropInLayer.astro';
 
 The fastest graph build of any agent-context graph tool on real repos — **≈2× CodeGraph, 7–16× Graphify, 10–23× GitNexus**, six repos, four languages, no DNF.
 
-And once it is built, **a cheaper model gets the same answer**: on the Linux kernel, Haiku 4.5 scores **72/80** where Opus 4.8 scores 79 — at half the wall time and the fewest tool calls of any arm.
+And once it is built, **a cheaper model came close**: Haiku 4.5 scored **72/80**, Opus 4.8 scored 79/80, one graded run on the Linux kernel.
 
 Neither half stands alone. The graph does the structural reasoning once, up front, quickly — so the model stops paying to re-derive it on every question. That is why you can drop a tier.
 
@@ -43,7 +43,7 @@ Six for six. At kernel scale the ordering holds and the field thins out:
 
 We are the only tool that produces a complete kernel graph at all.
 
-## 2. A cheaper model gets the same answer
+## 2. A cheaper model came close
 
 Same store, same 8 block-layer questions on the Linux kernel, blind-judged against withheld golden keys (`benchmarks/agent-model-bench/`).
 
@@ -54,7 +54,7 @@ Same store, same 8 block-layer questions on the Linux kernel, blind-judged again
 | opus 4.8 | 79 | 19.0 | 22 |
 | <span class="win">haiku 4.5</span> | <span class="win">72</span> | <span class="win">13.6</span> | <span class="win">18</span> |
 
-**The smallest Claude tier lands 90% of frontier quality at half the wall time and the fewest tool calls of any arm.** With the protocol pinned in the system prompt, gpt-4o-mini reaches ~70% of frontier for **$0.015 across 8 questions** — and **23/80 without it**, which is why that protocol ships in the committed usage card at `.ctxoptimize/instructions.md`.
+**The smallest Claude tier lands 90% of frontier quality with the lowest time per question and the fewest tool calls of the four Claude models.** With the protocol pinned in the system prompt, gpt-4o-mini reaches ~70% of frontier for **$0.015 across 8 questions** — and **23/80 without it**, which is why that protocol ships in the committed usage card at `.ctxoptimize/instructions.md`.
 
 What frontier still buys: canonical-symbol precision, re-crafting a query when the first hit is noise, and honest abstention under near-matches.
 
