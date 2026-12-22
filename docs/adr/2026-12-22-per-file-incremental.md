@@ -6,7 +6,7 @@
 
 ## Context
 
-After a one-file edit, `add` on kubernetes (24k files) took **9.0s** against a **11.6s** cold build; (**verified**, median of 3 runs, loaded box). Under heavier load the re-add took 19.2s. The 2026-07-24 audit reported the same shape: our warm run does full extraction.
+After a one-file edit, `add` on kubernetes (24k files) took **9.0s** against a **11.6s** cold build (**verified**, median of 3 runs, loaded box). Under heavier load the re-add took 19.2s. The 2026-07-24 audit reported the same shape: our warm run does full extraction.
 
 ## Proposal
 
