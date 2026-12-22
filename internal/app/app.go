@@ -2773,6 +2773,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 		if viaNote(via) {
 			out["resolved_via"] = via
 		}
+		if analyze.UntrackedNote(target) != "" {
+			out["callers_incomplete"] = true
+		}
 		if note != "" {
 			out["note"] = note
 		}
@@ -2787,6 +2790,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	}
 	if viaNote(via) {
 		fmt.Fprintf(stdout, "[resolved via %s → %s]\n", via, target.ID)
+	}
+	if n := analyze.UntrackedNote(target); n != "" {
+		fmt.Fprintln(stdout, n)
 	}
 	fmt.Fprintf(stdout, "changing %s impacts %d nodes (depth %d):\n", target.Label, len(impacts), depth)
 	maybes := 0

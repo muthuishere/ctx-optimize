@@ -7,6 +7,27 @@ import (
 	"testing"
 )
 
+// A bound function is a node whose callers are not tracked, and every verb
+// that would show callers says so.
+func TestBoundFunctionSaysCallersAreIncomplete(t *testing.T) {
+	repo := t.TempDir()
+	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
+	src := "export const addOne = (x) => x + 1\nexport function two() { return addOne(1) }\n"
+	if err := os.WriteFile(filepath.Join(repo, "m.ts"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runCLI(t, 0, "add", repo, "--path", repo)
+	for _, verb := range []string{"card", "affected", "change-plan"} {
+		out, _ := runCLI(t, 0, verb, "addOne", "--path", repo)
+		if !strings.Contains(out, "callers may be incomplete") {
+			t.Errorf("%s: %s", verb, out)
+		}
+		if other, _ := runCLI(t, 0, verb, "two", "--path", repo); strings.Contains(other, "incomplete") {
+			t.Errorf("%s two: %s", verb, other)
+		}
+	}
+}
+
 // card, affected and change-plan answer a name the same way (ADR
 // 2026-12-22-bare-member-name-resolve).
 func TestResolutionIsConsistentAcrossVerbs(t *testing.T) {

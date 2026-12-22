@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/muthuishere/ctx-optimize/internal/schema"
 	"time"
 )
 
@@ -112,7 +114,22 @@ func TestGoldenFilterVerbs(t *testing.T) {
 	// and --kind decl surfaces the App decl instead — proving the narrow ranks
 	// within the kind rather than post-filtering a fixed top-N.
 	out = runCLI(t, append([]string{"query", "app", "--kind", "file", "--json"}, base...)...)
-	if !strings.Contains(out, "app.tsx") || strings.Contains(out, "::App") {
+	// Judged on the HITS: App is a const arrow, so it is a real node now and
+	// rides along as the file's neighbor.
+	var narrowed struct {
+		Hits []struct {
+			Node schema.Node `json:"node"`
+		} `json:"hits"`
+	}
+	if err := json.Unmarshal([]byte(out), &narrowed); err != nil {
+		t.Fatal(err)
+	}
+	fileHit, declHit := false, false
+	for _, h := range narrowed.Hits {
+		fileHit = fileHit || h.Node.ID == "app.tsx"
+		declHit = declHit || h.Node.Kind != "file"
+	}
+	if !fileHit || declHit {
 		t.Fatalf("query app --kind file should surface the FILE app.tsx, not the decl: %s", out)
 	}
 }

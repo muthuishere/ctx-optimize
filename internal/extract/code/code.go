@@ -964,10 +964,17 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 		return "", "", false
 	}
 
+	var ancestors []int // named records enclosing the current one (JS family)
 	for i := 0; i < len(raw); i++ {
 		n := raw[i]
 		if !n.Named {
 			continue
+		}
+		if isJSFam {
+			for len(ancestors) > 0 && n.Depth <= raw[ancestors[len(ancestors)-1]].Depth {
+				ancestors = ancestors[:len(ancestors)-1]
+			}
+			ancestors = append(ancestors, i)
 		}
 		for len(stack) > 0 && n.Depth <= stack[len(stack)-1].depth {
 			stack = stack[:len(stack)-1]
@@ -995,6 +1002,13 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 		if !isDecl && len(lang.DeclRules) > 0 {
 			if k, nm, hit := headDecl(i); hit {
 				kind, headName, isDecl = k, nm, true
+			}
+		}
+		// The statement a declaration's signature, doc and first line come from.
+		from, bound := i, false
+		if !isDecl && isJSFam {
+			if cf, hit := boundFunction(raw, i, ancestors[:len(ancestors)-1], typeOf, text); hit {
+				kind, headName, from, isDecl, bound = cf.kind, cf.name, cf.start, true, true
 			}
 		}
 		if isDecl {
@@ -1027,21 +1041,30 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 			id := rel + "::" + qual
 			parent := callerAt()
 			meta := map[string]string{"lang": lang.Name}
-			if sig := signatureOf(text(n)); sig != "" {
+			span := n
+			span.Start, span.StartRow = raw[from].Start, raw[from].StartRow
+			if sig := signatureOf(text(span)); sig != "" {
 				meta["signature"] = sig
 			}
-			if doc := docAbove(raw, i, typeOf, text); doc != "" {
+			if doc := docAbove(raw, from, typeOf, text); doc != "" {
 				meta["doc"] = doc
 			}
 			res.nodes = append(res.nodes, schema.Node{
 				ID: id, Label: qual, Kind: kind, FileType: "code", Source: rel,
-				Location: fmt.Sprintf("L%d-L%d", n.StartRow+1, n.EndRow+1),
+				Location: fmt.Sprintf("L%d-L%d", span.StartRow+1, n.EndRow+1),
 				Metadata: meta,
 			})
 			res.edges = append(res.edges, schema.Edge{
 				Source: parent, Target: id, Relation: "contains",
 				Confidence: "EXTRACTED", Weight: 1,
 			})
+			// A bound function is a NODE only (ADR 2026-12-22-const-bound-functions,
+			// fallback): never a call target or a caller, so call edges are
+			// exactly what they were. Its card says so.
+			if bound {
+				meta["calls"] = "untracked"
+				continue
+			}
 			res.decls = append(res.decls, declRef{id: id, label: name, owner: ownerOf(qual), file: rel})
 
 			var ctrlBase string

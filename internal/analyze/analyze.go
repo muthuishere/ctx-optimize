@@ -774,6 +774,8 @@ type CardData struct {
 	// once" about a name that is defined exactly once would be a false
 	// explanation, which is worse than no explanation.
 	UnresolvedReceiverCallers int `json:"unresolved_receiver_callers,omitempty"`
+	// CallersIncomplete: calls to and from this function are not tracked.
+	CallersIncomplete bool `json:"callers_incomplete,omitempty"`
 	// The shortlists themselves, named only when the caller passed
 	// IncludeAmbiguous. Separate from CalledBy/Calls on purpose — those two
 	// are facts under every option.
@@ -802,12 +804,22 @@ func Card(nodes []schema.Node, edges []schema.Edge, name string, opts ...Option)
 // without materializing 5.5M edges. It MUST pass the resolution provenance it
 // actually used — a fast path that reports "exact-id" where the full path said
 // "exact-label" is a changed answer.
+// UntrackedNote is the warning for a function whose calls the graph does not
+// record (a name bound to a function in TS/JS), or "" for any other node.
+func UntrackedNote(n *schema.Node) string {
+	if n.Metadata["calls"] != "untracked" {
+		return ""
+	}
+	return fmt.Sprintf("note: calls to and from %s are not tracked (bound function) — callers may be incomplete; grep `%s(`", n.Label, lastSegment(n.Label))
+}
+
 func CardFor(n *schema.Node, via string, edges []schema.Edge, opts ...Option) *CardData {
 	var o options
 	for _, f := range opts {
 		f(&o)
 	}
-	c := &CardData{Node: *n, ResolvedVia: via, Signature: n.Metadata["signature"], Doc: n.Metadata["doc"]}
+	c := &CardData{Node: *n, ResolvedVia: via, Signature: n.Metadata["signature"], Doc: n.Metadata["doc"],
+		CallersIncomplete: UntrackedNote(n) != ""}
 	// Count the abstentions before dropping them: callers/callees on a card are
 	// cited directly, so no maybes may enter the lists — but vanishing without
 	// a trace is what made the card read as complete.
@@ -924,6 +936,9 @@ func RenderCard(c *CardData) string {
 		fmt.Fprintf(&sb, "  unattributed callers: %d — call sites write `.%s(...)` on a receiver whose type this store never established, so they were NOT attributed here.\n", c.UnresolvedReceiverCallers, lastSegment(c.Node.Label))
 		fmt.Fprintf(&sb, "    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to %s\n", c.Node.ID)
 		fmt.Fprintf(&sb, "    confirm:    grep -rn '\\.%s(' .   # then check each receiver's type\n", lastSegment(c.Node.Label))
+	}
+	if note := UntrackedNote(&c.Node); note != "" {
+		fmt.Fprintf(&sb, "  %s\n", note)
 	}
 	// Named shortlists, under --include-ambiguous. Titled so no reader can
 	// mistake them for the fact lists above.

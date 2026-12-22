@@ -152,6 +152,9 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 
 	if f.bools["json"] {
 		out := map[string]any{"result": plan}
+		if card.CallersIncomplete {
+			out["callers_incomplete"] = true
+		}
 		if viaNote(card.ResolvedVia) {
 			out["resolved_via"] = card.ResolvedVia
 		}
@@ -165,6 +168,9 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	}
 	if viaNote(card.ResolvedVia) {
 		fmt.Fprintf(stdout, "[resolved via %s → %s]\n", card.ResolvedVia, card.Node.ID)
+	}
+	if n := analyze.UntrackedNote(&card.Node); n != "" {
+		fmt.Fprintln(stdout, n)
 	}
 	fmt.Fprintf(stdout, "change plan: %s  [%s]  %s %s\n", plan.Target.Label, plan.Target.Kind, plan.Target.Source, plan.Target.Location)
 	if plan.Signature != "" {
