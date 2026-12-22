@@ -56,10 +56,12 @@ A result is replaced only when the preview is smaller than it. Your own `ctx-opt
 
 ## Code mode (scripts that call tools)
 
-If your agent runs tools from inside a script, the hook compresses what the **script** receives, not what the model reads.
-A script that parses the result will see the preview instead, and the bytes shown as saved by `usage --compress` did not
-necessarily leave the model's context. In one week of real use this was most of the logged figure; see
-[Real use, December 2026](/ctx-optimize/benchmarks/#real-use-december-2026). Turn it off with
+In released versions, if your agent runs tools from inside a script, the hook compresses what the **script** receives, not
+what the model reads. A script that parses the result sees the preview instead, and the bytes shown as saved by
+`usage --compress` did not necessarily leave the model's context. In one week of real use this was most of the logged figure;
+see [Real use, December 2026](/ctx-optimize/benchmarks/#real-use-december-2026).
+
+The fix is in the next release (unreleased today): results a script reads are left alone, and only results the model read are counted as saved. It covers Claude Code and AGY. Until you have it, turn compression off with
 `ctx-optimize config input-compress off` if your scripts need exact output.
 
 ## Get the full text back
@@ -113,7 +115,7 @@ ctx-optimize config input-compress audit on      # start collecting
 ctx-optimize config input-compress audit off     # stop; old rows stay readable
 ```
 
-Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. "Saved" here means bytes cut from results, not necessarily bytes kept out of the model's context (see [Code mode](#code-mode-scripts-that-call-tools)). Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
+Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. In released versions "saved" means bytes cut from results, not necessarily bytes kept out of the model's context (see [Code mode](#code-mode-scripts-that-call-tools)); from the next release it counts only results the model read, less what was read back. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
 
 ## Images
 

@@ -16,7 +16,7 @@ Window: **2026-12-15 11:52 to 2026-12-22 12:35 (+05:30)**, one owner's Mac, one 
 - **Claude: it breaks scripts.** When a tool call made *inside* a script (REPL-style code mode) is large, the hook
   replaces the script's data with a preview. It also happened three times while writing this report, once silently: a page was written back from a
   preview and only the site build caught it. 73 script errors in 19 sessions were `JSON.parse` failing on the word
-  `Original`. See [the ADR draft](adr/2026-12-22-script-internal-tool-output.md).
+  `Original`. See [the accepted ADR](adr/2026-12-22-script-internal-tool-output.md); the fix is unreleased.
 - **Devin: not confirmed, no real usage.** 100 Devin transcripts since 12-06, all test fixtures.
 
 ## Why the logged figure is not a saving

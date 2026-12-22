@@ -151,8 +151,8 @@ export default function ImageSettings() {
           <div className="kicker">image stats</div>
           <div className="stat-grid">
             <div className="stat"><b>{im.count.toLocaleString()}</b><span>images</span></div>
-            <div className="stat"><b>{im.tokens_before.toLocaleString()} → {im.tokens_after.toLocaleString()}</b><span>est. tokens</span></div>
-            <div className="stat"><b>~{im.tokens_saved.toLocaleString()}</b><span>tokens saved</span></div>
+            <div className="stat"><b>{im.tokens_before.toLocaleString()} → {im.tokens_after.toLocaleString()}</b><span>image tokens, estimated, not checked against what the model was billed</span></div>
+            <div className="stat"><b>~{im.tokens_saved.toLocaleString()}</b><span>fewer tokens (estimate; none claimed for Gemini models)</span></div>
           </div>
         </div>
       )}

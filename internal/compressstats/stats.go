@@ -96,6 +96,15 @@ type ImageSummary struct {
 	TokensAfter  int            `json:"tokens_after"`
 	TokensSaved  int            `json:"tokens_saved"`
 	Recent       []ImageRow     `json:"recent"`
+	// Unmarked: image rows with no origin mark, outside the figures above.
+	Unmarked *UnmarkedImages `json:"unmarked,omitempty"`
+}
+
+// UnmarkedImages totals image rows where we cannot tell whether the model read them.
+type UnmarkedImages struct {
+	Count        int `json:"count"`
+	TokensBefore int `json:"tokens_before"`
+	TokensAfter  int `json:"tokens_after"`
 }
 
 // ShuntSummary totals the shunt-gate decisions (ADR 2026-12-06). TokensRouted
@@ -297,22 +306,22 @@ type SessionRow struct {
 	BytesOut      int    `json:"bytes_out"`
 	BytesGross    int    `json:"bytes_gross"`
 	BytesReadBack int    `json:"bytes_read_back"`
-	BytesSaved    int    `json:"bytes_saved"` // gross - read back; gross when GrossOnly
+	BytesSaved    int    `json:"bytes_saved"` // gross - the read-backs attributed to it
 	// GrossOnly: a recovery of this session's artifact carries no session, so
-	// what it read back cannot be subtracted here.
+	// some read-back may be missing from this figure.
 	GrossOnly  bool `json:"gross_only,omitempty"`
 	Recoveries int  `json:"recoveries"`
 }
 
-// Unmarked totals the rows with no origin mark: older rows, and rows from a host
-// that does not say who reads a result. They are not known to have reached a
-// model, so they are never part of the saved figure.
+// Unmarked totals the rows where we cannot tell whether the model read them:
+// rows with no origin mark (an earlier version, or a host such as Copilot CLI
+// that does not say who reads a result). Never part of the saved figure.
 type Unmarked struct {
 	Decisions  int `json:"decisions"`
 	Compressed int `json:"compressed"`
 	BytesShown int `json:"bytes_shown"`
 	BytesOut   int `json:"bytes_out"`
-	BytesSaved int `json:"bytes_saved"`
+	BytesCut   int `json:"bytes_cut"` // shown - out; not a saving, the reader is unknown
 }
 
 // RunSummary totals the rows written by `ctx-optimize run` (host "run"). They are NOT part of the saved
@@ -361,6 +370,12 @@ type Summary struct {
 	File           string         `json:"file"`
 }
 
+// isArtifactRead: a tool call that read a saved original back (hooks record the
+// artifact and the bytes the model received).
+func isArtifactRead(e Event) bool {
+	return e.Reason == "artifact-read" && e.Artifact != ""
+}
+
 func dims(w, h int) string {
 	if w <= 0 || h <= 0 {
 		return ""
@@ -403,11 +418,18 @@ func Summarize(root, session string) (*Summary, error) {
 		m[art][id] = true
 	}
 	for _, e := range evs {
-		if e.Kind == "decision" && e.Artifact != "" {
+		if e.Kind == "decision" && e.Artifact != "" && !isArtifactRead(e) {
 			note(artSess, e.Artifact, e.Session)
 			if e.Origin == "direct" && e.Host != "run" {
 				note(direct, e.Artifact, e.Session)
 			}
+		}
+	}
+	// what the model was shown of each artifact's call: one read back never subtracts more
+	artShown := map[string]int{}
+	for _, e := range evs {
+		if e.Kind == "decision" && e.Artifact != "" && !isArtifactRead(e) {
+			artShown[e.Artifact] = max(artShown[e.Artifact], e.BytesShown)
 		}
 	}
 	cmds := map[string]*CommandStat{}
@@ -452,7 +474,15 @@ func Summarize(root, session string) (*Summary, error) {
 			r := row(e.Session, e.Host)
 			r.Decisions++
 			switch {
-			case e.Host == "run": // its own section: what the host would have shown is unknown
+			case isArtifactRead(e) && e.Origin == "direct":
+				// a Read or cat of a saved original: read back, not a new result
+				if direct[e.Artifact] != nil {
+					n := min(e.BytesShown, artShown[e.Artifact])
+					sum.Recoveries++
+					r.Recoveries++
+					sum.BytesReadBack += n
+					r.BytesReadBack += n
+				}
 			case e.Origin == "direct":
 				saved = e.BytesShown - e.BytesOut
 				sum.BytesShown += e.BytesShown
@@ -471,7 +501,7 @@ func Summarize(root, session string) (*Summary, error) {
 				u.Decisions++
 				u.BytesShown += e.BytesShown
 				u.BytesOut += e.BytesOut
-				u.BytesSaved += e.BytesShown - e.BytesOut
+				u.BytesCut += e.BytesShown - e.BytesOut
 				if e.Outcome == "compressed" {
 					u.Compressed++
 				}
@@ -502,8 +532,19 @@ func Summarize(root, session string) (*Summary, error) {
 			im := sum.Images
 			im.Count++
 			im.Reasons[e.Reason]++
-			im.TokensBefore += e.TokensBefore
-			im.TokensAfter += e.TokensAfter
+			// an image read inside a script still reaches the model (ADR 2026-12-22), so
+			// "script" counts; only a row with no mark at all is kept apart
+			if e.Origin == "" {
+				if im.Unmarked == nil {
+					im.Unmarked = &UnmarkedImages{}
+				}
+				im.Unmarked.Count++
+				im.Unmarked.TokensBefore += e.TokensBefore
+				im.Unmarked.TokensAfter += e.TokensAfter
+			} else {
+				im.TokensBefore += e.TokensBefore
+				im.TokensAfter += e.TokensAfter
+			}
 			im.Recent = append(im.Recent, ImageRow{TS: e.TS.Format(time.RFC3339), Host: e.Host, Session: e.Session,
 				From: dims(e.FromW, e.FromH), To: dims(e.ToW, e.ToH), TokensBefore: e.TokensBefore, TokensAfter: e.TokensAfter, Reason: e.Reason})
 			if len(im.Recent) > 10 {
@@ -563,14 +604,9 @@ func Summarize(root, session string) (*Summary, error) {
 			}
 		}
 	}
+	// GrossOnly leaves what IS attributed subtracted: only the unattributed reads are missing
 	sum.BytesSaved = sum.BytesGross - sum.BytesReadBack
-	if sum.GrossOnly {
-		sum.BytesReadBack, sum.BytesSaved = 0, sum.BytesGross
-	}
 	for _, r := range sess {
-		if r.GrossOnly {
-			r.BytesReadBack = 0
-		}
 		r.BytesSaved = r.BytesGross - r.BytesReadBack
 	}
 	if sum.BytesShown > 0 {

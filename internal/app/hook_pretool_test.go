@@ -30,7 +30,7 @@ func bigPNG(t *testing.T, dir, name string, w, h int) string {
 }
 
 func preToolPayload(tool, key, path, cwd string) string {
-	b, _ := json.Marshal(map[string]any{"session_id": "s", "cwd": cwd, "hook_event_name": "PreToolUse",
+	b, _ := json.Marshal(map[string]any{"session_id": "s", "cwd": cwd, "hook_event_name": "PreToolUse", "tool_use_id": "toolu_test",
 		"tool_name": tool, "tool_input": map[string]any{key: path, "offset": 1}})
 	return string(b)
 }

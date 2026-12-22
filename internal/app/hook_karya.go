@@ -121,7 +121,7 @@ func hookPostToolReplace(args []string, stdout io.Writer, host, session, tool st
 		return
 	}
 	if touchesArtifacts(root, input) {
-		rec.ev.Reason = "artifact-read"
+		rec.artifactRead(root, input, len(*resp.Output))
 		return
 	}
 	text := *resp.Output

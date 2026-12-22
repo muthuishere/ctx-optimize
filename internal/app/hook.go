@@ -111,9 +111,47 @@ func newHookRec(args []string, host, session, tool, command string) *hookRec {
 	return r
 }
 
+// artifactRead marks a call that read one of our saved originals back: the model
+// received shown bytes of it, which usage subtracts from what was saved.
+func (r *hookRec) artifactRead(root string, input map[string]any, shown int) {
+	r.ev.Reason = "artifact-read"
+	r.ev.BytesShown, r.ev.BytesOut = shown, shown
+	for _, v := range input {
+		if s, ok := v.(string); ok {
+			if id := artifactID(root, s); id != "" {
+				r.ev.Artifact = id
+			}
+		}
+	}
+}
+
+// artifactID is the name of the saved original that s (a path or a command
+// line) points into, or "".
+func artifactID(root, s string) string {
+	needle := compress.Dir(root) + string(filepath.Separator)
+	i := strings.Index(s, needle)
+	if i < 0 {
+		return ""
+	}
+	rest := s[i+len(needle):]
+	if j := strings.IndexAny(rest, " \t\r\n\"'`;|&<>()"+string(filepath.Separator)); j >= 0 {
+		rest = rest[:j]
+	}
+	return rest
+}
+
 func (r *hookRec) flush() {
 	if r.off || r.root == "" || r.ev.Reason == "" { // no reason set: the call never reached a decision
 		return
+	}
+	if r.ev.Reason == "artifact-read" {
+		if r.ev.Artifact == "" { // a shell call: compress.Decide saw the path in the command
+			r.ev.Artifact = artifactID(r.root, r.cmd)
+		}
+		// read-lines writes its own recovery row; counting this one too would subtract it twice
+		if strings.Contains(r.cmd, "read-lines") {
+			r.ev.Artifact = ""
+		}
 	}
 	compressstats.Record(r.root, r.keep, r.ev)
 }

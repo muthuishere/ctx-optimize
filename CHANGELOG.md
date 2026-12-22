@@ -19,7 +19,9 @@ embeddings, no MCP, no network except your configured remote.**
 ### Changed
 - **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read
   back and net (net can be negative). Rows written by earlier versions, and hosts that do not say who reads a result, are listed
-  apart and not counted. JSON adds `bytes_gross`, `bytes_read_back`, `gross_only`, `script_internal`, `unmarked`; `bytes_saved`
+  apart and not counted. **Copilot CLI does not say who reads a result, so its savings are not counted yet.** Reading a saved
+  original back with `cat` or a file read is now subtracted too. Image tokens are a separate estimate, not checked against what
+  the model was billed (`images.unmarked`; `unmarked.bytes_cut`). JSON adds `bytes_gross`, `bytes_read_back`, `gross_only`, `script_internal`, `unmarked`; `bytes_saved`
   is now the net figure.
 
 ### Added

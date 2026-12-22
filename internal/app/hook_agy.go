@@ -115,7 +115,7 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 		return
 	}
 	if touchesArtifacts(root, p.ToolCall.Args) {
-		rec.ev.Reason = "artifact-read"
+		rec.artifactRead(root, p.ToolCall.Args, len(*p.Result))
 		return
 	}
 	text := *p.Result

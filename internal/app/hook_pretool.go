@@ -39,13 +39,15 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 		SessionID  string         `json:"session_id"`
 	}
 	isCopilot := hostFlag(args) == copilotHostName // camelCase payload, modifiedArgs reply (ADR 2026-12-06-copilot-host)
+	var raw []byte
 	if isCopilot {
 		var ok bool
 		if p.ToolName, p.ToolInput, p.Cwd, p.SessionID, ok = copilotPreFields(stdin); !ok {
 			return
 		}
 	} else {
-		raw, err := io.ReadAll(stdin)
+		var err error
+		raw, err = io.ReadAll(stdin)
 		if err != nil || json.Unmarshal(raw, &p) != nil {
 			return
 		}
@@ -66,6 +68,9 @@ func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	hookCwd = p.Cwd
 	defer func() { hookCwd = "" }()
+	// image rows say who made the call; the shrink itself does not depend on it (ADR 2026-12-22)
+	hookOrigin = toolCallOrigin(hookHost(parseFlags(args), p.Transcript), raw)
+	defer func() { hookOrigin = originUnknown }()
 	if !hookSwitchOn(args, switches.ImageCompression, p.Cwd) {
 		return // config image_compression/all is off: the image goes through as-is
 	}
@@ -234,7 +239,7 @@ func recordImage(args []string, session, transcript string, s imageStat) {
 	if s.tokensAfter > 0 {
 		after = s.tokensAfter
 	}
-	compressstats.Record(root, keep, compressstats.Event{Kind: "image", Host: hookHost(f, transcript),
+	compressstats.Record(root, keep, compressstats.Event{Kind: "image", Host: hookHost(f, transcript), Origin: string(hookOrigin),
 		Session: compressstats.SessionID(session), Reason: s.reason,
 		FromW: s.fromW, FromH: s.fromH, ToW: s.toW, ToH: s.toH,
 		TokensBefore: imgshrink.EstTokens(s.fromW, s.fromH), TokensAfter: after,

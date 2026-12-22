@@ -157,8 +157,12 @@ func hookPostToolCopilot(args []string, stdout io.Writer, stdin io.Reader) {
 		rec.ev.Reason = copilotFileScopeNote
 		return
 	}
-	if touchesArtifacts(root, p.ToolArgs) || touchesArtifacts(artRoot, p.ToolArgs) {
-		rec.ev.Reason = "artifact-read"
+	if touchesArtifacts(root, p.ToolArgs) {
+		rec.artifactRead(root, p.ToolArgs, len(*p.ToolResult.Text))
+		return
+	}
+	if touchesArtifacts(artRoot, p.ToolArgs) {
+		rec.artifactRead(artRoot, p.ToolArgs, len(*p.ToolResult.Text))
 		return
 	}
 	text := *p.ToolResult.Text

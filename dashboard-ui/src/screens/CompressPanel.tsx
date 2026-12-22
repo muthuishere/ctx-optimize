@@ -30,7 +30,8 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
   const im = c.images
   const imgBlock = im && (
     <p className="k">
-      images {im.count} ({Object.entries(im.reasons).map(([r, n]) => `${r} ${n}`).join(' · ')}) · est. tokens {im.tokens_before.toLocaleString()} → {im.tokens_after.toLocaleString()} (saved ~{im.tokens_saved.toLocaleString()})
+      images {im.count} ({Object.entries(im.reasons).map(([r, n]) => `${r} ${n}`).join(' · ')}) · image tokens, estimated, not checked against what the model was billed: {im.tokens_before.toLocaleString()} → {im.tokens_after.toLocaleString()} (~{im.tokens_saved.toLocaleString()} fewer; no saving claimed for Gemini models)
+      {im.unmarked && <span><br />{im.unmarked.count.toLocaleString()} image row(s) where we cannot tell whether the model read them: not in that estimate</span>}
       {im.recent.slice(-3).map((r, i) => <span key={i}><br />{r.host} {r.reason} {r.from} → {r.to} · {r.tokens_before} → {r.tokens_after} tokens</span>)}
     </p>
   )
@@ -58,8 +59,8 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
         <div className="stat"><b>{c.compressed.toLocaleString()}</b><span>compressed</span></div>
         <div className="stat"><b>{bytes(c.bytes_shown)} → {bytes(c.bytes_out)}</b><span>shown → out (model-read)</span></div>
         <div className="stat"><b>{bytes(c.bytes_gross)}</b><span>saved, gross</span></div>
-        <div className="stat"><b>{c.gross_only ? 'unknown' : bytes(c.bytes_read_back)}</b><span>read back</span></div>
-        <div className="stat"><b>{bytes(c.bytes_saved)}</b><span>{c.gross_only ? 'saved (gross only)' : 'saved, net'}</span></div>
+        <div className="stat"><b>{bytes(c.bytes_read_back)}</b><span>read back</span></div>
+        <div className="stat"><b>{bytes(c.bytes_saved)}</b><span>{c.gross_only ? 'saved (some read-backs unattributed)' : 'saved, net'}</span></div>
         <div className="stat"><b>~{c.est_tokens_saved.toLocaleString()}</b><span>tokens (bytes/4, est.)</span></div>
         <div className="stat"><b>{c.recoveries.toLocaleString()}</b><span>recoveries</span></div>
       </div>
@@ -67,7 +68,7 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
         <p className="k">{c.script_internal.toLocaleString()} result(s) were read by a script: left untouched, not counted.</p>
       )}
       {c.unmarked && (
-        <p className="k">older rows, not known to have reached the model: {c.unmarked.decisions.toLocaleString()} decisions, {c.unmarked.compressed.toLocaleString()} compressed, {bytes(c.unmarked.bytes_shown)} → {bytes(c.unmarked.bytes_out)} (not counted)</p>
+        <p className="k">rows where we cannot tell whether the model read them: {c.unmarked.decisions.toLocaleString()} decisions, {c.unmarked.compressed.toLocaleString()} compressed, {bytes(c.unmarked.bytes_shown)} → {bytes(c.unmarked.bytes_out)} (not counted)</p>
       )}
       {reasons.length > 0 && (
         <p className="k">passthrough: {reasons.map(([r, n]) => `${r} ${n}`).join(' · ')}</p>

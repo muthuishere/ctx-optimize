@@ -115,8 +115,13 @@ from it). For such a call the hooks do nothing: no preview, no shunt denial, and
   `call_tool`, or runs one from a file, every later call counts as script-internal; otherwise it counts as read by the model.
 
 **`usage --compress`** counts as saved only results the model read directly: gross, read back by `read-lines`, and net, which can
-be negative. Rows with no mark (older rows, or a host that does not say) are shown apart and never added. A `read-lines` row
-carries the session when the host exports it (`CLAUDE_CODE_SESSION_ID`); without it a per-session figure is gross only, and says so.
+be negative. Rows where we cannot tell whether the model read them (an earlier version, or a host such as Copilot CLI that does not say)
+are shown apart and never added. Reading a saved original back with `cat` or a file read is subtracted like `read-lines`, never
+more than the model had been shown of that result. A `read-lines` row carries the session when the host exports it
+(`CLAUDE_CODE_SESSION_ID`); without it that read is not subtracted from any session, and the figure says so.
+
+Image rows are reported apart, as **image tokens, estimated, not checked against what the model was billed**, never added to
+text saved; image rows with no mark are totalled separately, and no saving is claimed for Gemini models.
 
 ## GitHub Copilot CLI (ADR 2026-12-06-copilot-host)
 
@@ -175,7 +180,7 @@ ceil(w/28) x ceil(h/28): 1920x1080 costs about 2,691, at 1024x576 about 777.
 
 ## The shunt gate: large reads go to the cheap worker (ADR 2026-12-06)
 
-Opt-in, off by default, on Claude Code, Devin and OpenCode (on OpenCode the plugin asks before a lead `read` or `shell` call; subagent sessions are never asked about, and it needs `delegate opencode on`). A frontier lead model that reads a 2,000-line file whole pays for every line on every later turn. With the gate on, the first WHOLE read of a large file is denied with a one-paragraph reason that points at the cheap read-only `ctx-scout` subagent (the role `ctx-optimize delegate claude on` installs, haiku by default); the subagent reads the file and returns a short file:line brief, so the file never enters the lead's context. Inspired by Spotify's `shunt` plugin (spotify/portal-ai-plugins); the differences are listed below.
+Opt-in, off by default, on Claude Code, Devin, OpenCode and AGY (on AGY it is `config shunt on` plus `delegate agy on`, see the AGY section; on OpenCode the plugin asks before a lead `read` or `shell` call; subagent sessions are never asked about, and it needs `delegate opencode on`). A frontier lead model that reads a 2,000-line file whole pays for every line on every later turn. With the gate on, the first WHOLE read of a large file is denied with a one-paragraph reason that points at the cheap read-only `ctx-scout` subagent (the role `ctx-optimize delegate claude on` installs, haiku by default); the subagent reads the file and returns a short file:line brief, so the file never enters the lead's context. Inspired by Spotify's `shunt` plugin (spotify/portal-ai-plugins); the differences are listed below.
 
 ```
 ctx-optimize delegate claude on                      # installs the ctx-scout role (once)

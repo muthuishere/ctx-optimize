@@ -29,7 +29,7 @@ func TestSavedCountsDirectRowsMinusReadBack(t *testing.T) {
 	if s.BytesGross != 900 || s.BytesReadBack != 1200 || s.BytesSaved != -300 || s.EstTokensSaved != -75 || s.BytesShown != 1000 || s.ScriptInternal != 1 {
 		t.Fatalf("totals: %+v", s)
 	}
-	if u := s.Unmarked; u == nil || u.Decisions != 1 || u.Compressed != 1 || u.BytesSaved != 720 {
+	if u := s.Unmarked; u == nil || u.Decisions != 1 || u.Compressed != 1 || u.BytesCut != 720 {
 		t.Fatalf("older rows are shown apart: %+v", s.Unmarked)
 	}
 	if len(s.TopCommands) != 1 || s.TopCommands[0].BytesSaved != 900 {
@@ -46,7 +46,7 @@ func TestSavedCountsDirectRowsMinusReadBack(t *testing.T) {
 		t.Fatalf("the total still subtracts it: %+v", all)
 	}
 	one, _ = Summarize(root, "s1")
-	if !one.GrossOnly || one.BytesSaved != 900 || one.BytesReadBack != 0 || !one.Sessions[0].GrossOnly {
-		t.Fatalf("per session it can only be gross: %+v", one)
+	if !one.GrossOnly || one.BytesSaved != -300 || one.BytesReadBack != 1200 || !one.Sessions[0].GrossOnly || one.Sessions[0].BytesSaved != -300 {
+		t.Fatalf("the session keeps the read-back it can attribute, and says one is missing: %+v", one)
 	}
 }

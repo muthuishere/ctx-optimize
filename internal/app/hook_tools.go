@@ -81,7 +81,7 @@ func hookPostToolOther(args []string, stdout io.Writer, session, tool string, in
 		return
 	}
 	if touchesArtifacts(root, input) {
-		rec.ev.Reason = "artifact-read"
+		rec.artifactRead(root, input, tgt.shown)
 		return
 	}
 	rec.setIn(tgt.text, tgt.shown, tgt.spilled)

@@ -70,7 +70,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 		s.Decisions, s.Compressed, s.Passthrough, s.Recoveries)
 	fmt.Fprintf(w, "read by the model: bytes shown %s -> out %s · ratio %.3f\n", human(s.BytesShown), human(s.BytesOut), s.Ratio)
 	if s.GrossOnly {
-		fmt.Fprintf(w, "saved: gross %s only (a recovery here carries no session, so what was read back is not subtracted)\n", human(s.BytesGross))
+		fmt.Fprintf(w, "saved: gross %s - read back %s = %s (some recoveries carry no session and are not subtracted)\n", human(s.BytesGross), human(s.BytesReadBack), human(s.BytesSaved))
 	} else {
 		fmt.Fprintf(w, "saved: gross %s - read back %s = net %s\n", human(s.BytesGross), human(s.BytesReadBack), human(s.BytesSaved))
 	}
@@ -79,7 +79,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 		fmt.Fprintf(w, "script-internal: %d result(s) read by a script, left untouched; never counted as saved\n", s.ScriptInternal)
 	}
 	if u := s.Unmarked; u != nil {
-		fmt.Fprintf(w, "older rows, not known to have reached the model (no origin mark: older, or a host that does not say): %d decisions, %d compressed, %s -> %s; not counted\n",
+		fmt.Fprintf(w, "rows where we cannot tell whether the model read them (written by an earlier version, or by a host such as Copilot CLI that does not say): %d decisions, %d compressed, %s -> %s; not counted\n",
 			u.Decisions, u.Compressed, human(u.BytesShown), human(u.BytesOut))
 	}
 	if r := s.Run; r != nil {
@@ -111,7 +111,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 			}
 			kind := "net"
 			if r.GrossOnly {
-				kind = "gross only"
+				kind = "some read-backs unattributed"
 			}
 			fmt.Fprintf(w, "  %-24s %-6s %4d decisions  saved %s (%s)  recoveries %d\n",
 				id, r.Host, r.Decisions, human(r.BytesSaved), kind, r.Recoveries)
@@ -129,8 +129,12 @@ func printImageSummary(w io.Writer, im *compressstats.ImageSummary) {
 		parts = append(parts, fmt.Sprintf("%s %d", r, n))
 	}
 	sort.Strings(parts)
-	fmt.Fprintf(w, "images %d (%s) · est tokens %d -> %d · saved ~%d (ceil(w/28)*ceil(h/28), an estimate)\n",
-		im.Count, strings.Join(parts, ", "), im.TokensBefore, im.TokensAfter, im.TokensSaved)
+	fmt.Fprintf(w, "images %d (%s)\n", im.Count, strings.Join(parts, ", "))
+	fmt.Fprintf(w, "image tokens, estimated, not checked against what the model was billed: %d -> %d, ~%d fewer (ceil(w/28)*ceil(h/28); never added to text saved; no saving is claimed for Gemini models)\n",
+		im.TokensBefore, im.TokensAfter, im.TokensSaved)
+	if u := im.Unmarked; u != nil {
+		fmt.Fprintf(w, "image rows where we cannot tell whether the model read them: %d, estimated %d -> %d tokens; not in the line above\n", u.Count, u.TokensBefore, u.TokensAfter)
+	}
 	for _, r := range im.Recent {
 		fmt.Fprintf(w, "  %-6s %-9s %9s -> %-9s tokens %d -> %d\n", r.Host, r.Reason, r.From, r.To, r.TokensBefore, r.TokensAfter)
 	}

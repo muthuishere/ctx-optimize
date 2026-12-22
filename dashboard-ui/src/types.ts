@@ -56,7 +56,7 @@ export interface CompressStats {
   bytes_saved: number // net: only results the model read, less what it read back
   gross_only?: boolean
   script_internal?: number
-  unmarked?: { decisions: number; compressed: number; bytes_shown: number; bytes_out: number; bytes_saved: number }
+  unmarked?: { decisions: number; compressed: number; bytes_shown: number; bytes_out: number; bytes_cut: number }
   ratio: number
   est_tokens_saved: number
   passthrough_reasons: Record<string, number>
@@ -67,6 +67,7 @@ export interface CompressStats {
     tokens_before: number
     tokens_after: number
     tokens_saved: number
+    unmarked?: { count: number; tokens_before: number; tokens_after: number }
     recent: { host?: string; from: string; to: string; tokens_before: number; tokens_after: number; reason: string }[]
   }
 }
