@@ -110,8 +110,7 @@ func memberMatch(nodes []schema.Node, name, suffix string) (*schema.Node, error)
 // sameName applies the member-name rule to an exact label (ADR 2026-12-22-same-name-definitions). A label
 // in the asked case hides other-case ones: asking "Store" is not asking "store".
 // Bare names only: a qualified "Type.member" keeps the deterministic pick, as does a label nothing defines.
-func sameName(nodes []schema.Node, asked string, hit *schema.Node) (*schema.Node, error) {
-	label := hit.Label
+func sameName(nodes []schema.Node, asked, label string, hit *schema.Node) (*schema.Node, error) {
 	if strings.Contains(label, ".") {
 		return hit, nil
 	}

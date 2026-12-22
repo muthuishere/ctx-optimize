@@ -31,3 +31,17 @@ func TestSameNameDefinitionsAreRefused(t *testing.T) {
 	}
 	runCLI(t, 0, "card", "a/a.go::Parse", "--path", repo)
 }
+
+// The asked letter case hides the others: "Parse" is not "parse".
+func TestSameNameAskedCaseWins(t *testing.T) {
+	repo := gatheredRepo(t, map[string]string{
+		"go.mod": "module example.com/r\n\ngo 1.22\n",
+		"a/a.go": "package a\n\nfunc parse() {}\n",
+		"b/b.go": "package b\n\nfunc Parse() {}\n",
+	})
+	for asked, file := range map[string]string{"Parse": "b/b.go", "parse": "a/a.go"} {
+		if out, _ := runCLI(t, 0, "card", asked, "--path", repo); !strings.Contains(out, file) {
+			t.Errorf("%s:\n%s", asked, out)
+		}
+	}
+}

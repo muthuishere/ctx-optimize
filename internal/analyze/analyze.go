@@ -101,7 +101,7 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 		if hit == nil {
 			return nil, nil
 		}
-		return sameName(nodes, name, hit)
+		return sameName(nodes, name, want, hit)
 	}
 	if hit, err := named(name); hit != nil || err != nil {
 		return hit, "exact-label", err
