@@ -177,6 +177,52 @@ func frontmatterValue(doc, key string) string {
 	return ""
 }
 
+// cheapModelTokens are the words providers put in their small models' ids, best first.
+// Only matched as whole "-" separated words, so "gemini" never counts as "mini".
+var cheapModelTokens = []string{"flash", "mini", "haiku", "lite", "nano", "small", "luna"}
+
+// autoSubagentModel is the worker model when the user chose none. OpenCode's model list carries
+// no prices, so: the user's own small_model; else the newest small-named model of the SAME provider
+// as the configured main model (its credential is known to work). Otherwise none: the workers
+// inherit the main model, which saves no money, and the note says so.
+func (o *OpenCodeAdapter) autoSubagentModel() (model, note string) {
+	m, _, err := readSettingsMap(o.settingsPath())
+	if err != nil {
+		m = nil
+	}
+	if s, _ := m["small_model"].(string); s != "" {
+		return s, "worker model " + s + " (your small_model)"
+	}
+	const none = "no cheaper model found: the workers inherit your main model (pass --subagent-model <provider/model>)"
+	main, _ := m["model"].(string)
+	provider, _, ok := strings.Cut(main, "/")
+	if !ok {
+		return "", none
+	}
+	models, err := o.DiscoverModels()
+	if err != nil {
+		return "", none
+	}
+	for _, tok := range cheapModelTokens {
+		best := ""
+		for _, mo := range models { // sorted by id: the last match is the newest version
+			p, name, _ := strings.Cut(mo.ID, "/")
+			if p != provider {
+				continue
+			}
+			words := "-" + name + "-"
+			// "-fast" variants are priced above their base model
+			if strings.Contains(words, "-"+tok+"-") && !strings.Contains(words, "-fast-") {
+				best = mo.ID
+			}
+		}
+		if best != "" {
+			return best, "worker model " + best + " (picked by name from " + provider + "; change it with --subagent-model)"
+		}
+	}
+	return "", none
+}
+
 // modelFor is the model written into a role: ForceModel overrides every role with the
 // default; otherwise the role's own choice, then the default, then none (inherit).
 func (o *OpenCodeAdapter) modelFor(cfg HostConfig, rc RoleConfig) string {
@@ -199,6 +245,9 @@ func needsShell(rc RoleConfig) bool {
 	}
 	return false
 }
+
+// openCodeReadVerbs are the ctx-optimize verbs that only read the store.
+var openCodeReadVerbs = []string{"query", "card", "change-plan", "affected", "path", "hubs", "nodes", "edges", "deps", "search", "boundaries", "read-lines"}
 
 // renderOpenCodeAgent writes one agent file. Read-only roles deny the edit tools (edit, write
 // and patch share OpenCode's "edit" permission) and gate the shell, which can write whatever
@@ -225,6 +274,13 @@ func renderOpenCodeAgent(rc RoleConfig, model string) []byte {
 			shell = "ask"
 		}
 		sb.WriteString("  - action: shell\n    resource: \"*\"\n    effect: " + shell + "\n")
+		if shell == "ask" {
+			// An "ask" is rejected outright in a non-interactive run, which left the scout unable to run the one
+			// tool its description starts with. Only the store's read verbs are allowed outright.
+			for _, v := range openCodeReadVerbs {
+				sb.WriteString("  - action: shell\n    resource: \"ctx-optimize " + v + " *\"\n    effect: allow\n")
+			}
+		}
 	}
 	sb.WriteString("---\n")
 	sb.WriteString(ManagedMarker + "\n\n")
@@ -253,6 +309,12 @@ func (o *OpenCodeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, erro
 
 	plannedWrites := map[string][]byte{}
 	var plannedDeletes, next []string
+	auto := ""
+	if cfg.InstallAgents && cfg.SubagentModel == "" {
+		var note string
+		auto, note = o.autoSubagentModel()
+		rep.Actions = append(rep.Actions, ChangeAction{Target: o.agentsDir(), Op: "note", Summary: note})
+	}
 	if cfg.InstallAgents {
 		for _, name := range roleNames {
 			rc := cfg.Roles[name]
@@ -266,6 +328,9 @@ func (o *OpenCodeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, erro
 				continue
 			}
 			model := o.modelFor(cfg, rc)
+			if model == "" {
+				model = auto
+			}
 			want := renderOpenCodeAgent(rc, model)
 			shown := model
 			if shown == "" {
