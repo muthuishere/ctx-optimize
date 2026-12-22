@@ -12,7 +12,7 @@ Status: approved to start by the owner 2026-12-22. Decision and measurements:
 ## Changes
 
 - `internal/extract/code/linmem_unix.go`: mmap-backed wazero `MemoryAllocator`, heap fallback.
-- `internal/extract/code/linmem_other.go`: non-unix keeps wazero's default.
+- `internal/extract/code/linmem_other.go`: other platforms keep wazero's default.
 - `workerbudget.go`: process-wide pool capped at 10.
 
 ## Out of scope

@@ -1,18 +1,19 @@
 # ADR: parser memory outside the Go heap, and a ceiling on the worker pool
 
-- **Status:** Accepted and built (owner approved starting the work, 2026-12-22). Awaiting review.
+- **Status:** Proposed, built for review. The owner approved starting the work (2026-12-22), not yet this design.
 - **Data:** `benchmarks/results/memory-2026-12-22.md`; runner `benchmarks/memory/measure.py`.
 
 ## Problem
 
 `add` peaked at 2.2 to 2.5 GB on repos of 92 to 933 source files and 3.7 to 4.6 GB on kubernetes.
 
-## Cause (measured)
+## Cause
 
 Each parse worker owns a wazero instance, and there were GOMAXPROCS-1 of them (17 here).
 wazero's default linear memory is `make([]byte, 64 MB)` per instance: about 1.1 GB of live Go
-heap, which the GC then targets at double, plus a copy on every `memory.grow`. The guest touches
-only part of it.
+heap (measured: 4 instances add 256 MB). That the GC then targets about double, and that
+`memory.grow` copies add to the peak, is inferred from the A/B and wazero's source; no heap profile
+or per-component breakdown was taken. The guest touches only part of each 64 MB.
 
 ## Options
 
@@ -28,15 +29,18 @@ only part of it.
 The compiled module is already shared by all workers of a call (one `Engine`), and across processes
 by the disk compilation cache; neither was changed.
 
-Cap choice: 8 cost about 13% wall on the 933-file repo and 18% on kubernetes against 17 workers;
-12 left the cold-compile run at 598 of 600 MB. 10 keeps headroom and is no slower than the old build.
+Cap choice, on memory: cold compile at 12 was 598 of 600 MB on the 933-file repo (one run), so 10.
+Wall does **not** separate 8, 10 and 12 here: median differences against 17 workers (up to +18%,
++17% for cap 10 on the 933-file repo) are inside the noise of a box at load 35-40. Against the old
+build cap 10 was level or faster in the best-of-N A/B. Idle-machine wall against 17 is unmeasured.
+On kubernetes RSS is flat from 4 to 17 workers (1.7-2.0 GB): the cap buys nothing there.
 
 ## Consequences
 
 - About 90 lines of product code, no new dependency, no new switch.
 - The cap is process-wide (`workerbudget.go`), so multi-module gathers are bounded too.
 - Machines with 11 or fewer cores keep their pool size.
-- **Windows gets the cap only**: `linmem_other.go` leaves wazero's default memory (not measured there).
+- **Only darwin and linux** get the allocator. Windows gets the cap only: `linmem_other.go` leaves wazero's default memory (not measured there).
 - Each instance reserves 1 GB of *address space* (not memory). If the reservation is refused
   (`ulimit -v`, strict limits) that instance falls back to the Go heap. A limit that admits the
   reservations but leaves too little for the Go heap could now fail where it did not; not observed.

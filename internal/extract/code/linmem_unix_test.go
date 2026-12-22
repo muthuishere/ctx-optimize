@@ -1,12 +1,51 @@
-//go:build unix
+//go:build darwin || linux
 
 package code
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
+
+	"github.com/tetratelabs/wazero/experimental"
 )
+
+// Guest mappings are not garbage collected: a gather must unmap every one, or
+// a long-lived process (serve, autosync) grows on each re-gather.
+func TestExtractFreesEveryGuestMemory(t *testing.T) {
+	var made, freed atomic.Int64
+	prev := guestMemory
+	defer func() { guestMemory = prev }()
+	guestMemory = experimental.MemoryAllocatorFunc(func(c, max uint64) experimental.LinearMemory {
+		made.Add(1)
+		return countedMemory{newGuestMemory(c, max), &freed}
+	})
+	root := t.TempDir()
+	for _, name := range []string{"a.go", "b.go", "c.py"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("package a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Extract(root); err != nil {
+		t.Fatal(err)
+	}
+	if made.Load() == 0 || made.Load() != freed.Load() {
+		t.Fatalf("made %d guest memories, freed %d", made.Load(), freed.Load())
+	}
+}
+
+type countedMemory struct {
+	experimental.LinearMemory
+	freed *atomic.Int64
+}
+
+func (c countedMemory) Free() {
+	c.freed.Add(1)
+	c.LinearMemory.Free()
+}
 
 // Peak RSS moves with load and GC timing; the Go heap held by live instances
 // does not. With wazero's default memory each instance adds its whole 64 MB
