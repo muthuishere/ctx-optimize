@@ -17,7 +17,7 @@ It is off until you ask. One command:
 ctx-optimize config input-compress on
 ```
 
-That switches on tool-result and image compression and installs the two hooks below for every host it finds, Claude Code and Devin CLI. It prints what it did per host (installed, already installed, host not found). Run it again any time: nothing is duplicated. `--project` turns it on for this repo only. Copilot CLI and opencode are tracked in [issue #48](https://github.com/muthuishere/ctx-optimize/issues/48). The hooks merge into the host's config and leave your own hooks alone; `uninstall` removes them.
+That switches on tool-result and image compression and installs the two hooks below for every host it finds, Claude Code and Devin CLI. It prints what it did per host (installed, already installed, host not found). Run it again any time: nothing is duplicated. `--project` turns it on for this repo only. Copilot CLI, opencode and agy (experimental) are supported too, with differences: see [what works on which host](/ctx-optimize/#what-works-on-which-host). The hooks merge into the host's config and leave your own hooks alone; `uninstall` removes them.
 
 By hand instead (the manual path): `ctx-optimize install --claude --compress` or `--devin --compress` installs only the hooks, leaves the switch off, and prints the line to run.
 
@@ -159,4 +159,4 @@ Real-host check, 2026-11-29: Claude Code 2.1.332 (haiku) and Devin 3000.15.14 (s
 - Devin's overflow copy can be partial (8.36 of 10.0 MB in one test); the preview says "Saved by Devin, may be partial."
 - Devin's re-send on resume or compaction was not verified.
 - A failing Claude Bash command is delivered by the host in full; Claude does not let a hook replace it.
-- Other hosts are not verified. Copilot CLI and opencode: [issue #48](https://github.com/muthuishere/ctx-optimize/issues/48). See [limits](/ctx-optimize/limits/).
+- The details above are for Claude Code and Devin CLI. Copilot CLI and opencode were verified in v0.20.0; agy came after v0.21.1, is experimental and was tested with a fake model only. Other hosts are not verified. See [limits](/ctx-optimize/limits/).
