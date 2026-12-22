@@ -52,7 +52,7 @@ func TestRecoveryAttributedToEverySessionThatProducedArtifact(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
 	for _, s := range []string{"A", "B"} { // identical output: same artifact id
-		Record(root, 7, Event{TS: now, Kind: "decision", Session: s, Outcome: "compressed", Reason: "compressed", BytesShown: 100, BytesOut: 10, Artifact: "same.txt"})
+		Record(root, 7, Event{TS: now, Kind: "decision", Origin: "direct", Session: s, Outcome: "compressed", Reason: "compressed", BytesShown: 100, BytesOut: 10, Artifact: "same.txt"})
 	}
 	Record(root, 7, Event{TS: now, Kind: "recovery", Artifact: "same.txt", Lines: 1})
 	a, _ := Summarize(root, "A")
@@ -74,9 +74,9 @@ func TestSessionIDSanitized(t *testing.T) {
 func TestSummarizeTotalsAndAttribution(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
-	Record(root, 7, Event{TS: now, Kind: "decision", Host: "claude", Session: "s1", Command: "make",
+	Record(root, 7, Event{TS: now, Kind: "decision", Origin: "direct", Host: "claude", Session: "s1", Command: "make",
 		BytesIn: 1000, BytesShown: 1000, BytesOut: 200, Outcome: "compressed", Reason: "compressed", Artifact: "a1.txt"})
-	Record(root, 7, Event{TS: now, Kind: "decision", Host: "devin", Session: "s2", Command: "go",
+	Record(root, 7, Event{TS: now, Kind: "decision", Origin: "direct", Host: "devin", Session: "s2", Command: "go",
 		BytesIn: 50, BytesShown: 50, BytesOut: 50, Outcome: "passthrough", Reason: "below-threshold"})
 	Record(root, 7, Event{TS: now, Kind: "recovery", Artifact: "a1.txt", Lines: 3, BytesOut: 30})
 
@@ -87,14 +87,14 @@ func TestSummarizeTotalsAndAttribution(t *testing.T) {
 	if s.Decisions != 2 || s.Compressed != 1 || s.Passthrough != 1 || s.Recoveries != 1 {
 		t.Fatalf("counts wrong: %+v", s)
 	}
-	if s.BytesSaved != 800 || s.EstTokensSaved != 200 || s.BytesShown != 1050 || s.BytesOut != 250 {
+	if s.BytesGross != 800 || s.BytesReadBack != 30 || s.BytesSaved != 770 || s.EstTokensSaved != 192 || s.BytesShown != 1050 || s.BytesOut != 250 {
 		t.Fatalf("bytes wrong: %+v", s)
 	}
 	if s.PassthroughWhy["below-threshold"] != 1 {
 		t.Fatalf("passthrough reasons: %v", s.PassthroughWhy)
 	}
 	one, _ := Summarize(root, "s1")
-	if one.Decisions != 1 || one.Recoveries != 1 || one.BytesSaved != 800 {
+	if one.Decisions != 1 || one.Recoveries != 1 || one.BytesSaved != 800 || !one.GrossOnly { // the recovery has no session
 		t.Fatalf("session filter must keep s1 decisions and its recovery: %+v", one)
 	}
 }
@@ -112,8 +112,8 @@ func TestMissingFileIsZeroAndWritesNothing(t *testing.T) {
 
 func TestPruneDropsOldEventsOnly(t *testing.T) {
 	root := t.TempDir()
-	Record(root, 7, Event{TS: time.Now().AddDate(0, 0, -30), Kind: "decision", Outcome: "passthrough", Reason: "old"})
-	Record(root, 7, Event{TS: time.Now(), Kind: "decision", Outcome: "passthrough", Reason: "new"})
+	Record(root, 7, Event{TS: time.Now().AddDate(0, 0, -30), Kind: "decision", Origin: "direct", Outcome: "passthrough", Reason: "old"})
+	Record(root, 7, Event{TS: time.Now(), Kind: "decision", Origin: "direct", Outcome: "passthrough", Reason: "new"})
 	Prune(root, 7)
 	s, _ := Summarize(root, "")
 	if s.Decisions != 1 || s.PassthroughWhy["new"] != 1 || s.PassthroughWhy["old"] != 0 {

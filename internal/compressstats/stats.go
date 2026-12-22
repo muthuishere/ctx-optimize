@@ -47,7 +47,10 @@ type Event struct {
 	Reason     string    `json:"reason,omitempty"`
 	Artifact   string    `json:"artifact,omitempty"` // artifact id (basename), never the path
 	Spilled    bool      `json:"spilled,omitempty"`  // the host spilled the output and showed a preview
-	Exit       int       `json:"exit,omitempty"`     // kind decision, host run: the wrapped command's non-zero exit status
+	// Origin (ADR 2026-12-22): "direct" the model reads the result, "script" a
+	// program does. Empty on older rows and on hosts that give no signal.
+	Origin string `json:"origin,omitempty"`
+	Exit   int    `json:"exit,omitempty"` // kind decision, host run: the wrapped command's non-zero exit status
 
 	// Kind "image" (ADR 2026-11-28-image-status): numbers of one image read.
 	// Reason is shrunk | small | unsupported | error. Tokens are the vision
@@ -283,16 +286,33 @@ type CommandStat struct {
 	BytesSaved int    `json:"bytes_saved"`
 }
 
-// SessionRow is one session's totals.
+// SessionRow is one session's totals. The byte fields cover results the model
+// read directly (see Summary).
 type SessionRow struct {
-	Session    string `json:"session"`
-	Host       string `json:"host,omitempty"`
-	Decisions  int    `json:"decisions"`
-	Compressed int    `json:"compressed"`
-	BytesShown int    `json:"bytes_shown"`
-	BytesOut   int    `json:"bytes_out"`
-	BytesSaved int    `json:"bytes_saved"`
-	Recoveries int    `json:"recoveries"`
+	Session       string `json:"session"`
+	Host          string `json:"host,omitempty"`
+	Decisions     int    `json:"decisions"`
+	Compressed    int    `json:"compressed"`
+	BytesShown    int    `json:"bytes_shown"`
+	BytesOut      int    `json:"bytes_out"`
+	BytesGross    int    `json:"bytes_gross"`
+	BytesReadBack int    `json:"bytes_read_back"`
+	BytesSaved    int    `json:"bytes_saved"` // gross - read back; gross when GrossOnly
+	// GrossOnly: a recovery of this session's artifact carries no session, so
+	// what it read back cannot be subtracted here.
+	GrossOnly  bool `json:"gross_only,omitempty"`
+	Recoveries int  `json:"recoveries"`
+}
+
+// Unmarked totals the rows with no origin mark: older rows, and rows from a host
+// that does not say who reads a result. They are not known to have reached a
+// model, so they are never part of the saved figure.
+type Unmarked struct {
+	Decisions  int `json:"decisions"`
+	Compressed int `json:"compressed"`
+	BytesShown int `json:"bytes_shown"`
+	BytesOut   int `json:"bytes_out"`
+	BytesSaved int `json:"bytes_saved"`
 }
 
 // RunSummary totals the rows written by `ctx-optimize run` (host "run"). They are NOT part of the saved
@@ -304,9 +324,11 @@ type RunSummary struct {
 	BytesOut   int `json:"bytes_out"` // what run printed
 }
 
-// Summary is the totals. Saved = shown - out, summed over decisions.
-// Ratio = out / shown (1 means nothing saved). EstTokensSaved = saved / 4: an
-// estimate at 4 bytes per token, not a tokenizer count.
+// Summary is the totals. The byte fields cover ONLY results marked as read by
+// the model directly (ADR 2026-12-22): BytesGross = shown - out, BytesReadBack
+// = what recoveries of those artifacts printed, BytesSaved = gross - read back
+// (it can be negative). Ratio = out / shown (1 means nothing saved).
+// EstTokensSaved = saved / 4: an estimate at 4 bytes per token, not a tokenizer count.
 type Summary struct {
 	// Audit is "on" or "off": the measurement switch as the caller resolved it
 	// (not read from the file). Off means the rows below are old, not current.
@@ -318,7 +340,12 @@ type Summary struct {
 	BytesIn        int            `json:"bytes_in"`
 	BytesShown     int            `json:"bytes_shown"`
 	BytesOut       int            `json:"bytes_out"`
+	BytesGross     int            `json:"bytes_gross"`
+	BytesReadBack  int            `json:"bytes_read_back"`
 	BytesSaved     int            `json:"bytes_saved"`
+	GrossOnly      bool           `json:"gross_only,omitempty"`
+	ScriptInternal int            `json:"script_internal,omitempty"` // results left with a script, never saved
+	Unmarked       *Unmarked      `json:"unmarked,omitempty"`
 	Ratio          float64        `json:"ratio"`
 	EstTokensSaved int            `json:"est_tokens_saved"`
 	TokenEstimate  string         `json:"token_estimate"`
@@ -368,12 +395,19 @@ func Summarize(root, session string) (*Summary, error) {
 	// Artifacts are content-addressed, so two sessions can produce the same one:
 	// keep every producing session, never just the last one.
 	artSess := map[string]map[string]bool{}
+	direct := map[string]map[string]bool{} // the same, for artifacts a model was shown
+	note := func(m map[string]map[string]bool, art, id string) {
+		if m[art] == nil {
+			m[art] = map[string]bool{}
+		}
+		m[art][id] = true
+	}
 	for _, e := range evs {
 		if e.Kind == "decision" && e.Artifact != "" {
-			if artSess[e.Artifact] == nil {
-				artSess[e.Artifact] = map[string]bool{}
+			note(artSess, e.Artifact, e.Session)
+			if e.Origin == "direct" && e.Host != "run" {
+				note(direct, e.Artifact, e.Session)
 			}
-			artSess[e.Artifact][e.Session] = true
 		}
 	}
 	cmds := map[string]*CommandStat{}
@@ -412,16 +446,36 @@ func Summarize(root, session string) (*Summary, error) {
 					sum.Run.Compressed++
 				}
 			}
-			saved := e.BytesShown - e.BytesOut
+			saved := 0 // only a result the model read directly counts
 			sum.Decisions++
 			sum.BytesIn += e.BytesIn
-			sum.BytesShown += e.BytesShown
-			sum.BytesOut += e.BytesOut
 			r := row(e.Session, e.Host)
 			r.Decisions++
-			r.BytesShown += e.BytesShown
-			r.BytesOut += e.BytesOut
-			r.BytesSaved += saved
+			switch {
+			case e.Host == "run": // its own section: what the host would have shown is unknown
+			case e.Origin == "direct":
+				saved = e.BytesShown - e.BytesOut
+				sum.BytesShown += e.BytesShown
+				sum.BytesOut += e.BytesOut
+				sum.BytesGross += saved
+				r.BytesShown += e.BytesShown
+				r.BytesOut += e.BytesOut
+				r.BytesGross += saved
+			case e.Origin == "script":
+				sum.ScriptInternal++
+			default:
+				if sum.Unmarked == nil {
+					sum.Unmarked = &Unmarked{}
+				}
+				u := sum.Unmarked
+				u.Decisions++
+				u.BytesShown += e.BytesShown
+				u.BytesOut += e.BytesOut
+				u.BytesSaved += e.BytesShown - e.BytesOut
+				if e.Outcome == "compressed" {
+					u.Compressed++
+				}
+			}
 			if e.Outcome == "compressed" {
 				sum.Compressed++
 				r.Compressed++
@@ -429,7 +483,6 @@ func Summarize(root, session string) (*Summary, error) {
 				sum.Passthrough++
 				sum.PassthroughWhy[e.Reason]++
 			}
-			sum.BytesSaved += saved
 			if e.Command != "" {
 				c := cmds[e.Command]
 				if c == nil {
@@ -470,23 +523,55 @@ func Summarize(root, session string) (*Summary, error) {
 				sum.Shunt.TokensRouted += e.TokensBefore
 			}
 		case "recovery":
-			owners := artSess[e.Artifact]
-			if session != "" {
+			owners, shown := artSess[e.Artifact], direct[e.Artifact]
+			switch {
+			case e.Session != "": // the recovery says who read it back
+				if session != "" && e.Session != session {
+					continue
+				}
+				sum.Recoveries++
+				r := row(e.Session, "")
+				r.Recoveries++
+				if shown != nil {
+					sum.BytesReadBack += e.BytesOut
+					r.BytesReadBack += e.BytesOut
+				}
+			case session != "":
 				if !owners[session] {
 					continue
 				}
 				sum.Recoveries++
 				row(session, "").Recoveries++
-				continue
-			}
-			sum.Recoveries++
-			if len(owners) == 0 {
-				row("", "").Recoveries++
-			}
-			for o := range owners {
-				row(o, "").Recoveries++
+				if shown[session] {
+					sum.GrossOnly = true
+					row(session, "").GrossOnly = true
+				}
+			default:
+				sum.Recoveries++
+				if len(owners) == 0 {
+					row("", "").Recoveries++
+				}
+				for o := range owners {
+					row(o, "").Recoveries++
+				}
+				if shown != nil {
+					sum.BytesReadBack += e.BytesOut // the total is still right
+					for o := range shown {
+						row(o, "").GrossOnly = true
+					}
+				}
 			}
 		}
+	}
+	sum.BytesSaved = sum.BytesGross - sum.BytesReadBack
+	if sum.GrossOnly {
+		sum.BytesReadBack, sum.BytesSaved = 0, sum.BytesGross
+	}
+	for _, r := range sess {
+		if r.GrossOnly {
+			r.BytesReadBack = 0
+		}
+		r.BytesSaved = r.BytesGross - r.BytesReadBack
 	}
 	if sum.BytesShown > 0 {
 		sum.Ratio = float64(sum.BytesOut) / float64(sum.BytesShown)

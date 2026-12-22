@@ -204,6 +204,8 @@ func cmdReadLines(args []string, stdout io.Writer) error {
 	if auditOn(root) {
 		_, keep := compressOptions(f, root)
 		compressstats.Record(root, keep, compressstats.Event{Kind: "recovery",
+			// Claude Code gives its tool processes the session id the hooks see; other hosts leave it empty.
+			Session:  compressstats.SessionID(os.Getenv("CLAUDE_CODE_SESSION_ID")),
 			Artifact: filepath.Base(f.args[0]), Lines: strings.Count(out, "\n"), BytesOut: len(out)})
 	}
 	_, err = io.WriteString(stdout, out)

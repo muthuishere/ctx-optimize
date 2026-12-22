@@ -14,6 +14,10 @@ const (
 	originScript  callOrigin = "script" // a program the model wrote reads it: never rewrite or deny it
 )
 
+// hookOrigin is the origin of the call the running hook is answering; like
+// hookCwd it is set by the entry point and read by the recorders.
+var hookOrigin callOrigin
+
 // toolCallOrigin is the ONE shared entry point every hook asks, with the host and
 // its raw hook payload. A host with a signal adds its own case here; anything
 // else, including a payload that cannot be read, is originUnknown.
@@ -27,6 +31,11 @@ func toolCallOrigin(host string, payload []byte) callOrigin {
 			return originUnknown
 		}
 		return claudeIDOrigin(p.ToolUseID)
+	case "opencode", "devin":
+		// No script-consumed results reach a hook here: the OpenCode plugin never
+		// forwards Code Mode inner calls (verified 2.3.0, e2e/opencode), and Devin
+		// has no script tool.
+		return originDirect
 	}
 	return originUnknown
 }

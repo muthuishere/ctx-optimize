@@ -1,6 +1,7 @@
 # ADR 2026-12-22: Do not rewrite tool output that a script consumes
 
-- **Status:** Proposed. No code changed; needs owner sign-off.
+- **Status:** Accepted 2026-12-22 (owner approved: script pass-through, corrected counter and session holdout as one change;
+  the holdout is built separately).
 - **Date:** 2026-12-22
 - **Evidence:** [docs/real-use-2026-12.md](../real-use-2026-12.md)
 
@@ -19,12 +20,33 @@ made by scripts (83 of 88 denial results).
 Detect a script-internal call in the hook and pass it through: no replacement, no shunt denial, and a row with reason
 `script-internal` so it is never counted as saved.
 
-## Open question, to verify before any code
+## Verified 2026-12-22 (Claude Code 2.1.355, interactive TUI)
 
-How does the hook tell? Transcripts mark inner results with a `tool_use_id` starting `repl_` and `isVirtual: true`. We
-have **not** checked that the live hook payload carries either. First step: capture real `PreToolUse`/`PostToolUse` payloads
-for an inner and a direct call. If there is no reliable signal, the choices are: do not compress in sessions that use code
-mode, or leave it as is and document it.
+Fixtures: `internal/app/testdata/hook_origin/`.
+
+| call | `tool_use_id` in PreToolUse and PostToolUse |
+|---|---|
+| inside a script: `Bash`, `Read`, image `Read`, `Agent` | `repl_...` |
+| inside a subagent's script | `repl_...` (with `agent_id`) |
+| `REPL`, `Poll` | `toolu_...` |
+| ordinary direct calls, code mode off | `toolu_...` |
+
+- No `isVirtual` in the live payload; the id prefix is the only signal, and it is undocumented.
+- Headless `claude -p` did not enable code mode, so captures and tests need the TUI.
+- Images inside a script reach the model, through both the `PreToolUse` path rewrite and a `PostToolUse` replacement.
+- `updatedToolOutput` on a `REPL` or `Poll` result **is honoured** (a sentinel reached the model). Tested only; nothing built.
+
+## Decision
+
+- One entry point, `toolCallOrigin(host, payload)`: script, direct or unknown. Unknown behaves as before.
+- Script: no replacement, no denial, row reason `script-internal`. Image shrinking is unchanged.
+- "Saved" counts only rows marked direct, minus what recoveries of those artifacts read back. Unmarked rows are shown apart.
+
+## Consequences
+
+In a Claude code-mode session, command and file text is no longer compressed and the shunt gate does not deny. The bytes that
+do reach the model there are the `REPL`/`Poll` results, which are a separate ADR. A recovery made by a script is still
+subtracted, so the net figure errs low.
 
 ## Alternatives
 

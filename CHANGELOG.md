@@ -10,6 +10,18 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Fixed
+- **Claude code mode: a script gets the real tool result.** A call made inside a script (`tool_use_id` `repl_...`, verified on
+  2.1.355) is left untouched by the compression hook and the shunt gate and logged as `script-internal`; before, the script got
+  a preview and parsed it as data. Images are still shrunk. In code-mode sessions this means command and file text is no longer
+  compressed.
+
+### Changed
+- **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read
+  back and net (net can be negative). Rows written by earlier versions, and hosts that do not say who reads a result, are listed
+  apart and not counted. JSON adds `bytes_gross`, `bytes_read_back`, `gross_only`, `script_internal`, `unmarked`; `bytes_saved`
+  is now the net figure.
+
 ### Added
 - **Devin: routed workers (EXPERIMENTAL).** `delegate devin on` writes four marker-managed user-level subagents (`~/.config/devin/agents/ctx-scout|ctx-builder|ctx-researcher|ctx-verifier.md`, tools scoped per role, model pinned to a discovered model) and sets `agent.subagent_model`, ledger-backed (`off` restores your previous value); it verifies with `devin doctor --json`, and does nothing when `subagents_enabled` is false. Devin labels custom subagents experimental, and so does every `delegate devin` result. A free-plan worker with no model fails, which is why the model is set.
 - **Devin: the shunt gate.** `config shunt on` adds a Devin PreToolUse entry (`read`, `exec` cat of a big file, `run_subagent`, `read_subagent`); the first whole read is denied once with a reason the model sees, a worker's own reads are never blocked, and no worker means pass-through. Same keys (`shunt_lines`/`shunt_bytes`), config scope, machine veto and audit rows as Claude. See docs/hooks.md.

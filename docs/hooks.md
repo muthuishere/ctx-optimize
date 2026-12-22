@@ -97,6 +97,25 @@ installs done Devin makes one decision per call, and either install alone still 
 **Speed.** A small result that passes through costs a fraction of a millisecond of in-process hook CPU (`TestSmallResultPassThroughCPUPin` guards a 2 ms ceiling on the in-process work, CPU time not wall time; measured about 0.15 ms. Process start is about 4 ms CPU
 on this machine and outside that test; the whole real hook call measured about 5 ms CPU per small result); the rest of a hook call is process start. Big results take longer by design (below).
 
+## Results a script reads are left alone (ADR 2026-12-22)
+
+In Claude Code's code mode the model writes a script, and the script calls `Bash`, `Read` and the rest. Those results go to the
+script, not to the model, so a preview in their place is taken for the data (`JSON.parse` fails, or worse, a file is written back
+from it). For such a call the hooks do nothing: no preview, no shunt denial, and the row says `script-internal`.
+
+- **The signal** is the call's `tool_use_id`: `repl_...` inside a script (a subagent's script too), `toolu_...` for a call the model
+  made itself, `REPL` and `Poll` included. It is **undocumented**, captured on Claude Code 2.1.355; `e2e/scriptinternal/run.sh`
+  fails if a real host stops sending it. A missing or unknown id behaves as before.
+- **Images are still shrunk.** An image read inside a script is attached to what the model sees, and both the path rewrite and a
+  replaced result reach it.
+- **What this costs:** in a code-mode session almost every tool call is made by a script, so command and file text is no longer
+  compressed there and the shunt gate does not deny. Images still save.
+- OpenCode (its plugin never forwards Code Mode inner calls) and Devin (no script tool) count as read by the model.
+
+**`usage --compress`** counts as saved only results the model read directly: gross, read back by `read-lines`, and net, which can
+be negative. Rows with no mark (older rows, or a host that does not say) are shown apart and never added. A `read-lines` row
+carries the session when the host exports it (`CLAUDE_CODE_SESSION_ID`); without it a per-session figure is gross only, and says so.
+
 ## GitHub Copilot CLI (ADR 2026-12-06-copilot-host)
 
 `config input-compress on` (or `install --copilot --compress`) writes ONE user-level hook file, `$COPILOT_HOME/hooks/ctx-optimize-compress.json` (default `~/.copilot/hooks/`; Windows `%USERPROFILE%\.copilot\hooks`), only when `copilot` is on PATH. It holds:
