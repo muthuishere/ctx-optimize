@@ -126,6 +126,11 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 			return hit, "member-name", err
 		}
 	}
+	// An identifier that no tier matched is missing: never answer it by token
+	// overlap (ADR 2026-12-22).
+	if looksLikeIdentifier(name) {
+		return nil, "", &NotFoundError{Name: name, Candidates: similar(nodes, name)}
+	}
 	// Fuzzy: token overlap against label+id.
 	want := query.Tokenize(name)
 	if len(want) == 0 {
@@ -155,9 +160,6 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 	// grounding probe suite, P1b).
 	if best < 0 || bestScore == 0 || bestScore*2 < len(want) {
 		return nil, "", fmt.Errorf("no node matching %q%s (`ctx-optimize query %q` searches the store)", name, didYouMean(nodes, name), name)
-	}
-	if looksLikeIdentifier(name) {
-		return nil, "", &NotFoundError{Name: name, Candidates: nearest(nodes, scores)}
 	}
 	// A tie at the top is ambiguity — refuse with candidates rather than
 	// answer about a coin-flip winner (distinct labels only: same-label

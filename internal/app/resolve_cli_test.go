@@ -23,13 +23,13 @@ func TestResolutionIsConsistentAcrossVerbs(t *testing.T) {
 			t.Errorf("%s Open: %s", verb, out)
 		}
 		// A missing identifier: exit 1, candidates, and nothing on stdout.
-		out, errOut := runCLI(t, 1, verb, "addOne", "--path", repo)
-		if out != "" || !strings.Contains(errOut, `no node matching "addOne"`) || !strings.Contains(errOut, "m.go::addTwo") {
-			t.Errorf("%s addOne: stdout=%q stderr=%q", verb, out, errOut)
+		out, errOut := runCLI(t, 1, verb, "addTw", "--path", repo)
+		if out != "" || !strings.Contains(errOut, `no node matching "addTw"`) || !strings.Contains(errOut, "m.go::addTwo") {
+			t.Errorf("%s addTw: stdout=%q stderr=%q", verb, out, errOut)
 		}
-		out, _ = runCLI(t, 0, verb, "addOne", "--fuzzy", "--path", repo)
+		out, _ = runCLI(t, 0, verb, "addTw", "--fuzzy", "--path", repo)
 		if !strings.Contains(out, "[resolved via fuzzy → m.go::addTwo]") {
-			t.Errorf("%s addOne --fuzzy: %s", verb, out)
+			t.Errorf("%s addTw --fuzzy: %s", verb, out)
 		}
 	}
 }

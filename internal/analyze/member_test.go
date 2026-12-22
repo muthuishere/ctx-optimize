@@ -67,7 +67,7 @@ func TestResolveMemberNames(t *testing.T) {
 
 func TestResolveMissingIdentifierIsNotFound(t *testing.T) {
 	nodes := []schema.Node{def("m.ts::addTwo", "addTwo", "function")}
-	for _, input := range []string{"addOne", "Nope.addTwoX", "add_one"} {
+	for _, input := range []string{"addTwoo", "Nope.addTwoX", "add_one"} {
 		n, via, err := ResolveVia(nodes, input)
 		var nf *NotFoundError
 		if !errors.As(err, &nf) || n != nil {
@@ -79,10 +79,15 @@ func TestResolveMissingIdentifierIsNotFound(t *testing.T) {
 			t.Errorf("first line = %q", first)
 		}
 	}
-	_, _, err := ResolveVia(nodes, "addOne")
+	_, _, err := ResolveVia(nodes, "addTwoo")
 	var nf *NotFoundError
 	if !errors.As(err, &nf) || len(nf.Candidates) != 1 || nf.Candidates[0].ID != "m.ts::addTwo" {
 		t.Errorf("candidates = %+v", nf)
+	}
+	// Nothing truly similar: just "not found", and no doc headings.
+	docs := append(nodes, schema.Node{ID: "R.md#add", Label: "Add a known language", Kind: "section"})
+	if _, _, err := ResolveVia(docs, "addOne"); err == nil || err.Error() != `no node matching "addOne": not found` {
+		t.Errorf("addOne = %v", err)
 	}
 	// A phrase is a search, not a name: fuzzy still answers it.
 	if n, via, err := ResolveVia(nodes, "add two"); err != nil || via != "fuzzy" || n.ID != "m.ts::addTwo" {

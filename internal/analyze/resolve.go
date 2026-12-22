@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
 )
 
@@ -20,15 +21,18 @@ type NotFoundError struct {
 }
 
 func (e *NotFoundError) Error() string {
+	if len(e.Candidates) == 0 {
+		return fmt.Sprintf("no node matching %q: not found", e.Name)
+	}
 	var b strings.Builder
 	labels := make([]string, len(e.Candidates))
 	for i, c := range e.Candidates {
 		labels[i] = c.Label
 	}
 	// The first line stands alone: verify prints only it.
-	fmt.Fprintf(&b, "no node matching %q — refusing to guess; nearest: %s (none of them is it)", e.Name, strings.Join(labels, ", "))
+	fmt.Fprintf(&b, "no node matching %q — refusing to guess; did you mean: %s?", e.Name, strings.Join(labels, ", "))
 	for _, c := range e.Candidates {
-		fmt.Fprintf(&b, "\n  %s  [%s]  %s  %s", c.Label, c.Kind, c.ID, c.Location)
+		fmt.Fprintf(&b, "\n  [%s]  %s  %s", c.Kind, c.ID, c.Location)
 	}
 	b.WriteString("\n(use an exact label or id; card, affected, explain and change-plan take --fuzzy to accept the first)")
 	return b.String()
@@ -38,36 +42,50 @@ func candidate(n *schema.Node) Candidate {
 	return Candidate{ID: n.ID, Label: n.Label, Kind: n.Kind, Source: n.Source, Location: n.Location}
 }
 
-// nearest is the best-scoring five, one per label, import stubs only when
-// nothing else scored.
-func nearest(nodes []schema.Node, scores []int) []Candidate {
-	var hits []int
-	for i, s := range scores {
-		if s > 0 {
-			hits = append(hits, i)
+// similar is up to five code symbols whose last name segment truly resembles
+// the asked one (trigram dice >= 0.5). Docs, config keys and import stubs are
+// never offered for an identifier.
+func similar(nodes []schema.Node, name string) []Candidate {
+	asked := strings.ToLower(lastSegment(normalizeName(name)))
+	want := triSet(asked)
+	score := map[string]float64{}
+	best := map[string]*schema.Node{}
+	for i := range nodes {
+		n := &nodes[i]
+		if !declKinds[n.Kind] || n.Kind == "file" || isImportStub(n) {
+			continue
+		}
+		// The whole name, or one word of it: "Chekout" is HandleCheckout's.
+		leaf := lastSegment(n.Label)
+		s := diceSim(want, triSet(strings.ToLower(leaf)))
+		for _, word := range query.Tokenize(leaf) {
+			// A word counts only when it starts like the asked name.
+			if len(asked) >= 3 && strings.HasPrefix(word, asked[:3]) {
+				s = max(s, diceSim(want, triSet(word)))
+			}
+		}
+		if s >= 0.5 && (best[n.Label] == nil || n.ID < best[n.Label].ID) {
+			score[n.Label], best[n.Label] = s, n
 		}
 	}
-	sort.Slice(hits, func(a, b int) bool {
-		x, y := &nodes[hits[a]], &nodes[hits[b]]
-		if scores[hits[a]] != scores[hits[b]] {
-			return scores[hits[a]] > scores[hits[b]]
+	var out, tests []Candidate
+	for _, n := range best {
+		if isTestFile(n.Source) {
+			tests = append(tests, candidate(n))
+		} else {
+			out = append(out, candidate(n))
 		}
-		if isImportStub(x) != isImportStub(y) {
-			return isImportStub(y)
+	}
+	if len(out) == 0 {
+		out = tests
+	}
+	sort.Slice(out, func(a, b int) bool {
+		if x, y := score[out[a].Label], score[out[b].Label]; x != y {
+			return x > y
 		}
-		return x.ID < y.ID
+		return out[a].ID < out[b].ID
 	})
-	var out []Candidate
-	seen := map[string]bool{}
-	for _, i := range hits {
-		if len(out) < 5 && !seen[nodes[i].Label] {
-			seen[nodes[i].Label] = true
-			c := candidate(&nodes[i])
-			c.Score = scores[i]
-			out = append(out, c)
-		}
-	}
-	return out
+	return out[:min(len(out), 5)]
 }
 
 // normalizeName reads the spellings agents use for a member as one.
@@ -124,7 +142,7 @@ func memberMatch(nodes []schema.Node, name, suffix string) (*schema.Node, error)
 // isTestFile: the path conventions of the embedded languages.
 func isTestFile(source string) bool {
 	s := "/" + strings.ToLower(source)
-	for _, mark := range []string{"/test/", "/tests/", "/__tests__/", "_test.", ".test.", ".spec.", "/test_"} {
+	for _, mark := range []string{"/test/", "/tests/", ".tests/", "/__tests__/", "_test.", ".test.", ".spec.", "/test_"} {
 		if strings.Contains(s, mark) {
 			return true
 		}
