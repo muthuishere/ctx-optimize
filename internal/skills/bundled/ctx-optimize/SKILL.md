@@ -170,8 +170,8 @@ read only that range.
   (IDF + prefix + trigram): `"ForwardMouseEvent RenderWidgetHost"` beats
   `"RenderWidgetHostImpl::ForwardMouseEvent definition in render_widget_host_impl.cc"`.
   Drop filler words, paths, and `::`/`.` qualifiers from queries.
-- **Plain question? Query likely code names, not its words.** "Why are failed
-  uploads sent again?" → `query "retry upload backoff"`: the verbs and nouns a
+- **Plain question? Query likely code names, not its words.** "Where are cart
+  totals rounded?" → `query "cart total round"`: the verbs and nouns a
   maintainer would name a function or type with. Weak hits? Reuse names they
   show.
 - **`card` wants the node's LABEL, exactly.** Don't invent id formats
