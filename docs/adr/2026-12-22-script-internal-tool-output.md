@@ -42,6 +42,25 @@ Fixtures: `internal/app/testdata/hook_origin/`.
 - Script: no replacement, no denial, row reason `script-internal`. Image shrinking is unchanged.
 - "Saved" counts only rows marked direct, minus what recoveries of those artifacts read back. Unmarked rows are shown apart.
 
+## Counter rules as built (amended 2026-12-22, after review of the integration)
+
+These were added on reviewer instruction; they extend the "Saved" rule above.
+
+- **Saved** = decision rows marked direct (`shown - out`), minus what was read back. `run` rows stay in their own section.
+- **Read back** has two sources. A `read-lines` call writes a `recovery` row, subtracted for the bytes it printed, with no
+  cap (it numbers lines, so it can exceed the original). A direct `cat`, Read or similar of a saved original is an
+  `artifact-read` row and is subtracted too: **min(bytes the model received, bytes it was originally shown of that
+  result)**. The cap is per read; reading twice counts twice. A `read-lines` run through a shell writes both rows, and only
+  its `recovery` row counts.
+- **`gross_only`** now means "some read-back carries no session": a per-session figure (or a session row) still subtracts
+  what can be attributed, and may be too high by the rest. The total is not affected. It used to drop all read-back.
+- **Images** are a separate estimate, "image tokens, estimated, not checked against what the model was billed", never added
+  to text saved. Rows marked direct **or script** count (a script's image read reaches the model). Rows with no mark are
+  totalled apart in **`images.unmarked`** `{count, tokens_before, tokens_after}`. No saving is claimed for Gemini models;
+  rows carry no model name, so only agy rows (which carry no token numbers) enforce that.
+- **`unmarked.bytes_cut`** (was `unmarked.bytes_saved`) is shown - out for rows where we cannot tell whether the model read
+  them. It is not a saving.
+
 ## Consequences
 
 In a Claude code-mode session, command and file text is no longer compressed and the shunt gate does not deny. The bytes that
