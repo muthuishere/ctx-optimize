@@ -73,6 +73,11 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	}
 
 	card, cerr := analyze.Card(nodes, edges, f.args[0], ambOpts(f)...)
+	if id, ok := fuzzyPick(cerr, f); ok {
+		if card, cerr = analyze.Card(nodes, edges, id, ambOpts(f)...); cerr == nil {
+			card.ResolvedVia = "fuzzy"
+		}
+	}
 	// Module-scope miss: mirror affected/card — answer repo-wide, say where.
 	scopeNote := ""
 	if cerr != nil && sc != nil && sc.kind == scopeModule {
@@ -87,13 +92,9 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	if cerr != nil {
 		return cerr
 	}
-	_, impacts, aerr := analyze.Affected(nodes, edges, card.Node.Label, depth, nil, ambOpts(f)...)
+	_, impacts, aerr := analyze.Affected(nodes, edges, card.Node.ID, depth, nil, ambOpts(f)...)
 	if aerr != nil {
-		// Label-resolution edge case: fall back to the asked name.
-		_, impacts, aerr = analyze.Affected(nodes, edges, f.args[0], depth, nil, ambOpts(f)...)
-		if aerr != nil {
-			return aerr
-		}
+		return aerr
 	}
 
 	plan := changePlan{
@@ -151,6 +152,9 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 
 	if f.bools["json"] {
 		out := map[string]any{"result": plan}
+		if viaNote(card.ResolvedVia) {
+			out["resolved_via"] = card.ResolvedVia
+		}
 		if scopeNote != "" {
 			out["scope"] = scopeNote
 		}
@@ -158,6 +162,9 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	}
 	if scopeNote != "" {
 		fmt.Fprintln(stdout, scopeNote)
+	}
+	if viaNote(card.ResolvedVia) {
+		fmt.Fprintf(stdout, "[resolved via %s → %s]\n", card.ResolvedVia, card.Node.ID)
 	}
 	fmt.Fprintf(stdout, "change plan: %s  [%s]  %s %s\n", plan.Target.Label, plan.Target.Kind, plan.Target.Source, plan.Target.Location)
 	if plan.Signature != "" {

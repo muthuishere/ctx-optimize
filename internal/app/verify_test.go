@@ -109,13 +109,18 @@ func TestCardAmbiguityRefusalAndFuzzyOptIn(t *testing.T) {
 		t.Fatalf("--fuzzy must take the top candidate:\n%s", out)
 	}
 
-	// Clear winner: single near name resolves, loudly labeled.
+	// A lone near name is still not the asked identifier (ADR 2026-12-22):
+	// refused by default, taken and labelled under --fuzzy.
 	repo2 := t.TempDir()
 	writeFiles(t, repo2, map[string]string{"b.go": "package b\n\nfunc PayInvoiceRetry() {}\n"})
 	t.Setenv("CTX_OPTIMIZE_STORE", t.TempDir())
 	runCLI(t, 0, "init", "--path", repo2)
 	runCLI(t, 0, "add", "--path", repo2)
-	out, _ = runCLI(t, 0, "card", "PayInvoice", "--path", repo2)
+	out, errOut = runCLI(t, 1, "card", "PayInvoice", "--path", repo2)
+	if out != "" || !strings.Contains(errOut, "PayInvoiceRetry") {
+		t.Fatalf("a missing identifier must list the near name, not answer:\n%s%s", out, errOut)
+	}
+	out, _ = runCLI(t, 0, "card", "PayInvoice", "--fuzzy", "--path", repo2)
 	if !strings.Contains(out, "[resolved via fuzzy") {
 		t.Fatalf("fuzzy answer must announce itself:\n%s", out)
 	}

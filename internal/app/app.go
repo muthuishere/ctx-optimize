@@ -2157,6 +2157,9 @@ func cmdPath(args []string, stdout io.Writer) error {
 	return nil
 }
 
+// viaNote: the answer is about a node the caller did not name literally.
+func viaNote(via string) bool { return via != "" && via != "exact-id" && via != "exact-label" }
+
 func cmdExplain(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
 	if len(f.args) != 1 {
@@ -2183,7 +2186,7 @@ func cmdExplain(args []string, stdout io.Writer) error {
 	if f.bools["json"] {
 		return emit(stdout, ex)
 	}
-	if ex.ResolvedVia == "fuzzy" || ex.ResolvedVia == "last-segment" {
+	if viaNote(ex.ResolvedVia) {
 		fmt.Fprintf(stdout, "[resolved via %s → %s]\n", ex.ResolvedVia, ex.Node.ID)
 	}
 	fmt.Fprint(stdout, analyze.RenderExplanation(ex))
@@ -2327,7 +2330,7 @@ func cmdCard(args []string, stdout io.Writer) error {
 	if scopeNote != "" {
 		fmt.Fprintln(cw, scopeNote)
 	}
-	if c.ResolvedVia == "fuzzy" || c.ResolvedVia == "last-segment" {
+	if viaNote(c.ResolvedVia) {
 		fmt.Fprintf(cw, "[resolved via %s → %s]\n", c.ResolvedVia, c.Node.ID)
 	}
 	fmt.Fprint(cw, analyze.RenderCard(c))
@@ -2692,6 +2695,7 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	var target *schema.Node
 	var impacts []analyze.Impact
 	var aerr error
+	var via string // empty on the index path, which only resolves exactly
 	fast := false
 	if ft, fi, fsc, froot, ok := affectedViaIndex(f, depth, relations); ok {
 		target, impacts, sc, storeRoot, fast = ft, fi, fsc, froot, true
@@ -2708,9 +2712,10 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	st, _ := openStoreRO(f)
 	defer func() { served(st, "affected", f.args[0], 1, cw, t0) }()
 	if !fast {
-		target, impacts, aerr = analyze.Affected(nodes, edges, f.args[0], depth, relations, ambOpts(f)...)
+		target, via, impacts, aerr = analyze.AffectedVia(nodes, edges, f.args[0], depth, relations, ambOpts(f)...)
 		if id, ok := fuzzyPick(aerr, f); ok {
-			target, impacts, aerr = analyze.Affected(nodes, edges, id, depth, relations, ambOpts(f)...)
+			target, _, impacts, aerr = analyze.AffectedVia(nodes, edges, id, depth, relations, ambOpts(f)...)
+			via = "fuzzy"
 		}
 	}
 	scopeNote := ""
@@ -2718,7 +2723,8 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	// answer repo-wide and say where it was (mirrors cmdCard).
 	if aerr != nil && sc != nil && sc.kind == scopeModule {
 		if fn, fe, ferr := federatedAll(sc, storeRoot); ferr == nil {
-			if t2, i2, err2 := analyze.Affected(fn, fe, f.args[0], depth, relations, ambOpts(f)...); err2 == nil {
+			if t2, v2, i2, err2 := analyze.AffectedVia(fn, fe, f.args[0], depth, relations, ambOpts(f)...); err2 == nil {
+				via = v2
 				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, t2.Source))
 				target, impacts, aerr = t2, i2, nil
 				sc = nil // repo-wide now: the boundary note no longer applies
@@ -2751,6 +2757,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	}
 	if f.bools["ndjson"] {
 		emitDisclosure(stderr, disc)
+		if viaNote(via) {
+			fmt.Fprintf(stderr, "[resolved via %s → %s]\n", via, target.ID)
+		}
 		enc := json.NewEncoder(stdout)
 		for _, im := range impacts {
 			if err := enc.Encode(im); err != nil {
@@ -2761,6 +2770,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	}
 	if f.bools["json"] {
 		out := map[string]any{"target": target, "affected": impacts}
+		if viaNote(via) {
+			out["resolved_via"] = via
+		}
 		if note != "" {
 			out["note"] = note
 		}
@@ -2772,6 +2784,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	}
 	if scopeNote != "" {
 		fmt.Fprintln(stdout, scopeNote)
+	}
+	if viaNote(via) {
+		fmt.Fprintf(stdout, "[resolved via %s → %s]\n", via, target.ID)
 	}
 	fmt.Fprintf(stdout, "changing %s impacts %d nodes (depth %d):\n", target.Label, len(impacts), depth)
 	maybes := 0
@@ -4068,9 +4083,11 @@ commands:
                               structure never counts an AMBIGUOUS edge  [--json]
 
   Name resolution on card/explain/affected/path/change-plan is honest by
-  default: fuzzy matches announce themselves ([resolved via fuzzy → id]);
-  a fuzzy TIE refuses with ranked candidates instead of guessing (--fuzzy
-  takes the top candidate anyway).
+  default: a bare member name finds its one Type.member definition, and any
+  answer about a name you did not type literally says so ([resolved via …]).
+  Several definitions, or an identifier that does not exist, print candidates
+  and exit 1 (card/explain/affected/change-plan --fuzzy takes the first).
+  Only a phrase with spaces is matched by words.
 
   --include-ambiguous  on card/explain/affected/path/hubs/change-plan: also
   walk AMBIGUOUS edges — the call sites the store REFUSED to attribute

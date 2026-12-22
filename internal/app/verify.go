@@ -24,12 +24,19 @@ import (
 )
 
 // fuzzyPick returns the top candidate's id when --fuzzy accepts an
-// ambiguous resolution (analyze.AmbiguousError); otherwise ok=false and the
-// original error stands. Candidates are already deterministically ordered.
+// ambiguous resolution (analyze.AmbiguousError) or a missing identifier
+// (analyze.NotFoundError); otherwise ok=false and the original error stands. Candidates are already deterministically ordered.
 func fuzzyPick(err error, f *flags) (string, bool) {
+	if err == nil || !f.bools["fuzzy"] {
+		return "", false
+	}
 	var amb *analyze.AmbiguousError
-	if err != nil && f.bools["fuzzy"] && errors.As(err, &amb) && len(amb.Candidates) > 0 {
+	if errors.As(err, &amb) && len(amb.Candidates) > 0 {
 		return amb.Candidates[0].ID, true
+	}
+	var nf *analyze.NotFoundError
+	if errors.As(err, &nf) && len(nf.Candidates) > 0 {
+		return nf.Candidates[0].ID, true
 	}
 	return "", false
 }

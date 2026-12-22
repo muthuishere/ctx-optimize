@@ -64,7 +64,7 @@ var verbFlags = map[string][]string{
 	"ask":          append([]string{"budget", "include-content", "modules", "fuzzy", "include-ambiguous", "ndjson", "select", "top"}, predFlags...),
 	"card":         {"fuzzy", "include-ambiguous", "include-content", "ndjson"},
 	"node":         {"fuzzy", "include-ambiguous", "include-content", "ndjson"},
-	"change-plan":  {"depth", "include-ambiguous", "ndjson"},
+	"change-plan":  {"depth", "fuzzy", "include-ambiguous", "ndjson"},
 	"plan":         {"depth", "include-ambiguous", "ndjson"},
 	"affected":     append([]string{"depth", "fuzzy", "include-ambiguous", "ndjson"}, predFlags...),
 	"impact":       append([]string{"depth", "fuzzy", "include-ambiguous", "ndjson"}, predFlags...),

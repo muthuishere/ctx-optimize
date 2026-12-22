@@ -198,7 +198,7 @@ func TestResolveViaAmbiguityAndHonesty(t *testing.T) {
 	// Two near names score alike for "PayInvoice" → refuse with both.
 	nodes := []schema.Node{mk("a.go::PayInvoiceRetry", "PayInvoiceRetry"), mk("a.go::PayInvoiceOnce", "PayInvoiceOnce")}
 	_, _, err := ResolveVia(nodes, "PayInvoice")
-	var amb *AmbiguousError
+	var amb *NotFoundError // an identifier that names nothing is not a tie
 	if !errors.As(err, &amb) {
 		t.Fatalf("tie must refuse with AmbiguousError, got %v", err)
 	}
@@ -206,8 +206,9 @@ func TestResolveViaAmbiguityAndHonesty(t *testing.T) {
 		t.Fatalf("candidates wrong: %+v", amb.Candidates)
 	}
 
-	// Only one near name → resolves, honestly labeled fuzzy.
-	n, via, err := ResolveVia(nodes[:1], "PayInvoice")
+	// Only one near PHRASE match → resolves, honestly labeled fuzzy. The same
+	// identifier without spaces is not found (ADR 2026-12-22).
+	n, via, err := ResolveVia(nodes[:1], "pay invoice")
 	if err != nil || n.Label != "PayInvoiceRetry" || via != "fuzzy" {
 		t.Fatalf("clear winner must resolve as fuzzy: %v %q %v", n, via, err)
 	}

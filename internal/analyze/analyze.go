@@ -94,9 +94,36 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 	if hit := byLabel(name); hit != nil {
 		return hit, "exact-label", nil
 	}
-	if base := lastSegment(name); base != "" && !strings.EqualFold(base, name) {
+	norm := normalizeName(name)
+	if norm != name {
+		if hit := byLabel(norm); hit != nil {
+			return hit, "exact-label", nil
+		}
+	}
+	// A qualified name matches a label's tail BEFORE it is cut to its last
+	// segment, or an unrelated bare `m` would answer for `A.m`.
+	if parts := strings.Split(norm, "."); len(parts) > 1 {
+		suffixes := []string{norm}
+		if len(parts) > 2 {
+			tail := strings.Join(parts[len(parts)-2:], ".")
+			if hit := byLabel(tail); hit != nil {
+				return hit, "qualified-suffix", nil
+			}
+			suffixes = append(suffixes, tail)
+		}
+		for _, s := range suffixes {
+			if hit, err := memberMatch(nodes, name, s); hit != nil || err != nil {
+				return hit, "qualified-suffix", err
+			}
+		}
+	}
+	if base := lastSegment(norm); base != "" && !strings.EqualFold(base, norm) {
 		if hit := byLabel(base); hit != nil {
 			return hit, "last-segment", nil
+		}
+	} else if norm != "" {
+		if hit, err := memberMatch(nodes, name, norm); hit != nil || err != nil {
+			return hit, "member-name", err
 		}
 	}
 	// Fuzzy: token overlap against label+id.
@@ -128,6 +155,9 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 	// grounding probe suite, P1b).
 	if best < 0 || bestScore == 0 || bestScore*2 < len(want) {
 		return nil, "", fmt.Errorf("no node matching %q%s (`ctx-optimize query %q` searches the store)", name, didYouMean(nodes, name), name)
+	}
+	if looksLikeIdentifier(name) {
+		return nil, "", &NotFoundError{Name: name, Candidates: nearest(nodes, scores)}
 	}
 	// A tie at the top is ambiguity — refuse with candidates rather than
 	// answer about a coin-flip winner (distinct labels only: same-label
@@ -468,12 +498,19 @@ func WithoutAmbiguous(edges []schema.Edge) []schema.Edge {
 }
 
 func Affected(nodes []schema.Node, edges []schema.Edge, name string, depth int, relations []string, opts ...Option) (*schema.Node, []Impact, error) {
+	target, _, out, err := AffectedVia(nodes, edges, name, depth, relations, opts...)
+	return target, out, err
+}
+
+// AffectedVia is Affected plus HOW the name resolved, so a verb can say when
+// the target is not literally what was asked.
+func AffectedVia(nodes []schema.Node, edges []schema.Edge, name string, depth int, relations []string, opts ...Option) (*schema.Node, string, []Impact, error) {
 	// A blast radius must contain no maybes — see WithoutAmbiguous — unless
 	// the caller asked for them, in which case each row says so.
 	edges = forTraversal(edges, opts)
-	target, err := Resolve(nodes, name)
+	target, via, err := ResolveVia(nodes, name)
 	if err != nil {
-		return nil, nil, err
+		return nil, "", nil, err
 	}
 	if depth <= 0 {
 		depth = 2
@@ -500,7 +537,7 @@ func Affected(nodes []schema.Node, edges []schema.Edge, name string, depth int, 
 	out, err := walkAffected(target, depth, relOK,
 		func(id string) ([]schema.Edge, error) { return incoming[id], nil },
 		func(id string) (schema.Node, error) { return byID[id], nil }, nil)
-	return target, out, err
+	return target, via, out, err
 }
 
 // AffectedFrom computes the same blast radius as Affected for a target that is
