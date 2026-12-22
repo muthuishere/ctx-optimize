@@ -1,6 +1,6 @@
 # integrate/graph-2026-12-22: gates and numbers (internal)
 
-main = `650b541`. Apple M5 Pro, 18 cores, 48 GB. Loaded box (load 10 to 32): trust CPU and RSS over wall.
+main = `650b541`. Runner: `../graph/compare.py`. Apple M5 Pro, 18 cores, 48 GB. Loaded box (load 10 to 32): trust CPU and RSS over wall.
 RSS is the worst run; CPU and wall are the best of 3 interleaved cold builds.
 
 ## Gates
@@ -30,4 +30,5 @@ No node id from main is missing or changed kind.
 | CPU s | 36.4 | 37.4 | +0.19 |
 | peak RSS MB | 4848 | 2691 | -2154 |
 
-The parallel graph encode does not show a wall-clock saving here.
+The branch as a whole (worker cap, store commit change and graph changes together) is level with main on a one-file edit.
+The store commit change alone was not isolated.
