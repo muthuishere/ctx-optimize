@@ -11,7 +11,7 @@ import (
 // /api/usage carries the global compression block next to the served counter.
 func TestUsageCarriesCompressBlock(t *testing.T) {
 	root := t.TempDir()
-	compressstats.Record(root, 7, compressstats.Event{Kind: "decision", Session: "s1", Host: "claude",
+	compressstats.Record(root, 7, compressstats.Event{Kind: "decision", Origin: "direct", Session: "s1", Host: "claude",
 		Command: "make", Outcome: "compressed", Reason: "compressed", BytesIn: 5000, BytesShown: 4000, BytesOut: 500})
 	s := &server{root: root}
 	rec := httptest.NewRecorder()

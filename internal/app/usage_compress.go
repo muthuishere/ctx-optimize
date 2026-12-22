@@ -68,9 +68,20 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 	}
 	fmt.Fprintf(w, "decisions %d (compressed %d, passthrough %d) · recoveries %d\n",
 		s.Decisions, s.Compressed, s.Passthrough, s.Recoveries)
-	fmt.Fprintf(w, "bytes shown %s -> out %s · saved %s · ratio %.3f\n",
-		human(s.BytesShown), human(s.BytesOut), human(s.BytesSaved), s.Ratio)
+	fmt.Fprintf(w, "read by the model: bytes shown %s -> out %s · ratio %.3f\n", human(s.BytesShown), human(s.BytesOut), s.Ratio)
+	if s.GrossOnly {
+		fmt.Fprintf(w, "saved: gross %s only (a recovery here carries no session, so what was read back is not subtracted)\n", human(s.BytesGross))
+	} else {
+		fmt.Fprintf(w, "saved: gross %s - read back %s = net %s\n", human(s.BytesGross), human(s.BytesReadBack), human(s.BytesSaved))
+	}
 	fmt.Fprintf(w, "est tokens saved ~%d (bytes/4, an estimate, not a tokenizer count)\n", s.EstTokensSaved)
+	if s.ScriptInternal > 0 {
+		fmt.Fprintf(w, "script-internal: %d result(s) read by a script, left untouched; never counted as saved\n", s.ScriptInternal)
+	}
+	if u := s.Unmarked; u != nil {
+		fmt.Fprintf(w, "older rows, not known to have reached the model (no origin mark: older, or a host that does not say): %d decisions, %d compressed, %s -> %s; not counted\n",
+			u.Decisions, u.Compressed, human(u.BytesShown), human(u.BytesOut))
+	}
 	if r := s.Run; r != nil {
 		fmt.Fprintf(w, "run: %d command(s), %s of output -> %s printed, the full copies kept as artifacts; not counted as saved (the host might have shown less)\n",
 			r.Commands, human(r.BytesIn), human(r.BytesOut))
@@ -84,7 +95,7 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 		fmt.Fprintf(w, "passthrough reasons: %s\n", strings.Join(parts, ", "))
 	}
 	if len(s.TopCommands) > 0 {
-		fmt.Fprintln(w, "top commands:")
+		fmt.Fprintln(w, "top commands (saved = gross, results the model read):")
 		for _, c := range s.TopCommands {
 			fmt.Fprintf(w, "  %-20s %4d decisions  saved %s\n", c.Command, c.Count, human(c.BytesSaved))
 		}
@@ -98,8 +109,12 @@ func printCompressSummary(w io.Writer, s *compressstats.Summary) {
 			if id == "" {
 				id = "(no session id)"
 			}
-			fmt.Fprintf(w, "  %-24s %-6s %4d decisions  saved %s  recoveries %d\n",
-				id, r.Host, r.Decisions, human(r.BytesSaved), r.Recoveries)
+			kind := "net"
+			if r.GrossOnly {
+				kind = "gross only"
+			}
+			fmt.Fprintf(w, "  %-24s %-6s %4d decisions  saved %s (%s)  recoveries %d\n",
+				id, r.Host, r.Decisions, human(r.BytesSaved), kind, r.Recoveries)
 		}
 	}
 }
@@ -123,6 +138,9 @@ func printImageSummary(w io.Writer, im *compressstats.ImageSummary) {
 
 // human formats a byte count for a terminal line.
 func human(n int) string {
+	if n < 0 {
+		return "-" + human(-n)
+	}
 	switch {
 	case n >= 1<<20:
 		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))

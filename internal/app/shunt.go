@@ -140,6 +140,8 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	hookCwd = p.Cwd
 	defer func() { hookCwd = "" }()
+	hookOrigin = toolCallOrigin(host, raw)
+	defer func() { hookOrigin = originUnknown }()
 	cfg := shuntSettings(root)
 	if cfg.mode != "route" {
 		return
@@ -171,6 +173,8 @@ func hookShunt(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	st := shuntStat{tool: tool, lines: big.lines, bytes: int(big.size)}
 	switch {
+	case hookOrigin == originScript:
+		st.reason = "script-internal" // a program reads it: nothing to protect, and a denial would break the script
 	case p.AgentID != "":
 		st.reason = "subagent" // the worker's own read: never block the worker
 	case host == "devin" && devinSubagentActive(root, p.SessionID):
@@ -622,7 +626,7 @@ func recordShunt(args []string, session, transcript string, s shuntStat) {
 		return
 	}
 	_, keep := compressOptions(f, root)
-	compressstats.Record(root, keep, compressstats.Event{Kind: "shunt", Host: hookHost(f, transcript),
+	compressstats.Record(root, keep, compressstats.Event{Kind: "shunt", Origin: string(hookOrigin), Host: hookHost(f, transcript),
 		Session: compressstats.SessionID(session), Tool: s.tool, Reason: s.reason,
 		Lines: s.lines, BytesIn: s.bytes, TokensBefore: s.bytes / 4})
 }

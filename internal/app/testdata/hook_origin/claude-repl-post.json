@@ -1,0 +1,37 @@
+{
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/work/repo",
+  "duration_ms": 2297,
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "model": "claude-sonnet-5-6",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "p",
+  "scratchpad_dir": "/work/scratch",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {
+    "code": "x"
+  },
+  "tool_name": "REPL",
+  "tool_response": {
+    "code": "x",
+    "images": [
+      {
+        "base64": "x",
+        "mediaType": "x"
+      }
+    ],
+    "result": "x",
+    "stderr": "x",
+    "stdout": "x",
+    "toolsUsed": [
+      "x"
+    ]
+  },
+  "tool_use_id": "toolu_019bewYQ8ywWqkDbAiwrexDX",
+  "transcript_path": "/work/transcript.jsonl"
+}

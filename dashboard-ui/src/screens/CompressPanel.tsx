@@ -7,6 +7,7 @@ import type { CompressStats } from '../types'
 // a preview was recovered. The numbers are global, so they are read through
 // one store's usage endpoint.
 function bytes(n: number): string {
+  if (n < 0) return '-' + bytes(-n)
   if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + ' MB'
   if (n >= 1 << 10) return (n / (1 << 10)).toFixed(1) + ' KB'
   return n + ' B'
@@ -55,11 +56,19 @@ export default function CompressPanel({ moduleKey }: { moduleKey: string }) {
       <div className="stat-grid">
         <div className="stat"><b>{c.decisions.toLocaleString()}</b><span>decisions</span></div>
         <div className="stat"><b>{c.compressed.toLocaleString()}</b><span>compressed</span></div>
-        <div className="stat"><b>{bytes(c.bytes_shown)} → {bytes(c.bytes_out)}</b><span>shown → out</span></div>
-        <div className="stat"><b>{bytes(c.bytes_saved)}</b><span>saved</span></div>
+        <div className="stat"><b>{bytes(c.bytes_shown)} → {bytes(c.bytes_out)}</b><span>shown → out (model-read)</span></div>
+        <div className="stat"><b>{bytes(c.bytes_gross)}</b><span>saved, gross</span></div>
+        <div className="stat"><b>{c.gross_only ? 'unknown' : bytes(c.bytes_read_back)}</b><span>read back</span></div>
+        <div className="stat"><b>{bytes(c.bytes_saved)}</b><span>{c.gross_only ? 'saved (gross only)' : 'saved, net'}</span></div>
         <div className="stat"><b>~{c.est_tokens_saved.toLocaleString()}</b><span>tokens (bytes/4, est.)</span></div>
         <div className="stat"><b>{c.recoveries.toLocaleString()}</b><span>recoveries</span></div>
       </div>
+      {!!c.script_internal && (
+        <p className="k">{c.script_internal.toLocaleString()} result(s) were read by a script: left untouched, not counted.</p>
+      )}
+      {c.unmarked && (
+        <p className="k">older rows, not known to have reached the model: {c.unmarked.decisions.toLocaleString()} decisions, {c.unmarked.compressed.toLocaleString()} compressed, {bytes(c.unmarked.bytes_shown)} → {bytes(c.unmarked.bytes_out)} (not counted)</p>
+      )}
       {reasons.length > 0 && (
         <p className="k">passthrough: {reasons.map(([r, n]) => `${r} ${n}`).join(' · ')}</p>
       )}

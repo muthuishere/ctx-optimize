@@ -1,0 +1,36 @@
+{
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/work/repo",
+  "duration_ms": 119,
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "model": "claude-sonnet-5-6",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "p",
+  "scratchpad_dir": "/work/scratch",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {
+    "file_path": "/work/repo/file"
+  },
+  "tool_name": "Read",
+  "tool_response": {
+    "file": {
+      "base64": "x",
+      "dimensions": {
+        "displayHeight": 1932,
+        "displayWidth": 1932,
+        "originalHeight": 2400,
+        "originalWidth": 2400
+      },
+      "originalSize": 57173,
+      "type": "image/jpeg"
+    },
+    "type": "image"
+  },
+  "tool_use_id": "repl_872b9ad1-bea3-491a-affc-e479ceb11e01",
+  "transcript_path": "/work/transcript.jsonl"
+}

@@ -1,0 +1,34 @@
+{
+  "agent_id": "a0000000000000000",
+  "agent_type": "general-purpose",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/work/repo",
+  "duration_ms": 9,
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "model": "claude-sonnet-5-6",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "p",
+  "scratchpad_dir": "/work/scratch",
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "tool_input": {
+    "file_path": "/work/repo/file"
+  },
+  "tool_name": "Read",
+  "tool_response": {
+    "file": {
+      "content": "x",
+      "filePath": "/work/repo/file",
+      "numLines": 1,
+      "startLine": 1,
+      "totalLines": 1
+    },
+    "type": "text"
+  },
+  "tool_use_id": "repl_9021ff43-338b-42cd-84be-e3d726bd4fe3",
+  "transcript_path": "/work/transcript.jsonl"
+}

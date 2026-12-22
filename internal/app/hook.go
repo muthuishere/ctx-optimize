@@ -107,7 +107,7 @@ func newHookRec(args []string, host, session, tool, command string) *hookRec {
 	}
 	r.ev = compressstats.Event{Kind: "decision", Host: host, Tool: tool,
 		Session: compressstats.SessionID(session), Command: compressstats.CommandHead(command),
-		Outcome: "passthrough"}
+		Outcome: "passthrough", Origin: string(hookOrigin)}
 	return r
 }
 
@@ -173,6 +173,17 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.ToolResponse) == 0 {
+		return
+	}
+	hookOrigin = toolCallOrigin(hookHost(parseFlags(args), p.TranscriptPath), raw)
+	defer func() { hookOrigin = originUnknown }()
+	if hookOrigin == originScript {
+		// A program reads this result, not the model: a preview would be taken for the data
+		// (ADR 2026-12-22-script-internal-tool-output). Left untouched, never counted as saved.
+		hookCwd = p.Cwd
+		defer func() { hookCwd = "" }()
+		command, _ := p.ToolInput["command"].(string)
+		recordScriptInternal(args, hookHost(parseFlags(args), p.TranscriptPath), p.SessionID, p.ToolName, command, p.ToolResponse)
 		return
 	}
 	if h := hostFlag(args); replaceHost(h) {
@@ -264,6 +275,26 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 	repl["stdout"], repl["stderr"] = d.Out, ""
 	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PostToolUse", "updatedToolOutput": repl}})
+}
+
+// recordScriptInternal writes the row of a result that stays with a script.
+// Sizes are recorded for command output only; they are never counted as saved.
+func recordScriptInternal(args []string, host, session, tool, command string, rawResp json.RawMessage) {
+	label := tool
+	if tool != "Bash" {
+		label, command = statsTool(tool), ""
+	}
+	rec := newHookRec(args, host, session, label, command) // a no-op recorder while audit is off
+	var resp struct {
+		Stdout string `json:"stdout"`
+		Stderr string `json:"stderr"`
+	}
+	if tool == "Bash" && json.Unmarshal(rawResp, &resp) == nil {
+		n := len(resp.Stdout) + len(resp.Stderr)
+		rec.ev.BytesIn, rec.ev.BytesShown, rec.ev.BytesOut = n, n, n
+	}
+	rec.ev.Reason = "script-internal"
+	rec.flush()
 }
 
 // maxPersisted bounds what the hook will read back from the host's spill file.
