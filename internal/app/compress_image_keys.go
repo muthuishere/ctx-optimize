@@ -15,7 +15,7 @@ import (
 // strings live here with their own validation.
 
 var imageStringKeys = []string{"compress.image_mode", "compress.image_ocr_engine", "compress.image_ocr_command",
-	"compress.image_ocr_format", "compress.image_variants", "compress.image_gray"}
+	"compress.image_ocr_format", "compress.image_variants", "compress.image_gray", "compress.agy_image"}
 
 func imageKeyNames() []string {
 	return append(append([]string{}, imageStringKeys...), "compress.image_ocr_timeout_ms", "compress.image_small_floor")
@@ -35,6 +35,8 @@ func imageStringField(c *store.CompressConfig, key string) *string {
 		return &c.ImageVariants
 	case "compress.image_gray":
 		return &c.ImageGray
+	case "compress.agy_image":
+		return &c.AgyImage
 	}
 	return nil
 }
@@ -54,6 +56,8 @@ func validateImageValue(key, v string) error {
 		return nil
 	}
 	switch key {
+	case "compress.agy_image":
+		return oneOf(key, v, "on", "off")
 	case "compress.image_mode":
 		return oneOf(key, v, "off", "shrink", "ocr")
 	case "compress.shunt_mode":

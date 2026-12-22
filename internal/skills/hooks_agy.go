@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
 // AGY (Google Antigravity CLI) hooks, EXPERIMENTAL (ADR 2026-12-07-agy-host).
@@ -20,7 +22,12 @@ const (
 	AgyPostToolCommand = PostToolCommand + AgyHostFlag
 	AgyOwnerKey        = "ctx-optimize"
 	// AgyPostMatcher is a regex on AGY's tool name (the lower-cased step type).
-	AgyPostMatcher = "run_command|view_file|grep_search|find_by_name|list_dir|read_url_content"
+	// read_file is the file tool on 1.6.2; view_file/grep_search/... are the 1.5.25 names.
+	AgyPostMatcher = "run_command|read_file|view_file|grep_search|find_by_name|list_dir|read_url_content"
+	// The image lane (config input-compress agy-image on, off by default): a PreToolUse
+	// entry on the file tool only.
+	AgyPreMatcher     = "read_file"
+	AgyPreToolCommand = "ctx-optimize hook pre-tool --host agy"
 )
 
 // AgyHooksPath is AGY's global hooks file: ~/.gemini/config/hooks.json.
@@ -45,8 +52,37 @@ func AgyFound() bool {
 	return err == nil && st.IsDir()
 }
 
+// agyImageWanted reports the machine setting compress.agy_image = on. The
+// PreToolUse entry exists only then: an entry nobody switched on would still run
+// on every file read.
+func agyImageWanted() bool {
+	root, err := store.Root("")
+	if err != nil {
+		return false
+	}
+	g, err := store.LoadGlobalConfig(root)
+	return err == nil && g.Compress != nil && g.Compress.AgyImage == "on"
+}
+
+// SyncAgyImageHook rewrites an existing owner entry so it matches the current
+// agy-image setting; with no entry installed it does nothing.
+func SyncAgyImageHook() (string, bool, error) {
+	p, err := AgyHooksPath()
+	if err != nil {
+		return "", false, err
+	}
+	m, _, err := agyReadHooks(p)
+	if err != nil {
+		return p, false, err
+	}
+	if _, ok := m[AgyOwnerKey]; !ok {
+		return p, false, nil
+	}
+	return InstallAgyCompress()
+}
+
 func agyOwnerDoc() map[string]any {
-	return map[string]any{
+	doc := map[string]any{
 		"PostToolUse": []any{map[string]any{
 			"matcher": AgyPostMatcher,
 			"hooks": []any{map[string]any{
@@ -54,6 +90,57 @@ func agyOwnerDoc() map[string]any {
 			}},
 		}},
 	}
+	if agyImageWanted() {
+		doc["PreToolUse"] = []any{map[string]any{
+			"matcher": AgyPreMatcher,
+			"hooks": []any{map[string]any{
+				"type": "command", "command": AgyPreToolCommand, "timeout": 30,
+			}},
+		}}
+	}
+	return doc
+}
+
+// agyOriginalPath keeps the user's hooks.json as it was before our first entry,
+// so uninstall can put the exact bytes back. It is not *.json, so AGY never reads it.
+func agyOriginalPath(p string) string { return p + ".ctx-optimize-before" }
+
+// agySaveOriginal records the file before the first install. No file = no copy.
+func agySaveOriginal(p string) error {
+	b, err := os.ReadFile(p)
+	if os.IsNotExist(err) {
+		_ = os.Remove(agyOriginalPath(p))
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(agyOriginalPath(p), b, 0o600)
+}
+
+// agyRestoreOriginal writes the saved bytes back when what would remain (rest) is
+// still what the user had; a file they changed since is left to the caller.
+func agyRestoreOriginal(p string, rest map[string]json.RawMessage) (bool, error) {
+	b, err := os.ReadFile(agyOriginalPath(p))
+	if err != nil {
+		return false, nil
+	}
+	defer os.Remove(agyOriginalPath(p))
+	was := map[string]json.RawMessage{}
+	if len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &was) != nil {
+		return false, nil
+	}
+	delete(was, AgyOwnerKey)
+	a, errA := json.Marshal(was)
+	c, errC := json.Marshal(rest)
+	if errA != nil || errC != nil || !jsonEqual(a, c) {
+		return false, nil
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(p, b, fi.Mode().Perm())
 }
 
 func agyReadHooks(p string) (map[string]json.RawMessage, bool, error) {
@@ -89,8 +176,14 @@ func InstallAgyCompress() (string, bool, error) {
 	if err != nil {
 		return p, false, err
 	}
-	if have, ok := m[AgyOwnerKey]; ok && jsonEqual(have, want) {
+	have, ok := m[AgyOwnerKey]
+	if ok && jsonEqual(have, want) {
 		return p, false, nil
+	}
+	if !ok {
+		if err := agySaveOriginal(p); err != nil {
+			return p, false, err
+		}
 	}
 	m[AgyOwnerKey] = want
 	out, err := marshalSettings(m)
@@ -118,6 +211,9 @@ func RemoveAgyHooks() (string, bool, error) {
 		return p, false, nil
 	}
 	delete(m, AgyOwnerKey)
+	if restored, err := agyRestoreOriginal(p, m); restored || err != nil {
+		return p, restored, err
+	}
 	if len(m) == 0 {
 		return p, true, os.Remove(p)
 	}

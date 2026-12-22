@@ -28,7 +28,7 @@ const agyHostName = "agy"
 // MCP tools carry an action result and pass through untouched.
 func agyAllowed(tool string) bool {
 	switch tool {
-	case "run_command", "view_file", "grep_search", "find_by_name", "list_dir", "read_url_content":
+	case "run_command", "read_file", "view_file", "grep_search", "find_by_name", "list_dir", "read_url_content":
 		return true
 	}
 	return false
@@ -38,7 +38,7 @@ func agyStatsTool(tool string) string {
 	switch tool {
 	case "run_command":
 		return "shell"
-	case "view_file":
+	case "read_file", "view_file":
 		return "read"
 	case "grep_search":
 		return "grep"
@@ -143,6 +143,12 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	rec.setIn(in.Text, shown, spilled)
 	opts, keep := compressOptions(parseFlags(args), root)
 	d := compress.Decide(root, in, opts, keep)
+	// AGY cuts a long result itself before we run (10240 B on 1.6.2): a preview of
+	// the whole spill file that is not smaller than that cut text would ADD context.
+	if d.Changed && len(d.Out) >= shown {
+		rec.ev.Reason = "not-smaller"
+		return
+	}
 	rec.setOut(d, d.Out)
 	if !d.Changed {
 		return

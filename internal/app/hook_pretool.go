@@ -27,6 +27,10 @@ import (
 // file is never touched. Anything unexpected is a silent pass-through: no output,
 // the host runs the original call.
 func hookPreTool(args []string, stdout io.Writer, stdin io.Reader) {
+	if hostFlag(args) == agyHostName { // camelCase payload, overwrite reply (ADR 2026-12-07-agy-host, EXPERIMENTAL)
+		hookPreToolAgy(args, stdout, stdin)
+		return
+	}
 	var p struct {
 		ToolName   string         `json:"tool_name"`
 		ToolInput  map[string]any `json:"tool_input"`

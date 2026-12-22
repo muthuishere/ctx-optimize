@@ -195,6 +195,7 @@ var tuningKeys = []struct {
 	{"max-store-mb", "compress.max_store_mb", "1024", "MB, 0 = default", "saved-output directory cap, oldest removed first (the whole store root has its own cap: config store-max-mb)", false},
 	{"image-max-edge", "compress.image_max_edge", "1024", "pixels, 0 = default", "a read image is shrunk to this long edge", true},
 	{"image-mode", "compress.image_mode", "shrink", "off|shrink|ocr", "what the hook gives a read image: shrink = a smaller copy, ocr = an OCR card with a menu of copies (opt-in; falls back to shrink on any problem)", true},
+	{"agy-image", "compress.agy_image", "off", "on|off", "EXPERIMENTAL, agy only: shrink an image the agent reads inside the workspace; skipped whenever a read deny/ask rule exists; no token saving measured; machine-only", false},
 	{"image-ocr-engine", "compress.image_ocr_engine", "auto", "auto|os|command", "auto = the OS OCR (macOS, Windows, WSL via Windows), else your command, else shrink", true},
 	{"image-ocr-command", "compress.image_ocr_command", "(none)", "template with {{file}}", "your OCR program, e.g. \"tesseract {{file}} - tsv\"; run without a shell; machine-only (a repo cannot choose a program to run)", false},
 	{"image-ocr-format", "compress.image_ocr_format", "text", "text|json|tesseract-tsv", "how your OCR command's output is read", true},
@@ -653,6 +654,17 @@ func configTuning(f *flags, rest []string, dotted, storeRoot string, gc *store.G
 // exists. off leaves the hook installed and passing through. Never reached
 // from a read.
 func afterShuntMode(f *flags, dotted, val, storeRoot string, toProject bool, stdout io.Writer) error {
+	if dotted == "compress.agy_image" {
+		// the agy PreToolUse entry exists only while this is on
+		p, changed, err := skills.SyncAgyImageHook()
+		if err != nil {
+			return err
+		}
+		if changed {
+			fmt.Fprintf(stdout, "agy      hook file updated: %s\n", p)
+		}
+		return nil
+	}
 	if dotted != "compress.shunt_mode" || val != "route" {
 		return nil
 	}

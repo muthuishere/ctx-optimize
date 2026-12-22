@@ -154,6 +154,7 @@ type CompressConfig struct {
 	MaxLines          int    `json:"max_lines,omitempty"`            // preview budget in lines (default 100, ADR 53)
 	KeepDays          int    `json:"keep_days,omitempty"`            // artifacts older than this are removed on write (default 7)
 	ImageMaxEdge      int    `json:"image_max_edge,omitempty"`       // an image the agent reads is shrunk to this long edge (default 1024, ADR 55)
+	AgyImage          string `json:"agy_image,omitempty"`            // on | off: the agy image lane (default off; machine-only)
 	ImageMode         string `json:"image_mode,omitempty"`           // off | shrink | ocr (ADR 56; default shrink, ocr is opt-in)
 	ImageOCREngine    string `json:"image_ocr_engine,omitempty"`     // auto | os | command
 	ImageOCRCommand   string `json:"image_ocr_command,omitempty"`    // template with {{file}}; MACHINE-ONLY: a repo's config never supplies a program to run

@@ -79,9 +79,10 @@ func TestAgyFollowsItsOwnSpillFileAndOnlyThat(t *testing.T) {
 	if err := os.WriteFile(spill, []byte(agyShell(full, "0")), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	cut := strings.Repeat("kept by agy\n", 850) // agy's own cut is about 10 KB
 	notice := func(p string) string {
 		return "The tool's output was truncated due to being too long. You can find the full output in a file at file://" + p +
-			".\n\nHere is a preview with the middle of the output truncated:\n" + agyShell("1\n2\n3\n", "0")
+			".\n\nHere is a preview with the middle of the output truncated:\n" + agyShell(cut, "0")
 	}
 	o := agyReply(t, runHook(t, agyPayload2(t, "run_command", notice(spill), art), agyPost...))
 	if !strings.Contains(o, "40 | ERROR: Compilation failed") {
@@ -89,6 +90,11 @@ func TestAgyFollowsItsOwnSpillFileAndOnlyThat(t *testing.T) {
 	}
 	if b, err := os.ReadFile(artifactOf(t, o)); err != nil || string(b) != full {
 		t.Fatal("artifact must hold the whole output with AGY's header dropped")
+	}
+	// against a cut text smaller than our preview we would add context: pass through
+	small := "The tool's output was truncated due to being too long. You can find the full output in a file at file://" + spill + ".\n"
+	if got := runHook(t, agyPayload2(t, "run_command", agyShell(small, "0"), art), agyPost...); strings.TrimSpace(got) != "" {
+		t.Fatalf("a preview larger than what agy already shows must not replace it: %q", got)
 	}
 	// a path outside the conversation's artifact dir is never read
 	out := t.TempDir()
