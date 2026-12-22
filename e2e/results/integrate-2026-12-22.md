@@ -21,8 +21,9 @@ All checks below ran on abb0f5f, the last commit that changes code or tests. Lat
 The one Devin failure (STAGE1.compress-run) is the compress runner reporting `agent_prompt_stalled` from klark: the prompt
 was not delivered, no hook row was written. The same runner passed 7/7 when run alone on the same commit.
 
-Run problems during the work, not on the final commit's account: one `task ci` failed on TestRealOSEngineReadsTheSample
-(5 s timeout, load 42); it passed alone and the whole gate passed on the next run.
+`task ci` failed twice on TestRealOSEngineReadsTheSample (5 s timeout): on 5b04503 at load 42, and on 065f711 at load
+about 9. Each time the whole gate passed on the next run, and the test passes alone. The cause is not established; the
+package is unchanged by this branch.
 
 Owner config files: compared sorted against the hashes taken before the merges.
 
