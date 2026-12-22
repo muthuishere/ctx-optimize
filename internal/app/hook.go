@@ -182,7 +182,7 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 		hookCwd = p.Cwd
 		defer func() { hookCwd = "" }()
 		command, _ := p.ToolInput["command"].(string)
-		recordScriptInternal(args, p.SessionID, p.ToolName, command, p.ToolResponse)
+		recordScriptInternal(args, hookHost(parseFlags(args), p.TranscriptPath), p.SessionID, p.ToolName, command, p.ToolResponse)
 		return
 	}
 	if h := hostFlag(args); replaceHost(h) {
@@ -278,12 +278,12 @@ func hookPostTool(args []string, stdout io.Writer, stdin io.Reader) {
 
 // recordScriptInternal writes the row of a result that stays with a script.
 // Sizes are recorded for command output only; they are never counted as saved.
-func recordScriptInternal(args []string, session, tool, command string, rawResp json.RawMessage) {
+func recordScriptInternal(args []string, host, session, tool, command string, rawResp json.RawMessage) {
 	label := tool
 	if tool != "Bash" {
 		label, command = statsTool(tool), ""
 	}
-	rec := newHookRec(args, "claude", session, label, command) // a no-op recorder while audit is off
+	rec := newHookRec(args, host, session, label, command) // a no-op recorder while audit is off
 	var resp struct {
 		Stdout string `json:"stdout"`
 		Stderr string `json:"stderr"`
