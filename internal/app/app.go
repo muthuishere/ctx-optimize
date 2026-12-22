@@ -2728,6 +2728,7 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, t2.Source))
 				target, impacts, aerr = t2, i2, nil
 				sc = nil // repo-wide now: the boundary note no longer applies
+				edges = fe
 			}
 		}
 	}
@@ -2755,6 +2756,17 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	if sc != nil && sc.kind == scopeModule && crossModuleEcho(sc, storeRoot, target.Label) {
 		note = boundaryNote
 	}
+	if fast {
+		var ierr error
+		if edges, ierr = indexedIncoming(storeRoot, sc.storeKey, target.ID); ierr != nil {
+			return ierr
+		}
+	}
+	into := edgesInto(edges, target.ID)
+	un, unplaced := unattributedFor(analyze.CardFor(target, "", into), into, impacts), ""
+	if un != nil {
+		unplaced = un.text
+	}
 	if f.bools["ndjson"] {
 		emitDisclosure(stderr, disc)
 		if viaNote(via) {
@@ -2766,6 +2778,7 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 		}
+		fmt.Fprint(stderr, unplaced)
 		return nil
 	}
 	if f.bools["json"] {
@@ -2781,6 +2794,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 		}
 		if scopeNote != "" {
 			out["scope"] = scopeNote
+		}
+		if un != nil {
+			out["unattributed"] = un
 		}
 		emitDisclosure(stderr, disc)
 		return emit(stdout, out)
@@ -2812,6 +2828,7 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	if note != "" {
 		fmt.Fprintln(stdout, note)
 	}
+	fmt.Fprint(stdout, unplaced)
 	fmt.Fprint(stdout, disc.Block())
 	return nil
 }

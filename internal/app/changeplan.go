@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/analyze"
@@ -42,6 +43,8 @@ type changePlan struct {
 	CoChanges  []string         `json:"co_changes,omitempty"`
 	Confidence planConfidence   `json:"confidence"`
 	Truncated  map[string]int   `json:"truncated,omitempty"` // section -> hidden count
+
+	Unattributed *unattributed `json:"unattributed,omitempty"`
 }
 
 type planConfidence struct {
@@ -102,6 +105,7 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 		CalledBy: card.CalledBy, Calls: card.Calls,
 		Truncated: map[string]int{},
 	}
+	plan.Unattributed = unattributedFor(card, edges, impacts)
 	for _, im := range impacts {
 		switch {
 		case im.Via == "co_changed_with":
@@ -191,10 +195,21 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	if len(plan.Tests) > 0 {
 		fmt.Fprintf(stdout, "\ntests to run (%d):\n", len(plan.Tests))
 		for _, im := range plan.Tests {
-			fmt.Fprintf(stdout, "  %s  (%s)\n", im.Node.Label, im.Node.Source)
+			mark := ""
+			if im.Confidence == schema.Ambiguous {
+				mark = "  ? AMBIGUOUS: possible, not confirmed"
+			}
+			fmt.Fprintf(stdout, "  %s  (%s)%s\n", im.Node.Label, im.Node.Source, mark)
 		}
-	} else {
+	} else if plan.Unattributed == nil && !card.CallersIncomplete {
 		fmt.Fprintf(stdout, "\ntests to run: none reachable in the graph — check conventions outside this module\n")
+	}
+	if plan.Unattributed == nil && card.CallersIncomplete {
+		name := plan.Target.Label[strings.LastIndex(plan.Target.Label, ".")+1:]
+		fmt.Fprintf(stdout, "\ntests to run: INCOMPLETE: callers of this kind of function are not all tracked\n  confirm: grep -rn '\\b%s\\b' .\n", analyze.SafeLine(name))
+	}
+	if plan.Unattributed != nil {
+		fmt.Fprint(stdout, "\n"+plan.Unattributed.text)
 	}
 	if len(plan.CoChanges) > 0 {
 		fmt.Fprintf(stdout, "\nhistorically co-changes with:\n")

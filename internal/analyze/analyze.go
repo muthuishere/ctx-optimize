@@ -877,6 +877,23 @@ func CardFor(n *schema.Node, via string, edges []schema.Edge, opts ...Option) *C
 	return c
 }
 
+// UnattributedNotice is what the store could not place for this symbol; card, change-plan and affected print
+// the same words.
+func UnattributedNotice(c *CardData) string {
+	var sb strings.Builder
+	if n := c.AmbiguousCallers - c.UnresolvedReceiverCallers; n > 0 {
+		fmt.Fprintf(&sb, "  unattributed callers: %d — the name is defined more than once, so these call sites were NOT guessed.\n", n)
+		fmt.Fprintf(&sb, "    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to %s\n", c.Node.ID)
+		fmt.Fprintf(&sb, "    confirm:    grep -rn '\\b%s\\b' .\n", lastSegment(c.Node.Label))
+	}
+	if c.UnresolvedReceiverCallers > 0 {
+		fmt.Fprintf(&sb, "  unattributed callers: %d — call sites write `.%s(...)` on a receiver whose type this store never established, so they were NOT attributed here.\n", c.UnresolvedReceiverCallers, lastSegment(c.Node.Label))
+		fmt.Fprintf(&sb, "    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to %s\n", c.Node.ID)
+		fmt.Fprintf(&sb, "    confirm:    grep -rn '\\.%s(' .   # then check each receiver's type\n", lastSegment(c.Node.Label))
+	}
+	return sb.String()
+}
+
 // RenderCard is the human/agent-readable form; --json marshals CardData.
 func RenderCard(c *CardData) string {
 	var sb strings.Builder
@@ -927,16 +944,7 @@ func RenderCard(c *CardData) string {
 	// Say no out loud. `called by` above is exact; this line admits what could
 	// not be placed, and names the grep that settles it — an agent must never
 	// read the list as complete when it isn't.
-	if n := c.AmbiguousCallers - c.UnresolvedReceiverCallers; n > 0 {
-		fmt.Fprintf(&sb, "  unattributed callers: %d — the name is defined more than once, so these call sites were NOT guessed.\n", n)
-		fmt.Fprintf(&sb, "    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to %s\n", c.Node.ID)
-		fmt.Fprintf(&sb, "    confirm:    grep -rn '\\b%s\\b' .\n", lastSegment(c.Node.Label))
-	}
-	if c.UnresolvedReceiverCallers > 0 {
-		fmt.Fprintf(&sb, "  unattributed callers: %d — call sites write `.%s(...)` on a receiver whose type this store never established, so they were NOT attributed here.\n", c.UnresolvedReceiverCallers, lastSegment(c.Node.Label))
-		fmt.Fprintf(&sb, "    candidates: ctx-optimize edges --relation calls --confidence AMBIGUOUS --to %s\n", c.Node.ID)
-		fmt.Fprintf(&sb, "    confirm:    grep -rn '\\.%s(' .   # then check each receiver's type\n", lastSegment(c.Node.Label))
-	}
+	sb.WriteString(UnattributedNotice(c))
 	if note := UntrackedNote(&c.Node); note != "" {
 		fmt.Fprintf(&sb, "  %s\n", note)
 	}
