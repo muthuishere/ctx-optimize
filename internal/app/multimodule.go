@@ -586,6 +586,9 @@ func repoAdapters(base string) ([]project.Adapter, error) { return project.AllAd
 // skipAdapters is the fast lane (`sync` / `add --no-adapters`): adapter
 // scripts can be arbitrarily slow (DB dumps, doc converters), and skipping
 // them is safe because Replace is producer-scoped — their nodes stay put.
+// extractorVersion is a var only so a test can stand in for an upgrade.
+var extractorVersion = code.ExtractorVersion
+
 // treeSignature is a cheap stat-only fingerprint of a module's source tree
 // (ADR 2026-07-24-lazy-autosync, lever 1): sorted "rel\0mtimeNano\0size" over
 // every non-ignored file, hashed. No content read, no parse — O(files) stat,
@@ -601,6 +604,8 @@ func treeSignature(base string, excludes []string) (string, error) {
 	}
 	ignored := ignore.New(base)
 	h := sha256.New()
+	// A newer extractor makes the same tree a different graph: re-gather once.
+	fmt.Fprintf(h, "extractor\x00%d\n", extractorVersion)
 	var lines []string
 	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
