@@ -31,6 +31,19 @@ func toolCallOrigin(host string, payload []byte) callOrigin {
 			return originUnknown
 		}
 		return claudeIDOrigin(p.ToolUseID)
+	case agyHostName:
+		// run_workflow runs a program that may call tools itself, and the payload
+		// carries no origin field, so the transcript is the signal (deliberately wide).
+		var p struct {
+			Transcript string `json:"transcriptPath"`
+		}
+		if json.Unmarshal(payload, &p) != nil {
+			return originUnknown
+		}
+		if agyScriptPossible(p.Transcript) {
+			return originScript
+		}
+		return originDirect
 	case "opencode", "devin":
 		// No script-consumed results reach a hook here: the OpenCode plugin never
 		// forwards Code Mode inner calls (verified 2.3.0, e2e/opencode), and Devin

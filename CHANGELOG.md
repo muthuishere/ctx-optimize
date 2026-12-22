@@ -14,7 +14,7 @@ embeddings, no MCP, no network except your configured remote.**
 - **Claude code mode: a script gets the real tool result.** A call made inside a script (`tool_use_id` `repl_...`, verified on
   2.1.355) is left untouched by the compression hook and the shunt gate and logged as `script-internal`; before, the script got
   a preview and parsed it as data. Images are still shrunk. In code-mode sessions this means command and file text is no longer
-  compressed.
+  compressed. On agy the same applies once the transcript shows a `run_workflow` script that may call tools.
 
 ### Changed
 - **`usage --compress` and the dashboard count "saved" honestly:** only results the model read directly, shown as gross, read

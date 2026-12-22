@@ -161,7 +161,8 @@ field 0 head <"$WORK/rw" | grep -q "call_tool' is not defined" && log "  call_to
 if [ "$(field 1 name <"$WORK/rw")" != run_command ]; then no "no command result after the workflow: $(head -c 200 "$WORK/rw")"
 elif field 1 head <"$WORK/rw" | grep -q "Original: "; then no "compressed after a call_tool workflow"
 else ok "after a workflow that names call_tool, the result is left whole ($(field 1 bytes <"$WORK/rw") bytes, agy's own cut; read from the real transcript)"; fi
-grep -q '"reason":"script-possible"' "$ST/compress.ndjson" && ok "the row says script-possible" || no "no script-possible row"
+grep '"reason":"script-internal"' "$ST/compress.ndjson" | grep -q '"origin":"script"' && ok "the row says script-internal, origin script" || no "no script-internal row"
+grep '"host":"agy"' "$ST/compress.ndjson" | grep -q '"origin":"direct"' && ok "a direct agy call is recorded as read by the model" || no "no direct agy row"
 
 log ""; log "## logging"
 inst usage --compress >"$WORK/usage.txt" 2>&1; head -20 "$WORK/usage.txt" | sed 's/^/  /' | tee -a "$OUT" >/dev/null

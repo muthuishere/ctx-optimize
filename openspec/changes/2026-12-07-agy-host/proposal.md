@@ -53,8 +53,8 @@ build of the code, not before it. Notes and limits: `e2e/results/agy-1.6.2-notes
 - Delegation: `delegate agy on|off|status`. scout `flash_lite` (high-volume search the lead checks), builder `flash`
   (bounded edits that tests check), researcher `flash` (reading and summarising), verifier `inherit` (a check must not be
   weaker than the author). agy has no per-agent permission rules: a role with `run_command` can still write.
-- Call origin (ADR 2026-12-22-script-internal, other branch): for agy, script = the transcript shows a workflow that
-  may call tools, otherwise direct. To be wired into `toolCallOrigin` at merge.
+- Call origin (ADR 2026-12-22-script-internal-tool-output): for agy, `toolCallOrigin` says script when the transcript shows
+  a workflow that may call tools, otherwise direct. Script calls are neither rewritten nor denied and log `script-internal`.
 
 ## Honest limits
 

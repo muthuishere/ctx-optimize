@@ -42,15 +42,10 @@ Uses the owner's login and real HOME, included quota only, installs nothing.
 - Some early probes (`agy plugin validate`, `agy agents`, temp HOME) ran from the worker's own shell, not inside
   ctx-optimize0test. Every model-loop run (`agy -p`) ran in ctx-optimize0test.
 
-## For the merge with fix/script-internal (head ed6b54f when written)
+## Call origin
 
-- One textual conflict: `internal/app/hook.go`.
-- Add `case "agy"` to `toolCallOrigin` (`internal/app/origin.go`): read `transcriptPath`; `originScript` when
-  `agyScriptPossible(path)`, else `originDirect`; unreadable payload = `originUnknown`. Add an agy test in `origin_test.go`.
-- In `hookPostToolAgy`, set `hookOrigin = toolCallOrigin("agy", raw)` (reset on return) before `newHookRec`; for
-  `originScript` call `recordScriptInternal(args, "agy", session, tool, command, rawToolResponse)` and return. That
-  replaces the `script-possible` branch.
-- Until then agy rows are counted as "not known to have reached the model".
+Wired on integrate/2026-12-22: `toolCallOrigin("agy", ...)` reads the transcript; script calls log `script-internal`, the rest
+are marked as read by the model.
 
 ## Unknowns
 

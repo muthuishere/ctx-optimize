@@ -40,6 +40,8 @@ func hookPreToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	}
 	hookCwd = p.Cwd
 	defer func() { hookCwd = "" }()
+	hookOrigin = toolCallOrigin(agyHostName, raw)
+	defer func() { hookOrigin = originUnknown }()
 	path, _ := p.ToolCall.Args["Path"].(string)
 	if p.ToolCall.Name != "read_file" || !imgshrink.IsImagePath(path) {
 		hookShuntAgy(args, &p, stdout)
@@ -101,6 +103,7 @@ func recordAgyImage(root string, keep int, session string, ev compressstats.Even
 		return
 	}
 	ev.Kind, ev.Host, ev.Session = "image", agyHostName, compressstats.SessionID(session)
+	ev.Origin = string(hookOrigin)
 	compressstats.Record(root, keep, ev)
 }
 

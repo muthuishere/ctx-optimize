@@ -85,6 +85,12 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	if sess == "" {
 		sess = p.Conv
 	}
+	hookOrigin = toolCallOrigin(agyHostName, raw)
+	defer func() { hookOrigin = originUnknown }()
+	if hookOrigin == originScript {
+		recordScriptInternalAgy(args, sess, p, command)
+		return
+	}
 	rec := newHookRec(args, agyHostName, sess, agyStatsTool(p.ToolCall.Name), command)
 	defer rec.flush()
 	if !hookSwitchOn(args, switches.InputCompression, p.Cwd) {
@@ -150,16 +156,23 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 		rec.ev.Reason = "not-smaller"
 		return
 	}
-	// read the transcript only when something would actually be rewritten
-	if d.Changed && agyScriptPossible(p.Transcript) {
-		rec.ev.Reason = "script-possible" // a program may be reading this result, not the model
-		return
-	}
 	rec.setOut(d, d.Out)
 	if !d.Changed {
 		return
 	}
 	writeHookJSON(stdout, map[string]any{"overwriteResult": d.Out})
+}
+
+// recordScriptInternalAgy is recordScriptInternal for agy's payload: the result
+// is a plain string, and only command output gets sizes.
+func recordScriptInternalAgy(args []string, session string, p agyPayload, command string) {
+	rec := newHookRec(args, agyHostName, session, agyStatsTool(p.ToolCall.Name), command)
+	if p.ToolCall.Name == "run_command" && p.Result != nil {
+		n := len(*p.Result)
+		rec.ev.BytesIn, rec.ev.BytesShown, rec.ev.BytesOut = n, n, n
+	}
+	rec.ev.Reason = "script-internal"
+	rec.flush()
 }
 
 // readAgySpill reads AGY's own full-output file. It is believed only when it sits

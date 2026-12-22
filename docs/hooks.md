@@ -111,6 +111,8 @@ from it). For such a call the hooks do nothing: no preview, no shunt denial, and
 - **What this costs:** in a code-mode session almost every tool call is made by a script, so command and file text is no longer
   compressed there and the shunt gate does not deny. Images still save.
 - OpenCode (its plugin never forwards Code Mode inner calls) and Devin (no script tool) count as read by the model.
+- **AGY** has a script tool (`run_workflow`) and no origin field. Once a conversation's transcript shows a workflow that names
+  `call_tool`, or runs one from a file, every later call counts as script-internal; otherwise it counts as read by the model.
 
 **`usage --compress`** counts as saved only results the model read directly: gross, read back by `read-lines`, and net, which can
 be negative. Rows with no mark (older rows, or a host that does not say) are shown apart and never added. A `read-lines` row
@@ -290,7 +292,7 @@ one skill; the detail is in its `references/compress.md`, read on demand.
   **agy checks permission rules against the rewritten path**, so a `deny` on the original would not stop the copy. The lane therefore stays off if any config scope has a deny or ask rule that could concern reading, a config cannot be read or parsed, `toolPermission` is `strict`, a running agy has `--settings` or `--gemini_dir`, or the file (symlinks resolved) is outside the workspace. Rules pushed by an organisation from the cloud, or added by a plugin, cannot be seen: do not switch this on if you rely on those.
 - **Large-read gate: off by default.** `config shunt on` adds `run_command` to the `PreToolUse` entry: the first whole read (or `cat`) of a large file is denied with a pointer to `ctx-scout`; a repeat, a ranged read and a worker's own read are allowed. No `ctx-scout` (`delegate agy on`) means nothing is denied. `read_file` returns at most 800 lines and compression cuts that further, so the gate matters mostly with compression off.
 - **Delegation:** `delegate agy on` (see [delegate.md](delegate.md)). Routing is proven, answer quality and cost are not.
-- **Scripts (`run_workflow`).** A workflow script may read tool results itself (`call_tool`, not enabled in any setup we could drive, so never observed) and the hook payload says nothing about it. Once a conversation starts a workflow that names `call_tool`, or runs one from a file, its results are left whole.
+- **Scripts (`run_workflow`).** A workflow script may read tool results itself (`call_tool`, not enabled in any setup we could drive, so never observed) and the hook payload says nothing about it. Once a conversation starts a workflow that names `call_tool`, or runs one from a file, its results are left whole and its calls are not denied (row reason `script-internal`).
 - **Instructions:** agy loads `AGENTS.md` and `GEMINI.md` (home and workspace), so `init`'s block reaches it. No session hook.
 - **Not exercised:** Google-login runs, the interactive TUI, older agy versions.
 

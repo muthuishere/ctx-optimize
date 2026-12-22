@@ -64,8 +64,8 @@ func hookShuntAgy(args []string, p *agyPrePayload, stdout io.Writer) {
 	switch {
 	case p.Root != "" && p.Conv != p.Root:
 		reason = "subagent"
-	case agyScriptPossible(p.Transcript):
-		reason = "script-possible" // never deny a call a program may have made
+	case hookOrigin == originScript:
+		reason = "script-internal" // never deny a call a program may have made
 	case !agyWorkerAvailable():
 		reason = "no-worker"
 	case p.Root == "":

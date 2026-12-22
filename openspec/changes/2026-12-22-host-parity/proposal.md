@@ -25,27 +25,26 @@ code, not before it.
 
 ## Host table
 
-Real-run evidence is in `e2e/results/`; "unit" means hermetic Go tests only. agy is filled by `feat/agy-host`.
+Real-run evidence is in `e2e/results/`; "unit" means hermetic Go tests only. agy: `openspec/changes/2026-12-07-agy-host`.
 
 | | Claude Code | opencode 2.3.0 | Devin 3000.17.27 (gate: 3000.18.2) | agy |
 |---|---|---|---|---|
-| Text compression | works (compress-2026-12-06-*; not re-run today) | works: shell, MCP (opencode-2026-12-22-49246) | works: shell, read, grep, MCP, JSON (devin-2026-12-22-49255, STAGE1) | |
-| Image shrink | works for tool reads; @path attachments impossible (no tool call, no hook) (images-2026-12-06-40386) | works for `read` (opencode-2026-12-22-18382) | works for tool and @path; pasted images impossible (never a tool call) (images-2026-12-22-64570) | |
-| Managed workers on a cheaper model | works (ADR 2026-12-05; not re-run today) | works: 4 of 4 dispatched on the worker model (opencode-agents-2026-12-22-69010); scout shell refused non-interactively | EXPERIMENTAL. ctx-scout on a cheaper model: works (devin-2026-12-21-66613 RT1/RT2, lead gpt-6-sol-low, worker gpt-6-luna-none). Today: dispatched on the 2nd attempt, same free model for both (devin-2026-12-22-49255). Other three roles: files load, **dispatch not proven** | |
-| Large-read gate | works (ADR 2026-12-06-shunt-gate; unit today) | works (opencode-shunt-2026-12-22-69930) | works: SH1-SH4 4/4 on this branch, Devin 3000.18.2 (devin-2026-12-22-39845) | |
-| Subagent exemption | `agent_id` in payload (audit row `subagent`) | child session `parentID`, never asked (no audit row) | run_subagent window (no id exists) | |
-| Script-internal calls left alone | worker A (`fix/script-internal`) | works: Code Mode inner calls left alone (opencode-2026-12-22-49246); built-ins cannot be called from a program, so the gate never sees one | not applicable: no script tool | |
-| Usage rows name the host | `claude` | `opencode` | `devin` (throwaway store; the owner's log has no Devin rows: no real use) | |
-| Install / uninstall | `install --claude`, `delegate claude on|off`, `uninstall` | plugin + `delegate opencode on|off`; uninstall unit-tested | works (D0 cells) | |
-| On by default | nothing | nothing | nothing | |
+| Text compression | works (compress-2026-12-06-*; not re-run today) | works: shell, MCP (opencode-2026-12-22-49246) | works: shell, read, grep, MCP, JSON (devin-2026-12-22-49255, STAGE1) | EXPERIMENTAL. works: command and file reads, counted against agy's own cut text (agy 1.6.2, fake model, agy-2026-12-22-25457) |
+| Image shrink | works for tool reads; @path attachments impossible (no tool call, no hook) (images-2026-12-06-40386) | works for `read` (opencode-2026-12-22-18382) | works for tool and @path; pasted images impossible (never a tool call) (images-2026-12-22-64570) | works, off by default behind its own switch and a permission guard; token saving not measured on a real model |
+| Managed workers on a cheaper model | works (ADR 2026-12-05; not re-run today) | works: 4 of 4 dispatched on the worker model (opencode-agents-2026-12-22-69010); scout shell refused non-interactively | EXPERIMENTAL. ctx-scout on a cheaper model: works (devin-2026-12-21-66613 RT1/RT2, lead gpt-6-sol-low, worker gpt-6-luna-none). Today: dispatched on the 2nd attempt, same free model for both (devin-2026-12-22-49255). Other three roles: files load, **dispatch not proven** | works for routing: one dispatch per role on its model tier (fake model; quality and cost not measured) |
+| Large-read gate | works (ADR 2026-12-06-shunt-gate; unit today) | works (opencode-shunt-2026-12-22-69930) | works: SH1-SH4 4/4 on this branch, Devin 3000.18.2 (devin-2026-12-22-39845) | works, off by default |
+| Subagent exemption | `agent_id` in payload (audit row `subagent`) | child session `parentID`, never asked (no audit row) | run_subagent window (no id exists) | conversationId differs from rootConversationId (audit row `subagent`) |
+| Script-internal calls left alone | works: inside a script by tool_use_id (scriptinternal-2026-12-22-64338) | works: Code Mode inner calls left alone (opencode-2026-12-22-49246); built-ins cannot be called from a program, so the gate never sees one | not applicable: no script tool | works by transcript: a run_workflow script naming call_tool, or run from a file (`call_tool` itself never observed) |
+| Usage rows name the host | `claude` | `opencode` | `devin` (throwaway store; the owner's log has no Devin rows: no real use) | `agy` |
+| Install / uninstall | `install --claude`, `delegate claude on|off`, `uninstall` | plugin + `delegate opencode on|off`; uninstall unit-tested | works (D0 cells) | `install --agy --compress`, `delegate agy on\|off`, `uninstall` restores hooks.json byte for byte |
+| On by default | nothing | nothing | nothing | nothing |
 
 Not built / limits:
 - Devin and Claude gate behaviour is unchanged (the shared file gained an opencode case). Claude was not run on a real host here (no free model).
 - The gate was run with only our plugin installed; the owner's opencode loads four others.
 - The owner's usage log (read 2026-12-22): opencode 19 compressed and 202 passthrough decisions, no image or gate rows;
   no Devin rows at all.
-- Script-internal: `fix/script-internal` (d83c753) returns `direct` for opencode and Devin; until it is merged they are
-  `unknown`, which behaves as before.
+- Script-internal: opencode and Devin calls are marked `direct` (merged on integrate/2026-12-22).
 - opencode: a `codemode:true` MCP tool's inner results are never compressed (the program reads them).
 - opencode: the gate spawns the binary on each lead `read`/`shell` even while the switch is off (same cost class as
   the existing post-tool call).
