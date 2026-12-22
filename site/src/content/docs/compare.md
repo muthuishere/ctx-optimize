@@ -30,7 +30,7 @@ All of these build a code graph. They differ in what they do around it. This tab
 
 All five of the others limit or compact the size of their own answers; we did not find any of them shortening other tools' output or shrinking the images an agent reads.
 
-What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column came after v0.21.1. We have not shown a lower total bill: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). And when Claude Code runs tools from inside a script, those results are not compressed (v0.21.1 and earlier still hand the script a preview).
+What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column is new in 0.22.0. We have not shown a lower total bill: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). And when Claude Code runs tools from inside a script, those results are not compressed (from 0.22.0; v0.21.1 and earlier hand the script a preview).
 
 ### Where others are ahead
 

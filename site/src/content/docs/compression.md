@@ -56,12 +56,12 @@ A result is replaced only when the preview is smaller than it. Your own `ctx-opt
 
 ## Code mode (scripts that call tools)
 
-In released versions, if your agent runs tools from inside a script, the hook compresses what the **script** receives, not
+In v0.21.1 and earlier, if your agent runs tools from inside a script, the hook compresses what the **script** receives, not
 what the model reads. A script that parses the result sees the preview instead, and the bytes shown as saved by
 `usage --compress` did not necessarily leave the model's context. In one week of real use this was most of the logged figure;
 see [Real use, December 2026](/ctx-optimize/benchmarks/#real-use-december-2026).
 
-The fix is in the next release (unreleased today): results a script reads are left alone, and only results the model read are counted as saved. It covers Claude Code and AGY. Until you have it, turn compression off with
+0.22.0 fixes this: results a script reads are left alone, and only results the model read are counted as saved. It covers Claude Code and AGY. On an older version, turn compression off with
 `ctx-optimize config input-compress off` if your scripts need exact output.
 
 ## Get the full text back
@@ -115,7 +115,7 @@ ctx-optimize config input-compress audit on      # start collecting
 ctx-optimize config input-compress audit off     # stop; old rows stay readable
 ```
 
-Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. In released versions "saved" means bytes cut from results, not necessarily bytes kept out of the model's context (see [Code mode](#code-mode-scripts-that-call-tools)); from the next release it counts only results the model read, less what was read back. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
+Bytes shown, bytes saved, estimated tokens, recoveries, why results passed through, top commands. In v0.21.1 and earlier "saved" means bytes cut from results, not necessarily bytes kept out of the model's context (see [Code mode](#code-mode-scripts-that-call-tools)); from 0.22.0 it counts only results the model read, less what was read back. Numbers only; no content is stored. The [dashboard](/ctx-optimize/dashboard/) shows the same in a panel.
 
 ## Images
 
@@ -159,4 +159,4 @@ Real-host check, 2026-11-29: Claude Code 2.1.332 (haiku) and Devin 3000.15.14 (s
 - Devin's overflow copy can be partial (8.36 of 10.0 MB in one test); the preview says "Saved by Devin, may be partial."
 - Devin's re-send on resume or compaction was not verified.
 - A failing Claude Bash command is delivered by the host in full; Claude does not let a hook replace it.
-- The details above are for Claude Code and Devin CLI. Copilot CLI and opencode were verified in v0.20.0; agy came after v0.21.1, is experimental and was tested with a fake model only. Other hosts are not verified. See [limits](/ctx-optimize/limits/).
+- The details above are for Claude Code and Devin CLI. Copilot CLI and opencode were verified in v0.20.0; agy is new in 0.22.0, is experimental and was tested with a fake model only. Other hosts are not verified. See [limits](/ctx-optimize/limits/).

@@ -169,7 +169,7 @@ measured in code mode.
 
 Why the gap: this developer works mostly in code mode, where a script makes the tool calls and only what it returns
 reaches the model. The hook compressed the script's data, not the model's context. It also **broke scripts**: 73 times a
-script tried to parse a preview as JSON and failed. The fix is in the next release, unreleased today.
+script tried to parse a preview as JSON and failed. The fix is in 0.22.0.
 
 - **Whole sessions:** turns were smaller after compression was switched on, but working style, tasks and models changed too.
   None of it can be credited to compression. In our controlled runs short tasks showed no net saving.

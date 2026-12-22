@@ -36,7 +36,7 @@ already run.
 > learning loop, merge/export (json/dot/graphml/csv/obsidian), **scripted
 > remote push/pull**, and **multi-module monorepo support** (`scan` /
 > `init --scan` / parallel fan-out `add` / navigator + federated queries).
-> New on main (unreleased): **native sources** — databases, buckets, queues,
+> **Native sources** — databases, buckets, queues,
 > and external APIs enter the store by env-var name (`ctx-optimize add
 > BILLING_DB_URL`); 9 wire-protocol connectors in a companion binary — see
 > [Databases, buckets, queues, APIs](#databases-buckets-queues-apis--native-sources).

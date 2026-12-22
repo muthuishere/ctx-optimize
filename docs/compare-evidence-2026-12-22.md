@@ -88,4 +88,4 @@ subagent, SCIP, LSP, embedding. GitNexus subagent use: gitnexus-claude-plugin/sk
 - Hosts: src/codegraphcontext/cli/setup_wizard.py:410
 
 ## Our column
-openspec/changes/2026-12-22-host-parity/proposal.md (host table), CHANGELOG.md [Unreleased].
+openspec/changes/2026-12-22-host-parity/proposal.md (host table), CHANGELOG.md (the 0.22.0 entries).
