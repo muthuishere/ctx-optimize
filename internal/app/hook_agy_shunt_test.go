@@ -8,11 +8,27 @@ import (
 	"testing"
 )
 
+// agyPreCapture is the captured PreToolUse payload with this call's fields set.
+func agyPreCapture(t *testing.T, tool string, args map[string]any, conv, cwd, transcript string) string {
+	t.Helper()
+	name := "pretool-run-command"
+	if tool == "read_file" {
+		name = "pretool-read-file"
+	}
+	m := agyCapture(t, name)
+	if m["toolCall"].(map[string]any)["name"] != tool {
+		t.Fatalf("capture %s is not a %s call", name, tool)
+	}
+	m["toolCall"].(map[string]any)["args"] = args
+	m["cwd"], m["workspacePaths"] = cwd, []string{cwd}
+	m["conversationId"], m["rootConversationId"], m["transcriptPath"] = conv, "root", transcript
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
 func agyPre(t *testing.T, tool string, args map[string]any, conv, cwd string) string {
 	t.Helper()
-	p, _ := json.Marshal(map[string]any{"cwd": cwd, "workspacePaths": []string{cwd}, "conversationId": conv,
-		"rootConversationId": "root", "toolCall": map[string]any{"name": tool, "args": args}})
-	return strings.TrimSpace(runHook(t, string(p), "pre-tool", "--host", "agy"))
+	return strings.TrimSpace(runHook(t, agyPreCapture(t, tool, args, conv, cwd, ""), "pre-tool", "--host", "agy"))
 }
 
 func TestAgyShuntDeniesOnceAndNeverAWorker(t *testing.T) {
@@ -58,9 +74,24 @@ func TestAgyShuntDeniesOnceAndNeverAWorker(t *testing.T) {
 	if got := read("root"); got != "" {
 		t.Fatalf("the repeat is allowed: %q", got)
 	}
-	cat := agyPre(t, "run_command", map[string]any{"CommandLine": "cat big.txt"}, "other-lead", ws)
-	if cat != "" {
-		t.Fatalf("already denied in this session: %q", cat)
+	if got := agyPre(t, "run_command", map[string]any{"CommandLine": "cat big.txt"}, "root", ws); got != "" {
+		t.Fatalf("already denied in this session: %q", got)
+	}
+	big = filepath.Join(ws, "big2.txt")
+	if err := os.WriteFile(big, []byte(manyLines(900)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a workflow script that may call tools is never denied, and the claim is not used up
+	tr := filepath.Join(t.TempDir(), "transcript.jsonl")
+	if err := os.WriteFile(tr, []byte(`{"tool_calls":[{"name":"run_workflow","args":{"Script":"await call_tool(1)"}}]}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cat := map[string]any{"CommandLine": "cat big2.txt"}
+	if got := strings.TrimSpace(runHook(t, agyPreCapture(t, "run_command", cat, "root", ws, tr), "pre-tool", "--host", "agy")); got != "" {
+		t.Fatalf("a script's call must not be denied: %q", got)
+	}
+	if got := agyPre(t, "run_command", cat, "root", ws); !strings.Contains(got, "deny") {
+		t.Fatalf("the lead's own cat of a large file is gated: %q", got)
 	}
 }
 

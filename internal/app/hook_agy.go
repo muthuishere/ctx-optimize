@@ -103,10 +103,6 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 		rec.ev.Reason = "tool-not-allowed"
 		return
 	}
-	if agyScriptPossible(p.Transcript) {
-		rec.ev.Reason = "script-possible" // a program may be reading this result, not the model
-		return
-	}
 	root := rec.root
 	if root == "" {
 		rec.ev.Reason = "no-store"
@@ -152,6 +148,11 @@ func hookPostToolAgy(args []string, stdout io.Writer, stdin io.Reader) {
 	// the whole spill file that is not smaller than that cut text would ADD context.
 	if d.Changed && len(d.Out) >= shown {
 		rec.ev.Reason = "not-smaller"
+		return
+	}
+	// read the transcript only when something would actually be rewritten
+	if d.Changed && agyScriptPossible(p.Transcript) {
+		rec.ev.Reason = "script-possible" // a program may be reading this result, not the model
 		return
 	}
 	rec.setOut(d, d.Out)

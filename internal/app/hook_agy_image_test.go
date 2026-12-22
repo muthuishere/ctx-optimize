@@ -51,8 +51,10 @@ func (b agyImageBox) file(t *testing.T, path, body string) {
 
 func (b agyImageBox) read(t *testing.T, path string) string {
 	t.Helper()
-	p, _ := json.Marshal(map[string]any{"cwd": b.ws, "workspacePaths": []string{b.ws}, "conversationId": "c",
-		"rootConversationId": "c", "toolCall": map[string]any{"name": "read_file", "args": map[string]any{"Path": path}}})
+	m := agyCapture(t, "pretool-read-file-image")
+	m["toolCall"].(map[string]any)["args"].(map[string]any)["Path"] = path
+	m["cwd"], m["workspacePaths"] = b.ws, []string{b.ws}
+	p, _ := json.Marshal(m)
 	return strings.TrimSpace(runHook(t, string(p), "pre-tool", "--host", "agy"))
 }
 

@@ -1,0 +1,21 @@
+{
+ "artifactDirectoryPath": "/tmp/agyprobe/.gemini/antigravity-cli/brain/f5779dac-67fd-48cd-8f6d-bdcbcd5c3476",
+ "conversationId": "f5779dac-67fd-48cd-8f6d-bdcbcd5c3476",
+ "cwd": "/tmp/agyprobe/work",
+ "hookEventName": "PreToolUse",
+ "lastUserInput": "LEADPROMPT run it",
+ "modelName": "gemini-3.1-pro-preview",
+ "rootConversationId": "f5779dac-67fd-48cd-8f6d-bdcbcd5c3476",
+ "stepIdx": 4,
+ "toolCall": {
+  "args": {
+   "Path": "/tmp/agyprobe/work/a.png"
+  },
+  "id": "c1",
+  "name": "read_file"
+ },
+ "transcriptPath": "/tmp/agyprobe/.gemini/antigravity-cli/brain/f5779dac-67fd-48cd-8f6d-bdcbcd5c3476/.system_generated/logs/transcript_full.jsonl",
+ "workspacePaths": [
+  "/tmp/agyprobe/work"
+ ]
+}

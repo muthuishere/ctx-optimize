@@ -25,6 +25,7 @@ type agyPrePayload struct {
 	Workspaces []string `json:"workspacePaths"`
 	Conv       string   `json:"conversationId"`
 	Root       string   `json:"rootConversationId"`
+	Transcript string   `json:"transcriptPath"`
 	ToolCall   struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`

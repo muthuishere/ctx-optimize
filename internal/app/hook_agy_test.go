@@ -8,14 +8,19 @@ import (
 	"testing"
 )
 
-// The payload shape is the real one captured from agy 1.5.25 (testdata/agy/1.5.25).
+// The payload shapes are the real ones captured from agy 1.6.2 (testdata/agy/1.6.2).
 // ADR 2026-12-07-agy-host.
 
 var agyPost = []string{"post-tool", "--host", "agy"}
 
 func agyFixture(t *testing.T) map[string]any {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "agy", "1.5.25", "PostToolUse.json"))
+	return agyCapture(t, "posttool-run-command")
+}
+
+func agyCapture(t *testing.T, name string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "agy", "1.6.2", name+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}

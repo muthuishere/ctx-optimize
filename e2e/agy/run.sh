@@ -84,6 +84,16 @@ PY
 cat "$WORK/rows" | tee -a "$OUT"
 grep -q "shown=102[0-9][0-9] " "$WORK/rows" && ok "bytes_shown is agy's cut text (about 10240), not the spill file" || no "no row measured against the cut text"
 
+art=$(field 0 head <"$WORK/r1" | head -1 | sed 's/^Original: //')
+printf '{"lead":[%s,%s]}' "$(step_cmd "ctx-optimize read-lines $art --from 100 --to 160")" "$(step_read "$art")" >"$WORK/s-rec.json"
+agyrun rec "$WORK/s-rec.json"; chk rec results >"$WORK/rrec"
+for i in 0 1; do
+  what="read-lines"; [ $i = 1 ] && what="read_file of the saved output"
+  h=$(field $i head <"$WORK/rrec")
+  if printf '%s' "$h" | grep -q "Original: " || ! printf '%s' "$h" | grep -q "120"; then no "recovery by $what: $(printf '%s' "$h" | head -c 200)"; else ok "recovery by $what returns the content, not another preview ($(field $i bytes <"$WORK/rrec") bytes)"; fi
+done
+[ "$(grep -c '"reason":"artifact-read"' "$ST/compress.ndjson")" -ge 2 ] && ok "both recovery calls are recorded as artifact-read" || no "artifact-read rows: $(grep -c artifact-read "$ST/compress.ndjson")"
+
 log ""; log "## image shrink (off by default; explicit switch)"
 inst config input-compress agy-image on >>"$WORK/i.log" 2>&1
 grep -q "pre-tool --host agy" "$HJ" && ok "the switch added the PreToolUse entry" || no "no PreToolUse entry after agy-image on"
@@ -103,7 +113,9 @@ rm -f "$H/.gemini/antigravity-cli/settings.json"
 mkdir -p "$WORK/outside"; mkpng "$WORK/outside/o.png"; ln -s "$WORK/outside/o.png" "$P/link.png"
 printf '{"lead":[%s]}' "$(step_read "$P/link.png")" >"$WORK/s3.json"
 agyrun imglink "$WORK/s3.json"; is "a symlink leaving the workspace is not shrunk" "$(chk imglink image)" 2000x1333
-grep '"kind":"image"' "$ST/compress.ndjson" | grep -q '"tokens_' && no "an agy image row claims tokens" || ok "no image row claims any token number"
+n=$(grep -c '"kind":"image".*"host":"agy"' "$ST/compress.ndjson")
+[ "$n" -ge 1 ] && ok "agy image rows are recorded ($n)" || no "no agy image row, so the token check below would be empty"
+grep '"kind":"image"' "$ST/compress.ndjson" | grep -q '"tokens_' && no "an agy image row claims tokens" || ok "no agy image row claims any token number"
 
 log ""; log "## delegation (routing only: not answer quality, not cost)"
 inst delegate agy on >"$WORK/d.log" 2>&1 || no "delegate agy on failed: $(head -c 300 "$WORK/d.log")"
@@ -156,6 +168,14 @@ inst usage --compress >"$WORK/usage.txt" 2>&1; head -20 "$WORK/usage.txt" | sed 
 inst usage --compress --json >"$WORK/usage.json" 2>&1
 grep -q '"host":"agy"' "$ST/compress.ndjson" && ok "audit rows carry host agy" || no "no agy rows"
 grep -q "agy" "$WORK/usage.json" && ok "usage --compress reports agy" || no "usage --compress does not mention agy"
+python3 -I -c 'import json,sys
+def walk(v):
+    if isinstance(v,dict):
+        im=v.get("images") or v.get("image")
+        if im: print("  usage image summary:", json.dumps(im)[:300]); assert not any(x for k,x in im.items() if "token" in k), im
+        for x in v.values(): walk(x)
+walk(json.load(open(sys.argv[1])))' "$WORK/usage.json" >"$WORK/img.sum" 2>&1 && ok "usage --compress shows no image tokens saved" || no "image tokens in usage: $(head -c 200 "$WORK/img.sum")"
+cat "$WORK/img.sum" | tee -a "$OUT"
 
 log ""; log "## uninstall"
 inst delegate agy off >>"$WORK/d.log" 2>&1
