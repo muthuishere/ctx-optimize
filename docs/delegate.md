@@ -105,6 +105,19 @@ Copilot differs from Claude by design, and none of it is papered over:
 
 `ctx-scout` is also the worker of the optional large-read gate: with `config input-compress shunt-mode route`, a whole Read or `cat` of a file over 350 lines (or 64 KB) is denied once with a pointer to this role, and the lead delegates the read to it (see [hooks.md](hooks.md#the-shunt-gate-large-reads-go-to-the-cheap-worker-adr-2026-12-06)). Nothing about the roles changed: the gate looks for the `ctx-scout` agent file that `delegate claude on` installs, and allows the original read when it is missing, so it is inert until `delegate claude on` has run. A test pins that `ctx-scout` stays an enabled, read-only, haiku role that can `Read`. The external worker loop above (`delegate run`) is not used by the gate: it is a write-capable implementation worker, and a hook must not dial a model.
 
+### AGY (`delegate agy`, ADR 2026-12-07-agy-host): EXPERIMENTAL
+
+`ctx-optimize delegate agy models|setup|on|off|status|audit`. `on` writes four marker-managed agents into `~/.gemini/config/agents/` (a file without our marker is never overwritten; `off` removes only what the ledger says we wrote). agy takes a model **tier**, not a model id: `inherit`, `flash_lite`, `flash`, `pro`.
+
+| role | tier | why |
+|---|---|---|
+| ctx-scout | `flash_lite` | high-volume search; the lead checks the brief |
+| ctx-builder | `flash` | bounded edits that tests check |
+| ctx-researcher | `flash` | reading and summarising web sources |
+| ctx-verifier | `inherit` | a check must not be weaker than the author |
+
+Verified on agy 1.6.2 with a fake model: one delegated run per agent used that tier's model and executed a tool. This proves **routing**, not answer quality or cost. agy has no per-agent permission rules, so a role that has `run_command` can still write. `audit` reports nothing.
+
 ### OpenCode (`delegate opencode`, ADR 2026-12-06-opencode-host)
 
 `ctx-optimize delegate opencode models|setup|on|off|status|audit` is the same idempotent, ledger-backed lane for OpenCode v2, with the differences OpenCode forces:

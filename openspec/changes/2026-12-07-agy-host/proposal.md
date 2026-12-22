@@ -1,45 +1,67 @@
-# ADR 2026-12-07: AGY (Google Antigravity CLI) as a native host — EXPERIMENTAL
+# ADR 2026-12-07: AGY (Google Antigravity CLI) as a host: EXPERIMENTAL
 
-Status: proposed, spike done (agy 1.5.25, 2026-12-06). Owner go for build given 2026-12-06 ("we need agy and opencode both working and configured").
+Status: built on branch feat/agy-host; owner approved the change on 2026-12-22. Verified on **agy 1.6.2** (the installed
+1.6.1 updated itself during the work) against a scripted fake Gemini-wire model: no login, nothing billed.
+Real-host result: `e2e/results/agy-2026-12-22-3849.md` (38/38). Notes and limits: `e2e/results/agy-1.6.2-notes.md`.
 
-## Evidence (real agy 1.5.25, isolated HOME, fake Gemini-wire model; payloads in `internal/app/testdata/agy/1.5.25/`)
+## Capability table
 
-AGY ships its own hook documentation inside the binary (`hooks-doc.md` here is that text, extracted with `strings`). Facts below were each seen on a real run unless marked DOC.
-
-- **Config home.** Global hooks: `~/.gemini/config/hooks.json`; settings `~/.gemini/antigravity-cli/settings.json`; MCP `~/.gemini/config/mcp_config.json`; per-project `~/.gemini/config/projects/`. Workspace hooks and rules also load from `.agents/`. Hook files are keyed by an OWNER name at the top level: `{"<owner>": {"<Event>": [...]}}` (klark and herdr already live there as owners). A file with one top-level key named `hooks` is rejected ("Name each hook at the top level instead").
-- **Events (DOC + observed).** SessionStart, UserPromptSubmit, PreInvocation, PostInvocation, PreToolUse, PostToolUse, Stop. SessionStart, PreInvocation, PostInvocation, Stop, PreToolUse and PostToolUse were observed to fire.
-- **Two shapes.** Tool events (PreToolUse, PostToolUse) are GROUPED: `[{"matcher":"*|regex on tool name","hooks":[{"type":"command","command":"…","timeout":N}]}]`. The others are FLAT. A flat entry under PreToolUse never fires (measured).
-- **Tool names** are lower-case step types: `run_command`, `view_file`, `grep_search`, `list_dir`, `write_to_file`, `replace_file_content`, `read_url_content`, `invoke_subagent`, `browser_subagent`, `command_status`, `find_by_name`.
-- **PreToolUse in**: `toolCall{id,name,args}`, `stepIdx`, `conversationId`, `rootConversationId`, `cwd`, `transcriptPath`, `modelName`, `lastUserInput`. **Out**: `{"decision":"allow|deny|ask|force_ask","reason":…,"overwrite":{top-level arg keys replaced}}`. A bare `{}` is NOT an allow: with it the tool result came back as a 72-byte non-result (measured), so every PreToolUse reply must carry a decision. Failures (non-zero exit, timeout, bad JSON) fail OPEN.
-- **PostToolUse in**: the same plus `result` (string) and `error`. **Out**: `{"overwriteResult":"…"}` replaces what the model sees (DOC; the changelog says it landed with the hook-input fix in 1.5.2x). Several matching hooks: the last wins.
-- **Context injection** (DOC): SessionStart / PreInvocation / PostInvocation accept `injectSteps` (`systemMessage`, `userMessage`).
-- **Subagent tell-apart** (changelog + payload): `rootConversationId` is in every payload, including inside subagents; a subagent has `conversationId != rootConversationId`. DOC only for subagents, not run here.
-- **Large results.** AGY truncates a long tool output itself BEFORE PostToolUse: `result` is a notice, "The tool's output was truncated … full output in a file at file://<brain>/<conversation>/.system_generated/steps/<N>/output.txt", then a preview with the middle cut. The command exit code is in the text ("Command exited with code N."). So the full original is on disk in AGY's own brain dir and can be followed, the same lane as Copilot's spill stub.
-- **Instructions file.** AGY loads `~/.gemini/GEMINI.md` and `~/.gemini/AGENTS.md` (and the `config/` counterparts) globally, and `GEMINI.md` / `AGENTS.md` in the workspace. `CLAUDE.md` strings exist in the binary but its role was not shown; we do NOT rely on it. Skills: `.agents/skills/<name>/SKILL.md` and `~/.gemini/skills`.
-- **Subagents.** `--agent`, `agy agent(s)` list, `invoke_subagent`, a `CustomAgent` spec. The model list includes Claude and Gemini families, so a per-agent model pin is plausible; NOT proven here.
-- **Cost.** Every run here used the fake model through `AGY_LLM_GATEWAY_URL` with a dummy key. Nothing paid.
-
-## What AGY can support
-
-| capability | AGY | how |
+| capability | verdict on agy 1.6.2 | evidence / why |
 |---|---|---|
-| tool-result compression | yes | PostToolUse `overwriteResult` with `compress.Decide`; follow AGY's own truncation spill for the whole original |
-| image shrink | partly | PreToolUse `overwrite` on `view_file` (path arg) to a shrunk copy. The prior e2e saw AGY return TEXT for an image read, so this must be proven on a real image before it is claimed |
-| shunt / deny to a cheaper route | yes | PreToolUse `deny` with a reason (model sees it) |
-| graph hint / pointer | yes | SessionStart `injectSteps.systemMessage`, plus the GEMINI.md block |
-| instruction block | yes | `~/.gemini/GEMINI.md` managed block |
-| delegation (delegate agy …) | not claimed | no native "delegate to X" setting found; stays out until a pinned-model subagent is shown |
+| text compression | **works** | PostToolUse `overwriteResult`. agy cuts a long result to about 10240 B itself before the hook; savings are counted against that cut text (10239 → 426 B, not against the spill file). A failing command keeps its exit status. |
+| image shrink | **works, off by default** | PreToolUse `overwrite` of `read_file.Path`: the model received 1024×683 instead of agy's own 2000×1333. Token saving **not measured on a real model**, for Gemini or Claude models. |
+| large-read gate (shunt) | **works, off by default** | PreToolUse `deny` + reason: the model received it; repeat allowed; a worker's own read not blocked. `read_file` already returns at most 800 lines / 46080 B and compression cuts that further, so the gate adds little while compression is on. |
+| subagent routing (delegate) | **works (routing only)** | `~/.gemini/config/agents/*.md` with a model tier. One delegated run per agent ran on its tier and executed a tool. **Not** evidence of answer quality or cost. No routing hook: agy lists the agents to the lead itself. |
+| usage logging, host "agy" | **works** | `compress.ndjson` rows carry `host: agy`; `usage --compress` reports them. Image rows carry bytes and no token numbers. `delegate agy audit` reports nothing (no log reader built). |
+| install / uninstall | **works** | One owner key in `hooks.json`; uninstall restores the user's bytes exactly. Delegation agents are removed by `delegate agy off`, not by `uninstall` (same as the other hosts). |
+| doctor | **not built** | ctx-optimize has no doctor verb. `delegate agy status` lists managed and user agents. `agy plugin validate` covers plugins only. |
+| calls inside a script (code mode) | **mode exists; the hook cannot tell** | `run_workflow` runs a Python script. Where agy enables `call_tool` for it the script reads the result; the payload has no origin field. `call_tool` was not enabled in any configuration reachable here (NameError), so those calls were never observed. Guard: once a conversation starts a workflow whose script names `call_tool` (or is a file), results are left whole. |
+
+## Re-verification of the 1.5.25 draft
+
+| 1.5.25 claim | on 1.6.2 |
+|---|---|
+| global hooks in `~/.gemini/config/hooks.json`, keyed by owner name | confirmed |
+| tool events use the grouped shape (matcher + hooks) | confirmed for PreToolUse and PostToolUse; "flat never fires" not re-run |
+| SessionStart / PreInvocation / PostInvocation / Stop fire; `injectSteps` | not re-verified (not used) |
+| tool names `view_file`, `grep_search`, … | **changed**: the model's file tool is `read_file`; the old matcher missed it. Old names are kept in the matcher |
+| a PreToolUse reply of `{}` is not an allow and kills the result | **no longer**: an empty reply and `{}` are neutral |
+| hook failures fail open | documented by agy, not re-run |
+| PostToolUse `overwriteResult` (was docs only) | confirmed |
+| long results are cut before PostToolUse, full output in a brain-dir file, exit code in the text | confirmed (10240 B) |
+| a subagent has `conversationId != rootConversationId` (was docs only) | confirmed |
+| `GEMINI.md` / `AGENTS.md` load from home and workspace; `CLAUDE.md` not relied on | confirmed (`CLAUDE.md` did not load) |
+| a per-agent model pin is plausible, not proven | **proven**, as a tier: `inherit`, `flash_lite`, `flash`, `pro`; other values make agy skip the agent; the file's tier wins over `invoke_subagent`'s `Model` |
+| an image read returns text, so no image lane | **wrong on 1.6.2**: the image bytes are sent, already downscaled by agy to 2000 px |
+| a deny reason reaches the model | confirmed |
+| agy fails the strict-replay egress guard | not re-verified |
 
 ## Design
 
-- One new adapter `internal/app/hook_agy.go` reading AGY's payloads and calling the same `compress.Decide` as every host; rows carry `host: agy`. No logic of its own. It never denies anything for compression, and a PreToolUse reply is always `{"decision":"allow"}` (plus `overwrite` for an image).
-- Install writes ONE owner entry `ctx-optimize` into `~/.gemini/config/hooks.json` (grouped PostToolUse / PreToolUse, flat none), merging with other owners (klark, herdr) untouched; a second run is byte-identical; `off` / uninstall removes only the `ctx-optimize` owner key. Gated on `agy` on PATH, like Copilot. The instruction block goes in `~/.gemini/GEMINI.md` between our managed markers.
-- Switches: the existing `input-compress`, `text`, `audit`; no new keys.
+- Hooks, one owner entry `ctx-optimize`: PostToolUse always; PreToolUse only when the image switch is on (`read_file`) or the
+  gate was switched on (`read_file|run_command`). Commands: `hook post-tool --host agy`, `hook pre-tool --host agy`.
+- Compression: the shared `compress.Decide`. A preview not smaller than agy's own cut text is dropped.
+- Image: `config input-compress agy-image on` (machine only, default off) on top of the image switch. The reply is
+  `{"overwrite":{"Path":copy}}` with **no decision**, so it approves nothing.
+  **agy checks permission rules against the rewritten path**: measured, a `deny` on the original did not stop the copy.
+  So the lane fails closed. It stays off when any config scope holds a deny or ask rule that is not clearly about
+  commands, MCP, writes or URLs; when a config cannot be read or parsed; when `toolPermission` is `strict`; when a running
+  agy has `--settings` or `--gemini_dir`; or when the path, symlinks resolved, is outside the workspace.
+  Not visible to a hook: organisation rules pushed from the cloud and rules added by plugins.
+- Gate: the shared shunt thresholds, deny-once memory and audit reasons (`config shunt on`).
+- Delegation: `delegate agy on|off|status`. scout `flash_lite` (high-volume search the lead checks), builder `flash`
+  (bounded edits that tests check), researcher `flash` (reading and summarising), verifier `inherit` (a check must not be
+  weaker than the author). agy has no per-agent permission rules: a role with `run_command` can still write.
+- Call origin (ADR 2026-12-22-script-internal, other branch): for agy, script = the transcript shows a workflow that
+  may call tools, otherwise direct. To be wired into `toolCallOrigin` at merge.
 
 ## Honest limits
 
-- EXPERIMENTAL. One AGY version (1.5.25), fake model only; the real-host path through Google auth was not exercised.
-- AGY already truncates big outputs itself, so the gain is on the part it hands to the model, not the raw command output.
-- `overwriteResult` is proven by docs + changelog, to be proven on a real run in phase 2 before it is called working.
-- agy fails the strict-replay egress guard (known, docs/e2e.md); real-host runs use `--no-egress-guard`.
-- Delegation and routing hooks are not built.
+- EXPERIMENTAL. One version (1.6.2), fake model, headless `-p`. Google-login runs, the interactive TUI's approval prompts
+  and real token cost were not exercised. Model ids behind each tier were seen under API-key gateway auth only.
+- agy updates itself; a tool rename would silently stop matching.
+- The hook entry is not verified on older agy: 1.5.25 treated a PreToolUse reply without a decision as a block.
+
+## Not in scope (written down, not built)
+
+SessionStart hint, `UserPromptSubmit` pointer, agy log reader for `delegate audit`, a doctor verb.
