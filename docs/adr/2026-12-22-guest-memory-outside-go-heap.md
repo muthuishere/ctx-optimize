@@ -29,7 +29,8 @@ or per-component breakdown was taken. The guest touches only part of each 64 MB.
 The compiled module is already shared by all workers of a call (one `Engine`), and across processes
 by the disk compilation cache; neither was changed.
 
-Cap choice, on memory: cold compile at 12 was 598 of 600 MB on the 933-file repo (one run), so 10.
+Cap choice, on memory: cold compile at 12 was 598 of 600 MB on the 933-file repo (one run), so 10
+(cold at 10: 566 MB, worst of 3).
 Wall does **not** separate 8, 10 and 12 here: median differences against 17 workers (up to +18%,
 +17% for cap 10 on the 933-file repo) are inside the noise of a box at load 35-40. Against the old
 build cap 10 was level or faster in the best-of-N A/B. Idle-machine wall against 17 is unmeasured.
