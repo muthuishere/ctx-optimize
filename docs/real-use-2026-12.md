@@ -7,10 +7,12 @@ Window: **2026-12-15 11:52 to 2026-12-22 12:35 (+05:30)**, one owner's Mac, one 
 
 ## Answers
 
-- **Claude: no saving demonstrated.** The log says 383.8 MB saved. Where the transcript shows the preview answering
-  a call the model itself made, the saving is **0.30 MB** (48 results, 7 of 91 sessions), and reading saved copies
-  back put **0.44 MB** into context. Net verified: **about -0.14 MB, so roughly nothing**. It is not proof of zero:
-  see the ceiling below. Confidence: high that the logged figure is not a context saving, low on the exact net.
+- **Claude: somewhere between about zero and about 11 MB (~3M est. tokens) really saved, not 384 MB.** 76.8 MB of
+  tool results entered context in the same window. Floor: previews answering the model's own calls saved 0.30 MB and
+  reading saved copies back cost 0.44 MB. Ceiling: add 11.2 MB for previews that a script then returned to the model,
+  and subtract the same 0.44 MB (net ~11.1 MB). 22.8 MB of logged rows could not be matched and are outside both
+  figures. Re-runs could not be measured in code mode. Confidence: high that 384 MB is not a context saving, low on
+  where in the range the truth lies.
 - **Claude: it breaks scripts.** When a tool call made *inside* a script (REPL-style code mode) is large, the hook
   replaces the script's data with a preview. It also happened twice while writing this report. 73 script errors in 19 sessions were `JSON.parse` failing on the word
   `Original`. See [the ADR draft](adr/2026-12-22-script-internal-tool-output.md).
@@ -29,10 +31,11 @@ Each compressed row was joined on (session, artifact) to the transcripts, which 
 | the model directly | 48 | 0.30 MB |
 | not found in any transcript | 400 | 22.8 MB |
 
-Some script-held previews were later printed by the script, so they did reach the model: 2,160 rows, **at most 16.1 MB**
-(assumes the script would otherwise have printed the whole result, capped at 30,000 characters each). Counting every
-unmatched row as reaching the model too, the ceiling is about 34 MB (~8M est. tokens). For scale, 76.8 MB of tool
-results entered context in the window.
+Some script-held previews were later printed by the script, so they did reach the model: 2,160 rows. In 1,810 of them
+the model-facing result was at least as large as the preview, so the preview plausibly arrived whole: **11.2 MB** saved,
+assuming the script would otherwise have printed the full result (capped at 30,000 characters each). The other 350 count
+as nothing. The loose bound over all 2,160 is 16.1 MB. This analysis session shows the same: many of its large outputs
+reached me as previews.
 
 ### The outlier session
 
@@ -46,13 +49,15 @@ nothing about whether the result reached a model.
 
 ### Per session
 
-91 sessions. Median logged saving 72 KB. Median model-received saving **0**.
+91 sessions. Median logged saving 72 KB. Median saving on the model's own calls **0** (script-returned previews are not
+split per session).
 
 ## Recoveries and re-runs
 
 - Logged `recovery` rows: 544, 3.9 MB. They carry no session, and many happened inside scripts.
 - Model-context results from calls that read a saved copy: 212, 0.44 MB (209 are script results).
-- Identical direct call repeated after a preview: 0.
+- Identical direct call repeated after a preview: 0. **This says nothing about code mode**: script results never start
+  with the preview header, so the check cannot see re-runs there.
 - Not counted: re-fetching inside a script after a preview broke it.
 
 ## Passthroughs: what is left untouched
@@ -75,7 +80,7 @@ script's own return value has its own risk.
 ## Large-read gate (shunt)
 
 The log counts 99 denials and "~3.77M lead tokens not read whole". In the transcripts, 83 of 88 `Read` results carrying
-the denial message were reads inside scripts, which would not have entered the lead's context. Treat that figure as
+the denial message were reads inside scripts, which need not have entered the lead's context. Treat that figure as
 unsupported. It also blocked this analysis script from loading its own result file.
 
 ## Images
@@ -102,18 +107,27 @@ cost 6% more prompt tokens and 7% more at list price). The CHANGELOG's -67.9% is
 
 ## Subagent routing
 
-Since 12-06: 1,314 `Agent` dispatches. Model asked for: sonnet 671, opus 294, none 309, haiku 39, fable 1. `ctx-scout`
-(the cheap search route, defined as Haiku) ran 27 times: **22 on Sonnet, 5 on Haiku**, because the lead passes a model.
+Since 12-06: 1,314 `Agent` dispatches. Model asked for: sonnet 671, opus 294, none 309, haiku 39, fable 1. The installed
+`ctx-*` agents default to Sonnet (scout: Haiku). The lead passed a higher model in 171 of 395 of their dispatches:
 
-Estimate at list price: `ctx-scout` cost about $5.74. The same tokens on Opus 5.5 would be $14.30, so about $9 saved,
-against about $1,958 for all subagent runs (~0.3%). It assumes the lead would have used exactly the same tokens, and ignores
-the cost of writing the brief and reading the report. **Whether routing saved money is not measurable from this data; either
-way it is immaterial.** Other agent types run on whatever model the lead chose, so nothing is attributed to routing.
+| agent (default) | runs | above default | list-price cost by model that ran | total |
+|---|---|---|---|---|
+| `ctx-builder` (Sonnet) | 75 | 37 on Opus | Opus $597, Sonnet $48 | $645 |
+| `ctx-verifier` (Sonnet) | 258 | 106 on Opus | Opus $341, Sonnet $88 | $429 |
+| `ctx-researcher` (Sonnet) | 35 | 6 on Opus | Sonnet $4.80, Opus $2.50 | $7 |
+| `ctx-scout` (Haiku) | 27 | 22 on Sonnet | Sonnet $5.70, Haiku $0.10 | $6 |
+
+All subagent runs together: about $1,958 at list price (not necessarily what was paid). The cheap default was overridden
+upward in about four dispatches in ten, and the two expensive agent types ran mostly on Opus by cost. For `ctx-scout`
+alone, the same tokens on Opus 5.5 would cost $14.30 against $5.74, about $9 or 0.4% of subagent cost, assuming identical
+token use and ignoring the brief and report. **Whether routing saved or cost money overall is not measurable from this
+data**: there is no record of what the lead would have done instead.
 
 ## Devin
 
-- Usage: 100 transcripts since 12-06 (72 on 12-06, 13 on 12-15, 15 on 12-21). All ran in temporary test-fixture
-  directories. **No real use**, so no real-use number.
+- Usage: the transcript directory holds exactly 100 files, which looks like a cap, so older ones may be gone. The kept
+  ones run from 12-06 (72 on 12-06, 13 on 12-15, 15 on 12-21), all in temporary test-fixture directories, and the real log
+  has no Devin row in the window. **No real use**, so no real-use number.
 - Hooks are installed in `~/.config/devin/config.json`: `ctx-optimize hook post-tool --host devin` (matcher `*`) and
   `ctx-optimize hook pre-tool --host devin` (matcher `read`).
 - The installed binary (v0.21.1-6-gde64722) does log `host: devin`: a synthetic `exec` payload into a temporary store gave one
@@ -122,8 +136,11 @@ way it is immaterial.** Other agent types run on whatever model the lead chose, 
 
 ## Method and limits
 
-- Snapshot of `~/ctxoptimize/compress.ndjson` (174,714 rows). Audit was switched on 12-06 but the rows start 12-15; why
-  is unknown, so 12-06..12-14 has no log.
+- Snapshot of `~/ctxoptimize/compress.ndjson` (174,714 rows). Audit was switched on 12-06 but the rows start 12-15
+  because **the log is pruned to `keep_days`, default 7** (`compressstats.Record`), and `keep_days` is not set here. **A
+  month of data will never be in this file**: snapshot it weekly or raise `compress.keep_days`.
+- `~/ctxoptimize/config.json` had no before-hash (a wrong path was hashed first). Its mtime is 12-20 19:59, before this
+  work, and `audit.ndjson` gained no rows during it.
 - Transcripts from all four Claude config directories, subagent files included; usage deduplicated by message id;
   temporary and test projects excluded; this analysis session excluded.
 - One user, one working style. Someone who does not use code mode could see a very different result.

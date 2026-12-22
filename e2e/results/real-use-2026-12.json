@@ -91,7 +91,7 @@
   },
   "~/ctxoptimize/config.json": {
    "after": "4d782ef57d9a9b6558d7d2e9f47954c8f2f187893ba720438d3a94c5094b2389",
-   "before": null
+   "before": "not captured; mtime 2026-12-20 19:59 local, predates this work; audit.ndjson unchanged (143 rows)"
   }
  },
  "context_by_tool_window": {
@@ -190,6 +190,7 @@
   "real_rows_in_log": 0,
   "synthetic_payload_logged_host_devin": true,
   "test_store_devin_rows": 46,
+  "transcript_dir_note": "exactly 100 files, likely a cap",
   "transcripts_since_2026_12_06": 100
  },
  "direct_result_ceiling_bytes": {
@@ -250,8 +251,13 @@
   "claude-sonnet-5-5": 6182,
   "claude-sonnet-5-6": 123
  },
+ "log_retention_days": 7,
  "method": "see docs/real-use-2026-12.md; bytes are UTF-8 bytes; tokens = bytes/4 (estimate)",
  "net_model_bytes": -137755,
+ "net_range_bytes": {
+  "ceiling": 11111411,
+  "floor": -137755
+ },
  "outlier": {
   "by_class": {
    "script": {
@@ -380,6 +386,10 @@
  "script_preview_later_in_model_output": {
   "bytes_saved_bounded_by_30k": 16146295,
   "rows": 2160
+ },
+ "script_preview_returned_whole": {
+  "bytes_saved": 11249166,
+  "rows": 1810
  },
  "script_previews": {
   "json_parse_errors_on_preview": 73,

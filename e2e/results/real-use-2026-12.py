@@ -26,7 +26,7 @@ def period(d):
     if d<'2026-12-06': return 'before (11-08..12-05)'
     if d<'2026-12-15': return 'on, no log (12-06..12-14)'
     return 'on, logged (12-15..12-22)'
-shunt_hits=[]; WS=W0.strftime('%Y-%m-%dT%H:%M:%S'); WE=W1.strftime('%Y-%m-%dT%H:%M:%S')
+msize={}; shunt_hits=[]; WS=W0.strftime('%Y-%m-%dT%H:%M:%S'); WE=W1.strftime('%Y-%m-%dT%H:%M:%S')
 usage={}; calls={}; results=[]; art=DD(set); err_orig=[]; agentcalls=[]; seenres=set(); sessions_seen=DD(set)
 def text_of(c):
     if isinstance(c,str): return c
@@ -66,6 +66,8 @@ for f in files:
                 turs=json.dumps(tur) if (v and tur is not None) else ''
                 found=set(ART.findall(turs if v else body))
                 for a in found: art[(sid,a)].add('script' if v else 'model')
+                if not v:
+                    for a in found: msize[(sid,a)]=max(msize.get((sid,a),0),len(body.encode('utf-8','replace')))
                 size=len(body.encode('utf-8','replace'))
                 if not v and '<error>SyntaxError' in body and '"Original"' in body and WS<=ts<=WE: err_orig.append((sid,ts))
                 if 'ctx-optimize shunt:' in body and 'too large to load whole' in body and WS<=ts<=WE: shunt_hits.append((v,(calls.get(tid) or {}).get('name')))
@@ -203,5 +205,7 @@ lm=DD(C)
 for u in usage.values():
     if not u['harness'] and not u['side'] and period(u['ts'][:10]): lm[period(u['ts'][:10])][u['model']]+=1
 out['lead_models_by_period']={k:dict(v.most_common(5)) for k,v in sorted(lm.items())}
+whole=[r for r in scr2 if msize.get((r['session'],r['artifact']),0)>=r['bytes_out']]
+out['script_preview_returned_whole']=dict(rows=len(whole),bytes_saved=sum(max(0,min(r['bytes_shown'],30000)-r['bytes_out']) for r in whole))
 json.dump(out,open(S+'/result.json','w'),indent=1,default=list)
 print('ok')

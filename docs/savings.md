@@ -1,9 +1,9 @@
 # What does ctx-optimize save? (measured 2026-12-06)
 
-## Real use, 2026-12-15 to 22: no saving demonstrated
+## Real use, 2026-12-15 to 22: far below the logged figure
 
-One developer, mostly code mode: the log claims 384 MB saved; what the model itself received as a preview was 0.30 MB,
-offset by 0.44 MB read back. Details and limits: [real-use-2026-12.md](real-use-2026-12.md).
+One developer, mostly code mode: the log claims 384 MB saved; the real context saving is between about zero and about
+11 MB (~3M estimated tokens), against 77 MB of tool results that entered context. Details and limits: [real-use-2026-12.md](real-use-2026-12.md).
 
 ## Update, full product on Claude Code (Sonnet 5.5 lead, 2026-12-06): still no net saving on short tasks
 
