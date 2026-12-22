@@ -10,6 +10,16 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-22
+
+Highlights:
+- Claude, OpenCode, Devin and AGY: text compression, image shrink, helper agents and the large-read gate; what works where is in docs/hooks.md. Devin helper agents and everything on AGY are experimental.
+- Scripts in Claude code mode get real tool results again.
+- Indexing uses far less memory on macOS and Linux.
+- Ambiguous or missing names are refused with choices, and incomplete test lists say so.
+
+Compression, image shrink, helper agents and the gate stay off until you switch them on.
+
 ### Fixed
 - **A name with several definitions is refused** (bare or `Type.member`) by `card`, `change-plan`, `affected`,
   `explain` and `path` (choices listed, exit 1; `--fuzzy` takes the first, except on `path`), and `verify` says
