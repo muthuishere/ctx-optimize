@@ -150,6 +150,32 @@ Each cell ran once, so 13 of 13 is not a rate. Claude gives the hook an inline c
 
 No competitor in the field has a comparable row; none was run against ours, so there is no pinned or unpinned comparison here.
 
+## Real use, December 2026
+
+One developer's own Claude Code sessions, 15 to 22 December, with compression on. **It is not a win**: we could not show
+that compression saved any context.
+
+| what | figure | what it is |
+|---|---|---|
+| Logged by the tool as saved | 384 MB (~96M tokens) | bytes, tokens estimated as bytes / 4. **Not a context saving**, see below |
+| Of that, one long research session | 321 MB | large files read by its scripts; without it the log says 62 MB |
+| Preview received by the model itself | 0.30 MB | checked against transcripts, 7 of 91 sessions |
+| Saved copies read back into context | 0.44 MB | so the verified net is about **zero** |
+| Upper bound | about 34 MB | if every preview a script later printed, and every row we could not match, had otherwise reached the model in full |
+
+Why the gap: this developer works mostly in code mode, where a script makes the tool calls and only what it returns
+reaches the model. The hook compressed the script's data, not the model's context. It also **broke scripts**: 73 times a
+script tried to parse a preview as JSON and failed. A fix is proposed, not shipped.
+
+- **Whole sessions:** turns were smaller after compression was switched on, but working style, tasks and models changed too.
+  None of it can be credited to compression. In our controlled runs short tasks showed no net saving.
+- **Images:** 350 shrunk, about 560k tokens saved by the hook's own estimate; not checked against transcripts.
+- **Cheap-model search subagent:** 27 runs, about $9 saved at list price by a rough estimate, out of about $1,958 of
+  subagent runs. Immaterial.
+- **Devin:** not confirmed. No real Devin use in this period, only test runs.
+
+One user, one working style. If your agent calls tools directly, the result may differ, and we have not measured it.
+
 ## Provenance
 
 Every number above is measured by a command actually run, on its tool's own fastest deterministic path. What is not yet clean:

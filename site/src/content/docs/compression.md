@@ -54,6 +54,14 @@ The preview holds up to 100 lines, each with its original line number: three fro
 
 A result is replaced only when the preview is smaller than it. Your own `ctx-optimize` commands, images and failed saves pass through untouched.
 
+## Code mode (scripts that call tools)
+
+If your agent runs tools from inside a script, the hook compresses what the **script** receives, not what the model reads.
+A script that parses the result will see the preview instead, and the bytes shown as saved by `usage --compress` did not
+necessarily leave the model's context. In one week of real use this was most of the logged figure; see
+[Real use, December 2026](/ctx-optimize/benchmarks/#real-use-december-2026). Turn it off with
+`ctx-optimize config input-compress off` if your scripts need exact output.
+
 ## Get the full text back
 
 ```bash
