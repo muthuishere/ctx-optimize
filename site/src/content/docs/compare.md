@@ -1,25 +1,42 @@
 ---
 title: Compared with other tools
-description: "Where ctx-optimize stands against CodeGraph, GitNexus, Graphify, Serena and potpie — including the columns it loses."
+description: "Features compared with Graphify, CodeGraph, SpannerCG, GitNexus and CodeGraphContext, including where they are ahead."
 ---
 
-[CodeGraph](https://github.com/colbymchenry/codegraph) · [GitNexus](https://github.com/abhigyanpatwari/GitNexus) · [Graphify](https://graphify.com/) · [Serena](https://github.com/oraios/serena) · [potpie](https://github.com/potpie-ai/potpie).
+Also below: [Serena](https://github.com/oraios/serena) · [potpie](https://github.com/potpie-ai/potpie).
 
 ctx-optimize is a Go CLI plus an agent skill: no server, no model in the gather, no MCP.
 
-## What each one is
+All of these build a code graph. They differ in what they do around it. This table is about features only, checked on 2026-12-22 against each project's current source and documentation. **"Not found" means we searched and could not confirm it, not that the tool cannot do it.** Projects move fast; check theirs.
 
-| | ctx-optimize | CodeGraph | GitNexus | Graphify | Serena | potpie |
+[Graphify](https://github.com/safishamsi/graphify) `2229fd5` (0.9.132) · [CodeGraph](https://github.com/colbymchenry/codegraph) `6b9839f` (1.6.7) · [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) `0be8aa4` (0.1.19, derived from CodeGraph) · [GitNexus](https://github.com/abhigyanpatwari/GitNexus) `38461ce` · [CodeGraphContext](https://github.com/Shashankss1205/CodeGraphContext) `2148986` (0.6.15)
+
+| | ctx-optimize | Graphify | CodeGraph | SpannerCG | GitNexus | CodeGraphContext |
 |---|---|---|---|---|---|---|
-| Shape | Go CLI + skill | SQLite + MCP | MCP, 16 tools | Python skill | LSP over MCP | Neo4j + agents |
-| Model in the gather | no | no | no | labeling | no | LLM in the loop |
-| MCP | no — folder + CLI | 42 tools | 16 tools | no | yes | API |
-| License | MIT | MIT | noncommercial | open | MIT | open-core |
-| Outer surface (env, hosts, binaries, routes) | <span class="win">`boundaries`</span> | no | no | no | no | no |
-| Add a language yourself | <span class="win">grammar URL</span> | no | no | no | via LSP | no |
-| Lives outside your repo | <span class="win">yes</span> | yes | yes | no — `graphify-out/` | yes | server |
+| Code graph | yes; CLI + skill | yes; CLI, skill, MCP | yes; MCP, CLI | yes; MCP, CLI, skill | yes; CLI, MCP, skills, web UI | yes; CLI, MCP, HTTP |
+| Shared team graph | through push/pull scripts you write | yes: committed graph, self-hosted or hosted MCP | not found (hosted product announced) | yes: central Cloud Spanner graph | yes: self-hosted server; SaaS offered | yes: graph bundles, registry, remote database |
+| Compiler-accurate edges | no; names resolved from tree-sitter | not found | not found | yes, with SCIP files, for some languages | not found; own type inference | opt-in SCIP, some languages |
+| Plain-English lookup | lexical, no embeddings | lexical; your agent expands terms | lexical full-text | lexical full-text | lexical; optional embeddings | keyword; an LLM writes queries in the web view |
+| Non-code sources | 9 live connectors (databases, Kafka, NATS, S3, OpenAPI), Markdown, your adapters | Postgres, SQL, documents, PDF, Office, images, audio, video, URLs | in-repo Terraform, config keys, SQL maps, routes | in-repo Terraform, SQL maps, some config | Markdown, notebooks, API spec files | MySQL, Cassandra, Redis schemas, Terraform, build files |
+| Tool-output compression | yes, off by default | not found | not found | not found | not found | not found |
+| Image shrink | yes, off by default | not found | not found | not found | not found | not found |
+| Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | not found | not found |
+| Large-read gate | yes, by size, off by default | partly: hooks steer reads and searches to the graph; strict mode refuses once | not found; a prompt hook adds graph context | not found; a prompt hook adds graph context | not found; search hooks add graph context | not found |
+| Hosts | Claude Code, opencode, Devin, agy (experimental), Codex, Copilot | 20+ assistants | 18 named | 8 named | 8+ and any MCP client | many, by setup wizard |
+| Runtime needed | one Go binary | Python; no key for code only | bundled runtime, SQLite | Node; Cloud Spanner, or Spanner Omni in Docker for a shared graph | Node, embedded database | Python, embedded or server graph database |
+| License | MIT | Apache-2.0 | MIT | MIT | PolyForm Noncommercial | MIT |
 
-MCP tool counts and licences are as published by each project; we have not audited them.
+What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column is not in a release yet. We have not shown a lower total bill for a whole session, and when Claude Code runs tools from inside a script, those results are not compressed (from the next release).
+
+### Where others are ahead
+
+- **Team sharing:** SpannerCG, Graphify, GitNexus and CodeGraphContext ship a shared or served graph. We give you push and pull hooks and leave the transport to you.
+- **Exact references:** SpannerCG and CodeGraphContext can use SCIP compiler indexes. We resolve by name and mark ambiguous ones.
+- **Breadth of input:** Graphify takes documents, PDF, Office files, images, audio and video into the same graph.
+- **Deeper analysis:** GitNexus offers optional data-flow and taint analysis, API route impact and rename.
+- **Framework and cross-language links:** CodeGraph links routes to handlers across many web frameworks and bridges languages such as Swift and Objective-C.
+
+Serena and potpie are a different shape (a language server over MCP; a Neo4j platform with agents) and are not in the table.
 
 ## Where the numbers are
 
@@ -66,6 +83,8 @@ Cold gather: we lead all six. **Warm re-gather: we lose all six to CodeGraph**, 
 | Deepest Claude MCP (noncommercial) | GitNexus |
 | Type-exact rename | Serena — LSP is more precise than any static graph, ours included |
 | A funded Neo4j platform | potpie |
+| One hosted graph for a whole team, with compiler-accurate references | SpannerCG |
+| Documents, PDFs and media in the same graph as code | Graphify |
 | An exact string | ripgrep — and your agent should still use it |
 | One binary, no server, no model, cited `file:line`, and what your system talks to | <span class="win">ctx-optimize</span> |
 
