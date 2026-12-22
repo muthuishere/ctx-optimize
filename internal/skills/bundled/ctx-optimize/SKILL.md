@@ -126,7 +126,7 @@ grep on structure wastes the store):
 
 | The user (or your own next step) is… | Run |
 |---|---|
-| Asking anything about the codebase, and a store exists | `ctx-optimize query "<question>" --json` — BEFORE any Grep/Read |
+| Asking anything about the codebase, and a store exists | `ctx-optimize query "<likely code names>" --json` — BEFORE any Grep/Read |
 | Asking "what is X / explain X" | `ctx-optimize explain "X" --json` |
 | About to open a file just to see a symbol's signature/doc/callers | `ctx-optimize card "X" --json` — the card IS the read |
 | About to CHANGE a symbol ("I'm going to modify X — what do I touch, which tests do I run?") | `ctx-optimize change-plan "X" --json` — ONE composed answer (sig + callers + blast radius + tests-for + co-change + confidence); replaces the query/card/affected chain |
@@ -170,6 +170,10 @@ read only that range.
   (IDF + prefix + trigram): `"ForwardMouseEvent RenderWidgetHost"` beats
   `"RenderWidgetHostImpl::ForwardMouseEvent definition in render_widget_host_impl.cc"`.
   Drop filler words, paths, and `::`/`.` qualifiers from queries.
+- **Plain question? Query likely code names, not its words.** "Why are failed
+  uploads sent again?" → `query "retry upload backoff"`: the verbs and nouns a
+  maintainer would name a function or type with. Weak hits? Reuse names they
+  show.
 - **`card` wants the node's LABEL, exactly.** Don't invent id formats
   (`content.Foo.Bar` guesses waste calls). Unsure of the label? `query` the
   short name first, copy the exact label from the hit, then `card` it.
