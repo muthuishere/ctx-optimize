@@ -11,9 +11,9 @@ embeddings, no MCP, no network except your configured remote.**
 ## [Unreleased]
 
 ### Fixed
-- **A bare name with several definitions is refused** by `card`, `change-plan`, `affected`, `explain` and `path`
-  (the choices are listed, exit 1; `--fuzzy` takes the first, except on `path`) instead of answering with the first one.
-  A non-test definition still wins over test ones.
+- **A name with several definitions is refused** (bare or `Type.member`) by `card`, `change-plan`, `affected`,
+  `explain` and `path` (choices listed, exit 1; `--fuzzy` takes the first, except on `path`), and `verify` says
+  `ambiguous`. A non-test definition still wins over test ones.
 - **`add . | head -3` writes the store.** `add`, `up`, `sync` and `init` no longer die when the reader of their output
   goes away.
 - **Claude code mode: a script gets the real tool result.** A call made inside a script (`tool_use_id` `repl_...`, verified on

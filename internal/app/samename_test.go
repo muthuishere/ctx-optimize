@@ -32,6 +32,33 @@ func TestSameNameDefinitionsAreRefused(t *testing.T) {
 	runCLI(t, 0, "card", "a/a.go::Parse", "--path", repo)
 }
 
+// A qualified name in two files is refused like a bare one; path does not offer a flag it rejects; verify never
+// says ok to the first of several.
+func TestSameQualifiedNamePathAndVerify(t *testing.T) {
+	repo := gatheredRepo(t, map[string]string{
+		"a/c.ts": "export class Client { get() {} }\nexport function only() {}\n",
+		"b/c.ts": "export class Client { get() {} }\n",
+	})
+	refused := func(args ...string) string {
+		out, errOut := runCLI(t, 1, append(args, "--path", repo)...)
+		all := out + errOut
+		if !strings.Contains(all, "several definitions") || !strings.Contains(all, "a/c.ts::Client.get") || !strings.Contains(all, "b/c.ts::Client.get") {
+			t.Errorf("%v:\n%s", args, all)
+		}
+		return all
+	}
+	for _, verb := range []string{"card", "change-plan", "affected"} {
+		refused(verb, "Client.get")
+	}
+	if all := refused("path", "Client.get", "only"); strings.Contains(all, "--fuzzy") {
+		t.Errorf("path rejects --fuzzy, so must not offer it:\n%s", all)
+	}
+	if all := refused("verify", "Client.get"); !strings.Contains(all, "ambiguous") {
+		t.Errorf("verify verdict:\n%s", all)
+	}
+	runCLI(t, 0, "verify", "a/c.ts::Client.get", "--path", repo)
+}
+
 // The asked letter case hides the others: "Parse" is not "parse".
 func TestSameNameAskedCaseWins(t *testing.T) {
 	repo := gatheredRepo(t, map[string]string{

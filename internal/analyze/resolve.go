@@ -99,9 +99,7 @@ func looksLikeIdentifier(name string) bool {
 	return strings.IndexFunc(strings.TrimSpace(name), unicode.IsSpace) < 0
 }
 
-// memberMatch finds the definitions whose label ends in ".suffix". In oneDefinition one
-// (label, file) pair wins; several are ambiguous; none is (nil, nil). Non-test
-// definitions hide test ones.
+// memberMatch finds the definitions whose label ends in ".suffix".
 func memberMatch(nodes []schema.Node, name, suffix string) (*schema.Node, error) {
 	want := "." + strings.ToLower(suffix)
 	return oneDefinition(nodes, name, func(label string) bool { return strings.HasSuffix(strings.ToLower(label), want) })
@@ -109,11 +107,8 @@ func memberMatch(nodes []schema.Node, name, suffix string) (*schema.Node, error)
 
 // sameName applies the member-name rule to an exact label (ADR 2026-12-22-same-name-definitions). A label
 // in the asked case hides other-case ones: asking "Store" is not asking "store".
-// Bare names only: a qualified "Type.member" keeps the deterministic pick, as does a label nothing defines.
+// A label nothing defines keeps the deterministic pick.
 func sameName(nodes []schema.Node, asked, label string, hit *schema.Node) (*schema.Node, error) {
-	if strings.Contains(label, ".") {
-		return hit, nil
-	}
 	exact := slices.ContainsFunc(nodes, func(n schema.Node) bool { return declKinds[n.Kind] && n.Label == label })
 	def, err := oneDefinition(nodes, asked, func(l string) bool { return l == label || (!exact && strings.EqualFold(l, label)) })
 	if def == nil && err == nil {
@@ -122,6 +117,8 @@ func sameName(nodes []schema.Node, asked, label string, hit *schema.Node) (*sche
 	return def, err
 }
 
+// oneDefinition applies the preference rule to the definitions whose label matches: one (label, file) pair
+// wins; several are ambiguous; none is (nil, nil). Non-test definitions hide test ones.
 func oneDefinition(nodes []schema.Node, name string, match func(label string) bool) (*schema.Node, error) {
 	var real, test []*schema.Node
 	for i := range nodes {

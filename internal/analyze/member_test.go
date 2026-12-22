@@ -50,14 +50,8 @@ func TestResolveMemberNames(t *testing.T) {
 		}
 	}
 	// Two real definitions still refuse, listing only those.
-	for input, count := range map[string]int{"assume": 2, "Serialize": 2, "Client.get": 0, "get": 2} {
-		n, via, err := ResolveVia(nodes, input)
-		if count == 0 { // exact-label: today's deterministic pick, unchanged
-			if err != nil || via != "exact-label" {
-				t.Errorf("%q: via %q err %v", input, via, err)
-			}
-			continue
-		}
+	for input, count := range map[string]int{"assume": 2, "Serialize": 2, "Client.get": 2, "get": 2} {
+		n, _, err := ResolveVia(nodes, input)
 		var amb *AmbiguousError
 		if !errors.As(err, &amb) || len(amb.Candidates) != count {
 			t.Errorf("%q must be ambiguous over %d definitions: %v %v", input, count, n, err)

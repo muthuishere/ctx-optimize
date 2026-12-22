@@ -91,11 +91,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// `--help` must never trigger an install — and suppressed entirely in CI,
 	// off a TTY, or under CTX_OPTIMIZE_NO_AUTO_INSTALL. See firstrun.go
 	// (ADR 2026-08-15-skills-on-by-default, D1).
+	firstRun(cmd, stdout, stderr)
+	// Only after first run, which asks whether stdout is a terminal and so needs the real *os.File.
 	switch cmd {
 	case "add", "up", "sync", "init": // they gather: a closed stdout must not stop them
 		stdout = tolerateClosedStdout(stdout)
 	}
-	maybeFirstRunInstall(cmd, stdout, stderr)
 	// Lever 3 — lazy autosync (ADR 2026-07-24-lazy-autosync): a read verb on a
 	// stale store either resyncs inline (block) or spawns a detached child and
 	// answers now (lazy). Config-gated, default off — a no-op unless opted in.
@@ -2117,8 +2118,8 @@ func cmdPath(args []string, stdout io.Writer) error {
 			}
 		}
 	}
-	if perr != nil {
-		return perr
+	if perr != nil { // path has no --fuzzy, so its refusal must not offer it
+		return errors.New(strings.Replace(perr.Error(), ", or --fuzzy to take the top candidate", "", 1))
 	}
 	note := ""
 	if sc != nil && sc.kind == scopeModule &&
@@ -4094,6 +4095,7 @@ commands:
   verify "<claim>" ...        citation check before acting on one: node exists
                               (exact id/label — never fuzzy), file exists, line
                               range in bounds, drift vs gather-time git HEAD.
+                              A label naming several definitions is "ambiguous".
                               Claims: node-id | exact-label | file:L10-L20.
                               Exit 0 only when ALL claims hold  [--json]
   hubs                        most-connected nodes (god nodes)  [--top N] [--json]

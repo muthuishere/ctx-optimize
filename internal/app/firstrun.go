@@ -92,6 +92,9 @@ func firstRunStampPath() (string, error) {
 // maybeFirstRunInstall runs after the --help check and before dispatch. It
 // never changes the verb's exit code: a failed courtesy install is reported and
 // stepped over, not escalated.
+// firstRun is maybeFirstRunInstall behind a seam, so a test can see which writer Run hands it.
+var firstRun = maybeFirstRunInstall
+
 func maybeFirstRunInstall(cmd string, stdout, stderr io.Writer) {
 	if !firstRunEligible(cmd, stdout) {
 		maybeTopUp(cmd, stdout, stderr)

@@ -48,6 +48,7 @@ const (
 	verdictMissingNode = "missing-node"
 	verdictMissingFile = "missing-file"
 	verdictOutOfRange  = "out-of-range"
+	verdictAmbiguous   = "ambiguous" // the label names several definitions: claim an id
 )
 
 type verifyResult struct {
@@ -66,7 +67,8 @@ var locRe = regexp.MustCompile(`L(\d+)(?:-L?(\d+))?`)
 // cmdVerify checks one or more citation claims against the store AND the
 // working tree. Claim forms: a node id, an EXACT label (verify never
 // fuzzes — a fuzzy verify would re-introduce the guess it exists to catch),
-// or "path/file.go:L10-L20". Exit 0 only when every claim holds.
+// or "path/file.go:L10-L20". Exit 0 only when every claim holds; an exact label that names several definitions
+// is "ambiguous" and fails like any other claim that does not.
 func cmdVerify(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
 	if len(f.args) == 0 {
@@ -193,6 +195,22 @@ func verifyClaim(claim string, nodes []schema.Node, repoDir, gatherHead string) 
 			r.Detail = "no exact match — verify never fuzzes; use the exact label or id"
 		}
 		return r
+	}
+	if hit.ID != claim { // matched by label: the same preference and refusal rules as card
+		n, _, err := analyze.ResolveVia(nodes, claim)
+		var amb *analyze.AmbiguousError
+		if errors.As(err, &amb) {
+			ids := make([]string, len(amb.Candidates))
+			for i, c := range amb.Candidates {
+				ids[i] = c.ID
+			}
+			r.Verdict = verdictAmbiguous
+			r.Detail = "names several definitions, claim one id: " + strings.Join(ids, ", ")
+			return r
+		}
+		if err == nil {
+			hit = n
+		}
 	}
 	r.Node = hit.ID
 	r.Source = hit.Source

@@ -650,9 +650,9 @@ func (s *Store) ResolveExact(name string) (n *schema.Node, via string, ok bool) 
 			best = c
 		}
 	}
-	// Two definitions of one name are the full path's call: it refuses, or prefers non-test.
+	// Two definitions of one label are the full path's call: it refuses, or prefers non-test.
 	for i := range cands {
-		if c := &cands[i]; !strings.Contains(name, ".") && labelRankNode(best) == 0 && labelRankNode(c) == 0 && c.Kind != "file" && c.Source != best.Source {
+		if c := &cands[i]; labelRankNode(best) == 0 && labelRankNode(c) == 0 && c.Kind != "file" && c.Source != best.Source {
 			return nil, "", false
 		}
 	}

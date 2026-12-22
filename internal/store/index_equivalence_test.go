@@ -139,8 +139,8 @@ func (g *groundTruth) resolve(name string) (*schema.Node, string, bool) {
 	if n, ok := g.byID[name]; ok {
 		return n, "exact-id", true
 	}
-	// A bare name defined in several files is not the index's to pick.
-	if !strings.Contains(name, ".") && len(g.defFiles[strings.ToLower(name)]) > 1 {
+	// A label defined in several files is not the index's to pick.
+	if len(g.defFiles[strings.ToLower(name)]) > 1 {
 		return nil, "", false
 	}
 	if n, ok := g.byLowerLbl[strings.ToLower(name)]; ok {
