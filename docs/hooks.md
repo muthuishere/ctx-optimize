@@ -262,6 +262,16 @@ nothing for any other tool.
 agent that a result starting with `Original: <path>` is a preview and to recover lines with `read-lines`. The portable skill stays
 one skill; the detail is in its `references/compress.md`, read on demand.
 
+## AGY / Google Antigravity CLI (ADR 2026-12-07-agy-host) — EXPERIMENTAL
+
+`config input-compress on` (or `install --agy --compress`) adds ONE owner entry, `"ctx-optimize"`, to `~/.gemini/config/hooks.json` when `agy` is on PATH or `~/.gemini` exists (hooks = ALL). Other owners (klark, herdr) are never touched; a second run is byte-identical; `uninstall` removes only our key (and the file when that leaves it empty).
+
+- `PostToolUse` (grouped: `matcher` + `hooks`), matcher `run_command|view_file|grep_search|find_by_name|list_dir|read_url_content` → `ctx-optimize hook post-tool --host agy`. A large result is replaced through `overwriteResult` with the same preview, thresholds, artifacts and audit rows as every other host (rows carry `host: agy`). Same switches: `input-compress`, `text`, `audit`; no new keys.
+- **AGY truncates a long result itself before the hook runs** and names the whole output in a file under its own brain directory. The hook follows that file only when it sits under the conversation's `artifactDirectoryPath`, is a regular file named `output.txt` and is within 64 MB; anything else is not read. The exit code is read from AGY's "Command exited with code N." line and kept in the preview.
+- Instructions: AGY reads `AGENTS.md` / `GEMINI.md` natively, so `init`'s AGENTS.md block already reaches it; there is no session hook.
+- **Not built, by evidence:** no `PreToolUse` hook (AGY treats a PreToolUse reply without a `decision` as a block, and no image lane is proven: the earlier e2e saw AGY return text for an image read), no routing/shunt, no delegation (no native "delegate to X" setting was found), no `UserPromptSubmit` pointer. A subagent call is distinguishable in a payload (`conversationId != rootConversationId`, documented, not run).
+- Verified on agy 1.5.25 only, against a fake model (`e2e/agy/run.sh`, 5/5 in klark session ctx-optimize0test): the model received a 420-byte preview of a 16,894-byte result. Payloads: `internal/app/testdata/agy/1.5.25/`. The real-model, Google-auth path was not run.
+
 ## Plugin / git distribution
 
 Claude Code can load hooks from a plugin (`.claude-plugin/plugin.json` + `hooks/hooks.json`, shipped through a git

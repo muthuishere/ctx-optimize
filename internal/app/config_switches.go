@@ -428,7 +428,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 		return nil
 	}
 	home, _ := os.UserHomeDir()
-	for _, plat := range []string{"claude", "devin", "karya", "opencode", "copilot"} {
+	for _, plat := range []string{"claude", "devin", "karya", "opencode", "copilot", "agy"} {
 		var found bool
 		var settings string
 		switch plat {
@@ -460,6 +460,15 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 				fmt.Fprintf(stdout, "copilot  hooks skipped (config hooks = %s) — install them yourself: ctx-optimize install --copilot --compress\n", strings.ToUpper(orAll(hooksChoice)))
 				continue
 			}
+		case "agy":
+			// AGY (EXPERIMENTAL, ADR 2026-12-07-agy-host): one owner entry in
+			// ~/.gemini/config/hooks.json, written only when hooks = ALL.
+			settings, _ = skills.AgyHooksPath()
+			found = skills.AgyFound()
+			if found && !allowed["agy"] {
+				fmt.Fprintf(stdout, "agy      hooks skipped (config hooks = %s) — they are written only with hooks = ALL\n", strings.ToUpper(orAll(hooksChoice)))
+				continue
+			}
 		case "opencode":
 			// OpenCode's plugin is written under the same gate as Karya's file
 			// (hooks = ALL); found = on PATH, ~/.opencode/bin or its config dir.
@@ -478,7 +487,7 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 			}
 		}
 		if !found {
-			if plat != "karya" && plat != "opencode" && plat != "copilot" { // the newer adapters stay silent when their host is absent
+			if plat != "karya" && plat != "opencode" && plat != "copilot" && plat != "agy" { // the newer adapters stay silent when their host is absent
 				fmt.Fprintf(stdout, "%-8s host not found — skipped\n", plat)
 			}
 			continue

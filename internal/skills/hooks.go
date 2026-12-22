@@ -400,6 +400,11 @@ func RemoveHooks() ([]string, error) {
 	} else if ok {
 		removed = append(removed, p)
 	}
+	if p, ok, err := RemoveAgyHooks(); err != nil {
+		return removed, err
+	} else if ok {
+		removed = append(removed, p)
+	}
 	cps, err := removeCopilotHookFiles()
 	removed = append(removed, cps...)
 	if err != nil {

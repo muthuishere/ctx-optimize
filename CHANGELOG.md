@@ -13,6 +13,7 @@ embeddings, no MCP, no network except your configured remote.**
 ### Added
 - **Devin: routed workers (EXPERIMENTAL).** `delegate devin on` writes four marker-managed user-level subagents (`~/.config/devin/agents/ctx-scout|ctx-builder|ctx-researcher|ctx-verifier.md`, tools scoped per role, model pinned to a discovered model) and sets `agent.subagent_model`, ledger-backed (`off` restores your previous value); it verifies with `devin doctor --json`, and does nothing when `subagents_enabled` is false. Devin labels custom subagents experimental, and so does every `delegate devin` result. A free-plan worker with no model fails, which is why the model is set.
 - **Devin: the shunt gate.** `config shunt on` adds a Devin PreToolUse entry (`read`, `exec` cat of a big file, `run_subagent`, `read_subagent`); the first whole read is denied once with a reason the model sees, a worker's own reads are never blocked, and no worker means pass-through. Same keys (`shunt_lines`/`shunt_bytes`), config scope, machine veto and audit rows as Claude. See docs/hooks.md.
+undefined
 - Real-host Devin e2e: `e2e/devin/run.sh` (deterministic delegate checks plus live cells, up to 3 attempts each, flakes reported), recorded payloads in `internal/app/testdata/devin/3000.16.16/`.
 
 Limits (stated, not hidden):

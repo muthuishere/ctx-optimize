@@ -56,7 +56,7 @@ var repeatableFlags = map[string]bool{"where": true}
 // :3223), so a scan for f.bools["literal"] cannot see them. The first cut of
 // this allowlist missed them and broke `install --claude` — which is precisely
 // why the audit had to be checked against the test suite rather than trusted.
-var agentTargets = []string{"claude", "codex", "copilot", "devin", "karya", "opencode"}
+var agentTargets = []string{"claude", "codex", "copilot", "devin", "karya", "opencode", "agy"}
 
 // verbFlags maps a dispatch key to the flags it accepts, beyond commonFlags.
 var verbFlags = map[string][]string{

@@ -161,6 +161,10 @@ func hooksFor(host string, compress bool) []string {
 		return []string{"install", "--codex", "--hooks"}
 	case "copilot":
 		return []string{"install", "--copilot", "--hooks"}
+	case "agy":
+		if compress {
+			return []string{"install", "--agy", "--compress"}
+		}
 	}
 	return nil
 }
