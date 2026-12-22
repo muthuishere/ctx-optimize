@@ -7,6 +7,8 @@ Also below: [Serena](https://github.com/oraios/serena) · [potpie](https://githu
 
 ctx-optimize is a Go CLI plus an agent skill: no server, no model in the gather, no MCP.
 
+## Features
+
 All of these build a code graph. They differ in what they do around it. This table is about features only, checked on 2026-12-22 against each project's current source and documentation. **"Not found" means we searched and could not confirm it, not that the tool cannot do it.** Projects move fast; check theirs.
 
 [Graphify](https://github.com/safishamsi/graphify) `2229fd5` (0.9.132) · [CodeGraph](https://github.com/colbymchenry/codegraph) `6b9839f` (1.6.7) · [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) `0be8aa4` (0.1.19, derived from CodeGraph) · [GitNexus](https://github.com/abhigyanpatwari/GitNexus) `38461ce` · [CodeGraphContext](https://github.com/Shashankss1205/CodeGraphContext) `2148986` (0.6.15)
@@ -20,13 +22,15 @@ All of these build a code graph. They differ in what they do around it. This tab
 | Non-code sources | 9 live connectors (databases, Kafka, NATS, S3, OpenAPI), Markdown, your adapters | Postgres, SQL, documents, PDF, Office, images, audio, video, URLs | in-repo Terraform, config keys, SQL maps, routes | in-repo Terraform, SQL maps, some config | Markdown, notebooks, API spec files | MySQL, Cassandra, Redis schemas, Terraform, build files |
 | Tool-output compression | yes, off by default | not found | not found | not found | not found | not found |
 | Image shrink | yes, off by default | not found | not found | not found | not found | not found |
-| Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | not found | not found |
+| Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | partly: its review skill uses subagents where the host supports them | not found |
 | Large-read gate | yes, by size, off by default | partly: hooks steer reads and searches to the graph; strict mode refuses once | not found; a prompt hook adds graph context | not found; a prompt hook adds graph context | not found; search hooks add graph context | not found |
 | Hosts | Claude Code, opencode, Devin, agy (experimental), Codex, Copilot | 20+ assistants | 18 named | 8 named | 8+ and any MCP client | many, by setup wizard |
 | Runtime needed | one Go binary | Python; no key for code only | bundled runtime, SQLite | Node; Cloud Spanner, or Spanner Omni in Docker for a shared graph | Node, embedded database | Python, embedded or server graph database |
 | License | MIT | Apache-2.0 | MIT | MIT | PolyForm Noncommercial | MIT |
 
-What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column is not in a release yet. We have not shown a lower total bill for a whole session, and when Claude Code runs tools from inside a script, those results are not compressed (from the next release).
+All five of the others limit or compact the size of their own answers; we did not find any of them shortening other tools' output.
+
+What compression, images, delegation and the gate do on each of our hosts differs: [what works on which host](/ctx-optimize/#what-works-on-which-host). Some of our column came after v0.21.1. We have not shown a lower total bill for a whole session, and when Claude Code runs tools from inside a script, those results are not compressed (v0.21.1 and earlier still hand the script a preview).
 
 ### Where others are ahead
 

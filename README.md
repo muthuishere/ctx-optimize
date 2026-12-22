@@ -17,7 +17,7 @@ graph is the base; the other four are **off until you switch them on**. Support 
 Devin and agy (Google Antigravity CLI), and some of it is experimental:
 [what works on which host](https://muthuishere.github.io/ctx-optimize/#what-works-on-which-host). We have **not shown a
 lower total bill** for a whole session, and when Claude Code runs tools from inside a script, those results are not
-compressed (from the next release).
+compressed (v0.21.1 and earlier still hand the script a preview).
 
 One static Go binary gathers a repo — and, via native sources, its databases,
 buckets, queues and APIs — into a local knowledge graph your agent answers

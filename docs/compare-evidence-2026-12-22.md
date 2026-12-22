@@ -12,6 +12,18 @@ Graphify hook claim. "Not found" means searched and not confirmed. Paths are rel
 | GitNexus | 38461ce7012764f602ee25328f0da6edfc85b024 | 2026-12-22 | v1.6.13-rc line |
 | CodeGraphContext | 2148986db87ee15b8c718714d1ebd9251c4e73c2 | 2026-12-17 | 0.6.15 |
 
+## Limits on their own answers
+None of these rewrites another tool's output, as far as we found.
+- Graphify: graphify/terse.py:1 (compact query output)
+- CodeGraph: src/mcp/tools.ts:467-530 (explore budget)
+- SpannerCG: src/mcp/tools.ts:247-333 (explore budget)
+- GitNexus: docs/mcp-reference.md:167 (maxTokens)
+- CodeGraphContext: src/codegraphcontext/server.py:122 (response token limit)
+
+## What was searched before writing "not found"
+README, docs and source for: hooks, PreToolUse, PostToolUse, compress, truncate, resize, sharp, Pillow, agents/,
+subagent, SCIP, LSP, embedding. GitNexus subagent use: gitnexus-claude-plugin/skills/gitnexus-review/SKILL.md:178, 201.
+
 ## Graphify
 - Graph, skill, MCP: README.md:45, .claude-plugin/plugin.json
 - Team: README.md:520, graphify/hooks.py:1021, graphify/serve.py:4294, README.md:367-374 (hosted MCP)

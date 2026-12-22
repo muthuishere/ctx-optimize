@@ -46,11 +46,11 @@ The graph is a CLI plus a skill. The other four are **off by default on every ho
 | | Claude Code | opencode 2.3.0 | Devin CLI | agy 1.6.2 |
 |---|---|---|---|---|
 | Text compression | works for direct tool calls; not for calls made inside a script | works: shell and MCP | works: shell, read, grep, MCP, JSON | experimental, fake model only: command and file reads |
-| Image shrink | works for tool reads; @path and pasted images are not possible | works for `read` | works for tool reads and @path; pasted images are not possible | off by default behind its own switch; saving not proven |
-| Delegation agents | works | works; the scout cannot run shell commands non-interactively | experimental: scout only; the other three roles are not proven | fake model only: routing works; quality and cost not proven |
-| Large-read gate | works | works | works | fake model only |
+| Image shrink | works for tool reads; @path and pasted images are not possible | works for `read` | works for tool reads and @path; pasted images are not possible | works, fake model only; behind its own switch; saving not proven |
+| Delegation agents | works | works; the scout cannot run shell commands non-interactively | experimental: scout only; the other three roles are not proven | works, fake model only: routing; quality and cost not proven |
+| Large-read gate | works | works | works | works, fake model only |
 
-Claude Code compression and delegation were not re-run for this table (2026-12-22). agy support, Devin workers, the gate on opencode and Devin, and leaving Claude Code script calls alone are in the source but **not in a release yet** (latest release: v0.21.1, which still hands a script the preview). Codex and Copilot installs are shown under [Install](#install); they are not in this table.
+The Claude Code column, apart from script calls, rests on runs from early December that were not repeated for this table (its gate was covered by unit tests on 2026-12-22). agy support, Devin workers, the gate on opencode and Devin, and leaving Claude Code script calls alone all came **after v0.21.1**; v0.21.1 and earlier still hand a script the preview. Codex and Copilot installs are shown under [Install](#install); they are not in this table.
 
 ### The short version
 
