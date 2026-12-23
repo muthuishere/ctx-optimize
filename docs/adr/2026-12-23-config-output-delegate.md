@@ -1,6 +1,6 @@
 # Turn helper agents on from `config`
 
-Status: DRAFT, waiting for the owner. No product code changed.
+Status: ACCEPTED by the owner on 2026-12-23, built for 0.23.0.
 
 ## Why
 

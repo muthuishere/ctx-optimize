@@ -10,6 +10,12 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-23
+
+Highlights:
+- Helper agents are switched on from `config`, for one agent or for every agent installed.
+- A custom Claude folder (`CLAUDE_CONFIG_DIR`) gets the skill, the rule, the hooks and the helpers.
+
 ### Added
 - **`config output-delegate [on|off]`** switches helper agents on or off for Claude, Devin, OpenCode, Copilot and AGY:
   `--claude --devin --opencode --copilot --agy --all`, `--dry-run`, `--json`. No value shows the status. It runs the

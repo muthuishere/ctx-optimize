@@ -211,8 +211,8 @@ func TestOutputDelegateNamedButMissingAndRefusals(t *testing.T) {
 			t.Errorf("%q: %q, want %q", args, errOut, want)
 		}
 	}
-	if _, errOut := runCLI(t, 2, "config", "output-delegate", "on", "--karya"); !strings.Contains(errOut, "unknown flag --karya") {
-		t.Errorf("--karya: %q", errOut)
+	if _, errOut := runCLI(t, 2, "config", "output-delegate", "on", "--nosuch"); !strings.Contains(errOut, "unknown flag --nosuch") {
+		t.Errorf("--nosuch: %q", errOut)
 	}
 	sameFiles(t, "refusals", before, fileState(t, filepath.Dir(home)))
 	out, _ := runCLI(t, 1, "config", "output-delegate", "on", "--devin")
