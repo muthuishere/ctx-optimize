@@ -852,6 +852,15 @@ func (d *DevinAdapter) Status() (HostStatus, error) {
 			st.SubagentModel, best = m, n
 		}
 	}
+	// Workers written without a model run on agent.subagent_model (ADR 2026-12-23-fewer-calls).
+	if v := st.Extra["subagent_model"]; st.SubagentModel != "" {
+		st.SubagentModelSource = "worker files"
+		if v != "" && v != st.SubagentModel {
+			st.SubagentModelSource += "; agent.subagent_model=" + v
+		}
+	} else if v != "" {
+		st.SubagentModel, st.SubagentModelSource = v, "agent.subagent_model"
+	}
 	if len(st.ManagedAgents) > 0 {
 		st.Warnings = append(st.Warnings, "note: Devin custom subagents are experimental (Devin docs); the worker files and agent.subagent_model are ctx-optimize-managed")
 	}

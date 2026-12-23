@@ -96,7 +96,11 @@ func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 		if st.AdvisorModel != "" {
 			fmt.Fprintf(stdout, "Advisor model:   %s\n", st.AdvisorModel)
 		}
-		fmt.Fprintf(stdout, "Subagent model:  %s (effort=%s, force=%v)\n", emptyFallback(st.SubagentModel, "(unset -> inherits main)"), emptyFallback(st.SubagentEffort, "(unset)"), st.ForceModel)
+		model := emptyFallback(st.SubagentModel, "(unset -> inherits main)")
+		if st.SubagentModelSource != "" {
+			model += " (from " + st.SubagentModelSource + ")"
+		}
+		fmt.Fprintf(stdout, "Subagent model:  %s (effort=%s, force=%v)\n", model, emptyFallback(st.SubagentEffort, "(unset)"), st.ForceModel)
 		fmt.Fprintf(stdout, "Routing hook:    %v\n", st.HookInstalled)
 		fmt.Fprintf(stdout, "Managed agents:  %v\n", st.ManagedAgents)
 		fmt.Fprintf(stdout, "User agents:     %v\n", st.UserAgents)

@@ -102,6 +102,9 @@ type HostStatus struct {
 	Warnings         []string          `json:"warnings,omitempty"`
 	DiscoveredModels []ModelOption     `json:"discovered_models,omitempty"`
 	Extra            map[string]string `json:"extra,omitempty"`
+
+	// SubagentModelSource says where SubagentModel comes from, when the host has more than one place.
+	SubagentModelSource string `json:"subagent_model_source,omitempty"`
 }
 
 // ModelUsage aggregates turns and tokens for one model.
