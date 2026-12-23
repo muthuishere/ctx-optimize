@@ -1,62 +1,238 @@
 ---
 title: Quick start
-description: Three commands. Then the verbs.
+description: Install it, then set up your agent. Claude Code first, then Devin, OpenCode, Copilot, Codex, AGY and Grok.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Three commands (plus one optional). Then the agent asks the graph.
+Install once, build the graph in your repo, then set up your agent:
+[Claude Code](#claude-code), [Devin](#devin) or [another agent](#other-agents).
 
-<Tabs>
-<TabItem label="Claude Code">
-```text
+```bash
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
-ctx-optimize install --claude
-ctx-optimize config input-compress on   # optional: shrink big tool results and images
 ```
-</TabItem>
-<TabItem label="Codex">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --codex
-```
-Then trust the hook once with `/hooks` inside Codex.
-</TabItem>
-<TabItem label="Copilot">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --copilot
-```
-</TabItem>
-<TabItem label="Devin">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --devin
-ctx-optimize config input-compress on   # optional: shrink big tool results and images
-```
-Devin reads the Claude skill and hook natively, so `install --devin` writes the skill and a post-compaction pointer and reports the hook as covered.
-</TabItem>
-<TabItem label="Any / Grok">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install
-```
-Grok already reads the Claude skill.
-</TabItem>
-</Tabs>
-
-If it still only searches files: *Use ctx-optimize for searching and all structural
-work.* [How to use it](/ctx-optimize/guide/).
 
 Also `go install github.com/muthuishere/ctx-optimize/cmd/ctx-optimize@latest`, or a
 [release](https://github.com/muthuishere/ctx-optimize/releases) binary. Store:
 `~/ctxoptimize/<name>/`. Into the repo, the first time: `.ctxoptimize/`
 and a pointer block in `CLAUDE.md` / `AGENTS.md` (commit them).
+
+:::note[Already installed? Update first]
+This page is for **0.22.0**. If a command here says `unknown command`, your copy is older:
+
+```bash
+npm install -g @muthuishere/ctx-optimize@latest
+hash -r                  # make the shell forget the old path
+ctx-optimize version
+```
+
+Still old? `which -a ctx-optimize` shows whether a second copy comes first on your `PATH`.
+:::
+
+## Claude Code
+
+### 1. Skill and hook
+
+```bash
+ctx-optimize install --claude
+```
+
+This adds the skill, a hook, and a short rule in `~/.claude/CLAUDE.md` that tells Claude to ask the graph first.
+The steps below are optional and off by default.
+
+### 2. Smaller tool results and images (optional)
+
+```bash
+ctx-optimize config input-compress on
+```
+
+Long results become a short preview and large images a smaller copy. The full result stays on disk.
+This one switch covers every supported agent it finds on your machine, not only Claude.
+[Details](/ctx-optimize/compression/).
+
+### 3. Helper agents (optional)
+
+The commands above do **not** set up helpers. This one does:
+
+```bash
+ctx-optimize delegate claude on       # add --dry-run to see the changes first
+ctx-optimize delegate claude status
+```
+
+Restart Claude Code afterwards.
+
+| Helper | Job | Default model |
+|---|---|---|
+| `ctx-scout` | search the code, read only | Haiku |
+| `ctx-builder` | make small, well-defined changes | Sonnet |
+| `ctx-researcher` | read the web and docs | Sonnet |
+| `ctx-verifier` | review and run the tests | Sonnet |
+
+It also makes Sonnet the default model for Claude's subagents. To choose another, add `--subagent-model <model>`.
+
+Claude may not pick a helper by itself, so ask for one: *Use ctx-scout to find where login is handled.*
+
+### 4. Large-read gate (optional)
+
+```bash
+ctx-optimize config shunt on
+```
+
+The first whole read of a large file is refused once, and Claude is told to send it to `ctx-scout`.
+It needs step 3. Until the helpers exist it lets every read through.
+
+### Custom Claude folder
+
+If you start Claude with `CLAUDE_CONFIG_DIR`, set the same variable before you run the commands:
+
+```bash
+export CLAUDE_CONFIG_DIR="$HOME/.claude-work"    # your folder
+
+ctx-optimize install --claude
+ctx-optimize config input-compress on            # optional
+ctx-optimize delegate claude on                  # optional
+```
+
+In 0.22.0 the hooks and helpers go to your folder, but the skill and the `CLAUDE.md` rule still go to `~/.claude`.
+Link the skill yourself if your folder does not have it:
+
+```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
+[ -e "$CLAUDE_CONFIG_DIR/skills/ctx-optimize" ] || \
+  ln -s "$HOME/.claude/skills/ctx-optimize" "$CLAUDE_CONFIG_DIR/skills/ctx-optimize"
+```
+
+The block that `up` writes in your repo's `CLAUDE.md` works with any folder.
+
+### Turn it off
+
+```bash
+ctx-optimize delegate claude off
+ctx-optimize config shunt off                    # for every agent on this machine
+ctx-optimize config input-compress off           # for every agent on this machine
+```
+
+## Devin
+
+### 1. Skill and hook
+
+```bash
+ctx-optimize install --devin
+```
+
+Devin reads the Claude skill, so this puts the skill in `~/.claude/skills` and adds a small hook to Devin's own config.
+
+### 2. Smaller tool results and images (optional)
+
+```bash
+ctx-optimize config input-compress on
+```
+
+The same switch as for Claude. If you already ran it with Devin installed, there is nothing more to do.
+Images you paste in are not shrunk; images Devin reads from a file are.
+
+### 3. Helper agents (optional, experimental)
+
+```bash
+ctx-optimize delegate devin on        # add --dry-run to see the changes first
+ctx-optimize delegate devin status
+```
+
+Start a new Devin session afterwards. This adds the same four helpers: `ctx-scout`, `ctx-builder`,
+`ctx-researcher` and `ctx-verifier`. They use a cheaper model that Devin recommends for your account, when it
+lists one. To choose it yourself:
+
+```bash
+ctx-optimize delegate devin models
+ctx-optimize delegate devin on --subagent-model <model>
+```
+
+Custom subagents are experimental in Devin itself, and so far only `ctx-scout` has been shown to work.
+Ask for it by name: *Use ctx-scout to find where login is handled.* If you see `changed=false`, it was already on.
+
+### 4. Large-read gate (optional)
+
+```bash
+ctx-optimize config shunt on
+```
+
+The first whole read of a large file is refused once, and Devin is told to send it to `ctx-scout`. It needs step 3.
+
+### Turn it off
+
+```bash
+ctx-optimize delegate devin off
+ctx-optimize config shunt off                    # for every agent on this machine
+ctx-optimize config input-compress off           # for every agent on this machine
+```
+
+## Other agents
+
+Install and build the graph as above, then pick yours. Only the first command in each tab is needed.
+
+<Tabs>
+<TabItem label="OpenCode">
+```bash
+ctx-optimize install --opencode
+ctx-optimize config input-compress on     # optional: smaller results and images
+ctx-optimize delegate opencode on         # optional: helper agents
+```
+Restart OpenCode afterwards. If no cheaper model is found, the helpers use your main model; choose one with
+`--subagent-model provider/model`. `ctx-scout` cannot run shell commands when OpenCode runs non-interactively.
+To turn helpers off: `ctx-optimize delegate opencode off`.
+</TabItem>
+<TabItem label="Copilot">
+```bash
+ctx-optimize install --copilot
+ctx-optimize config input-compress on     # optional: smaller results and images
+ctx-optimize delegate copilot on          # optional: helper agents
+```
+This is for Copilot CLI. Start a new session afterwards. Helpers use your main model unless you add
+`--subagent-model <model>`; they were tested with your-own-key models, not a Copilot subscription.
+To turn helpers off: `ctx-optimize delegate copilot off`.
+</TabItem>
+<TabItem label="Codex">
+```bash
+ctx-optimize install --codex
+```
+Then trust the hook once with `/hooks` inside Codex. Codex gets the graph and the skill. Automatic compression,
+helper agents and the large-read gate are not available there.
+</TabItem>
+<TabItem label="AGY">
+```bash
+ctx-optimize install --agy
+ctx-optimize config input-compress on     # optional: smaller results
+ctx-optimize delegate agy on              # optional: helper agents
+```
+Everything beyond the graph is experimental on AGY and was tested with a fake model only. Start a new session
+afterwards. Image shrinking has its own switch: `ctx-optimize config input-compress agy-image on`.
+To turn helpers off: `ctx-optimize delegate agy off`.
+</TabItem>
+<TabItem label="Grok / any">
+```bash
+ctx-optimize install
+```
+With no agent named, it sets up every supported agent it finds. Grok already reads the Claude skill.
+</TabItem>
+</Tabs>
+
+## What each agent gets
+
+| | Graph and skill | Smaller results | Smaller images | Helper agents | Large-read gate |
+|---|---|---|---|---|---|
+| Claude Code | yes | yes | yes | yes | yes |
+| Devin | yes | yes | yes | experimental | yes |
+| OpenCode | yes | yes | yes | yes | yes |
+| Copilot CLI | yes | yes | yes | yes | no |
+| Codex | yes | no | no | no | no |
+| AGY | yes | experimental | experimental, own switch | experimental | experimental |
+
+"Yes" means the feature is available, not that it lowers your bill. What was tested, and how:
+[what works on which host](/ctx-optimize/#what-works-on-which-host) and [limits](/ctx-optimize/limits/).
+
+If your agent still only searches files, tell it: *Use ctx-optimize for searching and all structural
+work.* [How to use it](/ctx-optimize/guide/).
 
 ## Ask
 
@@ -89,14 +265,6 @@ its files, then its declarations.
 ![Flow viewer — derived architecture of a real service, with travelling dots along the calls](/ctx-optimize/media/flow-reqsume-api.gif)
 
 [How to read the picture →](/ctx-optimize/see/) · [How `serve` is locked down →](/ctx-optimize/dashboard/)
-
-## Shrink big tool output (optional)
-
-```bash
-ctx-optimize config input-compress on      # off by default; this one command installs the hooks (Claude Code, Devin)
-```
-
-[What it does, and how to turn it off →](/ctx-optimize/compression/)
 
 ## Keep it current
 
