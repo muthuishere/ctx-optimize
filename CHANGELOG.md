@@ -10,6 +10,11 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Fixed
+- **`read-lines` on a source path** says it is not a saved output, instead of `artifact not found`.
+- **`delegate devin status`** shows the configured subagent model and where it comes from, instead of "unset". With
+  `--json`, `subagent_model` now carries that value and `subagent_model_source` is new.
+
 ## [0.22.0] — 2026-12-22
 
 Highlights:

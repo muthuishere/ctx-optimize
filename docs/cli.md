@@ -301,7 +301,7 @@ Read specific lines: ctx-optimize read-lines /Users/you/ctxoptimize/artifacts/3f
 
 Line numbers are the original's; `...` marks omitted lines; `exit status` appears only when you pass the real
 `--exit-code` (never guessed). `read-lines <artifact> --from N --to M` returns exactly those lines, uncompressed, and
-only reads artifacts. Output of `ctx-optimize` commands (`--command`), a result that already points at an
+only reads artifacts (a source path is refused as "not a saved output"). Output of `ctx-optimize` commands (`--command`), a result that already points at an
 artifact, a preview that would not be smaller, or any storage failure is returned unchanged. A line over 400 bytes
 is clipped in the preview (the artifact keeps it whole). Tune: `ctx-optimize config input-compress lines 40`
 (also `bytes`, `line-bytes`, `max-lines` (preview budget, default 100), `keep-days`, `max-store-mb` (total size cap of saved outputs, default 1024); 0 = default; `ctx-optimize config input-compress` lists them all); `--lines/--bytes/--line-bytes/--max-lines`
