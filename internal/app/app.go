@@ -3614,7 +3614,11 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	doSkills := f.bools["skills"] || !f.bools["hooks"]
 	doHooks := f.bools["hooks"] || !f.bools["skills"]
 
-	claudeDir, err := skills.ClaudeSkillDir()
+	claudeDir, err := skills.ClaudeOwnSkillDir()
+	if err != nil {
+		return err
+	}
+	homeClaudeDir, err := skills.ClaudeSkillDir()
 	if err != nil {
 		return err
 	}
@@ -3678,6 +3682,14 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			d, err := skillFor(dir)
 			if err != nil {
 				return err
+			}
+			// CLAUDE_CONFIG_DIR: a copy an earlier version left in ~/.claude stays current.
+			if plat == "claude" && dir != homeClaudeDir {
+				if _, serr := os.Stat(filepath.Join(homeClaudeDir, "SKILL.md")); serr == nil {
+					if _, err := skillFor(homeClaudeDir); err != nil {
+						return err
+					}
+				}
 			}
 			if d == "" {
 				skillNote = fmt.Sprintf("skipped (config skills = %s)", strings.ToUpper(orAll(skillsChoice)))
@@ -3788,7 +3800,12 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			switch plat {
 			case "claude":
 				if allowed[claudeDir] {
-					gtargets = append(gtargets, filepath.Join(home, ".claude", "CLAUDE.md"))
+					own := filepath.Join(filepath.Dir(skills.ClaudeSettingsPath(home)), "CLAUDE.md")
+					gtargets = append(gtargets, own)
+					// A rule an earlier version wrote in ~/.claude is refreshed, never added.
+					if old := filepath.Join(home, ".claude", "CLAUDE.md"); old != own && project.HasGlobalPointer(old) {
+						gtargets = append(gtargets, old)
+					}
 				}
 			case "codex":
 				if allowed[agentsDir] {
@@ -3927,10 +3944,11 @@ func cmdUninstall(args []string, stdout io.Writer) error {
 	// Strip the global always-on rule that install wrote (marker-fenced, so
 	// content outside it is preserved; a no-op when it was never installed).
 	if home, err := os.UserHomeDir(); err == nil {
-		gremoved, err := project.RemoveGlobalPointer([]string{
-			filepath.Join(home, ".claude", "CLAUDE.md"),
-			filepath.Join(home, ".codex", "AGENTS.md"),
-		})
+		targets := []string{filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".codex", "AGENTS.md")}
+		if own := filepath.Join(filepath.Dir(skills.ClaudeSettingsPath(home)), "CLAUDE.md"); own != targets[0] {
+			targets = append(targets, own)
+		}
+		gremoved, err := project.RemoveGlobalPointer(targets)
 		if err != nil {
 			return err
 		}

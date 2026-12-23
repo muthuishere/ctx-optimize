@@ -23,6 +23,9 @@ var readsClaudeSkills = map[string]bool{"claude": true, "devin": true, "copilot"
 
 // SkillDirFor is the single skill directory that serves one client.
 func SkillDirFor(plat string) (string, error) {
+	if plat == "claude" {
+		return ClaudeOwnSkillDir()
+	}
 	if readsClaudeSkills[plat] {
 		return ClaudeSkillDir()
 	}

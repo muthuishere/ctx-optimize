@@ -43,6 +43,11 @@ func TestResolversStayInsideTheTempRoot(t *testing.T) {
 		} else {
 			testpin.Inside(t, tag+" ClaudeSkillDir", p)
 		}
+		if p, err := ClaudeOwnSkillDir(); err != nil {
+			t.Fatal(err)
+		} else {
+			testpin.Inside(t, tag+" ClaudeOwnSkillDir", p)
+		}
 		if p, err := AgentsSkillDir(); err != nil {
 			t.Fatal(err)
 		} else {

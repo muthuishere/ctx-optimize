@@ -709,6 +709,12 @@ func EnsureGlobalPointer(targets []string) ([]string, error) {
 	return written, nil
 }
 
+// HasGlobalPointer reports whether the file already holds the always-on block.
+func HasGlobalPointer(p string) bool {
+	b, err := os.ReadFile(p)
+	return err == nil && strings.Contains(string(b), globalBegin)
+}
+
 // RemoveGlobalPointer strips the always-on block from the given global files.
 func RemoveGlobalPointer(targets []string) ([]string, error) {
 	var removed []string

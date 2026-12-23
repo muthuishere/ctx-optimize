@@ -26,29 +26,27 @@ func OnPath(bin string) bool {
 
 const skillName = "ctx-optimize"
 
-// Targets returns the skill install directories: always the two standard
-// locations, nothing CLI-specific. ~/.claude/skills is read by Claude Code
-// (and Copilot); ~/.agents/skills is the cross-CLI SKILL.md standard read by
+// Targets returns the skill install directories: the two standard locations,
+// plus Claude Code's own folder when CLAUDE_CONFIG_DIR moves it.
+// ~/.claude/skills is read by Claude Code (and Copilot); ~/.agents/skills is the cross-CLI SKILL.md standard read by
 // Copilot and Devin. Codex/OpenCode get their pointer via the AGENTS.md
 // block `init` writes — the mechanism measured to actually trigger usage.
 func Targets(includeAgents bool) ([]string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
 	_ = includeAgents // both targets are unconditional now
-	return []string{
-		filepath.Join(home, ".claude", "skills", skillName),
-		filepath.Join(home, ".agents", "skills", skillName),
-	}, nil
+	return SkillTargets("ALL")
 }
 
 // InstallDir writes the embedded skill into one target dir — an EXACT
 // replace, staged in a temp sibling and swapped in. A plain file-by-file
 // overwrite would leave files a previous version shipped but this one
 // dropped as stale orphans an agent could still read; the swap guarantees
-// the installed skill is byte-for-byte this binary's bundle.
+// the installed skill is byte-for-byte this binary's bundle. A dst that is a
+// link to an installed copy of this skill stays a link: the copy it points at
+// is replaced.
 func InstallDir(dst string) error {
+	if real, err := filepath.EvalSymlinks(dst); err == nil && isLink(dst) && isOurSkill(real) {
+		dst = real
+	}
 	parent := filepath.Dir(dst)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -83,13 +81,32 @@ func InstallDir(dst string) error {
 	return os.Rename(stage, dst)
 }
 
+func isLink(p string) bool {
+	st, err := os.Lstat(p)
+	return err == nil && st.Mode()&os.ModeSymlink != 0
+}
+
+func isOurSkill(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	return err == nil && strings.Contains(string(b), "\nname: "+skillName+"\n")
+}
+
 // SkillTargets maps the global `skills` setting to install dirs: CLAUDE
-// (~/.claude/skills), AGENTS (~/.agents/skills), or ALL (default for "";
+// (~/.claude/skills, and $CLAUDE_CONFIG_DIR/skills when that is set), AGENTS
+// (~/.agents/skills), or ALL (default for "";
 // BOTH accepted as alias). Typos are refused, never silently widened.
 func SkillTargets(choice string) ([]string, error) {
-	claude, err := ClaudeSkillDir()
+	own, err := ClaudeOwnSkillDir()
 	if err != nil {
 		return nil, err
+	}
+	home, err := ClaudeSkillDir()
+	if err != nil {
+		return nil, err
+	}
+	claude := []string{own}
+	if home != own {
+		claude = append(claude, home)
 	}
 	agents, err := AgentsSkillDir()
 	if err != nil {
@@ -97,9 +114,9 @@ func SkillTargets(choice string) ([]string, error) {
 	}
 	switch strings.ToUpper(strings.TrimSpace(choice)) {
 	case "", "ALL", "BOTH":
-		return []string{claude, agents}, nil
+		return append(claude, agents), nil
 	case "CLAUDE":
-		return []string{claude}, nil
+		return claude, nil
 	case "AGENTS":
 		return []string{agents}, nil
 	}
@@ -130,7 +147,20 @@ func HookPlatforms(choice string) (map[string]bool, error) {
 	return nil, fmt.Errorf("hooks %q: want CLAUDE, AGENTS, ALL, or NONE", choice)
 }
 
+// ClaudeOwnSkillDir is where Claude Code itself reads user skills:
+// $CLAUDE_CONFIG_DIR/skills when that variable is set and non-empty, else
+// ~/.claude/skills.
+func ClaudeOwnSkillDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(ClaudeSettingsPath(home)), "skills", skillName), nil
+}
+
 // ClaudeSkillDir and AgentsSkillDir are the two standard install targets.
+// ClaudeSkillDir is always ~/.claude/skills: Devin, OpenCode and Copilot read it
+// whatever CLAUDE_CONFIG_DIR says.
 func ClaudeSkillDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -170,7 +200,8 @@ func Uninstall() ([]string, error) {
 	}
 	var removed []string
 	for _, dst := range targets {
-		if _, err := os.Stat(dst); err == nil {
+		// Lstat: a link left pointing at a copy removed just before is ours to remove too.
+		if _, err := os.Lstat(dst); err == nil {
 			if err := os.RemoveAll(dst); err != nil {
 				return nil, err
 			}

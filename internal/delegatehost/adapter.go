@@ -257,6 +257,7 @@ type EnvBackup struct {
 // restores prior user values cleanly.
 type StateLedger struct {
 	Host          string               `json:"host"`
+	ConfigDir     string               `json:"config_dir,omitempty"` // Claude only: the folder the record belongs to
 	ManagedEnv    map[string]EnvBackup `json:"managed_env,omitempty"`
 	AdvisorBackup *EnvBackup           `json:"advisor_backup,omitempty"`
 	ManagedAgents []string             `json:"managed_agents,omitempty"`

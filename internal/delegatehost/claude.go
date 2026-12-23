@@ -65,9 +65,6 @@ func (c *ClaudeAdapter) Capabilities() HostCaps {
 func (c *ClaudeAdapter) settingsPath() string { return filepath.Join(c.ClaudeDir, "settings.json") }
 func (c *ClaudeAdapter) agentsDir() string    { return filepath.Join(c.ClaudeDir, "agents") }
 func (c *ClaudeAdapter) projectsDir() string  { return filepath.Join(c.ClaudeDir, "projects") }
-func (c *ClaudeAdapter) ledgerPath() string {
-	return filepath.Join(c.StateDir, "delegate-host-claude.json")
-}
 
 func (c *ClaudeAdapter) Detect() (HostInfo, error) {
 	_, err := os.Stat(c.ClaudeDir)
@@ -292,11 +289,11 @@ func (c *ClaudeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error)
 	}
 	origSettingsBytes, _ := marshalCanonicalJSON(settings)
 
-	ledger, _, err := loadLedger(c.ledgerPath())
+	ledger, _, _, err := c.record()
 	if err != nil {
 		return rep, err
 	}
-	ledger.Host = "claude"
+	ledger.Host, ledger.ConfigDir = "claude", c.folder()
 
 	// 1. Optional auto-fix for inverted advisorModel (e.g. fable under opus), backed up in ledger
 	if cfg.FixInvertedAdvisor {
@@ -532,6 +529,9 @@ func (c *ClaudeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error)
 			return rep, err
 		}
 	}
+	if err := c.keepOldRecord(); err != nil {
+		return rep, err
+	}
 	if err := saveLedger(c.ledgerPath(), ledger); err != nil {
 		return rep, err
 	}
@@ -542,7 +542,7 @@ func (c *ClaudeAdapter) Apply(cfg HostConfig, dryRun bool) (ChangeReport, error)
 func (c *ClaudeAdapter) Remove(dryRun bool) (ChangeReport, error) {
 	rep := ChangeReport{Host: "claude", DryRun: dryRun}
 
-	ledger, hasLedger, err := loadLedger(c.ledgerPath())
+	ledger, hasLedger, oldRecord, err := c.record()
 	if err != nil {
 		return rep, err
 	}
@@ -552,6 +552,13 @@ func (c *ClaudeAdapter) Remove(dryRun bool) (ChangeReport, error) {
 		return rep, err
 	}
 	origSettingsBytes, _ := marshalCanonicalJSON(settings)
+	if oldRecord {
+		env, _ := settings["env"].(map[string]any)
+		c.onlyOurValues(env, &ledger)
+		if _, set := settings["advisorModel"]; set {
+			ledger.AdvisorBackup = nil
+		}
+	}
 
 	// 1. Restore advisorModel if we removed it
 	if settingsExists && ledger.AdvisorBackup != nil && ledger.AdvisorBackup.Existed {
@@ -658,7 +665,13 @@ func (c *ClaudeAdapter) Remove(dryRun bool) (ChangeReport, error) {
 		}
 	}
 	if hasLedger {
-		_ = os.Remove(c.ledgerPath())
+		// A 0.22.0 record stays on disk: another folder may still need it.
+		if err := c.keepOldRecord(); err != nil {
+			return rep, err
+		}
+		if !oldRecord {
+			_ = os.Remove(c.ledgerPath())
+		}
 	}
 	return rep, nil
 }

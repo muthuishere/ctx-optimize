@@ -251,10 +251,23 @@ func maybeTopUp(cmd string, stdout, stderr io.Writer) {
 	for _, p := range st.Seen {
 		known[p] = true
 	}
+	// A Claude folder moved by CLAUDE_CONFIG_DIR: an uninstall that only knew
+	// ~/.claude/skills still holds for it.
+	ownClaude, _ := skills.ClaudeOwnSkillDir()
+	homeClaude, _ := skills.ClaudeSkillDir()
+	uninstalled := false
+	if _, err := os.Stat(filepath.Join(homeClaude, "SKILL.md")); err != nil && known[homeClaude] {
+		uninstalled = true
+	}
 	var added []string
 	dirty := false
 	for _, d := range targets {
 		if known[d] {
+			continue
+		}
+		if uninstalled && d == ownClaude {
+			st.Seen = appendUnique(st.Seen, d)
+			dirty = true
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(d, "SKILL.md")); err == nil {

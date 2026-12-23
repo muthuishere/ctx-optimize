@@ -336,10 +336,11 @@ func RemoveHooks() ([]string, error) {
 		return nil, err
 	}
 	var removed []string
-	for _, p := range []string{
-		ClaudeSettingsPath(home),
-		filepath.Join(home, ".codex", "hooks.json"),
-	} {
+	claude := []string{ClaudeSettingsPath(home)}
+	if p := filepath.Join(home, ".claude", "settings.json"); p != claude[0] {
+		claude = append(claude, p) // CLAUDE_CONFIG_DIR is set: clean the home folder too
+	}
+	for _, p := range append(claude[:len(claude):len(claude)], filepath.Join(home, ".codex", "hooks.json")) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -376,10 +377,12 @@ func RemoveHooks() ([]string, error) {
 		}
 		removed = append(removed, p)
 	}
-	if ok, err := removeLifecycleHooks(ClaudeSettingsPath(home)); err != nil {
-		return removed, err
-	} else if ok {
-		removed = append(removed, ClaudeSettingsPath(home))
+	for _, p := range claude {
+		if ok, err := removeLifecycleHooks(p); err != nil {
+			return removed, err
+		} else if ok {
+			removed = append(removed, p)
+		}
 	}
 	if dp, err := DevinConfigPath(); err == nil {
 		if ok, err := removeLifecycleHooks(dp); err != nil {
