@@ -104,7 +104,7 @@ var verbFlags = map[string][]string{
 	"routes":       {"global"},
 	"manifests":    {"global"},
 	"remote":       {"force"},
-	"config":       {"project", "global"},
+	"config":       append([]string{"project", "global"}, outputDelegateFlags...),
 	"model":        {},
 	"delegate":     {"task-file", "workspace", "resume", "max-turns", "run-seconds", "run-tokens", "baseline", "criteria", "expect-hash", "dry-run", "subagent-model", "subagent-effort", "force-model", "fix-advisor", "config", "days"},
 	"log":          {"ndjson"},

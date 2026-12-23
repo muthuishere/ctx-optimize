@@ -140,10 +140,7 @@ func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 		return nil
 
 	case "on":
-		cfg := adapter.DefaultConfig()
-		if saved, ok, err := delegatehost.LoadSavedHostConfig(root, hostName); err == nil && ok {
-			cfg = saved
-		}
+		cfg := loadHostConfig(adapter, root)
 		if cfgPath := f.strs["config"]; cfgPath != "" {
 			b, err := os.ReadFile(cfgPath)
 			if err != nil {
@@ -165,13 +162,9 @@ func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 		if f.bools["fix-advisor"] {
 			cfg.FixInvertedAdvisor = true
 		}
-		dryRun := f.bools["dry-run"]
-		rep, err := adapter.Apply(cfg, dryRun)
+		rep, err := applyHostConfig(adapter, root, cfg, f.bools["dry-run"])
 		if err != nil {
 			return err
-		}
-		if !dryRun {
-			_ = delegatehost.SaveHostConfig(root, hostName, cfg)
 		}
 		if f.bools["json"] {
 			return writeHostJSON(stdout, rep)
@@ -199,12 +192,26 @@ func cmdDelegateHost(args []string, stdout, stderr io.Writer) error {
 	}
 }
 
+// loadHostConfig and applyHostConfig are the one way helpers are switched on,
+// for "delegate <host> on" and "config output-delegate on".
+func loadHostConfig(adapter delegatehost.HostAdapter, stateDir string) delegatehost.HostConfig {
+	if saved, ok, err := delegatehost.LoadSavedHostConfig(stateDir, adapter.Name()); err == nil && ok {
+		return saved
+	}
+	return adapter.DefaultConfig()
+}
+
+func applyHostConfig(adapter delegatehost.HostAdapter, stateDir string, cfg delegatehost.HostConfig, dryRun bool) (delegatehost.ChangeReport, error) {
+	rep, err := adapter.Apply(cfg, dryRun)
+	if err == nil && !dryRun {
+		_ = delegatehost.SaveHostConfig(stateDir, adapter.Name(), cfg)
+	}
+	return rep, err
+}
+
 func runInteractiveHostSetup(adapter delegatehost.HostAdapter, stateDir string, stdout io.Writer, stdin io.Reader) error {
 	models, _ := adapter.DiscoverModels()
-	cfg := adapter.DefaultConfig()
-	if saved, ok, err := delegatehost.LoadSavedHostConfig(stateDir, adapter.Name()); err == nil && ok {
-		cfg = saved
-	}
+	cfg := loadHostConfig(adapter, stateDir)
 	in := bufio.NewReader(stdin)
 
 	fmt.Fprintf(stdout, "=== ctx-optimize delegate %s setup ===\n", adapter.Name())

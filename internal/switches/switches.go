@@ -371,6 +371,8 @@ func Display(key string) string {
 		return "input-compress audit"
 	case GraphInjection:
 		return "graph-injection"
+	case OutputDelegation:
+		return "external-worker" // not to be read as output-delegate (the helper agents)
 	}
 	return key
 }

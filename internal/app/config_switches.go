@@ -32,6 +32,17 @@ func printSwitches(w io.Writer, st switches.State) {
 	}
 }
 
+// switchKeyList is the switch keys as a user types them, plus output-delegate.
+func switchKeyList() string {
+	keys := append([]string(nil), switches.Keys...)
+	for i, k := range keys {
+		if k == switches.OutputDelegation {
+			keys[i] = switches.Display(k)
+		}
+	}
+	return strings.Join(append(keys, outputDelegateWord), ", ")
+}
+
 // stderrW is where the one-line "source:" note of a single-key read goes: stdout
 // stays the bare value scripts parse, the source is still visible to a human.
 var stderrW io.Writer = os.Stderr

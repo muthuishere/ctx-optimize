@@ -834,6 +834,12 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	for _, w := range store.ConfigWarnings(storeRoot) {
 		fmt.Fprintln(stderrW, "warning: "+w)
 	}
+	if len(f.args) > 0 && f.args[0] == outputDelegateWord { // machine-wide: no project scope to resolve
+		return configOutputDelegate(f, storeRoot, stdout)
+	}
+	if err := refuseHelperFlags(f); err != nil {
+		return err
+	}
 	// Nearest project config, git-style upward walk from --path/cwd.
 	sc, err := resolveScope(f)
 	if err != nil {
@@ -918,6 +924,9 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	if len(f.args) >= 1 && f.args[0] == "graph-injection" { // the spoken word for graph_injection
 		f.args[0] = switches.GraphInjection
 	}
+	if len(f.args) >= 1 && f.args[0] == "external-worker" { // the spoken word for output_delegation
+		f.args[0] = switches.OutputDelegation
+	}
 	if len(f.args) >= 1 && (f.args[0] == "autosync" || f.args[0] == "wiki") {
 		return configScopeKey(f, storeRoot, gcfg, sc, pcfg, toProject, stdout)
 	}
@@ -968,7 +977,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 	case 1, 2:
 		k, ok := keys[f.args[0]]
 		if !ok {
-			return fmt.Errorf("unknown config key %q — keys: %s, %s", f.args[0], strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
+			return fmt.Errorf("unknown config key %q — keys: %s, %s", f.args[0], strings.Join(keyNames, ", "), switchKeyList())
 		}
 		if len(f.args) == 1 {
 			v, _ := effective(k)
@@ -1016,7 +1025,7 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s = %s\n", f.args[0], v)
 		return nil
 	}
-	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s, %s", strings.Join(keyNames, ", "), strings.Join(switches.Keys, ", "))
+	return fmt.Errorf("usage: config [<key> [<value>]] [--project] — keys: %s, %s", strings.Join(keyNames, ", "), switchKeyList())
 }
 
 // cmdAdd is both the built-in producer runner (`add <path>`) and the
@@ -4025,14 +4034,21 @@ commands:
                               the Claude hook and AGENTS.md natively)
 {{INPUT_COMPRESS_HELP}}
 {{STORE_HELP}}
-                              output_delegation|all on|off — more switches
-                              (absent = OFF; all off wins)
+                              output-delegate [on|off] [--claude --devin
+                              --opencode --copilot --agy --all] [--dry-run]
+                              [--json] — helper agents (subagents), machine-wide.
+                              No value = status. No agent flag = every
+                              installed agent. Same as delegate <host> on|off
+                              external-worker|all on|off — more switches
+                              (absent = OFF; all off wins). external-worker is
+                              delegate run, stored as output_delegation (that
+                              name still works); it is not output-delegate
                               <switch> on|off|unset|inherit [--project|--global]
                               — every switch (input-compress text|image|audit,
-                              output_delegation, shunt, graph-injection, all);
+                              external-worker, shunt, graph-injection, all);
                               unset removes the key from that ONE file. A read
                               prints the value (stdout) and its source (stderr).
-                              A global off on shunt, audit or output_delegation
+                              A global off on shunt, audit or external-worker
                               is a machine veto a project cannot override.
                               A --project setting never installs hooks (they
                               are machine-wide); it prints the command that does

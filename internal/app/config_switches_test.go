@@ -9,6 +9,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/project"
 	"github.com/muthuishere/ctx-optimize/internal/store"
+	"github.com/muthuishere/ctx-optimize/internal/switches"
 )
 
 func switchPayload(cwd string) string {
@@ -24,7 +25,7 @@ func TestConfigSwitchCLIRoundTrip(t *testing.T) {
 	os.MkdirAll(filepath.Join(repo, ".ctxoptimize"), 0o755)
 	os.WriteFile(filepath.Join(repo, ".ctxoptimize", "config.json"), []byte("{}\n"), 0o644)
 	out, _ := runCLI(t, 0, "config", "--path", repo)
-	for _, k := range []string{"input-compress text = off", "input-compress image = off", "output_delegation = off", "all = off"} {
+	for _, k := range []string{"input-compress text = off", "input-compress image = off", "external-worker = off", "all = off"} {
 		if !strings.Contains(out, k) {
 			t.Fatalf("list lacks %q (absent must read off, source default):\n%s", k, out)
 		}
@@ -137,7 +138,7 @@ func TestDelegateSwitchOffRefusesWithoutDialing(t *testing.T) {
 		os.WriteFile(tf, []byte("do it"), 0o600)
 		var out, errb strings.Builder
 		code := Run([]string{"delegate", "run", "--task-file", tf}, &out, &errb)
-		if code == 0 || !strings.Contains(errb.String(), key) || !strings.Contains(errb.String(), "switched off") || strings.Count(strings.TrimSpace(errb.String()), "\n") > 0 {
+		if code == 0 || !strings.Contains(errb.String(), switches.Display(key)) || !strings.Contains(errb.String(), "switched off") || strings.Count(strings.TrimSpace(errb.String()), "\n") > 0 {
 			t.Fatalf("%s: %d %q", key, code, errb.String())
 		}
 		out.Reset()
