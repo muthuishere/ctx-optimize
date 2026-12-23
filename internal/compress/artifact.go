@@ -248,19 +248,26 @@ func Open(storeRoot, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	notSaved := fmt.Errorf("%s is not a saved output: read-lines only reads the file named after \"Original:\" (under %s); read any other file with your read tool", path, dir)
 	if !filepath.IsAbs(path) {
+		if strings.ContainsAny(path, `/\`) {
+			return "", notSaved
+		}
 		path = filepath.Join(dir, path) // a bare artifact name is accepted
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("artifact not found: %s", path)
+		if filepath.Dir(filepath.Clean(path)) == dir {
+			return "", fmt.Errorf("artifact not found: %s", path)
+		}
+		return "", notSaved
 	}
 	realDir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", fmt.Errorf("artifact not found: %s", path)
 	}
 	if filepath.Dir(real) != realDir {
-		return "", fmt.Errorf("read-lines only reads ctx-optimize artifacts under %s", dir)
+		return "", notSaved
 	}
 	data, err := os.ReadFile(real)
 	if err != nil {

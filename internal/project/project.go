@@ -675,7 +675,7 @@ func globalBlock() string {
 		"  discipline, sources, remote push/pull, PLUS any repo-specific notes the team added; read it\n" +
 		"  before deeper store work and honor its custom notes over this generic block.\n" +
 		"  A tool result starting with `Original: <path>` is a compressed preview: recover exact lines with\n" +
-		"  `ctx-optimize read-lines <path> --from N --to M` — do not re-run the command or read the whole file.\n" +
+		"  `ctx-optimize read-lines <that path> --from N --to M` (saved outputs only, not source files) — do not re-run the command or read the whole file.\n" +
 		"  A build/test command with long output: `ctx-optimize run [--out F] -- <cmd>` keeps the full output (an artifact,\n" +
 		"  and F) and shows the failures and the exit status — use it instead of `cmd > log 2>&1; tail log`.\n" +
 		"- **No `.ctxoptimize/` yet** — before you start a grep-and-read chain on a real codebase, OFFER to\n" +
