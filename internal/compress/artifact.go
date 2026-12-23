@@ -253,6 +253,9 @@ func Open(storeRoot, path string) (string, error) {
 		if strings.ContainsAny(path, `/\`) {
 			return "", notSaved
 		}
+		if !strings.HasSuffix(path, ".txt") && !strings.HasSuffix(path, prettySuffix) {
+			return "", notSaved
+		}
 		path = filepath.Join(dir, path) // a bare artifact name is accepted
 	}
 	real, err := filepath.EvalSymlinks(path)

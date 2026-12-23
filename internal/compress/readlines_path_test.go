@@ -18,7 +18,7 @@ func TestOpenSaysASourcePathIsNotASavedOutput(t *testing.T) {
 	if err := os.WriteFile(src, []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"internal/app/app.go", src, filepath.Join(filepath.Dir(src), "gone.go")} {
+	for _, p := range []string{"internal/app/app.go", "main.go", src, filepath.Join(filepath.Dir(src), "gone.go")} {
 		_, err := Open(root, p)
 		if err == nil || !strings.Contains(err.Error(), "not a saved output") || !strings.Contains(err.Error(), "Original:") {
 			t.Errorf("%s: %v", p, err)
