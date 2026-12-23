@@ -50,6 +50,8 @@ Trust model: this catches a lazy or mistaken worker (false claims, weakened, emp
 
 Separate from the external worker loop above, `ctx-optimize delegate <host>` configures a coding CLI's **own** subagent routing idempotently — keeping a frontier model (e.g. Opus `high`) as the lead orchestrator while delegating read-only search, bounded implementation, research, and verification to cheaper tiered subagents. Opt-in; nothing changes until you run `on` or `setup`.
 
+To switch the helpers on or off for one, several or all agents, use `ctx-optimize config output-delegate [on|off]` (see [cli.md](cli.md#config-output-delegate--helper-agents-on-or-off)). It runs the same code. Use `delegate <host> on` to choose models.
+
 ```sh
 ctx-optimize delegate hosts [--json]
 ctx-optimize delegate claude models [--json]
@@ -62,7 +64,7 @@ ctx-optimize delegate claude audit [--days 14] [--json]
 
 ### Key guarantees
 - **Zero hardcoded model versions:** `models` discovers live models on your machine (`settings.json` + recent session logs) and recommends stable family aliases (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) so future releases (e.g. v6) work without config edits. Exact IDs and arbitrary custom strings are always accepted.
-- **Strictly idempotent & cleanly reversible:** Every mutation is tracked in a state ledger (`~/ctxoptimize/delegate-host-claude.json`), user choices persist in `~/ctxoptimize/delegate-hosts.json`, and managed subagent files (`~/.claude/agents/ctx-*.md`) carry a `<!-- ctx-optimize:managed:delegate-host -->` marker. `on` refuses to overwrite user-authored agents or malformed JSON; `off` restores prior `env` / `advisorModel` values and removes only managed files and the `SessionStart` hook (`ctx-optimize hook routing-pointer`).
+- **Strictly idempotent & cleanly reversible:** Every mutation is tracked in a state ledger (`~/ctxoptimize/delegate-host-claude.json`; each other `CLAUDE_CONFIG_DIR` folder has its own, `delegate-host-claude-<hash>.json`, from 0.23.0), user choices persist in `~/ctxoptimize/delegate-hosts.json`, and managed subagent files (`~/.claude/agents/ctx-*.md`) carry a `<!-- ctx-optimize:managed:delegate-host -->` marker. `on` refuses to overwrite user-authored agents or malformed JSON; `off` restores prior `env` / `advisorModel` values and removes only managed files and the `SessionStart` hook (`ctx-optimize hook routing-pointer`).
 - **Explicit restart reporting:** Reports `restart_required=true` whenever `settings.json` (`env` or `SessionStart` hook) changed, and `restart_required=false` when only `~/.claude/agents/ctx-*.md` changed (which Claude Code hot-reloads automatically).
 - **Host-routed skill:** The bundled `ctx-optimize` skill detects the active CLI and lazy-loads only `./references/hosts/claude.md` or `./references/hosts/devin.md` (zero cross-host prompt bloat).
 - **Expandable architecture:** Each CLI implements one `HostAdapter` in `internal/delegatehost/` (Phase 1: `claude`; Phase 2: `devin`, `codex`, etc.). See [ADR 2026-12-05](adr/2026-12-05-host-native-subagent-routing.md) and A/B evidence in `spikes/delegate-hosts-2026-12-05/AB_RESULTS.md` (-67.9% cost, -47.7% wall time, -81.8% Opus output tokens across 3 live scenarios).

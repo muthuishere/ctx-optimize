@@ -12,7 +12,9 @@ ctx-optimize delegate devin status
 - **Visual UI:** users can also pick available Devin models and manage `preferred_family_models` visually in `ctx-optimize serve` at **`http://127.0.0.1:4747/#/delegate/devin`** (separate from `#/compression`, `#/image`, and `#/delegate/claude`).
 
 ## 2. Apply or revert idempotently
+Switching on or off: `ctx-optimize config output-delegate on --devin` (or `off`). Use `delegate devin on` to choose models.
 ```bash
+ctx-optimize config output-delegate on --devin
 ctx-optimize delegate devin on --dry-run
 ctx-optimize delegate devin on
 ctx-optimize delegate devin off

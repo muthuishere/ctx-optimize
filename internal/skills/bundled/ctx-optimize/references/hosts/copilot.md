@@ -11,7 +11,9 @@ ctx-optimize delegate copilot status
 - Config lives in `$COPILOT_HOME` (default `~/.copilot`): custom agents in `agents/ctx-*.agent.md`, hooks in `hooks/`, usage in `session-state/*/events.jsonl`.
 
 ## 2. Apply or revert idempotently
+Switching on or off: `ctx-optimize config output-delegate on --copilot` (or `off`). Use `delegate copilot on` to choose models.
 ```bash
+ctx-optimize config output-delegate on --copilot
 ctx-optimize delegate copilot on --dry-run
 ctx-optimize delegate copilot on [--subagent-model M]
 ctx-optimize delegate copilot off

@@ -19,7 +19,7 @@ Also `go install github.com/muthuishere/ctx-optimize/cmd/ctx-optimize@latest`, o
 and a pointer block in `CLAUDE.md` / `AGENTS.md` (commit them).
 
 :::note[Already installed? Update first]
-This page is for **0.22.0**. If a command here says `unknown command`, your copy is older:
+This page is for **0.23.0**. If a command here says `unknown command`, your copy is older:
 
 ```bash
 npm install -g @muthuishere/ctx-optimize@latest
@@ -56,8 +56,8 @@ This one switch covers every supported agent it finds on your machine, not only 
 The commands above do **not** set up helpers. This one does:
 
 ```bash
-ctx-optimize delegate claude on       # add --dry-run to see the changes first
-ctx-optimize delegate claude status
+ctx-optimize config output-delegate on --claude     # add --dry-run to see the changes first
+ctx-optimize config output-delegate                 # status
 ```
 
 Restart Claude Code afterwards.
@@ -69,7 +69,8 @@ Restart Claude Code afterwards.
 | `ctx-researcher` | read the web and docs | Sonnet |
 | `ctx-verifier` | review and run the tests | Sonnet |
 
-It also makes Sonnet the default model for Claude's subagents. To choose another, add `--subagent-model <model>`.
+It also makes Sonnet the default model for Claude's subagents. To choose another:
+`ctx-optimize delegate claude on --subagent-model <model>`.
 
 Claude may not pick a helper by itself, so ask for one: *Use ctx-scout to find where login is handled.*
 
@@ -91,24 +92,18 @@ export CLAUDE_CONFIG_DIR="$HOME/.claude-work"    # your folder
 
 ctx-optimize install --claude
 ctx-optimize config input-compress on            # optional
-ctx-optimize delegate claude on                  # optional
+ctx-optimize config output-delegate on --claude  # optional
 ```
 
-In 0.22.0 the hooks and helpers go to your folder, but the skill and the `CLAUDE.md` rule still go to `~/.claude`.
-Link the skill yourself if your folder does not have it:
-
-```bash
-mkdir -p "$CLAUDE_CONFIG_DIR/skills"
-[ -e "$CLAUDE_CONFIG_DIR/skills/ctx-optimize" ] || \
-  ln -s "$HOME/.claude/skills/ctx-optimize" "$CLAUDE_CONFIG_DIR/skills/ctx-optimize"
-```
+The skill, the hooks, the rule and the helpers all go to that folder. In 0.22.0 and older the skill and the rule
+still went to `~/.claude`, so update first.
 
 The block that `up` writes in your repo's `CLAUDE.md` works with any folder.
 
 ### Turn it off
 
 ```bash
-ctx-optimize delegate claude off
+ctx-optimize config output-delegate off --claude
 ctx-optimize config shunt off                    # for every agent on this machine
 ctx-optimize config input-compress off           # for every agent on this machine
 ```
@@ -135,7 +130,7 @@ Images you paste in are not shrunk; images Devin reads from a file are.
 ### 3. Helper agents (optional, experimental)
 
 ```bash
-ctx-optimize delegate devin on        # add --dry-run to see the changes first
+ctx-optimize config output-delegate on --devin      # add --dry-run to see the changes first
 ctx-optimize delegate devin status
 ```
 
@@ -149,7 +144,7 @@ ctx-optimize delegate devin on --subagent-model <model>
 ```
 
 Custom subagents are experimental in Devin itself, and so far only `ctx-scout` has been shown to work.
-Ask for it by name: *Use ctx-scout to find where login is handled.* If you see `changed=false`, it was already on.
+Ask for it by name: *Use ctx-scout to find where login is handled.* If you see `already on`, there was nothing to change.
 
 ### 4. Large-read gate (optional)
 
@@ -162,7 +157,7 @@ The first whole read of a large file is refused once, and Devin is told to send 
 ### Turn it off
 
 ```bash
-ctx-optimize delegate devin off
+ctx-optimize config output-delegate off --devin
 ctx-optimize config shunt off                    # for every agent on this machine
 ctx-optimize config input-compress off           # for every agent on this machine
 ```
@@ -176,21 +171,21 @@ Install and build the graph as above, then pick yours. Only the first command in
 ```bash
 ctx-optimize install --opencode
 ctx-optimize config input-compress on     # optional: smaller results and images
-ctx-optimize delegate opencode on         # optional: helper agents
+ctx-optimize config output-delegate on --opencode   # optional: helper agents
 ```
 Restart OpenCode afterwards. If no cheaper model is found, the helpers use your main model; choose one with
-`--subagent-model provider/model`. `ctx-scout` cannot run shell commands when OpenCode runs non-interactively.
-To turn helpers off: `ctx-optimize delegate opencode off`.
+`ctx-optimize delegate opencode on --subagent-model provider/model`. `ctx-scout` cannot run shell commands when OpenCode runs non-interactively.
+To turn helpers off: `ctx-optimize config output-delegate off --opencode`.
 </TabItem>
 <TabItem label="Copilot">
 ```bash
 ctx-optimize install --copilot
 ctx-optimize config input-compress on     # optional: smaller results and images
-ctx-optimize delegate copilot on          # optional: helper agents
+ctx-optimize config output-delegate on --copilot   # optional: helper agents
 ```
-This is for Copilot CLI. Start a new session afterwards. Helpers use your main model unless you add
-`--subagent-model <model>`; they were tested with your-own-key models, not a Copilot subscription.
-To turn helpers off: `ctx-optimize delegate copilot off`.
+This is for Copilot CLI. Start a new session afterwards. Helpers use your main model unless you run
+`ctx-optimize delegate copilot on --subagent-model <model>`; they were tested with your-own-key models, not a Copilot subscription.
+To turn helpers off: `ctx-optimize config output-delegate off --copilot`.
 </TabItem>
 <TabItem label="Codex">
 ```bash
@@ -203,11 +198,11 @@ helper agents and the large-read gate are not available there.
 ```bash
 ctx-optimize install --agy
 ctx-optimize config input-compress on     # optional: smaller results
-ctx-optimize delegate agy on              # optional: helper agents
+ctx-optimize config output-delegate on --agy   # optional: helper agents
 ```
 Everything beyond the graph is experimental on AGY and was tested with a fake model only. Start a new session
 afterwards. Image shrinking has its own switch: `ctx-optimize config input-compress agy-image on`.
-To turn helpers off: `ctx-optimize delegate agy off`.
+To turn helpers off: `ctx-optimize config output-delegate off --agy`.
 </TabItem>
 <TabItem label="Grok / any">
 ```bash

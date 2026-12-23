@@ -14,12 +14,12 @@ Two different things are called "scope", and only one of them is a switch:
 | tool-result (text) compression | `config input-compress text on\|off\|unset` | off | plain |
 | image shrink / OCR card | `config input-compress image …` | off | plain |
 | measurement rows | `config input-compress audit …` | off | **gated** |
-| output delegation | `config output_delegation …` | off | **gated** |
+| external worker (`delegate run`) | `config external-worker …` (stored as `output_delegation`; that name still works) | off | **gated** |
 | shunt (route a big read to ctx-scout) | `config shunt …` (stored as `compress.shunt_mode`) | off | **gated** |
 | graph pointer in the user-prompt / session-start hooks | `config graph-injection …` | **on** | plain |
 | all | `config all …` | unset | master |
 
-Every one takes `on`, `off`, or `unset` (`inherit`), globally (default) or with `--project`. `unset` removes the key from that one file only. Not switches: `read-lines` recovery (always on), the delegate host install (user-level files; no project scope on purpose: a repo must not choose which model runs), and store-wide settings (`store-max-mb`, `keep-days`, `max-store-mb`).
+Every one takes `on`, `off`, or `unset` (`inherit`), globally (default) or with `--project`. `unset` removes the key from that one file only. Not switches: `read-lines` recovery (always on), helper agents (`config output-delegate`, `delegate <host>`: user-level files; no project scope on purpose: a repo must not choose which model runs), and store-wide settings (`store-max-mb`, `keep-days`, `max-store-mb`).
 
 Tuning (`input-compress lines 40`, `image-max-edge`, …) follows the same two levels; `--project` writes the project file and never the global one, including the dotted `config compress.lines 5 --project` form.
 
@@ -53,7 +53,7 @@ One resolver finds it: the nearest `.ctxoptimize/config.json` above the director
 
 ## Hooks and project settings
 
-`config … on --project` writes the project file only. It prints that the hooks are machine-wide and the command that installs them (`config input-compress on`, `install --claude --compress`, `config shunt on` + `delegate claude on`). Hooks that are already installed apply each repo's setting by the working directory the host sends.
+`config … on --project` writes the project file only. It prints that the hooks are machine-wide and the command that installs them (`config input-compress on`, `install --claude --compress`, `config shunt on` + `config output-delegate on --claude`). Hooks that are already installed apply each repo's setting by the working directory the host sends.
 
 ## Commands a repo declares
 

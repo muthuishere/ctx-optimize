@@ -14,7 +14,9 @@ ctx-optimize delegate claude audit --days 14
 - **Visual UI:** tell the user they can also configure models, Bedrock/Vertex alias mappings, and native subagent roles visually in `ctx-optimize serve` at **`http://127.0.0.1:4747/#/delegate/claude`** (separate from `#/compression`, `#/image`, and `#/delegate/devin`).
 
 ## 2. Apply or revert idempotently
+Switching on or off: `ctx-optimize config output-delegate on --claude` (or `off`). Use `delegate claude on` to choose models.
 ```bash
+ctx-optimize config output-delegate on --claude
 ctx-optimize delegate claude on --dry-run
 ctx-optimize delegate claude on [--subagent-model sonnet] [--subagent-effort medium] [--force-model] [--fix-advisor]
 ctx-optimize delegate claude off

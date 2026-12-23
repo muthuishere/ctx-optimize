@@ -338,7 +338,7 @@ ctx-optimize config store-max-mb 8192             # the whole store root's cap (
 ctx-optimize config store-auto-prune off          # up / add / sync stop enforcing the cap by themselves
 ```
 
-Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `output_delegation` and `all` also appear in `config`: experimental, off the documented path.
+Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `external-worker` (stored as `output_delegation`) and `all` also appear in `config`: experimental, off the documented path. Helper agents are switched with `config output-delegate on|off` ([quick start](/ctx-optimize/quickstart/)).
 
 > Since v0.18.1: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max-mb` caps the **whole** store root (machine-wide; 0 = default 5120 MB); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
 

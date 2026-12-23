@@ -10,7 +10,20 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Added
+- **`config output-delegate [on|off]`** switches helper agents on or off for Claude, Devin, OpenCode, Copilot and AGY:
+  `--claude --devin --opencode --copilot --agy --all`, `--dry-run`, `--json`. No value shows the status. It runs the
+  same code as `delegate <host> on|off`, which is unchanged.
+
+### Changed
+- The `output_delegation` switch (`delegate run`) is now shown as `external-worker`. The old name and the stored key
+  still work.
+
 ### Fixed
+- **`CLAUDE_CONFIG_DIR`:** `install --claude` puts the skill and the `CLAUDE.md` rule in that folder, with the hook.
+  `uninstall` cleans that folder and `~/.claude`. A linked skill folder stays a link.
+- **Helpers in two Claude folders:** each folder has its own undo record, so switching off in one no longer leaves the
+  subagent settings in the other. A record written by 0.22.0 is still read.
 - **`read-lines` on a source path** says it is not a saved output, instead of `artifact not found`.
 - **`delegate devin status`** shows the configured subagent model and where it comes from, instead of "unset". With
   `--json`, `subagent_model` now carries that value and `subagent_model_source` is new.

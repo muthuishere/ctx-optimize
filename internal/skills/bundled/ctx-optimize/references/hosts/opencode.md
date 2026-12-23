@@ -12,7 +12,9 @@ ctx-optimize delegate opencode status
 - Agents are managed files `<config>/agents/ctx-*.md` (`mode: subagent`); read-only roles deny the edit tools. `<config>` = `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`.
 
 ## 2. Apply or revert idempotently
+Switching on or off: `ctx-optimize config output-delegate on --opencode` (or `off`). Use `delegate opencode on` to choose models.
 ```bash
+ctx-optimize config output-delegate on --opencode
 ctx-optimize delegate opencode on --dry-run
 ctx-optimize delegate opencode on --subagent-model provider/model
 ctx-optimize delegate opencode off

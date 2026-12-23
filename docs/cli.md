@@ -98,7 +98,7 @@ ctx-optimize config                               # every key with its effective
 host found (honouring the `hooks` key: `NONE` writes no hook files and prints the manual command) and prints what it did per
 host. `off` leaves the hooks installed: they pass through untouched (reason `disabled` in `compress.ndjson`);
 `ctx-optimize uninstall` removes the files. Project beats global; `all off` beats everything; an explicit key beats `all on`.
-Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, else `~/.claude/settings.json` (skills and `CLAUDE.md` stay under `~/.claude`). Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
+Hooks go where the host reads its settings: `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set, else `~/.claude/settings.json` (from 0.23.0, `install --claude` puts the skill and the `CLAUDE.md` rule in the same folder; Devin, OpenCode and Copilot keep `~/.claude/skills`). Reads never write: with no flag a read shows the effective value and its source, with `--project` or `--global` only that
 file. `--project` and `--global` together is an error. The explicit verbs you type (`compress`, `image shrink`,
 `read-lines`, `usage`) keep working. `status` shows a `switches:` line while anything is off.
 Manual path: `install --claude --compress` (also `--devin`, `--copilot`) installs only the hooks and prints `run: ctx-optimize config input-compress on`. Copilot's hook file lives in `$COPILOT_HOME/hooks` (default `~/.copilot/hooks`); details and limits: [hooks.md](hooks.md#github-copilot-cli-adr-2026-12-06-copilot-host).
@@ -107,7 +107,7 @@ OpenCode (v2): `config input-compress on` also writes the managed plugin `<confi
 **Scope, precedence, the machine veto for gated switches (shunt, audit, output delegation), what an agent is told about repo-declared commands, and the dashboard Scope tab:** [config-scope.md](config-scope.md).
 
 **Audit (measurement) is its own switch, off by default (v0.18.1).** `config input-compress audit on` makes the hooks write the `compress.ndjson` rows that `usage --compress`, `status` and the dashboard read. Off, the hooks build and write nothing for it and compression is unchanged; `usage --compress` then says "audit is OFF" and prints the command instead of showing old rows as current (older rows stay readable). `all on|off` never touches it. It is not the mutation log: `audit.ndjson` (`ctx-optimize log`: who changed which config or store) is always on.
-(`output_delegation` and `all` are the other two switches; `delegate run` refuses while off.)
+(`external-worker` and `all` are the other two switches; `delegate run` refuses while `external-worker` is off. It is stored as `output_delegation`, and that name still works. It is not `output-delegate`, below.)
 
 ### `model` — optional ToolNexus models (off by default)
 
@@ -119,6 +119,17 @@ ctx-optimize model test decision|completion  # ONE explicit call to your configu
 **When**: you opted into a model via the global `~/ctxoptimize/config.yaml`
 (sample: `config.example.yaml`) and want to prove it works. No other verb calls
 a model. Full schema, credential rules and limits: [model.md](model.md).
+
+### `config output-delegate` — helper agents on or off
+
+```sh
+ctx-optimize config output-delegate                 # status for every agent, changes nothing
+ctx-optimize config output-delegate on --claude     # also --devin --opencode --copilot --agy; flags combine
+ctx-optimize config output-delegate off             # no agent flag = --all
+ctx-optimize config output-delegate on --dry-run    # show the changes; --json for a machine
+```
+
+The same code as `delegate <host> on|off`, which keeps the model options. Machine-wide only (`--project` is refused). Not available on Codex. `--all` changes only installed agents (the program is on `PATH`, or its config folder holds a file the agent itself wrote) and prints one line each: changed, already on, already off, not installed or failed. One failure does not stop the others; the exit status is then non-zero. An agent you name that is not installed is an error. `off` also works after the agent's program is removed. A second `on` writes nothing, and a file you wrote is never overwritten.
 
 ### `delegate <host>` — host-native subagent & model routing (opt-in)
 
