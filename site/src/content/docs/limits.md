@@ -11,9 +11,22 @@ The category’s number. Independent 2026-08 session bench: **nobody hit 60%**. 
 
 CodeGraph answers about **4× faster**: **0.86 s** against our **3.64 s** median on five kernel questions, measured side by side. ripgrep returns matching lines sooner still. They get the line (or a type name) sooner. We get the **symbol** — 4 of 5 useful top hits on that set, against CodeGraph’s 0. On gather we are ahead of those graphs (recorded together at 118 s vs 290 s vs 528 s, when our gather still built the markdown wiki; **61 s** on v0.15 alone; GitNexus did not finish). “Fastest code graph” is not a sentence we use.
 
+## What works on which host
+
+The graph is a CLI plus a skill. The other four are **off by default on every host**. "Works" means it did its job in a test run; it does not mean it has had real use, or that it lowers the bill.
+
+| | Claude Code | opencode 2.3.0 | Devin CLI | agy 1.6.2 |
+|---|---|---|---|---|
+| Text compression | works for direct tool calls; not for calls made inside a script | works: shell and MCP | works: shell, read, grep, MCP, JSON | experimental, fake model only: command and file reads |
+| Image shrink | works for tool reads; @path and pasted images are not possible | works for `read` | works for tool reads and @path; pasted images are not possible | works, fake model only; behind its own switch; saving not proven |
+| Delegation agents | works | works; the scout cannot run shell commands non-interactively | experimental: scout only; the other three roles are not proven | works, fake model only: routing; quality and cost not proven |
+| Large-read gate | works | works | works | works, fake model only |
+
+The Claude Code column, apart from script calls, rests on runs from early December that were not repeated for this table (its gate was covered by unit tests on 2026-12-22). agy support, Devin workers, the gate on opencode and Devin, and leaving Claude Code script calls alone are all **new in 0.22.0**; v0.21.1 and earlier hand a script the preview. Codex and Copilot are not in this table; their setup is in the [quick start](/ctx-optimize/quickstart/).
+
 ## Compression is not the same on every host
 
-Compression is off until you run `ctx-optimize config input-compress on`. Result replacement was verified on Claude Code and Devin CLI, then on opencode and Copilot CLI (v0.20.0). agy is new in 0.22.0, is experimental and was tested with a fake model only. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Host by host: [what works on which host](/ctx-optimize/#what-works-on-which-host). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. Bytes saved per result are not session cost: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). [Details](/ctx-optimize/compression/#limits).
+Compression is off until you run `ctx-optimize config input-compress on`. Result replacement was verified on Claude Code and Devin CLI, then on opencode and Copilot CLI (v0.20.0). agy is new in 0.22.0, is experimental and was tested with a fake model only. Other hosts are not verified ([#48](https://github.com/muthuishere/ctx-optimize/issues/48)). Host by host: [what works on which host](/ctx-optimize/limits/#what-works-on-which-host). Claude does not let a hook replace a failing Bash command, and `Read` over about 25k tokens fails before the hook runs. Claude `@file.png` and pasted images are never shrunk. Bytes saved per result are not session cost: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)). [Details](/ctx-optimize/compression/#limits).
 
 ## Measurement and the store are capped, not unbounded
 

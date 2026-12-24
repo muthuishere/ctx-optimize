@@ -1,159 +1,62 @@
 ---
 title: ctx-optimize
-description: "More than a code graph: a graph your agent queries, plus shorter tool output, smaller images, cheaper subagents and a large-read gate. One Go binary, no server, no model, no MCP."
+description: "A graph of your repo that your coding agent queries, with an exact file:line for every answer. Optional: shorter tool output, smaller images, helper agents. One Go binary, no server, no model, no MCP."
 template: splash
 hero:
   title: ctx-<em>optimize</em>
-  tagline: "More than a code graph. One local binary answers from a graph of your repo with an exact file:line, and can also trim what your agent reads and route work to cheaper subagents."
+  tagline: "Your coding agent asks a graph of your repo and gets an exact file:line, instead of searching and reading file after file."
   actions:
-    - text: Install
-      link: '#install'
+    - text: Quick start
+      link: /ctx-optimize/quickstart/
       icon: right-arrow
-    - text: See the numbers
+    - text: Benchmarks
       link: /ctx-optimize/benchmarks/
-      variant: minimal
-    - text: What's new
-      link: /ctx-optimize/whats-new/
       variant: minimal
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
-
-## Built fastest.
-
-The fastest graph build of any agent-context graph tool on real repos — **≈2× CodeGraph, 7–16× Graphify, 10–23× GitNexus** across six repositories in four languages.
-
-And once it is built, a cheaper model came close: Haiku 4.5 scored 72/80, Opus 4.8 scored 79/80, one graded run on the Linux kernel.
-
-The graph does the structural work once, up front. The model does not have to re-derive it on every question.
-
-Those are measurements of builds and single graded questions. **We have not shown a lower total bill:** in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used about 6% more tokens and cost about 7% more ([method and numbers](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)).
-
-## More than a code graph
-
-ctx-optimize works on your agent's context, not only on code structure:
-
-- **Graph:** `query`, `card`, `affected`, `change-plan` and `boundaries`, cited `file:line`.
-- **Text compression:** a big tool result becomes a short preview; the full text stays on disk.
-- **Image shrink:** the agent gets a smaller copy of an image.
-- **Delegation agents:** ready-made subagents (scout, builder, researcher, verifier) that can run on a cheaper model.
-- **Large-read gate:** the first whole read of a large file is refused once, with a pointer to a cheaper way.
-
-## What works on which host
-
-The graph is a CLI plus a skill. The other four are **off by default on every host**. "Works" means it did its job in a test run; it does not mean it has had real use, or that it lowers the bill.
-
-| | Claude Code | opencode 2.3.0 | Devin CLI | agy 1.6.2 |
-|---|---|---|---|---|
-| Text compression | works for direct tool calls; not for calls made inside a script | works: shell and MCP | works: shell, read, grep, MCP, JSON | experimental, fake model only: command and file reads |
-| Image shrink | works for tool reads; @path and pasted images are not possible | works for `read` | works for tool reads and @path; pasted images are not possible | works, fake model only; behind its own switch; saving not proven |
-| Delegation agents | works | works; the scout cannot run shell commands non-interactively | experimental: scout only; the other three roles are not proven | works, fake model only: routing; quality and cost not proven |
-| Large-read gate | works | works | works | works, fake model only |
-
-The Claude Code column, apart from script calls, rests on runs from early December that were not repeated for this table (its gate was covered by unit tests on 2026-12-22). agy support, Devin workers, the gate on opencode and Devin, and leaving Claude Code script calls alone are all **new in 0.22.0**; v0.21.1 and earlier hand a script the preview. Codex and Copilot installs are shown under [Install](#install); they are not in this table.
-
-### The short version
-
-| | ctx-optimize | best of the rest |
-|---|---|---|
-| Build · java-spring, 10,142 files | <span class="win">10.1 s</span> | 19.2 s · CodeGraph |
-| Build · Linux kernel, 144,011 files | <span class="win">118 s</span>* | 290 s · CodeGraph |
-| Query · Linux kernel | <span class="lose">4.11 s</span> | <span class="win">0.98 s</span> · CodeGraph |
-| Re-gather after an edit · big repos | <span class="lose">1.4–11.7 s</span> | <span class="win">0.2–0.4 s</span> · CodeGraph |
-| Store on disk · java-spring | <span class="win">142 MB</span> | 720 MB · CodeGraph |
-| Added to your repo | <span class="win">52 KB</span> | 3.6 MB in-tree · Graphify |
-
-Two of those are losses. Both are on the roadmap and neither is buried.
-
-\* That kernel figure is conservative: it was measured on an older build whose gather still produced the markdown wiki, dropped from the default path in v0.12. HEAD does the same gather in **61.2 s**. We leave 118 s in the table because the CodeGraph figure beside it is from that same older run, and mixing a fresh number of ours with a stale one of theirs would flatter us. [Full tables and the provenance of every run →](/ctx-optimize/benchmarks/)
-
-Against the other code-graph tools, including where they are ahead and who to pick instead of us: [compare →](/ctx-optimize/compare/)
-
 ## Install
 
-Pick your agent. Three commands, plus one optional.
-
-<Tabs>
-<TabItem label="Claude Code">
 ```text
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
-ctx-optimize install --claude
-ctx-optimize config input-compress on   # optional: shrink big tool results and images
+ctx-optimize install --claude     # or --codex, --copilot, --devin
 ```
-</TabItem>
-<TabItem label="Codex">
+
+Then ask your agent about the code as usual. To turn on the optional parts too, for every agent you have installed:
+
 ```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --codex
-```
-Trust the hook once with `/hooks`.
-</TabItem>
-<TabItem label="Copilot">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --copilot
-```
-</TabItem>
-<TabItem label="Devin">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install --devin
-ctx-optimize config input-compress on   # optional: shrink big tool results and images
-```
-Devin reads the Claude skill and hook natively, so `install --devin` writes the skill and a post-compaction pointer and reports the hook as covered.
-</TabItem>
-<TabItem label="Any / Grok">
-```text
-npm install -g @muthuishere/ctx-optimize
-cd your-repo && ctx-optimize up
-ctx-optimize install
-```
-Grok reads the Claude skill dir.
-</TabItem>
-</Tabs>
-
-The optional last line is off by default; [what it does](/ctx-optimize/compression/).
-
-`up` detects monorepos, writes the config, and gathers — seconds, not minutes. Your agent then answers with `query`, `card`, `change-plan`, `affected` and `boundaries`, citing `file:line`. It may still grep; we do not block it. After you edit, `sync`.
-
-## Or do the whole thing in a browser
-
-```bash
-ctx-optimize serve      # http://127.0.0.1:4747
+ctx-optimize config input-compress on     # smaller tool output and images
+ctx-optimize config output-delegate on    # helper agents
 ```
 
-Onboard a repo, watch it gather, run queries, and read the graph — without touching the CLI. Binds loopback only; writes need a per-process token and land in an audit log. The UI is compiled into the binary, so **no CDN and no external request, ever**.
+Steps for each agent: [quick start](/ctx-optimize/quickstart/).
 
-![Flow — travelling dots on real call curves. The hub is the most depended-on directory; the plates around it are ports.](/ctx-optimize/media/flow-reqsume-api.gif)
+![Flow view of a real repo: dots travel along its calls. The hub is the most depended-on directory; the plates around it are ports.](/ctx-optimize/media/flow-reqsume-api.gif)
 
-[The dashboard](/ctx-optimize/dashboard/) · [Read the picture](/ctx-optimize/see/)
+Run `ctx-optimize serve` to see your own repo like this, [in the browser](/ctx-optimize/dashboard/).
 
-## What shipped lately
+## What you get
 
-Everything below is off or out of the way until you use it. Per-release list: [what's new](/ctx-optimize/whats-new/).
+- **Code graph:** find a symbol, its callers, and what an edit would break.
+- **Boundaries:** the env vars, hosts, programs and routes your code touches. [More](/ctx-optimize/boundaries/)
+- **Smaller tool output and images:** optional, off by default. [More](/ctx-optimize/compression/)
+- **Helper agents:** optional subagents that can run on a cheaper model. [More](/ctx-optimize/quickstart/)
 
-| | what it does | one measured number |
+It is one local binary: no server, no model, no MCP. The graph is stored outside your repo.
+
+<span id="what-works-on-which-host"></span>The optional parts differ by agent: [what works where](/ctx-optimize/limits/#what-works-on-which-host).
+
+## The numbers
+
+| | ctx-optimize | CodeGraph |
 |---|---|---|
-| [Input compression](/ctx-optimize/compression/) | Off by default; `ctx-optimize config input-compress on`. A tool result over 25 lines or 8 KB becomes a preview; the full text comes back with `read-lines`. Hosts differ: [see the table](#what-works-on-which-host). | Devin `seq 1 20000`: 43,154 bytes became 576 |
-| [Image shrink](/ctx-optimize/compression/#images) | An image the agent reads is swapped for a smaller copy; your file is never touched. | 1920x1080: about 2,691 tokens to about 777 |
-| [Worktree stores](/ctx-optimize/guide/#working-in-worktrees) | Each linked git worktree gets its own store, so a worktree on another commit never answers from main's graph. Unchanged modules are reused by git proof. | Same commit: 3 of 3 modules linked, 0 gathered |
-| [Store cap](/ctx-optimize/cli/#store-prune) | The whole store root is capped at 5 GB. `store prune` shows what would go; `up`, `add` and `sync` enforce it. | Under the cap the check costs one 19 µs file read |
-| [Code Mode](/ctx-optimize/code-mode/) | `ctx-optimize code run`: one read-only program instead of several process calls. | Seven processes 22,538 bytes back; one run 825 |
+| Build, 10,142 files (java-spring) | <span class="win">10.1 s</span> | 19.2 s |
+| Build, 144,011 files (Linux kernel) | <span class="win">118 s</span> | 290 s |
+| Query, Linux kernel | <span class="lose">4.11 s</span> | <span class="win">0.98 s</span> |
+| Update after an edit, big repos | <span class="lose">1.4–11.7 s</span> | <span class="win">0.2–0.4 s</span> |
 
-Those are bytes per result, not session cost; [whole sessions are above](#built-fastest).
+We build faster; CodeGraph queries and updates faster. These are single runs on older versions: [how they were measured](/ctx-optimize/benchmarks/).
 
-## What makes it different
+**We have not shown a lower total bill.** In 30 short Claude Code sessions, turning everything on cost about 7% more ([method](https://github.com/muthuishere/ctx-optimize/blob/main/docs/savings.md)).
 
-**It knows what your system talks to.** `boundaries` lists env vars, hosts, spawned binaries, served routes, each cited and flagged for secrets by *name*, never by value. On this repo: 94 ports.
-
-**It extends without a release.** 12 languages embedded; any other language from its tree-sitter grammar URL, compiled in pure Go. Same drop-in door for your framework's routes, your build tool's manifests, and adapters for anything else — Postgres, Kafka, S3 and OpenAPI ship as native connectors.
-
-**It stays out of your repo.** The store lives outside the tree. What gets committed is 52 KB of config and a short pointer block in `CLAUDE.md` / `AGENTS.md`. Your teammate pulls that, not a gigabyte of index.
-
-**Monorepos are the designed case.** One store per module plus a federating navigator, so editing one service re-gathers that service — not the whole tree.
-
-[What we do not claim](/ctx-optimize/limits/) · [Compared with other tools](/ctx-optimize/compare/)
+[Compare with other tools](/ctx-optimize/compare/) · [What we do not claim](/ctx-optimize/limits/) · [What's new](/ctx-optimize/whats-new/)

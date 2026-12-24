@@ -17,7 +17,7 @@ It is off until you ask. One command:
 ctx-optimize config input-compress on
 ```
 
-That switches on tool-result and image compression and installs the two hooks below for every host it finds, Claude Code and Devin CLI. It prints what it did per host (installed, already installed, host not found). Run it again any time: nothing is duplicated. `--project` turns it on for this repo only. Copilot CLI, opencode and agy (experimental) are supported too, with differences: see [what works on which host](/ctx-optimize/#what-works-on-which-host). The hooks merge into the host's config and leave your own hooks alone; `uninstall` removes them.
+That switches on tool-result and image compression and installs the two hooks below for every host it finds, Claude Code and Devin CLI. It prints what it did per host (installed, already installed, host not found). Run it again any time: nothing is duplicated. `--project` turns it on for this repo only. Copilot CLI, opencode and agy (experimental) are supported too, with differences: see [what works on which host](/ctx-optimize/limits/#what-works-on-which-host). The hooks merge into the host's config and leave your own hooks alone; `uninstall` removes them.
 
 By hand instead (the manual path): `ctx-optimize install --claude --compress` or `--devin --compress` installs only the hooks, leaves the switch off, and prints the line to run.
 

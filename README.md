@@ -15,7 +15,7 @@
 big text results, smaller images, cheaper subagents for delegated work, and a gate on whole reads of large files. The
 graph is the base; the other four are **off until you switch them on**. Support differs on Claude Code, opencode,
 Devin and agy (Google Antigravity CLI), and some of it is experimental:
-[what works on which host](https://muthuishere.github.io/ctx-optimize/#what-works-on-which-host). We have **not shown a
+[what works on which host](https://muthuishere.github.io/ctx-optimize/limits/#what-works-on-which-host). We have **not shown a
 lower total bill**: in a test of 30 short Claude Code sessions (15 with everything on, 15 without), the full product used
 about 6% more tokens and cost about 7% more ([docs/savings.md](docs/savings.md)). And when Claude Code runs tools from inside a script, those results are not
 compressed (0.22.0 and later; v0.21.1 and earlier hand the script a preview).
@@ -171,7 +171,7 @@ ctx-optimize update      # binary + skills + hooks; network only when YOU run it
 ctx-optimize config input-compress on   # big tool results and images shrink before the model sees them; installs the hooks
 ```
 
-Claude Code and Devin CLI since v0.18.0; other hosts differ, see [what works on which host](https://muthuishere.github.io/ctx-optimize/#what-works-on-which-host). [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
+Claude Code and Devin CLI since v0.18.0; other hosts differ, see [what works on which host](https://muthuishere.github.io/ctx-optimize/limits/#what-works-on-which-host). [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
 
 The whole store root is capped at 5 GB since v0.18.1 (`ctx-optimize store prune` shows what would go). Each linked git worktree gets its own store since v0.18.0. `ctx-optimize code run` runs one read-only program instead of several process calls (Code Mode, since v0.16.0): [Code Mode](https://muthuishere.github.io/ctx-optimize/code-mode/). Per release: [what's new](https://muthuishere.github.io/ctx-optimize/whats-new/).
 
