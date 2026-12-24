@@ -120,6 +120,16 @@ ctx-optimize model test decision|completion  # ONE explicit call to your configu
 (sample: `config.example.yaml`) and want to prove it works. No other verb calls
 a model. Full schema, credential rules and limits: [model.md](model.md).
 
+### `install --enable-all` — everything on
+
+```sh
+ctx-optimize install --enable-all             # every installed agent
+ctx-optimize install --claude --enable-all    # one agent
+ctx-optimize install --enable-all --dry-run   # show the changes, write nothing
+```
+
+The same as `install`, `config input-compress on`, `config output-delegate on` and `config shunt on`, in that order. A part an agent does not support is reported, not an error. If one part fails the others still run and the exit status is non-zero. With an agent flag only that agent's files are written, but compression and the gate are machine-wide switches, so they also apply to other agents that already have our hooks. `external-worker` and `audit` are not touched, and your `advisorModel` is never changed.
+
 ### `config output-delegate` — helper agents on or off
 
 ```sh

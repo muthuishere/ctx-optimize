@@ -19,17 +19,11 @@ hero:
 ```text
 npm install -g @muthuishere/ctx-optimize
 cd your-repo && ctx-optimize up
-ctx-optimize install --claude     # or --codex, --copilot, --devin
+ctx-optimize install --enable-all     # everything, for every agent you have installed
 ```
 
-Then ask your agent about the code as usual. To turn on the optional parts too, for every agent you have installed:
-
-```text
-ctx-optimize config input-compress on     # smaller tool output and images
-ctx-optimize config output-delegate on    # helper agents
-```
-
-Steps for each agent: [quick start](/ctx-optimize/quickstart/).
+Then ask your agent about the code as usual. For only the graph and the skill, leave out `--enable-all`.
+One agent at a time, or one part at a time: [quick start](/ctx-optimize/quickstart/).
 
 ![Flow view of a real repo: dots travel along its calls. The hub is the most depended-on directory; the plates around it are ports.](/ctx-optimize/media/flow-reqsume-api.gif)
 

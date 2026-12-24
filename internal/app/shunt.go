@@ -229,7 +229,7 @@ type shuntCand struct {
 // shuntReason is what the lead model reads. It names the route and the escape
 // (a ranged read is never gated; a repeat is allowed).
 func shuntReason(host, tool string, c shuntCand) string {
-	size := fmt.Sprintf("%d lines", c.lines)
+	size := fmt.Sprintf("at least %d lines", c.lines)
 	if c.byBytes {
 		size = fmt.Sprintf("%d KB", (c.size+1023)/1024)
 	}
@@ -643,11 +643,18 @@ func recordShunt(args []string, session, transcript string, s shuntStat) {
 // the "hooks" config key like the compression hooks do, and warns when the
 // worker role it routes to is missing (until then the gate allows everything).
 func ensureShuntHook(f *flags, storeRoot string, stdout io.Writer) error {
-	if err := ensureShuntHookClaude(f, storeRoot, stdout); err != nil {
-		return err
+	if f.hostWanted("claude") {
+		if err := ensureShuntHookClaude(f, storeRoot, stdout); err != nil {
+			return err
+		}
 	}
-	if err := ensureShuntHookDevin(f, storeRoot, stdout); err != nil {
-		return err
+	if f.hostWanted("devin") {
+		if err := ensureShuntHookDevin(f, storeRoot, stdout); err != nil {
+			return err
+		}
+	}
+	if !f.hostWanted("opencode") {
+		return nil
 	}
 	return ensureShuntHookOpenCode(f, storeRoot, stdout)
 }

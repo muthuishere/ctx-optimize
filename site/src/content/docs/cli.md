@@ -430,9 +430,11 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 **When.** Teach the agent CLI.
 
-**Do.** `ctx-optimize install [--claude|--codex|--copilot|--devin] [--compress] [--session-check]` · `uninstall`
+**Do.** `ctx-optimize install [--claude|--codex|--copilot|--devin|--opencode|--agy] [--enable-all [--dry-run]] [--compress] [--session-check]` · `uninstall`
 
 **Does.** Writes skill + hooks. `uninstall` removes what `install` wrote. Stores and committed pointers stay.
+
+`--enable-all` also turns on compression, helper agents and the large-read gate; a plain `install` leaves them off. [Everything at once](/ctx-optimize/quickstart/#everything-at-once).
 
 `--compress` (Claude Code, Devin) adds the `PostToolUse` compression hook and the `PreToolUse` image hook, and does not turn compression on: run `ctx-optimize config input-compress on` (which installs the same hooks by itself, so this is the manual path). `--session-check` adds a `SessionStart` line that speaks only when the repo needs `up`. An older Bash-only entry is migrated. [Compression](/ctx-optimize/compression/).
 

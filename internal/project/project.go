@@ -583,6 +583,19 @@ func EnsureAgentPointer(repo, name string, modules int, targets []string) ([]str
 	return written, nil
 }
 
+// endAfter is where the block opened at i closes. A stray end line earlier in the
+// file (a damaged older copy) is not ours to judge: it is left as it is.
+func endAfter(s, end string, i int) int {
+	if j := strings.Index(s[i:], end); j >= 0 {
+		return i + j
+	}
+	return -1
+}
+
+func unclosedBlock(p, begin, end string) error {
+	return fmt.Errorf("%s: the ctx-optimize block has no closing line; add %q after it, or delete the block from %q on, then run this again", p, end, begin)
+}
+
 // upsertMarkedBlock writes block between begin/end markers in the file at p:
 // creates the file (block only) when absent, replaces an existing marked
 // region in place, or appends the block otherwise. Content outside the markers
@@ -598,9 +611,9 @@ func upsertMarkedBlock(p, begin, end, block string) (bool, error) {
 	}
 	s := string(data)
 	if i := strings.Index(s, begin); i >= 0 {
-		j := strings.Index(s, end)
-		if j < i {
-			return false, fmt.Errorf("%s: malformed ctx-optimize markers", filepath.Base(p))
+		j := endAfter(s, end, i)
+		if j < 0 {
+			return false, unclosedBlock(p, begin, end)
 		}
 		s = s[:i] + strings.TrimSuffix(block, "\n") + s[j+len(end):]
 	} else {
@@ -631,9 +644,9 @@ func removeMarkedBlock(p, begin, end string) (bool, error) {
 	if i < 0 {
 		return false, nil
 	}
-	j := strings.Index(s, end)
-	if j < i {
-		return false, fmt.Errorf("%s: malformed ctx-optimize markers", filepath.Base(p))
+	j := endAfter(s, end, i)
+	if j < 0 {
+		return false, unclosedBlock(p, begin, end)
 	}
 	out := strings.TrimRight(s[:i], "\n")
 	rest := s[j+len(end):]

@@ -19,7 +19,7 @@ Also `go install github.com/muthuishere/ctx-optimize/cmd/ctx-optimize@latest`, o
 and a pointer block in `CLAUDE.md` / `AGENTS.md` (commit them).
 
 :::note[Already installed? Update first]
-This page is for **0.23.0**. If a command here says `unknown command`, your copy is older:
+This page is for **0.24.0**. If a command here says `unknown command` or `unknown flag`, your copy is older:
 
 ```bash
 npm install -g @muthuishere/ctx-optimize@latest
@@ -29,6 +29,20 @@ ctx-optimize version
 
 Still old? `which -a ctx-optimize` shows whether a second copy comes first on your `PATH`.
 :::
+
+## Everything at once
+
+```bash
+ctx-optimize install --enable-all             # every installed agent
+ctx-optimize install --claude --enable-all    # set up Claude only; also --devin, --opencode, --copilot, --agy
+```
+
+This adds the skill and hook, and turns on smaller tool results and images, the helper agents and the large-read gate,
+where the agent supports them. Add `--dry-run` to see the changes first. Restart your agent afterwards.
+
+Smaller results and the gate are switches for the whole machine, so with `--claude` they also apply to other agents
+that already have our hooks. A plain `install` leaves all the optional parts off. To pick them one by one, use the
+steps below.
 
 ## Claude Code
 

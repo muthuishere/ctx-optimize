@@ -237,7 +237,14 @@ type flags struct {
 	strs  map[string]string
 	bools map[string]bool
 	args  []string
+
+	// Set by `install --enable-all` only.
+	only        map[string]bool // hosts whose hooks may be written; nil = every host found
+	keepAdvisor bool            // never remove the user's advisorModel
 }
+
+// hostWanted reports whether this run may write a host's hooks.
+func (f *flags) hostWanted(plat string) bool { return f.only == nil || f.only[plat] }
 
 // set stores a string flag, JOINING a repeatable one rather than overwriting.
 // The map used to keep only the last value, so
@@ -3600,9 +3607,15 @@ func cmdLanguages(args []string, stdout io.Writer) error {
 // devin). The hook exists only for claude — the one supported CLI with a
 // hook API; everyone else's trigger is the repo pointer `init` writes.
 func cmdInstall(args []string, stdout io.Writer) error {
-	recordSeenClients() // ADR 46: explicit install handles every detected client
-	ensureShortAlias(stdout)
 	f := parseFlags(args)
+	if handled, err := installEnableAll(f, args, stdout); handled {
+		return err
+	}
+	return installSurfaces(f, installPlatforms(f), stdout)
+}
+
+// installPlatforms is the agents an install acts on: the named ones, else those found.
+func installPlatforms(f *flags) []string {
 	plats := []string{}
 	for _, p := range []string{"claude", "codex", "copilot", "devin", "karya", "opencode", "agy"} {
 		if f.bools[p] {
@@ -3620,6 +3633,13 @@ func cmdInstall(args []string, stdout io.Writer) error {
 			plats = append(plats, "opencode")
 		}
 	}
+	return plats
+}
+
+// installSurfaces writes the skill, the hook and the global rule for plats.
+func installSurfaces(f *flags, plats []string, stdout io.Writer) error {
+	recordSeenClients() // ADR 46: explicit install handles every detected client
+	ensureShortAlias(stdout)
 	doSkills := f.bools["skills"] || !f.bools["hooks"]
 	doHooks := f.bools["hooks"] || !f.bools["skills"]
 
@@ -4324,6 +4344,9 @@ commands:
                               cwd = repo root; non-zero exit fails the verb
   install                     skills + hooks for every agent CLI detected; report per platform
     --claude|--codex|--copilot|--devin|--opencode|--agy   select platforms · --skills / --hooks narrow scope
+    --enable-all              also turn on everything optional: compression (text and
+                              images), helper agents, large-read gate; --dry-run
+                              shows the changes first. Without it they stay off
                               ALSO writes the global always-on rule into
                               ~/.claude/CLAUDE.md + ~/.codex/AGENTS.md. The
                               FIRST run of any verb on a terminal installs the

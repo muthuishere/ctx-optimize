@@ -441,6 +441,9 @@ func ensureCompressionHooks(f *flags, storeRoot string, stdout io.Writer) error 
 	}
 	home, _ := os.UserHomeDir()
 	for _, plat := range []string{"claude", "devin", "karya", "opencode", "copilot", "agy"} {
+		if !f.hostWanted(plat) {
+			continue
+		}
 		var found bool
 		var settings string
 		switch plat {
@@ -685,6 +688,9 @@ func afterShuntMode(f *flags, dotted, val, storeRoot string, toProject bool, std
 	}
 	if err := ensureShuntHook(f, storeRoot, stdout); err != nil {
 		return err
+	}
+	if !f.hostWanted("agy") {
+		return nil
 	}
 	return ensureShuntHookAgy(storeRoot, stdout)
 }

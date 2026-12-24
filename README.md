@@ -160,6 +160,7 @@ npm install -g @muthuishere/ctx-optimize     # prebuilt binaries, macOS/Linux/Wi
 go install github.com/muthuishere/ctx-optimize/cmd/ctx-optimize@latest   # or from source
 
 ctx-optimize install     # skills + hooks for every agent CLI it detects
+ctx-optimize install --enable-all   # ...plus compression, helper agents and the large-read gate
 ctx-optimize update      # binary + skills + hooks; network only when YOU run it
 ```
 

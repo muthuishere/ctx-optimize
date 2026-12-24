@@ -10,6 +10,20 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-24
+
+### Added
+- **`install --enable-all`** sets up everything in one command: the skill and hook, compression for text and images,
+  helper agents, and the large-read gate. For every installed agent, or only the ones you name (`--claude`, `--devin`,
+  ...). `--dry-run` shows the changes first. A plain `install` still leaves the optional parts off.
+
+### Changed
+- `install` no longer stops when a `CLAUDE.md` or `AGENTS.md` holds a damaged older copy of our block before the good
+  one: it updates the good one. A block without a closing line is still left alone, and the error now names the file.
+- The large-read gate says "at least N lines": it stops counting once a file is over the limit, so the old number could be
+  too low.
+- The website's home page is much shorter. "What works on which host" moved to the limits page.
+
 ## [0.23.0] — 2026-12-23
 
 Highlights:

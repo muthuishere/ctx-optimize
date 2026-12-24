@@ -110,7 +110,7 @@ func configOutputDelegate(f *flags, storeRoot string, stdout io.Writer) error {
 			continue
 		}
 		present++
-		rep, changed, err := switchHelpers(adapter, storeRoot, action == "on", dryRun)
+		rep, changed, err := switchHelpers(adapter, storeRoot, action == "on", dryRun, f.keepAdvisor)
 		row.Actions, row.RestartRequired, row.RestartReason = rep.Actions, rep.RestartRequired, rep.RestartReason
 		switch {
 		case err != nil:
@@ -150,11 +150,17 @@ func configOutputDelegate(f *flags, storeRoot string, stdout io.Writer) error {
 
 // switchHelpers previews first and writes only when something differs, so a
 // repeat rewrites no file. changed reports what the preview found.
-func switchHelpers(a delegatehost.HostAdapter, storeRoot string, on, dryRun bool) (delegatehost.ChangeReport, bool, error) {
+func switchHelpers(a delegatehost.HostAdapter, storeRoot string, on, dryRun, keepAdvisor bool) (delegatehost.ChangeReport, bool, error) {
 	var cfg delegatehost.HostConfig
 	run := a.Remove
 	if on {
 		cfg = loadHostConfig(a, storeRoot)
+		if saved := cfg; keepAdvisor && cfg.FixInvertedAdvisor {
+			cfg.FixInvertedAdvisor = false
+			if !dryRun { // applying saves cfg: put the user's saved choice back
+				defer func() { _ = delegatehost.SaveHostConfig(storeRoot, a.Name(), saved) }()
+			}
+		}
 		run = func(dry bool) (delegatehost.ChangeReport, error) { return applyHostConfig(a, storeRoot, cfg, dry) }
 	}
 	rep, err := run(true)
