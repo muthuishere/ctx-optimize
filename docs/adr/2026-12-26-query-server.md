@@ -1,6 +1,7 @@
 # ADR 2026-12-26: ctx-optimize server and profiles 
 
 - **Status:** accepted by the owner, 2026-12-26 ("make sense … create a adr and start working on spec"). One binary, not two.
+- **Issue:** #56
 - **Spec and tasks:** `openspec/changes/2026-12-26-query-server/`
 - **Owner's direction (2026-12-26):** the CLI has profiles: `local`, always the default, and any number of remotes. A remote is nothing but a ctx-optimize server, `ctx-optimize serve` running somewhere with a `server.yaml`, where people onboard repos, sync them and look things up. Cached, for everyone; slower than local is fine. The skill stays the way in. Docker compose and Kubernetes files ship with it.
 - **Changes:** ADR 24 (`2026-08-16-never-mcp-local-is-the-path`) said "no server". Local stays the default and there is still no MCP; a server becomes an option.
