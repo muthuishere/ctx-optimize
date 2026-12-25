@@ -1,0 +1,190 @@
+# ADR 2026-12-26: ctx-optimize server and profiles 
+
+- **Status:** accepted by the owner, 2026-12-26 ("make sense … create a adr and start working on spec"). One binary, not two.
+- **Spec and tasks:** `openspec/changes/2026-12-26-query-server/`
+- **Owner's direction (2026-12-26):** the CLI has profiles: `local`, always the default, and any number of remotes. A remote is nothing but a ctx-optimize server, `ctx-optimize serve` running somewhere with a `server.yaml`, where people onboard repos, sync them and look things up. Cached, for everyone; slower than local is fine. The skill stays the way in. Docker compose and Kubernetes files ship with it.
+- **Changes:** ADR 24 (`2026-08-16-never-mcp-local-is-the-path`) said "no server". Local stays the default and there is still no MCP; a server becomes an option.
+
+## What it is
+
+Profiles, like `kubectl` contexts. The default is always `local`; there is no setting that changes that. A remote is chosen on purpose, for a repo or for one command.
+
+    ctx-optimize profile add remote   https://ctx.example.com   --token '${env:CTX_TOKEN}'
+    ctx-optimize profile add remote-2 https://ctx2.example.com  --token '${sec:CTX2_TOKEN}'
+    ctx-optimize profile use remote            # this repo asks remote from now on
+    ctx-optimize profile use local             # back to the default
+    ctx-optimize profile                       # list, which one this repo uses, whether each one answers
+    ctx-optimize query "..." --profile remote-2  # one command only
+
+With a remote profile, `query`, `card`, `affected` and `change-plan` go to that server. Same commands, same skill, and the same answer below one line that says where it came from.
+
+The commands write your own config; you can also edit it by hand:
+
+```yaml
+# ~/ctxoptimize/profiles.yaml
+profiles:
+  remote:
+    url: https://ctx.example.com
+    token: ${env:CTX_TOKEN}
+    timeout: 3s
+  remote-2:
+    url: https://ctx2.example.com
+    token: ${sec:CTX2_TOKEN}
+profile_for:              # written by `profile use`
+  github.com/acme/api: remote
+```
+
+Its own file, not `config.yaml`: that one is read strictly, so older versions and the companion program would refuse it and `model` would stop working.
+
+`local` is built in and cannot be redefined. Secrets are written as `${where:NAME}`, the same in `profiles.yaml`, `server.yaml` and `plugins.yaml`:
+
+- `${env:NAME}`: the environment variable, else `~/.config/ctx-optimize/.env`, as model keys work today. A repo's own `.env` is not read.
+- `${sec:NAME}`: the `sec` vault. The program starts itself once more through `sec run NAME -- ...`, so the value exists only inside that one process and never on screen or in a file. It works in every shell and every agent with nothing exported. Measured with a throwaway vault: about 5 ms per command, and exit codes and stop signals pass through. `sec` holds back the last 270 or so bytes of output until more arrives, so a server started this way logs its last line late.
+- `${file:PATH}`: the contents of a file, for Docker and Kubernetes secret files.
+- **More later:** each source is one small function behind one interface (`vault`, `op`, ...). Adding one changes no setting and no existing file.
+
+Rules: an unknown source, a missing name or an empty value is a clear error that shows the reference, never the value. A plain value where a reference belongs is refused. References are read only in your own config and in `server.yaml`, never in a repo's config, so a cloned repo cannot ask for your secrets. The model keys (`api_key_env`, `api_key_exec`) keep working as they are.
+
+The commands change only their own lines and keep your comments.
+
+Which profile is used, first match wins: `--profile`, then `CTX_OPTIMIZE_PROFILE`, then what `profile use` set for this repo (kept in your own config, not in the repo), then `local`.
+
+Every profile answers the same questions in the same way: the CLI talks to a local store or to a server through one interface, so a new kind of profile later needs no new commands.
+
+## The server
+
+The same `ctx-optimize serve` we have. It already has the dashboard, lookups, onboarding, re-sync and remove, for one person on one machine. It becomes a team server when `~/ctxoptimize/server.yaml` exists:
+
+    ctx-optimize serve        # no server.yaml: as today, your own dashboard, this machine only
+    ctx-optimize serve        # with server.yaml: a server for the team; the first line it prints says so
+
+The file sits beside `profiles.yaml` in the store root, so `CTX_OPTIMIZE_STORE` moves both. `--config FILE` points somewhere else.
+
+What is new: `/v1/` for the CLI, onboarding by repo address instead of a folder, tokens, the timer and the cache. No second program.
+
+```yaml
+# ~/ctxoptimize/server.yaml: how the server runs. Written by you; the server never changes it.
+listen: 0.0.0.0:4747
+tokens:
+  read: ${env:CTX_READ_TOKEN}        # a reference, never the value
+  admin: ${env:CTX_ADMIN_TOKEN}
+repos:
+  allow: [github.com/acme/*, git.acme.com/platform/*]   # what may be onboarded
+sync_every: 5m
+cache_mb: 256
+```
+
+In a container use `${env:...}`: compose and Kubernetes set those. On a plain machine with sec, use `${sec:...}`. `sec gen` makes the tokens and `sec sync` moves them to the server machine.
+
+**Access to repos is the machine's own git.** The server runs the `git` that is installed, with the login that machine already has in its global git config: a credential helper, an SSH key, or `gh auth setup-git`. Any host works, and ctx-optimize handles no git keys. If `git ls-remote` works there, onboarding works. In a container, mount a `.gitconfig` with its credentials, read only; use a login that can only read the repos you need. Git never prompts; a failed login is shown on the repo's row.
+
+`repos.allow` matters because that login can usually see more than the team should. Without it, anyone with the admin token could onboard any private repo it can read and show it to everyone. Set it in `server.yaml` or on the Settings page.
+
+**Settings page.** An admin can also set this up in the dashboard: Settings lists the plugins the server has, each with its form, a Test button and its last error. Git is the first one, with the hosts, which login to use and which repos are allowed. A plugin is one Go interface built into ctx-optimize (its settings, test, list repos, fetch), so another source later adds one form and one implementation, and the rest stays the same.
+
+- What the page saves goes to `~/ctxoptimize/plugins.yaml`; `server.yaml` stays yours and may be read only. What `server.yaml` sets wins and is shown as locked, so `repos.allow` there is a limit the page cannot widen. If neither file allows a repo, nothing can be onboarded.
+- The login is the machine's own git, or a reference such as `${env:CTX_GIT_ACME}`. The page never takes a secret value. It accepts only `env` and `sec` names that start with `CTX_GIT_`; otherwise an admin could send any secret on the machine to a host they choose.
+- Plugins cannot be uploaded or installed from the page: that would let the admin token run code on the server.
+- Admin token only, and every change goes in the audit log.
+
+**No tokens set up?** If `server.yaml` has no `tokens`, the first start makes a read token and an admin token and puts them in `~/ctxoptimize/server.token`, readable by that user only. It prints where the file is, not what is in it, because server output ends up in logs and in agents. Later starts reuse the file. Delete it and restart to get new ones.
+
+    team server on 0.0.0.0:4747
+    no tokens in server.yaml, made new ones: ~/ctxoptimize/server.token
+
+A reference that is written but empty (`${env:CTX_READ_TOKEN}` with nothing set) is still an error: a typing mistake must not quietly replace the team's token. This file is the one place ctx-optimize keeps a credential on disk, an exception to our rule that it stores none; it is never pushed, never listed, and left out of backups.
+
+Graphs, clones and the list of repos (`repos.json`) live in the same store root. Every line has a default; nothing can be onboarded until some repos are allowed. An unknown key or a token value written in the file stops the server with a clear message.
+
+People use it in the browser (the same dashboard, plus onboarding by repo address) or from the CLI:
+
+    ctx-optimize server repos                              # list: commit, age, last sync, last error
+    ctx-optimize server onboard github.com/acme/api [--branch main]
+    ctx-optimize server sync api                           # now, instead of at the next timer
+    ctx-optimize server remove api
+
+These need a remote profile, from `--profile` or `profile use`. `up`, `add` and `sync` keep meaning this machine, whatever the profile, so nobody changes the shared graph by accident.
+
+Onboarding clones the repo, finds its modules and builds the graph; sync pulls and updates only what changed. Both run in a queue, one build at a time, and the page shows progress. Every repo is also synced on a timer (5 minutes by default).
+
+```yaml
+# compose.yaml (sketch)
+services:
+  ctx:
+    image: ghcr.io/muthuishere/ctx-optimize:0.26
+    command: serve                                   # the image sets CTX_OPTIMIZE_STORE=/data
+    environment: [CTX_READ_TOKEN, CTX_ADMIN_TOKEN]   # names only; values come from your shell or secret store
+    volumes: ["ctx-data:/data", "./server.yaml:/data/server.yaml:ro", "./gitconfig:/etc/gitconfig:ro"]
+    ports: ["127.0.0.1:4747:4747"]                   # put your TLS proxy in front
+    mem_limit: 4g
+    restart: unless-stopped
+volumes: { ctx-data: {} }
+```
+
+The Kubernetes file is the same thing: one Deployment with one replica, one volume claim, one Service, `server.yaml` from a ConfigMap, the tokens and git login from a Secret, and health checks on `/healthz`. One replica because one process writes the volume; at the speed measured below one is enough for a team.
+
+## Measured (throwaway prototype, 26 Dec 2026, Kubernetes, 334k nodes, client and server on one Mac)
+
+| | CLI, local graph | server | server, cached |
+|---|---|---|---|
+| `query` (3 questions) | 13 to 18 ms | 6 to 10 ms | 0.2 ms |
+| `card`, `affected`, `change-plan` | 7 to 8 ms | 0.5 to 1.1 ms | 0.2 ms |
+| a name that does not exist | 318 ms | 269 ms | 0.2 ms |
+
+Answers were identical for all 8. Uncached, 32 clients at once: about 1,470 answers a second, 95% under 52 ms.
+The server times leave out the network and the start of the client command, which a real user pays on top. So a remote answer will usually be slower than local, by about one network round trip. That still has to be measured over a real network.
+
+What it buys: no build and no 424 MB store on each machine, and questions about repos you have not checked out.
+
+## Decisions proposed
+
+1. **The profile decides, nothing switches by itself.** The server knows `main`, not your branch or your uncommitted edits. With a remote profile the answer still comes from the server, and the first line warns when your checkout is on another commit and names `--profile local`. The skill tells the agent to use `--profile local` before it edits code. No silent fallback from one profile to another.
+2. **Every server answer says what it is.** First line (with `--json` on stderr, so the JSON stays valid; the age is worked out per answer, never cached): `[server: main @ 1a2b3c4, built 2 h ago]`. If your checkout is on another commit it adds `your checkout differs, use --profile local`. This compares commits only; uncommitted edits are not checked, to keep it fast. An agent must not edit from a stale line number without knowing.
+3. **The server builds from git.** People onboard and sync; nobody uploads a graph from their machine. One branch per repo in the first version. Lookups during an update are safe: files are replaced whole, tested in 0.25.0 with 2,105 lookups during updates.
+4. **Which repo:** `host/owner/repo`, everywhere: onboarding, `profile_for`, `repos.allow`, the CLI. A checkout is matched by its git `origin` address (https and ssh forms are the same repo), and the folder inside it picks the module. The short name (`api`) works while only one repo has it; otherwise the error lists the choices. `--path <name>` asks about another repo. No `origin`: a remote profile says so.
+5. **Server down:** say so, name `--profile local`, exit with an error. Never an empty answer that looks like "no callers". Time limit 3 s.
+
+## Good practice it must follow
+
+- **Cache:** key = verb, arguments, scope, graph identity and binary version, so a new graph or a new binary never serves an old answer. Bounded by size, oldest out first. No expiry time needed.
+- **Nothing from an onboarded repo is ever run.** Today `add` runs the repo's adapter scripts through a shell, and `remote push|pull` run commands from its config. On a shared server that would let anyone who can onboard a repo run code on it. The server skips adapters, live database sources and remote commands, and says so on the repo's page. Tested with a hostile repo.
+- **Repo names are checked.** Only `host/owner/repo` that matches `repos.allow`, over `https` or `ssh`; no local paths, no login inside an address, no submodules, no git hooks, and a size and time limit on the clone.
+- **Sign-in:** two tokens. The read token can look things up. The admin token can also onboard, sync and remove. Configured ones are `${where:NAME}` references, never stored or printed. There is always a token: configured, or made on the first start. In the browser: a sign-in page takes the token once and sets a session cookie (HttpOnly, SameSite=Strict); the CLI sends it as a header, never in an address. TLS comes from the reverse proxy in front.
+- **Every onboard, sync and remove is written to the audit log,** which exists already.
+- **A repo cannot choose the server.** Profiles live in the person's own config. A cloned repo may suggest one in its config, and we only print the suggestion. Otherwise any repo could send your questions, and your token, to a stranger and feed your agent false answers.
+- **Everyone with the token sees every repo on the server.** Teams that need separation run two servers. Per-repo access is not in the first version.
+- **Clients send a fixed set of arguments.** The server refuses anything else, `--path` and `--store` above all. The lookup code was written for one command per process, so the same-output test also runs many requests at once under the race detector.
+- **Limits:** request size, answer size, time per request, and how many whole-graph loads run at once. The prototype reached 1.8 GB of memory on Kubernetes because missing names load the whole graph.
+- **Version:** the path starts with `/v1/`. A server older than the client says so.
+- **Backup:** the graphs can always be rebuilt from git, so only the list of repos matters. It is one small file on the volume, `repos.json`; copy it anywhere, S3 included. A new server given that file rebuilds the rest (about 5 s for Kubernetes, 51 s for the Linux kernel, plus the clones).
+
+## Fix first, useful without a server
+
+A graph that arrives without a usable index answers a lookup in 200 to 520 ms instead of 7 to 18 ms. That is what `remote pull` gives today: the index is tied to the graph file's time on the machine that wrote it.
+
+- `remote pull` builds the index when it finishes.
+- The sample push scripts leave `graph/index/` out. They copy it now, although the 0.25.0 changelog says it is never pushed; correct that line. Kubernetes without it packs to 12 MB instead of 424 MB on disk.
+
+## Steps
+
+1. The pull and push fix.
+2. Profiles in the CLI, and `serve` with a `server.yaml` answering lookups with the cache and limits. Test: every verb prints the same through the server as locally, in one-store and multi-module repos.
+3. Onboard, sync and remove, in the CLI and the dashboard, with the hostile-repo test.
+4. The image, `compose.yaml` and `kubernetes.yaml`, each started once for real before release.
+5. Measure over a real network, then the docs. Compare page wording: "Your graph follows your branch. A shared server is there for repos you have not checked out."
+
+## Not in this version
+
+MCP, uploading a graph, a person-by-person login, per-repo permissions, several branches per repo, more than one replica, questions across all repos at once, webhooks.
+MCP stays possible later: it would be a thin layer over the same `/v1/`.
+
+## Kill it if
+
+- A server answer over a normal office or VPN link takes more than 150 ms at the median for a `card`.
+- Any verb prints something different through the server than locally for the same graph.
+- Anything in an onboarded repo can run code on the server.
+- The CLI gets noticeably bigger or slower to start: then the server becomes its own binary, as the adapters are.
+
+## Still the owner's call
+
+Publishing the Docker image on GitHub's registry, and the release. Until then the image is built locally.
