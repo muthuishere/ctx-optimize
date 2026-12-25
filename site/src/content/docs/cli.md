@@ -800,7 +800,7 @@ Shipped 2026-08-05. Every verb used to materialize the whole graph to answer abo
 **It is an optimization that fails safe.** The header records the source file's size and modtime; on any mismatch — absent, stale, truncated, partial — the caller falls back to the full scan. **It can make an answer fast; it cannot make one wrong.** It is machine-local (byte offsets into *this* machine's graph), excluded from the manifest, and never transported by a remote push. The differential test that gates it caught four real defects during development: JSON escapes in index keys (11,798 kernel labels, 0.414%), a case-sensitivity divergence, a self-edge double-count, and a partial index reporting itself current.
 :::
 
-Wired into `card` only so far, and only for exact-id / exact-label resolution. `change-plan`, `affected` and `path` are follow-ups — each needs its own equivalence proof before it ships.
+Since 0.25.0 `query`, `card`, `affected` and `change-plan` all answer from the index, for one store or from the root of a multi-module repo. A name that is nowhere in the graph, a phrase given to `card` or `affected`, and a filtered `query` still load the whole graph.
 
 ## The store remembers how its answers worked out.
 

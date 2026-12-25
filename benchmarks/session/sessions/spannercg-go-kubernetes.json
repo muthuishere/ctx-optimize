@@ -1,0 +1,111 @@
+{
+ "_doc": [
+  "Mechanical + query-surface session for the SpannerCG comparison (2026-12-22).",
+  "Ground truth was read with ripgrep from the pinned corpus, not from any tool under test."
+ ],
+ "corpus": {
+  "name": "go-kubernetes",
+  "path": "~/ctx-bench-arena/multilang/corpora/go-kubernetes",
+  "ref": "39683505b6"
+ },
+ "description": "cold build, ask, edit, re-index, ask (2 rounds)",
+ "questions": [
+  {
+   "id": "L1",
+   "class": "locate",
+   "q": "kubelet handle pod additions",
+   "q_literal": "HandlePodAdditions",
+   "expect_all": [
+    "HandlePodAdditions"
+   ]
+  },
+  {
+   "id": "L2",
+   "class": "locate",
+   "q": "scheduler assume pod",
+   "q_literal": "assume",
+   "expect_all": [
+    "assume"
+   ]
+  },
+  {
+   "id": "L3",
+   "class": "locate",
+   "q": "schedule pod to node",
+   "q_literal": "schedulePod",
+   "expect_all": [
+    "schedulePod"
+   ]
+  },
+  {
+   "id": "R1",
+   "class": "relate",
+   "q": "HandlePodAdditions",
+   "q_literal": "HandlePodAdditions",
+   "expect_all": [
+    "syncLoopIteration"
+   ]
+  },
+  {
+   "id": "R2",
+   "class": "relate",
+   "q": "assume",
+   "q_literal": "assume",
+   "expect_all": [
+    "schedulingCycle"
+   ]
+  },
+  {
+   "id": "R3",
+   "class": "relate",
+   "q": "bindingCycle",
+   "q_literal": "bindingCycle",
+   "expect_all": [
+    "ScheduleOne"
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "name": "rename a file-local symbol",
+   "edits": [
+    {
+     "op": "rename_symbol",
+     "file": "pkg/scheduler/schedule_one.go",
+     "old": "bindingCycle",
+     "new": "ctxbenchBinding",
+     "expect_occurrences": 3,
+     "why": "file-local, word-boundary safe"
+    }
+   ],
+   "probes": [
+    {
+     "id": "S01",
+     "class": "staleness",
+     "q": "bindingCycle",
+     "q_literal": "bindingCycle",
+     "expect_absent": "bindingCycle"
+    },
+    {
+     "id": "S02",
+     "class": "staleness",
+     "q": "ctxbenchBinding",
+     "q_literal": "ctxbenchBinding",
+     "expect_any": [
+      "ctxbenchBinding"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "touch (mtime only)",
+   "edits": [
+    {
+     "op": "touch",
+     "file": "pkg/kubelet/kubelet.go"
+    }
+   ],
+   "probes": []
+  }
+ ]
+}

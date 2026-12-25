@@ -19,6 +19,54 @@ Everything below names where it came from, including [where we lose](#where-we-l
 The two headline tables are **re-runs in flight**. The build sweep was measured on our **v0.8.0** (HEAD is v0.15.2, and v0.14 roughly halved gather — so these numbers understate us), single cold run, on an arena that predates our pinning harness. The model ladder was run 2026-07-17 against that date's tiers. [Full provenance](#provenance).
 :::
 
+## Next to Google's SpannerCG, on Kubernetes
+
+Measured on 25 December 2026: 0.25.0 against [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) 0.1.19 in its local mode. Kubernetes, 24,381 files, median of three runs, one tool at a time.
+
+| | ctx-optimize | SpannerCG |
+|---|---|---|
+| First build | <span class="win">4.4 s</span> | 31.1 s |
+| Update after renaming one function | 2.45 s | 2.48 s |
+| Update when a file's date changed but not its content | <span class="lose">2.0 s</span> | 0.59 s |
+| Find code | <span class="win">19 ms</span> | 240 ms |
+| Find callers | <span class="win">9 ms</span> | 186 ms |
+| Index on disk | <span class="win">445 MB</span> | 797 MB |
+| Peak memory, first build | <span class="win">2.0 GB</span> | 5.8 GB |
+
+The update used to take us 8 seconds. It now parses only the files whose content changed.
+
+**Right answers.** Three "find this" and three "who calls this" questions on each of gin, Flask, Hono and Kubernetes:
+
+| | ctx-optimize | SpannerCG `query` / `impact` | SpannerCG `explore` |
+|---|---|---|---|
+| Find code | <span class="win">11 of 12</span> | 8 of 12 | 10 of 12 |
+| Find callers | <span class="lose">9 of 12</span> | 12 of 12 | 8 of 12 |
+
+On **Elasticsearch** (54,410 files, one run), with SpannerCG's own 12 retrieval cases, <span class="lose">it passed 10 and we passed 8</span>. It is better at plain-English questions. Those took it 14 to 18 s each and us under 0.1 s.
+
+**Read with care.** The Mac was in use. Every lookup starts a new process; inside an MCP session SpannerCG stays running and would answer faster, which we did not measure. Its shared Cloud Spanner graph was not tested either. This says nothing about tokens or cost. [All rows, commits and the runner](https://github.com/muthuishere/ctx-optimize/blob/main/benchmarks/results/spannercg-2026-12-25.md).
+
+### One config for a monorepo
+
+`ctx-optimize init --scan --yes` finds the modules and writes them to one file you commit. Kubernetes becomes 32 modules, each with its own store. After an edit, only the module it is in is rebuilt. A question from the repo root is answered across all of them.
+
+| Kubernetes, 0.25.0 | one store | 32 modules |
+|---|---|---|
+| Update after renaming one function | 2.45 s | <span class="win">1.60 s</span> |
+| Find code, asked from the root | 19 ms | 27 ms |
+| Find callers, asked from the root | 9 ms | 14 ms |
+| First build | 4.4 s | <span class="lose">12.6 s</span> |
+
+That rename is in the largest part of the repo. An edit in a smaller module such as `client-go` takes about 1.0 s. The first build is slower because the modules share one memory limit for parsing.
+
+### New branch, new worktree
+
+A new worktree reads what a sibling checkout already parsed, whatever branch it is on. For Kubernetes on another commit that is <span class="win">2.4 s instead of 9.3 s</span> in 0.24.0. The graph is the same, byte for byte, as a build from nothing.
+
+### What the system talks to
+
+`ctx-optimize boundaries` on the same Kubernetes store lists 468 connection points: 111 environment variables (10 that look like secrets, by name), 132 network hosts, 88 programs it starts and the routes it serves, each with its file and line. Many hosts are addresses in tests. SpannerCG's index has web routes; it has no entry type for environment variables, hosts or programs.
+
 ## 1. Faster to build than every graph tool
 
 Cold gather, seconds. Six real repositories, four languages, every tool on its own fastest deterministic path — no embeddings, no LLM, no strawman flags.
@@ -80,7 +128,7 @@ gorilla/mux · `gpt-4o-mini` · 12 questions · 3 runs · n = 36 per arm · no L
 
 The position here is the honest entrant, so these sit in the same section as the wins, not in a footnote.
 
-**Warm re-gather — we lose 6/6 to CodeGraph.** Ours re-gathers; their `sync` is a true incremental. On five of six corpora our warm run is *slower than our own cold run*.
+**Warm re-gather — we lost 6/6 to CodeGraph.** This table is from v0.8.0. Since 0.25.0 an update parses only changed files (Kubernetes: 2.45 s after one edit, on a larger checkout than the row below), but it still reads and writes the whole graph, so it is not yet proportional to the edit. We have not rerun CodeGraph.
 
 | corpus | ctx-optimize cold | ctx-optimize warm | CodeGraph warm |
 |---|---|---|---|
@@ -91,9 +139,11 @@ The position here is the honest entrant, so these sit in the same section as the
 | ts-typescript | 1.77 | <span class="lose">1.96</span> | 0.230 |
 | py-django | 1.39 | <span class="lose">1.39</span> | 0.210 |
 
-A cold gather is paid once. A warm one is paid on every edit. This is the biggest open item on the roadmap and we are not going to bury it.
+A cold gather is paid once. A warm one is paid on every edit.
 
-**Query at kernel scale — CodeGraph's, not ours.** 4.04 s vs ~0.98 s on the fair question. CodeGraph indexes into SQLite and seeks; we deserialize the whole graph per invocation, and ~97% of our 4 s is parsing 2.85M nodes and 5.54M edges before the question is even known. (`card` on that same store is under 20 ms, and since v0.15.2 `affected` answers an ordinary blast radius in 7–95 ms from the same index — byte-identical to the full load.)
+**Names that do not exist, at kernel scale.** Until 0.24.0 every `query` loaded the whole graph: 4.04 s on the Linux kernel against CodeGraph's 0.98 s. Since 0.25.0 it reads an index: a five-word query takes about 0.09 s, and one very common word 0.44 s. A name that is nowhere in the graph still loads all of it, about 3.3 s on the kernel. CodeGraph was not rerun.
+
+**Callers in TypeScript.** Two of the three caller questions we missed above are in Hono. One is about a function held in a constant (`const f = () => …`), which has no call edges yet. The other is about a class created with `new` inside a constructor.
 
 **Locate.** A line matcher wins "where is the string." We do not compete there and we say so.
 

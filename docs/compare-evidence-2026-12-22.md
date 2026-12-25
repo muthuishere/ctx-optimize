@@ -87,5 +87,13 @@ subagent, SCIP, LSP, embedding. GitNexus subagent use: gitnexus-claude-plugin/sk
 - Hooks: src/codegraphcontext/cli/hook_manager.py:143 (git hooks only)
 - Hosts: src/codegraphcontext/cli/setup_wizard.py:410
 
+## Monorepo row (added 2026-12-25)
+Read from the arena checkouts: SpannerCG `0be8aa4`, CodeGraph `572d22b`, Graphify `2fa6cd3`, GitNexus `91b2267`, CodeGraphContext `810ea8a` (older than the commits above except SpannerCG).
+- SpannerCG: src/mcp/server-instructions.ts:58, 69 (`projectPath`); CodeGraph: src/mcp/server-instructions.ts:76, 95
+- Graphify: README.md:385, graphify/dedup.py:313 (per subfolder, then `merge-graphs`)
+- CodeGraphContext: src/codegraphcontext/server.py:203-221, tool_definitions.py:361
+- GitNexus: repository groups (`group` commands in its CLI)
+- SpannerCG entry types: src/types.ts:30-53 (`route` is there; nothing for environment variables, hosts or programs)
+
 ## Our column
 openspec/changes/2026-12-22-host-parity/proposal.md (host table), CHANGELOG.md (the 0.22.0 entries).

@@ -165,7 +165,7 @@ residual) `up` starts from a sibling store of the same repo when git proves
 the module's paths are unchanged: hardlinked at the same commit, copied at
 another, then only the history lane re-runs. `up` prints
 `reused (linked|copied) from <store>` per module; anything it cannot prove is
-gathered normally. After removing worktrees, `ctx-optimize store gc` lists the
+gathered, parsing only files whose content no sibling checkout has parsed (since 0.25.0, whatever the branch). After removing worktrees, `ctx-optimize store gc` lists the
 stores whose checkout is gone (dry run) and `--yes` deletes them (audited).
 It never touches a main store or a live worktree's. `up` prints a one-line note
 when this repo has any. A subdirectory with its own `.git` (nested checkout,

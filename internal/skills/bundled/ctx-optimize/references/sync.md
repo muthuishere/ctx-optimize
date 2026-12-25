@@ -9,7 +9,7 @@ lanes, split by speed:
 
 - `ctx-optimize sync` is THE resync verb, the default after code changes:
   genuinely incremental — a 0-change resync short-circuits on a stat-only
-  tree signature in ~ms (no engine init), a 1-file edit costs O(changed).
+  tree signature in ~ms (no engine init), a 1-file edit re-parses only that file.
   Re-gathers the repo you're in (code, docs, manifests, git — prunes deleted
   sources, re-emits changed ones, refreshes the navigator when the graph
   changed) but SKIPS adapter scripts, which can be arbitrarily slow (DB

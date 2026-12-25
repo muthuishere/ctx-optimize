@@ -1,0 +1,6453 @@
+{
+"date": "2026-12-25",
+"runs": {
+"go-gin-ctx-optimize-1": {
+"build": {
+"index_bytes": 2109008,
+"indexless": false,
+"rss": 421117952,
+"seconds": 0.22512424999149516
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.011254209035541862
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.01096004102146253
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.01105387503048405
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.008926666982006282
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.008303625043481588
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008787750033661723
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.17120704101398587
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.011462333030067384
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.0103058330132626
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.010176290990784764
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.008109791029710323
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.008203417004551739
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.012906958989333361
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.010811500018462539
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.011248291004449129
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.10268870898289606
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.010755624971352518
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010869374964386225
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.010610666999127716
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.00862966600107029
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.008517750015016645
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008679749967996031
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-ctx-optimize-2": {
+"build": {
+"index_bytes": 2109008,
+"indexless": false,
+"rss": 421298176,
+"seconds": 0.20559083297848701
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.010693415999412537
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.009993084007874131
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.010361499967984855
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.00802000000840053
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.00795133295468986
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008099457947537303
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1671865419484675
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.010311500052921474
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010235792025923729
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.01006433297879994
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.008581999980378896
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.00869079097174108
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.01221258396981284
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.011548792012035847
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.010646042006555945
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.09537483303574845
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.010587374970782548
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010583208000753075
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.0102106659905985
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.007863417034968734
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.007914000016171485
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008213000022806227
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-ctx-optimize-3": {
+"build": {
+"index_bytes": 2109008,
+"indexless": false,
+"rss": 419889152,
+"seconds": 0.21311899996362627
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.010640499996952713
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010760082979686558
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.009985624987166375
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.00864804198499769
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.007954457949381322
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008206792001146823
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.17542599997250363
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.01122658303938806
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010921125009190291
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.011033415968995541
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.008821333001833409
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.008269499987363815
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.012387833034154028
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.010872291051782668
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.010498916963115335
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.10126550000859424
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.011221875029150397
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.010734416951891035
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.0110501250019297
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.008315584040246904
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.00797791697550565
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.008303500013425946
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-spannercg-1": {
+"build": {
+"index_bytes": 6529253,
+"indexless": false,
+"rss": 382091264,
+"seconds": 0.9777354580000974
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.12032291694777086
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11991320800734684
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11518208298366517
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.1192477919976227
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11730816698400304
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11577200004830956
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.3058681659749709
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.1125076660537161
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11548987502465025
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11336420802399516
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11203562503214926
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11133091599913314
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11353795899776742
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.11196491698501632
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.10929583298275247
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1487344169872813
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11296608299016953
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11471554101444781
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11576458299532533
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11105054098879918
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11303045897511765
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.10929879202740267
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-spannercg-2": {
+"build": {
+"index_bytes": 6529253,
+"indexless": false,
+"rss": 385843200,
+"seconds": 0.5345511250197887
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11411566700553522
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.1131393340183422
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11691704200347885
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.1113118749926798
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11172987503232434
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11105212499387562
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.2793638340081088
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11050641699694097
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11219079198781401
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.1136992090032436
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11559866595780477
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11414670798694715
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11248775001149625
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.11238804197637364
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.11311124998610467
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.14963062503375113
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.10892854200210422
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11472545901779085
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11385650001466274
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11055216699605808
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11061616701772436
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11031833296874538
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-spannercg-3": {
+"build": {
+"index_bytes": 6529253,
+"indexless": false,
+"rss": 373030912,
+"seconds": 0.5250376249896362
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11024708300828934
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11300516600022092
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.1100694170454517
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11168741603614762
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11144712497480214
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11189329199260101
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.2783489999710582
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11100591701688245
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11239370802650228
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.11138766701333225
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.11195312498603016
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.112564500013832
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.1087757499772124
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.10860249999677762
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.10997366701485589
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.15026354201836511
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.11287691700272262
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.11422970797866583
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.10957254096865654
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R1",
+"scored": true,
+"seconds": 0.1101765000494197
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.11035241704666987
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.11214295896934345
+}
+],
+"round": 2
+}
+]
+},
+"go-gin-spannercg-explore-1": {
+"build": {
+"index_bytes": 6529253,
+"indexless": false,
+"rss": 370524160,
+"seconds": 0.5265491250320338
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.15273641695966944
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.1538263339898549
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.14671683398773894
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group",
+"id": "R1",
+"scored": true,
+"seconds": 0.1442708750255406
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.14834424998844042
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.1382664160337299
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "routergroup.go",
+"occurrences": 4,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.2830163749749772
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.1525769170257263
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.1531995419645682
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.14855937502579764
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group",
+"id": "R1",
+"scored": true,
+"seconds": 0.1493135830387473
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.1494695830042474
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.13932341599138454
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.14326074998825788
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchAbsPath",
+"id": "S02",
+"scored": true,
+"seconds": 0.1384174579870887
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "gin.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1487417090102099
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: combineHandlers",
+"id": "L1",
+"scored": true,
+"seconds": 0.14993345801485702
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: handleHTTPRequest",
+"id": "L2",
+"scored": true,
+"seconds": 0.1515116249793209
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: calculateAbsolutePath",
+"id": "L3",
+"scored": true,
+"seconds": 0.14380095800152048
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: Group",
+"id": "R1",
+"scored": true,
+"seconds": 0.14268991601420566
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ServeHTTP, HandleContext",
+"id": "R2",
+"scored": true,
+"seconds": 0.14888816699385643
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: Group, handle",
+"id": "R3",
+"scored": true,
+"seconds": 0.13767445902340114
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-1": {
+"build": {
+"index_bytes": 445080700,
+"indexless": false,
+"rss": 1974059008,
+"seconds": 4.5477183750481345
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.020393624959979206
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.018002541037276387
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.018057291978038847
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.010621041001286358
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.009533957985695451
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.009544999978970736
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.478742582956329
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.020003125013317913
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.01926320802886039
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.017781499947886914
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.009779749962035567
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.009088209015317261
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.3078730420093052
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.013936749950516969
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.014329958008602262
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.9988038329756819
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.01916150003671646
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.017397290968801826
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.01679854199755937
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.00846954103326425
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.007626042002812028
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.007891417015343904
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-2": {
+"build": {
+"index_bytes": 445080700,
+"indexless": false,
+"rss": 1993932800,
+"seconds": 4.428383334015962
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.020369583973661065
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.017564624955412
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.017668666027020663
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.008708707988262177
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.008487500017508864
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.00889233301859349
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.4470234580221586
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.021877375023905188
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.018525791994761676
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.01775966602144763
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.00907266599824652
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.008679000020492822
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.3094547920045443
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.012965333997271955
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.01494570798240602
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.0214862499851733
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.020120874978601933
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.018416790990158916
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.020036166009958833
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.009894332964904606
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.009732083999551833
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.00971908395877108
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-3": {
+"build": {
+"index_bytes": 445080700,
+"indexless": false,
+"rss": 2084061184,
+"seconds": 4.437976291985251
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.021470542007591575
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.018701417022384703
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.018290208012331277
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.009797708014957607
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.009302167047280818
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.00944858300499618
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.3431112090474926
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.023463834018912166
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.01806016603950411
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.01715808396693319
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.009333959023933858
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.008558582980185747
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.30795983399730176
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.014589083031751215
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.013769000011961907
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.8675702080363408
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.021217332978267223
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.019389124994631857
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.01797874999465421
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.00981779204448685
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.00881174998357892
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.009579333011060953
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-modules-1": {
+"build": {
+"index_bytes": 375146522,
+"indexless": false,
+"rss": 1598144512,
+"seconds": 12.601777790987398
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.03188924997812137
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.028625833976548165
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.026827250025235116
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.014490332978311926
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.013024582993239164
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.014264707977417856
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.5340837499825284
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.03119954199064523
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026763833011500537
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.025661583989858627
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.013818333973176777
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.01427262497600168
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.37018720799824223
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.02313229098217562
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.022640665993094444
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.4922041249810718
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.03149687498807907
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026753332989756018
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.026812750031240284
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.01454737497260794
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.014152333023957908
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.01717595901573077
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-modules-2": {
+"build": {
+"index_bytes": 375146522,
+"indexless": false,
+"rss": 1729560576,
+"seconds": 12.715287623985205
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.030976624984759837
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026143458031583577
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.026016624993644655
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.014113583019934595
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.012863666983321309
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.013867041969206184
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.8533863329794258
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.031823041033931077
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026112791965715587
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.025487249949947
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.013643290963955224
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.012763792008627206
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.36720745800994337
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.02123237500200048
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.02101516700349748
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.4320751669583842
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.0320048329886049
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.027369834017008543
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.026605333958286792
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.012783000012859702
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.012404709006659687
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.013443915988318622
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-ctx-optimize-modules-3": {
+"build": {
+"index_bytes": 375146522,
+"indexless": false,
+"rss": 1716715520,
+"seconds": 8.250553292047698
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.08463279198622331
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.027630083030089736
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.028823708998970687
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.014477582997642457
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.01393304200610146
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.01431695802602917
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.6032431660569273
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.03304537502117455
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026797041995450854
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.02588708297116682
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.013703375007025898
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.012733084033243358
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.38457549997838214
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.021519957983400673
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.021891166048590094
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 1.4432742500212044
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.031308457953855395
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.026440333982463926
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.026821832987479866
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.014332916995044798
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.014073458034545183
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.013948709005489945
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-spannercg-1": {
+"build": {
+"index_bytes": 796668133,
+"indexless": false,
+"rss": 5759696896,
+"seconds": 33.309670332993846
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.34428012499120086
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22321887500584126
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.26249129202915356
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18393495900090784
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.19999320799252018
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.19804758304962888
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.61769533297047
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.24189316702540964
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22962745797121897
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.28136850002920255
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18484779197024181
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.18430399999488145
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.20653125003445894
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.2122442919644527
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.18432104197563604
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.587021040963009
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.2383495420217514
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22463383403373882
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.2555934999836609
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18196733301738277
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.18634637503419071
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.1849893750040792
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-spannercg-2": {
+"build": {
+"index_bytes": 796668133,
+"indexless": false,
+"rss": 5953863680,
+"seconds": 30.72804941702634
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.299318541015964
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22907104098703712
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.2700763330212794
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.19173383299494162
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.1884442080045119
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.18952108395751566
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.4844771249918267
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.23957554198568687
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.2266717499587685
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.27838425000663847
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.20907229103613645
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.2282339580124244
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.22409129096195102
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.26507508399663493
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.19315225002355874
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.5898364580352791
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.23325687501346692
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.2309961669961922
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.26305675000185147
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18422795803053305
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.18662325001787394
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.18335775000741705
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-spannercg-3": {
+"build": {
+"index_bytes": 796668133,
+"indexless": false,
+"rss": 5737185280,
+"seconds": 31.093789167003706
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.2907427919562906
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22218624997185543
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.26523516699671745
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18279991700546816
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.18621541699394584
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.18438820901792496
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.4773329999879934
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.23617537500103936
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.22264608304249123
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.26795045897597447
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.1828003330156207
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.1834530840278603
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.22647316596703604
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.22377587499795482
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 0.19316058297408745
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.5665977079770528
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 0.2355305829551071
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 0.2247526670107618
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 0.27059949998511
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 0.18141283304430544
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.18379304104018956
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 0.18558895902242512
+}
+],
+"round": 2
+}
+]
+},
+"go-kubernetes-spannercg-explore-1": {
+"build": {
+"index_bytes": 796668133,
+"indexless": false,
+"rss": 5949145088,
+"seconds": 29.17922854202334
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 1.7870247079990804
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 1.3139205409679562
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 1.406589833961334
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 1.30242033401737
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.9663997500319965
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 1.0797975420136936
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "pkg/scheduler/schedule_one.go",
+"occurrences": 3,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 2.5695612499839626
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 1.4244967079721391
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 1.2486274580005556
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 1.3031408329843543
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 1.1782767919939943
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.8958262919913977
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 1.1040909590083174
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 1.0589098749915138
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchBinding",
+"id": "S02",
+"scored": true,
+"seconds": 1.158796584000811
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "pkg/kubelet/kubelet.go",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.5925499589648098
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: HandlePodAdditions",
+"id": "L1",
+"scored": true,
+"seconds": 1.445937667042017
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: assume",
+"id": "L2",
+"scored": true,
+"seconds": 1.2682434999733232
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: schedulePod",
+"id": "L3",
+"scored": true,
+"seconds": 1.313372749951668
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: syncLoopIteration",
+"id": "R1",
+"scored": true,
+"seconds": 1.223630124994088
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: schedulingCycle",
+"id": "R2",
+"scored": true,
+"seconds": 0.9348696249653585
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: ScheduleOne",
+"id": "R3",
+"scored": true,
+"seconds": 1.0668709999881685
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-ctx-optimize-1": {
+"build": {
+"index_bytes": 2646574,
+"indexless": false,
+"rss": 415940608,
+"seconds": 0.22557399998186156
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011346249957568944
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.011442625022027642
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.011415250017307699
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.009268124995287508
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008887792006134987
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.008754667011089623
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1964219170040451
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.010939374973531812
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.010388542024884373
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.010973999975249171
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008766791957896203
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008773499983362854
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.01326887495815754
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.010958875005599111
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.011037166987080127
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.11849929200252518
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011508459050673991
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.011198333988431841
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.01136341696837917
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.009042917052283883
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.009186208015307784
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.009251250012312084
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-ctx-optimize-2": {
+"build": {
+"index_bytes": 2646574,
+"indexless": false,
+"rss": 415072256,
+"seconds": 0.20888004096923396
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011007624969352037
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.010811542044393718
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.010728791996371001
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008464541984722018
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008199999982025474
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.00811216700822115
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.17793416703352705
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011023790983017534
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.011313124967273325
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.013542708999011666
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008405208005569875
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008350000018253922
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.012833209009841084
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.01062979199923575
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.011040333018172532
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.10946174996206537
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011388917046133429
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.010974709002766758
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.011139042035210878
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008485209022182971
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.00874750001821667
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.008788749983068556
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-ctx-optimize-3": {
+"build": {
+"index_bytes": 2646574,
+"indexless": false,
+"rss": 415039488,
+"seconds": 0.21442691696574911
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011286041990388185
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.012367416988126934
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.011534916004166007
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.009141582995653152
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008881749992724508
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.008926625014282763
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1808121659560129
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.011055750015657395
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.010685375018510967
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.01077366597019136
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008924708992708474
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008581416972447187
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.012893499981146306
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.011056415969505906
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.010935999976936728
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.10593912500189617
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.010994874988682568
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.010925374983344227
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.010741292033344507
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.008997415949124843
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.008230125007685274
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.008553499996196479
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-spannercg-1": {
+"build": {
+"index_bytes": 5148901,
+"indexless": false,
+"rss": 376373248,
+"seconds": 0.5211361669935286
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.1283888749894686
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.12794762494741008
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.12632104201475158
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.1189804999739863
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.1157281250343658
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11906791699584574
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.4009312500129454
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.11599137500161305
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.11625054199248552
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.11721575004048645
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.11664441699394956
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.11388399999123067
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11621983296936378
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.1146382910083048
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.11878687504213303
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.15953787503531203
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.11293445900082588
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.11435016698669642
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.1138614589581266
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.11335541598964483
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.11158099997555837
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11307429196313024
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-spannercg-2": {
+"build": {
+"index_bytes": 5148901,
+"indexless": false,
+"rss": 361840640,
+"seconds": 0.44941083301091567
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.11316791700664908
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.1094658329966478
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.10786816698964685
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.10846429195953533
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.10786291694967076
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.10764254198875278
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.30689750000601634
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.10878520796541125
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.11171654099598527
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.10964795900508761
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.11003037495538592
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.11222258303314447
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11112266703275964
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.10805983399040997
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.10898604098474607
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.14473445800831541
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.10757770802592859
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.10814037499949336
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.10961708304239437
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.10773570800665766
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.10710362496320158
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.10516345797805116
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-spannercg-3": {
+"build": {
+"index_bytes": 5148901,
+"indexless": false,
+"rss": 369360896,
+"seconds": 0.4741264579934068
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.10690133296884596
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.10784904198953882
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.11063416604883969
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.1062066659796983
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.10821066697826609
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11523258395027369
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.30444345803698525
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.1103123749489896
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.11044837499503046
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.11192487500375137
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.10946054203668609
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.11085029103560373
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.11206654098350555
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.10913595801685005
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.10921041702385992
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.15047395799774677
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.1126093749771826
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.11186829203506932
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.10944379097782075
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.10968270798912272
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.1088055000291206
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.10860716598108411
+}
+],
+"round": 2
+}
+]
+},
+"py-flask-spannercg-explore-1": {
+"build": {
+"index_bytes": 5148901,
+"indexless": false,
+"rss": 371277824,
+"seconds": 0.4755874999682419
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.14105441700667143
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.1407079579657875
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.13762787502491847
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.13446979102445766
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.1325902080279775
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.13419320795219392
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/flask/app.py",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.29687908402411267
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.1363738749641925
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.1413778749993071
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.13850975001696497
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.13199487497331575
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.13411941699450836
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.1339613749878481
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.134179208020214
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbench_preprocess",
+"id": "S02",
+"scored": true,
+"seconds": 0.1359347919933498
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/flask/helpers.py",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.14480075001483783
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "L1",
+"scored": true,
+"seconds": 0.13931808300549164
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: finalize_request",
+"id": "L2",
+"scored": true,
+"seconds": 0.14021470898296684
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: url_for",
+"id": "L3",
+"scored": true,
+"seconds": 0.1428914580028504
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request, handle_exception",
+"id": "R1",
+"scored": true,
+"seconds": 0.13608500000555068
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: wsgi_app",
+"id": "R2",
+"scored": true,
+"seconds": 0.1408130000345409
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: full_dispatch_request",
+"id": "R3",
+"scored": true,
+"seconds": 0.13645662501221523
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-ctx-optimize-1": {
+"build": {
+"index_bytes": 2412087,
+"indexless": false,
+"rss": 451575808,
+"seconds": 0.29715070902602747
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.01144787500379607
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.01097329199546948
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.01066454197280109
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008007124997675419
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.008387000008951873
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.008208167040720582
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.19201774999964982
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.011460541980341077
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.010656416998244822
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.010887624986935407
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008677083998918533
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.00839062494924292
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.008843999996315688
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.010640791966579854
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.01074674999108538
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.12471541698323563
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.012530541978776455
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.010957917023915797
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.011357125011272728
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008127916022203863
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.008688458008691669
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.007943791977595538
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-ctx-optimize-2": {
+"build": {
+"index_bytes": 2412087,
+"indexless": false,
+"rss": 448495616,
+"seconds": 0.24885820894269273
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.010560875001829118
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.010923249996267259
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.01068729197140783
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.00779191596666351
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.007649458013474941
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.007868416956625879
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.18741820799186826
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.011596750002354383
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.01130508299684152
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.011180583969689906
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.00865387503290549
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.008538750000298023
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.00854858400998637
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.01055049995193258
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.01087045797612518
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.13063120801234618
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.011434208019636571
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.01172491698525846
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.011102791992016137
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008908667019568384
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.008644458022899926
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.009741042042151093
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-ctx-optimize-3": {
+"build": {
+"index_bytes": 2412087,
+"indexless": false,
+"rss": 452214784,
+"seconds": 0.340603209042456
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.01245933398604393
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.013346249994356185
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.010765957995317876
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.00967816699994728
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.00861308298772201
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.008167541003786027
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.19317375001264736
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.011175249994266778
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.011102749966084957
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.011236458958592266
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008863584022037685
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.008293916005641222
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.00833716697525233
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.010619250009767711
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.01096541597507894
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.12499408394796774
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.01103274995693937
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.011497833009343594
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.01121537497965619
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.008279792033135891
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.011181249981746078
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.008437415992375463
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-spannercg-1": {
+"build": {
+"index_bytes": 17088741,
+"indexless": false,
+"rss": 491962368,
+"seconds": 0.8517996659502387
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.12569587503094226
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11805599997751415
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11610287497751415
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11741620796965435
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.1146058330195956
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11452850000932813
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.3764041250105947
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1181442920351401
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11537291703280061
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.12056691700126976
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11497979197883978
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11889158299891278
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11644775001332164
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.11505174997728318
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.11539666703902185
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.16811229201266542
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.12012679100735113
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.12061254098080099
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11943629203597084
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11690600001020357
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11686620803084224
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11412775004282594
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-spannercg-2": {
+"build": {
+"index_bytes": 17088741,
+"indexless": false,
+"rss": 501317632,
+"seconds": 0.8163325829664245
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1158260409720242
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11659587500616908
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11421933304518461
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11435462499503046
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11363295797491446
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11256712500471622
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.3466852910351008
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1194202079786919
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11505970801226795
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11823104199720547
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11649583303369582
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11201195797184482
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11160975001985207
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.11300974996993318
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.11147987499134615
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.16296770802000538
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1126722909975797
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11938799999188632
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11660187499364838
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11239858297631145
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.1299560419865884
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.12166825000895187
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-spannercg-3": {
+"build": {
+"index_bytes": 17088741,
+"indexless": false,
+"rss": 500088832,
+"seconds": 0.8233692920184694
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.11675737501354888
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11361620802199468
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11556862498400733
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11331408401019871
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11284137499751523
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11408470897004008
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.3457992080366239
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.11470020900014788
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11601141700521111
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.11928304197499529
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11674483399838209
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.1158777080127038
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11483762500574812
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.1172838339698501
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.11269529099809006
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.15465358295477927
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.12399812502553686
+},
+{
+"class": "locate",
+"correct": false,
+"detail": "missing: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.11628729099174961
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.1176326249842532
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.11132070800522342
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: mount, route",
+"id": "R2",
+"scored": true,
+"seconds": 0.11459737503901124
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.11656520800897852
+}
+],
+"round": 2
+}
+]
+},
+"ts-hono-spannercg-explore-1": {
+"build": {
+"index_bytes": 17088741,
+"indexless": false,
+"rss": 502120448,
+"seconds": 0.8938235409441404
+},
+"cold_queries": {
+"phase": "cold",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.162713999976404
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.16409183299401775
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.16027566697448492
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.14290833298582584
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: mount",
+"id": "R2",
+"scored": true,
+"seconds": 0.14872704196022823
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.1436702500213869
+}
+]
+},
+"rounds": [
+{
+"edits": [
+{
+"file": "src/hono-base.ts",
+"occurrences": 2,
+"op": "rename_symbol"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.3484558750060387
+},
+"phase": "warm-1",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1510960420127958
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.158208042033948
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.15759929199703038
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.14301079197321087
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: mount",
+"id": "R2",
+"scored": true,
+"seconds": 0.1510426250169985
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.1461499580182135
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ok",
+"id": "S01",
+"scored": true,
+"seconds": 0.15673154103569686
+},
+{
+"class": "staleness",
+"correct": true,
+"detail": "ctxbenchMatch",
+"id": "S02",
+"scored": true,
+"seconds": 0.14940212498186156
+}
+],
+"round": 1
+},
+{
+"edits": [
+{
+"file": "src/compose.ts",
+"op": "touch"
+}
+],
+"incremental": {
+"indexless": false,
+"seconds": 0.1589918340323493
+},
+"phase": "warm-2",
+"queries": [
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: compose",
+"id": "L1",
+"scored": true,
+"seconds": 0.1503942499984987
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: SmartRouter",
+"id": "L2",
+"scored": true,
+"seconds": 0.1586615419946611
+},
+{
+"class": "locate",
+"correct": true,
+"detail": "all of: TrieRouter",
+"id": "L3",
+"scored": true,
+"seconds": 0.1588902500225231
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: dispatch, every",
+"id": "R1",
+"scored": true,
+"seconds": 0.1446675829938613
+},
+{
+"class": "relate",
+"correct": false,
+"detail": "missing: mount",
+"id": "R2",
+"scored": true,
+"seconds": 0.14428933401359245
+},
+{
+"class": "relate",
+"correct": true,
+"detail": "all of: quick",
+"id": "R3",
+"scored": true,
+"seconds": 0.14199324999935925
+}
+],
+"round": 2
+}
+]
+}
+}
+}

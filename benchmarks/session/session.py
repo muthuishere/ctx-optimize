@@ -220,6 +220,7 @@ class Tool:
         self.index = None
 
     def _fmt(self, argv, **kw):
+        kw.setdefault("arena", os.environ.get("CTX_ARENA", os.path.expanduser("~/ctx-bench-arena")))
         out = [a.format(**kw) for a in argv]
         # Queries run with cwd=corpus because search tools search the working
         # directory. A RELATIVE tool path (bin/ctx-optimize) would then resolve
@@ -263,10 +264,16 @@ class Tool:
 
     def build(self, corpus, index):
         self.index = index
+        # Some tools only write inside the repo (`index_in_corpus`): wipe it so
+        # the build is cold, and size it there instead of in the temp index.
+        inside = self.spec.get("index_in_corpus")
+        if inside:
+            shutil.rmtree(os.path.join(corpus, inside), ignore_errors=True)
         if not self._steps("build"):
             return {"seconds": 0.0, "rss": None, "index_bytes": 0, "indexless": True}
         secs, rss = self._run_steps("build", corpus, index, "build")
-        return {"seconds": secs, "rss": rss, "index_bytes": dir_bytes(index),
+        return {"seconds": secs, "rss": rss,
+                "index_bytes": dir_bytes(os.path.join(corpus, inside) if inside else index),
                 "indexless": False}
 
     def update(self, corpus, index):
@@ -295,6 +302,10 @@ class Tool:
         # handing it the exact name it needs is the honest hard case for us.
         field = self.spec.get("query_field", "q")
         q = question.get(field) or question["q"]
+        # Session files may spell a symbol in one tool's qualified form
+        # (`Pkg.Type.Method`); a tool that resolves bare names gets the bare one.
+        if question["class"] == "relate" and self.spec.get("relate_bare_name"):
+            q = q.rsplit(".", 1)[-1]
         dt, _, p = run(self._fmt(argv, corpus=corpus, index=index, query=q),
                        cwd=corpus, env=env, timeout=120)
         if p is None:
@@ -343,8 +354,21 @@ def _found(needle, output):
     return re.search(left + re.escape(needle) + right, output) is not None
 
 
+# A tool that echoes the question back ("No results found for "Foo"",
+# "**Exploration: Foo**") must not be graded on its own echo: that reads as a
+# stale hit for expect_absent and as a PASS for a dead index on expect_any.
+_ECHO = re.compile(r"(?i)no results? found|no match|no exact match|no node matching|"
+                   r"symbol \"[^\"]*\" not found|^\W*(search results for|impact of changing|"
+                   r"exploration:|changing \S+ impacts)")
+
+
+def _strip_echo(output):
+    return "\n".join(l for l in output.splitlines() if not _ECHO.search(l))
+
+
 def grade(question, output):
     """Return (scored: bool, correct: bool, detail: str)."""
+    output = _strip_echo(output)
     if "expect_absent" in question:
         absent = question["expect_absent"]
         hit = _found(absent, output)
@@ -533,6 +557,7 @@ def main():
     ap.add_argument("--tool", action="append", help="restrict to these tool names")
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--json", help="write machine-readable results here")
+    ap.add_argument("--corpus", help="override the session's corpus path (use a scratch copy)")
     a = ap.parse_args()
 
     session = json.load(open(a.session))
@@ -546,7 +571,7 @@ def main():
         runnable = [s for s in runnable if s["name"] in a.tool]
     specs = runnable
 
-    corpus = os.path.expanduser(session["corpus"]["path"])
+    corpus = os.path.expanduser(a.corpus or session["corpus"]["path"])
     if not os.path.isdir(corpus):
         sys.exit(f"corpus not found: {corpus}")
 

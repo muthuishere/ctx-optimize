@@ -10,6 +10,32 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-25
+
+Highlights:
+- On big repos an update after an edit is about three times faster, and a lookup takes milliseconds. Kubernetes: 8.0 s to
+  2.4 s, and about 330 ms to 20 ms.
+- A new git worktree or branch reuses what another checkout already parsed.
+
+### Changed
+- **An update parses only the files whose content changed.** The graph files are byte for byte what a build from nothing
+  writes. `--force` still parses everything.
+- **`query`, `card`, `affected` and `change-plan` answer from an index**, for one store or from the root of a
+  multi-module repo. Answers and their order are unchanged. A name that is nowhere in the graph, a phrase given to `card`
+  or `affected`, and a filtered `query` still load the whole graph.
+- **A new worktree on another branch** starts from the files a sibling checkout has parsed: 2.4 s instead of 9.3 s on
+  Kubernetes.
+- First build: Kubernetes 9.3 s to 4.4 s. A first build of a multi-module repo is not faster.
+
+### Good to know
+- The first gather after upgrading parses every file once.
+- The store grows by about 17% on Kubernetes and 25% on the Linux kernel. The new files are local to the machine and are
+  never pushed.
+
+### Added
+- The benchmarks page compares 0.25.0 with Google's SpannerCG 0.1.19, including where it is ahead. Runner and raw rows:
+  `benchmarks/session/spannercg/`, `benchmarks/results/spannercg-2026-12-25.md`.
+
 ## [0.24.0] — 2026-12-24
 
 ### Added

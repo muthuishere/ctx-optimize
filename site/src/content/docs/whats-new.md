@@ -1,9 +1,20 @@
 ---
 title: What's new
-description: One short entry per release, newest first, from 0.15.0 to 0.18.2.
+description: One short entry per release, newest first.
 ---
 
 Newest first. The full record is [CHANGELOG.md](https://github.com/muthuishere/ctx-optimize/blob/main/CHANGELOG.md); each entry links its GitHub release.
+
+## 0.25.0 — 2026-12-25
+
+**Faster updates and lookups on big repos**
+
+- An update parses only changed files: Kubernetes 8.0 s to 2.4 s after one edit.
+- `query`, `card`, `affected` and `change-plan` read an index: about 330 ms to 20 ms on Kubernetes. Same answers.
+- A new worktree on another branch reuses what a sibling checkout parsed.
+- [Measured next to SpannerCG](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes), including where it is ahead.
+
+[Release notes](https://github.com/muthuishere/ctx-optimize/releases/tag/v0.25.0) · 0.19 to 0.24: [CHANGELOG.md](https://github.com/muthuishere/ctx-optimize/blob/main/CHANGELOG.md)
 
 ## 0.18.2 — 2026-12-01
 

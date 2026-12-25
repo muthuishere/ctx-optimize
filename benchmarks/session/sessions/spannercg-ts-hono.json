@@ -1,0 +1,113 @@
+{
+ "_doc": [
+  "Mechanical + query-surface session for the SpannerCG comparison (2026-12-22).",
+  "Ground truth was read with ripgrep from the pinned corpus, not from any tool under test."
+ ],
+ "corpus": {
+  "name": "ts-hono",
+  "path": "~/ctx-bench-arena/multilang/corpora/ts-hono",
+  "ref": "c34e602206"
+ },
+ "description": "cold build, ask, edit, re-index, ask (2 rounds)",
+ "questions": [
+  {
+   "id": "L1",
+   "class": "locate",
+   "q": "compose middleware",
+   "q_literal": "compose",
+   "expect_all": [
+    "compose"
+   ]
+  },
+  {
+   "id": "L2",
+   "class": "locate",
+   "q": "smart router match",
+   "q_literal": "SmartRouter",
+   "expect_all": [
+    "SmartRouter"
+   ]
+  },
+  {
+   "id": "L3",
+   "class": "locate",
+   "q": "trie router",
+   "q_literal": "TrieRouter",
+   "expect_all": [
+    "TrieRouter"
+   ]
+  },
+  {
+   "id": "R1",
+   "class": "relate",
+   "q": "compose",
+   "q_literal": "compose",
+   "expect_all": [
+    "dispatch",
+    "every"
+   ]
+  },
+  {
+   "id": "R2",
+   "class": "relate",
+   "q": "addRoute",
+   "q_literal": "addRoute",
+   "expect_all": [
+    "mount",
+    "route"
+   ]
+  },
+  {
+   "id": "R3",
+   "class": "relate",
+   "q": "SmartRouter",
+   "q_literal": "SmartRouter",
+   "expect_all": [
+    "quick"
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "name": "rename a file-local symbol",
+   "edits": [
+    {
+     "op": "rename_symbol",
+     "file": "src/hono-base.ts",
+     "old": "matchRoute",
+     "new": "ctxbenchMatch",
+     "expect_occurrences": 2,
+     "why": "file-local, word-boundary safe"
+    }
+   ],
+   "probes": [
+    {
+     "id": "S01",
+     "class": "staleness",
+     "q": "matchRoute",
+     "q_literal": "matchRoute",
+     "expect_absent": "matchRoute"
+    },
+    {
+     "id": "S02",
+     "class": "staleness",
+     "q": "ctxbenchMatch",
+     "q_literal": "ctxbenchMatch",
+     "expect_any": [
+      "ctxbenchMatch"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "touch (mtime only)",
+   "edits": [
+    {
+     "op": "touch",
+     "file": "src/compose.ts"
+    }
+   ],
+   "probes": []
+  }
+ ]
+}

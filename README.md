@@ -61,8 +61,8 @@ useful 0 times to our 4. Numbers for all of it in [Proof](#proof).
 4. **Instant symbol lookup** — `card` on the kernel resolves an exact symbol in
    **under 20ms** (it was 1.8s), via a plain-text index that is 20% of the
    graph. Since v0.15.2 `affected` answers a blast radius from the same index:
-   **3.5s → 7-95ms** on ordinary kernel walks, byte-identical output. Fuzzy and ambiguous names still cost a full scan, deliberately: they
-   rank against every node, and refusing to guess is the point.
+   **3.5s → 7-95ms** on ordinary kernel walks, byte-identical output. Since v0.25.0 `query` and `change-plan` do too (Kubernetes: about 20 ms).
+   A name that is nowhere in the graph still costs a full scan, to rank near names.
 5. **Complete answers, not pointer lists** — `card` returns signature + doc +
    callers/callees with `file:line`, so the agent doesn't reopen the file.
    `change-plan` composes the whole "I'm about to edit X" answer — callers,

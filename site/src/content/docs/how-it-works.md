@@ -26,7 +26,7 @@ goldmark AST. Headings are sections. Fences are not. A link is an edge only if t
 
 ## `card` index
 
-`graph/index/{labels,ids,edges-by-source,edges-by-target}.idx` — sorted text, binary search + `ReadAt`. Kernel `card` **&lt;20 ms**. Header is size+mtime of the graph; any mismatch falls back to a full scan. `query` does **not** use this index. [How query scores](/ctx-optimize/concepts/#why-query-is-not-grep).
+`graph/index/{labels,ids,edges-by-source,edges-by-target}.idx` — sorted text, binary search + `ReadAt`. Kernel `card` **&lt;20 ms**. Header is size+mtime of the graph; any mismatch falls back to a full scan. Since 0.25.0 `words.idx` beside it lets `query` read only the nodes that share a word with the question; the ranking is unchanged. `extract.cache` holds each file's parse result by content, so an update parses only changed files. [How query scores](/ctx-optimize/concepts/#why-query-is-not-grep).
 
 ## Confidence
 

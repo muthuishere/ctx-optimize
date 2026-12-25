@@ -235,6 +235,169 @@
    ]
   },
   {
+   "name": "ctx-optimize-modules",
+   "gatherable": true,
+   "kind": "graph",
+   "local": true,
+   "entry": "bin/ctx-optimize",
+   "gather": "init --scan --yes, then add <path>",
+   "query": "query <q> --budget 2000",
+   "llm": false,
+   "embeddings": false,
+   "serving": "CLI + agent skill",
+   "note": "ctx-optimize with the multi-module config its own scan proposes: one store per module, asked from the repo root.",
+   "session_build": [
+    [
+     "bin/ctx-optimize",
+     "init",
+     "--scan",
+     "--yes",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    [
+     "bin/ctx-optimize",
+     "add",
+     "{corpus}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ]
+   ],
+   "incremental": [
+    [
+     "bin/ctx-optimize",
+     "add",
+     "{corpus}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ]
+   ],
+   "session_query": [
+    "bin/ctx-optimize",
+    "query",
+    "{query}",
+    "--path",
+    "{corpus}",
+    "--store",
+    "{index}"
+   ],
+   "query_by_class": {
+    "relate": [
+     "bin/ctx-optimize",
+     "affected",
+     "{query}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "staleness": [
+     "bin/ctx-optimize",
+     "query",
+     "{query}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "boundary/egress": [
+     "bin/ctx-optimize",
+     "nodes",
+     "--kind",
+     "port",
+     "--where",
+     "direction=consumes",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "boundary/config": [
+     "bin/ctx-optimize",
+     "nodes",
+     "--kind",
+     "port",
+     "--where",
+     "transport=config.env",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "boundary/secret": [
+     "bin/ctx-optimize",
+     "nodes",
+     "--kind",
+     "port",
+     "--where",
+     "sensitive=true",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "boundary/process": [
+     "bin/ctx-optimize",
+     "nodes",
+     "--kind",
+     "port",
+     "--where",
+     "transport=process.exec",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "api-surface": [
+     "bin/ctx-optimize",
+     "nodes",
+     "--kind",
+     "port",
+     "--where",
+     "direction=provides",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "transport-shape": [
+     "bin/ctx-optimize",
+     "card",
+     "{query}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ],
+    "doc-to-code": [
+     "bin/ctx-optimize",
+     "card",
+     "{query}",
+     "--path",
+     "{corpus}",
+     "--store",
+     "{index}"
+    ]
+   },
+   "answers_classes": [
+    "locate",
+    "relate",
+    "staleness",
+    "boundary/egress",
+    "boundary/config",
+    "boundary/process",
+    "api-surface",
+    "transport-shape",
+    "doc-to-code"
+   ]
+  },
+  {
    "name": "graphify",
    "gatherable": true,
    "kind": "graph",
@@ -270,10 +433,173 @@
    "embeddings": false,
    "serving": "MCP",
    "env": {
-    "CODEGRAPH_TELEMETRY": "0"
+    "CODEGRAPH_TELEMETRY": "0",
+    "SPANNERCG_TELEMETRY": "0",
+    "CODEGRAPH_NO_DAEMON": "1",
+    "SPANNERCG_NO_DAEMON": "1",
+    "DO_NOT_TRACK": "1"
    },
    "note": "local node-sqlite. Telemetry disabled so no network call lands in a timed path. `init` refuses on an initialized dir; `sync` is its own designated incremental path, so that is the warm row.",
-   "homepage": "https://github.com/colbymchenry/codegraph"
+   "homepage": "https://github.com/colbymchenry/codegraph",
+   "index_in_corpus": ".codegraph",
+   "session_build": [
+    [
+     "node",
+     "{arena}/tools/codegraph/dist/bin/codegraph.js",
+     "init",
+     "{corpus}",
+     "--index"
+    ]
+   ],
+   "incremental": [
+    [
+     "node",
+     "{arena}/tools/codegraph/dist/bin/codegraph.js",
+     "sync",
+     "{corpus}",
+     "--quiet"
+    ]
+   ],
+   "session_query": [
+    "node",
+    "{arena}/tools/codegraph/dist/bin/codegraph.js",
+    "query",
+    "{query}",
+    "--path",
+    "{corpus}"
+   ],
+   "query_by_class": {
+    "relate": [
+     "node",
+     "{arena}/tools/codegraph/dist/bin/codegraph.js",
+     "impact",
+     "{query}",
+     "--path",
+     "{corpus}"
+    ]
+   },
+   "answers_classes": [
+    "locate",
+    "relate",
+    "staleness"
+   ],
+   "relate_bare_name": true
+  },
+  {
+   "name": "spannercg",
+   "gatherable": true,
+   "kind": "graph",
+   "repo": "https://github.com/cloudspannerecosystem/spannercg.git",
+   "ref": "0be8aa41994daa80a3f2262bed4c6ff12dc4494b",
+   "build": [
+    "npm ci --no-audit --no-fund",
+    "npm run build"
+   ],
+   "entry": "dist/bin/codegraph.js",
+   "gather": "index <path> (cold) / sync <path> (warm)",
+   "query": "query <term> / explore <q>",
+   "llm": false,
+   "embeddings": false,
+   "serving": "MCP + Spanner (cloud or local Omni)",
+   "note": "Google fork of codegraph (v0.1.19). Benchmarked in local SQLite mode: no Spanner, no cloud, telemetry off. The npm package ships no native Rust kernel (and codegraph-kernel does not compile at this SHA), so this row is the WASM extractor npm users get.",
+   "homepage": "https://github.com/cloudspannerecosystem/spannercg",
+   "index_in_corpus": ".spannercg",
+   "session_build": [
+    [
+     "node",
+     "{arena}/tools/spannercg/dist/bin/codegraph.js",
+     "index",
+     "{corpus}",
+     "--quiet"
+    ]
+   ],
+   "incremental": [
+    [
+     "node",
+     "{arena}/tools/spannercg/dist/bin/codegraph.js",
+     "sync",
+     "{corpus}",
+     "--quiet"
+    ]
+   ],
+   "session_query": [
+    "node",
+    "{arena}/tools/spannercg/dist/bin/codegraph.js",
+    "query",
+    "{query}",
+    "--path",
+    "{corpus}"
+   ],
+   "query_by_class": {
+    "relate": [
+     "node",
+     "{arena}/tools/spannercg/dist/bin/codegraph.js",
+     "impact",
+     "{query}",
+     "--path",
+     "{corpus}"
+    ]
+   },
+   "answers_classes": [
+    "locate",
+    "relate",
+    "staleness"
+   ],
+   "env": {
+    "CODEGRAPH_TELEMETRY": "0",
+    "SPANNERCG_TELEMETRY": "0",
+    "CODEGRAPH_NO_DAEMON": "1",
+    "SPANNERCG_NO_DAEMON": "1",
+    "DO_NOT_TRACK": "1"
+   },
+   "relate_bare_name": true
+  },
+  {
+   "name": "spannercg-explore",
+   "gatherable": false,
+   "gatherable_reason": "same index as spannercg; a session-only row for its agent-facing surface (explore)",
+   "entry": "dist/bin/codegraph.js",
+   "index_in_corpus": ".spannercg",
+   "session_build": [
+    [
+     "node",
+     "{arena}/tools/spannercg/dist/bin/codegraph.js",
+     "index",
+     "{corpus}",
+     "--quiet"
+    ]
+   ],
+   "incremental": [
+    [
+     "node",
+     "{arena}/tools/spannercg/dist/bin/codegraph.js",
+     "sync",
+     "{corpus}",
+     "--quiet"
+    ]
+   ],
+   "session_query": [
+    "node",
+    "{arena}/tools/spannercg/dist/bin/codegraph.js",
+    "explore",
+    "{query}",
+    "--path",
+    "{corpus}",
+    "--no-daemon"
+   ],
+   "answers_classes": [
+    "locate",
+    "relate",
+    "staleness"
+   ],
+   "env": {
+    "CODEGRAPH_TELEMETRY": "0",
+    "SPANNERCG_TELEMETRY": "0",
+    "CODEGRAPH_NO_DAEMON": "1",
+    "SPANNERCG_NO_DAEMON": "1",
+    "DO_NOT_TRACK": "1"
+   },
+   "relate_bare_name": true
   },
   {
    "name": "gitnexus",

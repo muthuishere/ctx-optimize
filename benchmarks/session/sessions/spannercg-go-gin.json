@@ -1,0 +1,114 @@
+{
+ "_doc": [
+  "Mechanical + query-surface session for the SpannerCG comparison (2026-12-22).",
+  "Ground truth was read with ripgrep from the pinned corpus, not from any tool under test."
+ ],
+ "corpus": {
+  "name": "go-gin",
+  "path": "~/ctx-bench-arena/multilang/corpora/go-gin",
+  "ref": "75ccf94d60"
+ },
+ "description": "cold build, ask, edit, re-index, ask (2 rounds)",
+ "questions": [
+  {
+   "id": "L1",
+   "class": "locate",
+   "q": "combine handlers router group",
+   "q_literal": "combineHandlers",
+   "expect_all": [
+    "combineHandlers"
+   ]
+  },
+  {
+   "id": "L2",
+   "class": "locate",
+   "q": "handle HTTP request engine",
+   "q_literal": "handleHTTPRequest",
+   "expect_all": [
+    "handleHTTPRequest"
+   ]
+  },
+  {
+   "id": "L3",
+   "class": "locate",
+   "q": "calculate absolute path",
+   "q_literal": "calculateAbsolutePath",
+   "expect_all": [
+    "calculateAbsolutePath"
+   ]
+  },
+  {
+   "id": "R1",
+   "class": "relate",
+   "q": "combineHandlers",
+   "q_literal": "combineHandlers",
+   "expect_all": [
+    "Group",
+    "handle"
+   ]
+  },
+  {
+   "id": "R2",
+   "class": "relate",
+   "q": "handleHTTPRequest",
+   "q_literal": "handleHTTPRequest",
+   "expect_all": [
+    "ServeHTTP",
+    "HandleContext"
+   ]
+  },
+  {
+   "id": "R3",
+   "class": "relate",
+   "q": "calculateAbsolutePath",
+   "q_literal": "calculateAbsolutePath",
+   "expect_all": [
+    "Group",
+    "handle"
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "name": "rename a file-local symbol",
+   "edits": [
+    {
+     "op": "rename_symbol",
+     "file": "routergroup.go",
+     "old": "calculateAbsolutePath",
+     "new": "ctxbenchAbsPath",
+     "expect_occurrences": 4,
+     "why": "file-local, word-boundary safe"
+    }
+   ],
+   "probes": [
+    {
+     "id": "S01",
+     "class": "staleness",
+     "q": "calculateAbsolutePath",
+     "q_literal": "calculateAbsolutePath",
+     "expect_absent": "calculateAbsolutePath"
+    },
+    {
+     "id": "S02",
+     "class": "staleness",
+     "q": "ctxbenchAbsPath",
+     "q_literal": "ctxbenchAbsPath",
+     "expect_any": [
+      "ctxbenchAbsPath"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "touch (mtime only)",
+   "edits": [
+    {
+     "op": "touch",
+     "file": "gin.go"
+    }
+   ],
+   "probes": []
+  }
+ ]
+}

@@ -24,6 +24,7 @@ All of these build a code graph. They differ in what they do around it. This tab
 | Image shrink | yes, off by default | not found | not found | not found | not found | not found |
 | Delegation agents | yes, off by default | partly: its skill hands indexing to subagents | not found | not found | partly: its review skill ships reviewer prompts and runs subagents | not found |
 | Large-read gate | yes, by size, off by default | partly: hooks steer reads and searches to the graph; strict mode refuses once | not found; a prompt hook adds graph context | not found; a prompt hook adds graph context | not found; search hooks add graph context | not found |
+| Monorepos | one committed config that a scan writes; a store per module; questions from the root cover all modules | build per subfolder, then merge the graphs | an index per sub-project; the agent passes its path | an index per sub-project; the agent passes its path | repository groups | finds the index folders of sub-projects |
 | Hosts | Claude Code, opencode, Devin, agy (experimental), Codex, Copilot | 20+ assistants | 18 named | 8 named | 8+ and any MCP client | many, by setup wizard |
 | Runtime needed | one Go binary | Python; no key for code only | bundled runtime, SQLite | Node; Cloud Spanner, or Spanner Omni in Docker for a shared graph | Node, embedded database | Python, embedded or server graph database |
 | License | MIT | Apache-2.0 | MIT | MIT | PolyForm Noncommercial | MIT |
@@ -38,11 +39,14 @@ What compression, images, delegation and the gate do on each of our hosts differ
 - **Exact references:** SpannerCG and CodeGraphContext can use SCIP compiler indexes. We resolve by name and mark ambiguous ones.
 - **Breadth of input:** Graphify takes documents, PDF, Office files, images, audio and video into the same graph.
 - **Deeper analysis:** GitNexus offers optional data-flow and taint analysis, API route impact and rename.
+- **Plain-English questions:** on SpannerCG's own 12 Elasticsearch cases it passed 10 and we passed 8. It also found more callers in our small set (12 of 12 against 9). [Numbers](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes).
 - **Framework and cross-language links:** CodeGraph links routes to handlers across many web frameworks and bridges languages such as Swift and Objective-C.
 
 Serena and potpie are a different shape (a language server over MCP; a Neo4j platform with agents) and are not in the table.
 
 ## Where the numbers are
+
+**Newest: ctx-optimize 0.25.0 and SpannerCG 0.1.19 on Kubernetes, 25 December 2026.** Update after one edit 2.45 s and 2.48 s; finding code 19 ms and 240 ms; first build 4.4 s and 31.1 s. [Full table, limits and method](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes). The tables below are older.
 
 Serena and potpie have no rows below — we have not run them, and an empty cell stays empty.
 
@@ -55,7 +59,7 @@ Serena and potpie have no rows below — we have not run them, and an empty cell
 | Graphify | 527.7 s | 22.8 s — only after raising its 512 MB cap |
 | GitNexus | did not finish within 45 min | — |
 
-On that run we built the graph 2.5× faster, and we are the only tool that produces a complete kernel graph. CodeGraph answers **~4.2× faster than we do** at this scale: it seeks in SQLite, we deserialize the whole graph per invocation. (An earlier version of this page said 0.79 s and 7.5×. That came from a single-word query against everyone else's full phrase; re-measured fairly on 2026-08-16 it is 0.98 s and 4.2×. The original figure is left in the result file so the error stays visible.)
+On that run we built the graph 2.5× faster, and we are the only tool that produces a complete kernel graph. CodeGraph answered **~4.2× faster than we did** on that run: it seeks in SQLite, we loaded the whole graph every time. Since 0.25.0 `query` reads an index and a five-word question on this graph takes about 0.09 s; CodeGraph has not been rerun, so we state no new ratio. (An earlier version of this page said 0.79 s and 7.5×. That came from a single-word query against everyone else's full phrase; re-measured fairly on 2026-08-16 it is 0.98 s and 4.2×. The original figure is left in the result file so the error stays visible.)
 
 ### Small corpora · 253–1,474 files <span class="prov">ᴮ</span>
 
@@ -63,7 +67,7 @@ ctx-optimize leads all four tools on cold gather, warm re-gather, query and disk
 
 ### Big repos · 723–10,142 files <span class="prov">ᴬ</span>
 
-Cold gather: we lead all six. **Warm re-gather: we lose all six to CodeGraph**, 10–31× — we re-gather where its `sync` is a true incremental. Full tables on [benchmarks](/ctx-optimize/benchmarks/).
+Cold gather: we lead all six. **Warm re-gather: we lost all six to CodeGraph**, 10–31× (v0.8.0; since 0.25.0 an update parses only changed files, not rerun against CodeGraph). Full tables on [benchmarks](/ctx-optimize/benchmarks/).
 
 ### Graded agent · gorilla/mux · gpt-4o-mini <span class="prov">ᶜ</span>
 
@@ -83,7 +87,6 @@ Cold gather: we lead all six. **Warm re-gather: we lose all six to CodeGraph**, 
 | If you want | Take |
 |---|---|
 | MCP on every host today | CodeGraph |
-| Fastest queries on a very large repo | CodeGraph |
 | Deepest Claude MCP (noncommercial) | GitNexus |
 | Type-exact rename | Serena — LSP is more precise than any static graph, ours included |
 | A funded Neo4j platform | potpie |

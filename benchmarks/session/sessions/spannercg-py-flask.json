@@ -1,0 +1,112 @@
+{
+ "_doc": [
+  "Mechanical + query-surface session for the SpannerCG comparison (2026-12-22).",
+  "Ground truth was read with ripgrep from the pinned corpus, not from any tool under test."
+ ],
+ "corpus": {
+  "name": "py-flask",
+  "path": "~/ctx-bench-arena/multilang/corpora/py-flask",
+  "ref": "c12a5d874c"
+ },
+ "description": "cold build, ask, edit, re-index, ask (2 rounds)",
+ "questions": [
+  {
+   "id": "L1",
+   "class": "locate",
+   "q": "full dispatch request",
+   "q_literal": "full_dispatch_request",
+   "expect_all": [
+    "full_dispatch_request"
+   ]
+  },
+  {
+   "id": "L2",
+   "class": "locate",
+   "q": "finalize request response",
+   "q_literal": "finalize_request",
+   "expect_all": [
+    "finalize_request"
+   ]
+  },
+  {
+   "id": "L3",
+   "class": "locate",
+   "q": "url for endpoint",
+   "q_literal": "url_for",
+   "expect_all": [
+    "url_for"
+   ]
+  },
+  {
+   "id": "R1",
+   "class": "relate",
+   "q": "finalize_request",
+   "q_literal": "finalize_request",
+   "expect_all": [
+    "full_dispatch_request",
+    "handle_exception"
+   ]
+  },
+  {
+   "id": "R2",
+   "class": "relate",
+   "q": "full_dispatch_request",
+   "q_literal": "full_dispatch_request",
+   "expect_all": [
+    "wsgi_app"
+   ]
+  },
+  {
+   "id": "R3",
+   "class": "relate",
+   "q": "preprocess_request",
+   "q_literal": "preprocess_request",
+   "expect_all": [
+    "full_dispatch_request"
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "name": "rename a file-local symbol",
+   "edits": [
+    {
+     "op": "rename_symbol",
+     "file": "src/flask/app.py",
+     "old": "preprocess_request",
+     "new": "ctxbench_preprocess",
+     "expect_occurrences": 2,
+     "why": "file-local, word-boundary safe"
+    }
+   ],
+   "probes": [
+    {
+     "id": "S01",
+     "class": "staleness",
+     "q": "preprocess_request",
+     "q_literal": "preprocess_request",
+     "expect_absent": "preprocess_request"
+    },
+    {
+     "id": "S02",
+     "class": "staleness",
+     "q": "ctxbench_preprocess",
+     "q_literal": "ctxbench_preprocess",
+     "expect_any": [
+      "ctxbench_preprocess"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "touch (mtime only)",
+   "edits": [
+    {
+     "op": "touch",
+     "file": "src/flask/helpers.py"
+    }
+   ],
+   "probes": []
+  }
+ ]
+}

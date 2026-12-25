@@ -1,6 +1,6 @@
 # ADR 2026-12-22: Per-file incremental re-gather
 
-- **Status:** per-file cache deferred; store-commit change not adopted. Only `code.ExtractorVersion` shipped (see Upgrades)
+- **Status:** superseded by `2026-12-25-fast-update.md`, which built the per-file cache with an ordered-merge store commit. `code.ExtractorVersion` shipped from this one (see Upgrades)
 - **Date:** 2026-12-22
 - **Evidence:** internal one-file-edit timings of 2026-12-22 (below)
 
