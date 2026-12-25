@@ -22,7 +22,7 @@ Same graph, same answers, same files; only the way there changes.
 5. **A word index** (`internal/termindex`, `graph/index/words.idx`). It holds which nodes carry which word, and which nodes answer to a name. `query` scores only nodes that share a word with the question; `card`, `affected` and `change-plan` resolve member names (`syncPod`) without loading the graph. In a multi-module repo the same code reads every module's index under its module path.
 6. The index files are built in parallel, and an unchanged gather rebuilds an index an older binary left.
 
-Everything new lives in `graph/index/`: machine-local, outside the manifest and remote push, inside the store size cap, rebuilt on demand.
+Everything new lives in `graph/index/`: machine-local, outside the manifest (the sample push scripts still copied it; fixed by ADR 2026-12-26-query-server), inside the store size cap, rebuilt on demand.
 
 **Still a full load:** a name that exists nowhere (its near names are ranked over the whole graph), a phrase given to `card`/`affected`, `--fuzzy` when the name is unclear, filtered queries (`--kind`, `--where`), non-ASCII names.
 

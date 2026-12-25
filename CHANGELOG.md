@@ -10,6 +10,13 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Fixed
+- **A pulled graph answers from the index.** After `remote pull`, or an `up` that pulls, every lookup loaded the whole
+  graph until the next gather. The pull now builds the index for every module.
+- The sample push scripts (git and S3) leave `graph/index/` out. It is of no use on another machine and is about a third
+  of a big store. If you already copied a sample, add the same line to your script: see `docs/remote-github.md`. An
+  index already in a bucket stays there until you delete it; it does no harm.
+
 ## [0.25.0] — 2026-12-25
 
 Highlights:
@@ -29,8 +36,8 @@ Highlights:
 
 ### Good to know
 - The first gather after upgrading parses every file once.
-- The store grows by about 17% on Kubernetes and 25% on the Linux kernel. The new files are local to the machine and are
-  never pushed.
+- The store grows by about 17% on Kubernetes and 25% on the Linux kernel. The new files are only useful on
+  the machine that made them. (Corrected 2026-12-26: this said they are never pushed; the sample push scripts did copy them.)
 
 ### Added
 - The benchmarks page compares 0.25.0 with Google's SpannerCG 0.1.19, including where it is ahead. Runner and raw rows:

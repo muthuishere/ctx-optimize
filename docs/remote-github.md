@@ -107,7 +107,8 @@ const S3_URL = "s3://your-bucket/ctx";  // store key is appended
 const dir = process.env.CTX_STORE_DIR, key = process.env.CTX_STORE_KEY;
 const remote = S3_URL + "/" + key;
 const [from, to] = process.env.CTX_DIRECTION === "push" ? [dir, remote] : [remote, dir];
-execFileSync("aws", ["s3", "sync", from, to, "--delete"], { stdio: "inherit" });
+// graph/index is a lookup cache tied to one machine; a pull rebuilds it.
+execFileSync("aws", ["s3", "sync", from, to, "--delete", "--exclude", "*graph/index/*"], { stdio: "inherit" });
 ```
 
 Credentials via standard `AWS_*` env vars / profiles; non-AWS endpoints
@@ -117,7 +118,8 @@ Credentials via standard `AWS_*` env vars / profiles; non-AWS endpoints
 
 GCS, Artifactory, rsync-over-ssh, a network share: author the script that
 copies `CTX_STORE_DIR` to/from your host, declare it, commit it. The binary
-never cares what the transport is.
+never cares what the transport is. Leave out every `graph/index/` folder: it
+is a cache tied to one machine, and a pull rebuilds it.
 
 ## Rules worth knowing
 

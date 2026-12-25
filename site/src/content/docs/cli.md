@@ -770,7 +770,7 @@ Route edges are emitted as `INFERRED` with a `synthesized_by` channel tag — ho
     ├── reflections/LESSONS.md # the learning loop's output
     ├── navigator.md           # (multi-module roots) the module map
     ├── modules.json
-    ├── graph/index/           # machine-local lookup index — see below; never transported
+    ├── graph/index/           # machine-local lookup index — see below; rebuilt after a pull
     ├── audit.ndjson           # append-only mutation trail (ctx-optimize log)
     ├── sources.json           # per-source freshness stamps (native sources, 24h TTL)
     └── services/api/          # (multi-module) one nested store per module, mirroring the repo
@@ -797,7 +797,7 @@ Shipped 2026-08-05. Every verb used to materialize the whole graph to answer abo
 | equivalence proof | **2,002 of 2,002** kernel resolutions identical through both paths |
 
 :::note
-**It is an optimization that fails safe.** The header records the source file's size and modtime; on any mismatch — absent, stale, truncated, partial — the caller falls back to the full scan. **It can make an answer fast; it cannot make one wrong.** It is machine-local (byte offsets into *this* machine's graph), excluded from the manifest, and never transported by a remote push. The differential test that gates it caught four real defects during development: JSON escapes in index keys (11,798 kernel labels, 0.414%), a case-sensitivity divergence, a self-edge double-count, and a partial index reporting itself current.
+**It is an optimization that fails safe.** The header records the source file's size and modtime; on any mismatch — absent, stale, truncated, partial — the caller falls back to the full scan. **It can make an answer fast; it cannot make one wrong.** It is machine-local (byte offsets into *this* machine's graph), excluded from the manifest, left out by the sample push scripts, and rebuilt after a remote pull. The differential test that gates it caught four real defects during development: JSON escapes in index keys (11,798 kernel labels, 0.414%), a case-sensitivity divergence, a self-edge double-count, and a partial index reporting itself current.
 :::
 
 Since 0.25.0 `query`, `card`, `affected` and `change-plan` all answer from the index, for one store or from the root of a multi-module repo. A name that is nowhere in the graph, a phrase given to `card` or `affected`, and a filtered `query` still load the whole graph.

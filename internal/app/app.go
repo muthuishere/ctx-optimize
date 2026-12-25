@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -3402,8 +3403,39 @@ func runSyncCommand(sub, run string, sc *scope, storeRoot string, stdout io.Writ
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s (%s): %w", sub, run, err)
 	}
+	if sub == "pull" {
+		if err := indexPulled(storeRoot, dir); err != nil {
+			fmt.Fprintf(stdout, "note: could not build the lookup index (%v) — answers are right but slower; `ctx-optimize sync` rebuilds it\n", err)
+		}
+	}
 	fmt.Fprintf(stdout, "%s done (%s)\n", sub, run)
 	return nil
+}
+
+// indexPulled builds the lookup index of every store in a pulled tree. An index
+// is tied to its graph file's size and time on one machine, so the one a
+// transport brings along (if any) is never current here.
+func indexPulled(storeRoot, dir string) error {
+	var failed []error // one bad module must not leave the others without an index
+	err := filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() || e.Name() != "nodes.ndjson" || filepath.Base(filepath.Dir(p)) != "graph" {
+			return nil
+		}
+		key, err := filepath.Rel(storeRoot, filepath.Dir(filepath.Dir(p)))
+		if err != nil {
+			return err
+		}
+		if s := store.Handle(storeRoot, filepath.ToSlash(key)); !s.IndexCurrent() {
+			if err := s.BuildIndex(); err != nil {
+				failed = append(failed, fmt.Errorf("%s: %w", key, err))
+			}
+		}
+		return nil
+	})
+	return errors.Join(append(failed, err)...)
 }
 
 // cmdLanguages manages language packs. add: a known name ("kotlin"), any

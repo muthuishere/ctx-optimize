@@ -47,7 +47,8 @@ One script serves both directions via CTX_DIRECTION — save as
     const dir = process.env.CTX_STORE_DIR, key = process.env.CTX_STORE_KEY;
     const remote = S3_URL + "/" + key;
     const [from, to] = process.env.CTX_DIRECTION === "push" ? [dir, remote] : [remote, dir];
-    execFileSync("aws", ["s3", "sync", from, to, "--delete"], { stdio: "inherit" });
+    // graph/index is a lookup cache tied to one machine; a pull rebuilds it.
+    execFileSync("aws", ["s3", "sync", from, to, "--delete", "--exclude", "*graph/index/*"], { stdio: "inherit" });
 
 Credentials come from the standard `AWS_*` env vars / profiles; non-AWS
 endpoints (R2, MinIO): set `AWS_ENDPOINT_URL` in your environment.

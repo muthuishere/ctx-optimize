@@ -40,7 +40,9 @@ if (!fs.existsSync(path.join(HOST_DIR, ".git"))) {
 
 const dst = path.join(HOST_DIR, key);
 fs.rmSync(dst, { recursive: true, force: true });
-fs.cpSync(src, dst, { recursive: true });
+// graph/index is a lookup cache tied to this machine; a pull rebuilds it.
+const isIndex = (p) => path.basename(p) === "index" && path.basename(path.dirname(p)) === "graph";
+fs.cpSync(src, dst, { recursive: true, filter: (p) => !isIndex(p) });
 git("add", "-A");
 try { git("commit", "-m", "store: " + key); } catch { console.log("nothing to commit"); }
 if (STORE_REPO_URL) git("push");
