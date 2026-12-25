@@ -23,6 +23,7 @@ package code
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"github.com/muthuishere/ctx-optimize/internal/gitwt"
@@ -147,6 +148,7 @@ type fileResult struct {
 	scopeNames map[string]map[string]bool
 	err        error
 	path       string
+	stored     cacheEntry // this result as the cache keeps it, when one is kept
 }
 
 // typeShaped reports whether a token looks like a type name in the languages
@@ -214,7 +216,7 @@ func ExtractExcluding(root string, exclude []string) (*schema.Batch, error) {
 // is byte-identical to the old single-root behavior.
 // extractHits runs the walk purely for boundary sites (verify's HitSource).
 func extractHits(root string, out *[]boundaries.Hit) error {
-	_, _, hits, err := extractAll(root, []string{root}, nil)
+	_, _, hits, err := extractAll(root, []string{root}, nil, Cache{})
 	if err != nil {
 		return err
 	}
@@ -236,11 +238,30 @@ func ExtractPaths(base string, roots []string, exclude []string) (*schema.Batch,
 // are probed against the node stream this walk already produced, so it costs a
 // map lookup per candidate node rather than 90% of the gather.
 func ExtractPathsWithBoundaries(base string, roots []string, exclude []string) (*schema.Batch, *schema.Batch, error) {
-	cb, bb, _, err := extractAll(base, roots, exclude)
+	return ExtractCached(base, roots, exclude, Cache{})
+}
+
+// Cache says where earlier extractions of these files may be found, and where
+// to leave this one's. The zero value neither reads nor writes.
+type Cache struct {
+	Path string // read if it exists, and rewritten when the set of files changed
+
+	// Seeds are read when Path does not exist: the caches of other checkouts of
+	// the same repository. Entries are matched by content, so a checkout on
+	// another branch is as good a source as any.
+	Seeds []string
+
+	Rebuild bool // read nothing: parse every file, and write what they say now
+}
+
+// ExtractCached is ExtractPathsWithBoundaries that parses only the files the
+// cache does not hold. The result is the same either way.
+func ExtractCached(base string, roots []string, exclude []string, cache Cache) (*schema.Batch, *schema.Batch, error) {
+	cb, bb, _, err := extractAll(base, roots, exclude, cache)
 	return cb, bb, err
 }
 
-func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *schema.Batch, []boundaries.Hit, error) {
+func extractAll(base string, roots []string, exclude []string, cache Cache) (*schema.Batch, *schema.Batch, []boundaries.Hit, error) {
 	ctx := context.Background()
 	skip := map[string]bool{}
 	for _, e := range exclude {
@@ -384,6 +405,33 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 	}
 	sort.Strings(files) // deterministic output regardless of walk order
 
+	// Files whose extraction is already known are read back; the rest are parsed.
+	var fresh fileCache // what this run knows, for the next one
+	var sig hash
+	var held []fileResult
+	unchanged := false // the cache on disk already says all of this
+	if cache.Path != "" {
+		if sig, err = cacheSig(packs, routePacks, bndRules, bndSvcs); err != nil {
+			cache.Path = "" // cannot say what a stored entry was read with
+		}
+	}
+	if cache.Path != "" {
+		var known fileCache
+		own := false
+		if !cache.Rebuild {
+			known = readCache(cache.Path, sig)
+			own = known != nil
+			for i := 0; known == nil && i < len(cache.Seeds); i++ {
+				known = readCache(cache.Seeds[i], sig)
+			}
+		}
+		fresh = make(fileCache, len(files))
+		if len(known) > 0 {
+			held, files = readBack(base, files, known, fresh)
+		}
+		unchanged = own && len(files) == 0 && len(fresh) == len(known)
+	}
+
 	// Symbol tables once per engine+language (read-only after this).
 	symTab := map[string]map[int][]string{}
 	loadSyms := func(key string, langs []Lang) error {
@@ -418,6 +466,9 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 		}
 	}
 	for i := range packs {
+		if len(files) == 0 && len(held) > 0 {
+			break // nothing left to parse
+		}
 		if err := loadSyms(packs[i].WasmPath, []Lang{packs[i].Lang}); err != nil {
 			return nil, nil, nil, err
 		}
@@ -473,7 +524,7 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 					}
 					instances[r.engineKey] = inst
 				}
-				results <- extractFile(ctx, inst, r.lang, symTab[r.engineKey], base, path, packRules, bndIx)
+				results <- extractFile(ctx, inst, r.lang, symTab[r.engineKey], base, path, packRules, bndIx, fresh != nil)
 			}
 		}()
 	}
@@ -493,7 +544,7 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 	var decls []declRef
 	var routes []routeSite
 	var bhits []boundaries.Hit
-	for res := range results {
+	merge := func(res fileResult) {
 		if res.err != nil {
 			// One unparseable file must not kill the gather — skip loudly.
 			// EXCEPT a dangling symlink: the walker saw the link, the read
@@ -504,10 +555,10 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 			// carries the real skips.
 			if errors.Is(res.err, fs.ErrNotExist) {
 				dangling++
-				continue
+				return
 			}
 			fmt.Fprintf(os.Stderr, "ctx-optimize: skip %s: %v\n", res.path, res.err)
-			continue
+			return
 		}
 		batch.Nodes = append(batch.Nodes, res.nodes...)
 		batch.Edges = append(batch.Edges, res.edges...)
@@ -525,6 +576,33 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 		routes = append(routes, res.routes...)
 		bhits = append(bhits, res.bhits...)
 	}
+	for i := range held {
+		merge(held[i])
+	}
+	for res := range results {
+		if res.stored.body != nil {
+			fresh[relPath(base, res.path)] = res.stored
+		}
+		merge(res)
+	}
+	if fresh != nil && !unchanged {
+		// Best effort: without it the next update parses more, nothing else.
+		written := make(chan struct{})
+		defer func() { <-written }()
+		go func() {
+			defer close(written)
+			_ = writeCache(cache.Path, sig, fresh)
+		}()
+	}
+
+	// The boundary batch needs only the hits, so it is put together meanwhile.
+	var bnd *schema.Batch
+	var berr error
+	assembled := make(chan struct{})
+	go func() {
+		defer close(assembled)
+		bnd, berr = boundaries.Assemble(base, exclude, bndRules, bhits)
+	}()
 
 	// Call resolution: same-FILE unique match wins (self.audit resolves in
 	// its own file even when the name repeats elsewhere), else module-wide
@@ -693,19 +771,26 @@ func extractAll(base string, roots []string, exclude []string) (*schema.Batch, *
 	// resolves_to. External/unknown specifiers stay untouched.
 	resolveImports(base, roots, batch)
 	sortBatch(batch)
-	bnd, berr := boundaries.Assemble(base, exclude, bndRules, bhits)
+	<-assembled
 	if berr != nil {
 		return nil, nil, nil, berr
 	}
 	return batch, bnd, bhits, nil
 }
 
-func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int][]string, root, path string, packRules map[string][]packRule, bndIx *boundaries.Index) fileResult {
-	res := fileResult{path: path, scopeNames: map[string]map[string]bool{}}
+func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int][]string, root, path string, packRules map[string][]packRule, bndIx *boundaries.Index, store bool) (res fileResult) {
+	res = fileResult{path: path, scopeNames: map[string]map[string]bool{}}
 	src, err := os.ReadFile(path)
 	if err != nil {
 		res.err = err
 		return res
+	}
+	if store {
+		defer func() {
+			if res.err == nil {
+				res.stored = newEntry(sha256.Sum256(src), &res)
+			}
+		}()
 	}
 	// Minified/generated bundles (committed dist, *.min.js, webpack output) are
 	// under maxFileBytes yet parse into thousands of junk symbols that dominate
@@ -719,11 +804,7 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 		res.err = err
 		return res
 	}
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		rel = path
-	}
-	rel = filepath.ToSlash(rel)
+	rel := relPath(root, path)
 	syms := symTab[lang.ID]
 	typeOf := func(n RawNode) string {
 		if int(n.Symbol) < len(syms) {

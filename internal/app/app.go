@@ -1377,22 +1377,23 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		nodes, err := s.Nodes()
-		if err != nil {
-			return err
-		}
-		edges, err := s.Edges()
-		if err != nil {
-			return err
-		}
-		var qperr error
 		var qd *discloser
-		edgesBefore := len(edges)
-		nodes, edges, qd, qperr = narrowQuery(f, nodes, edges)
-		if qperr != nil {
-			return qperr
+		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
+		if !ok {
+			nodes, err := s.Nodes()
+			if err != nil {
+				return err
+			}
+			edges, err := s.Edges()
+			if err != nil {
+				return err
+			}
+			edgesBefore := len(edges)
+			if nodes, edges, qd, err = narrowQuery(f, nodes, edges); err != nil {
+				return err
+			}
+			res = query.RunIndexed(nodes, edges, neighborsFor(s, edgesBefore, len(edges)), q, budget)
 		}
-		res := query.RunIndexed(nodes, edges, neighborsFor(s, edgesBefore, len(edges)), q, budget)
 		if includeContent {
 			hydrateHits(res.Hits, bodyRootFor(sc))
 		}
@@ -1414,20 +1415,21 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		nodes, err := s.Nodes()
-		if err != nil {
-			return err
+		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
+		if !ok {
+			nodes, err := s.Nodes()
+			if err != nil {
+				return err
+			}
+			edges, err := s.Edges()
+			if err != nil {
+				return err
+			}
+			if nodes, edges, _, err = narrowQuery(f, nodes, edges); err != nil {
+				return err
+			}
+			res = query.Run(nodes, edges, q, budget)
 		}
-		edges, err := s.Edges()
-		if err != nil {
-			return err
-		}
-		var qperr error
-		nodes, edges, _, qperr = narrowQuery(f, nodes, edges)
-		if qperr != nil {
-			return qperr
-		}
-		res := query.Run(nodes, edges, q, budget)
 		if len(res.Hits) > 0 {
 			if includeContent {
 				hydrateHits(res.Hits, bodyRootFor(sc))
@@ -1483,17 +1485,18 @@ func federatedQuery(sc *scope, storeRoot string, f *flags, q string, budget int,
 		mods = narrowed
 		scopeLabel = "root: " + modulePaths(mods)
 	}
-	nodes, edges, err := loadFederated(sc, storeRoot, mods)
-	if err != nil {
-		return err
-	}
-	var qperr error
 	var qd *discloser
-	nodes, edges, qd, qperr = narrowQuery(f, nodes, edges)
-	if qperr != nil {
-		return qperr
+	res, ok := queryIndexed(f, sc, storeRoot, append([]scan.Module{}, mods...), q, budget)
+	if !ok {
+		nodes, edges, err := loadFederated(sc, storeRoot, mods)
+		if err != nil {
+			return err
+		}
+		if nodes, edges, qd, err = narrowQuery(f, nodes, edges); err != nil {
+			return err
+		}
+		res = query.Run(nodes, edges, q, budget)
 	}
-	res := query.Run(nodes, edges, q, budget)
 	if f.bools["include-content"] {
 		hydrateHits(res.Hits, bodyRootFor(sc))
 	}
@@ -2214,43 +2217,6 @@ func cmdExplain(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// cardViaIndex answers `card` from the store index when it can do so provably
-// identically to the full scan, and refuses otherwise.
-//
-// Refuses (ok=false) for: a federated root scope (many stores, one answer), a
-// missing or stale index, and any name that does not resolve at the exact-id or
-// exact-label tier. Those all fall through to the unchanged full path — the
-// later resolution tiers rank against every node in the store and no point
-// lookup can reproduce them.
-func cardViaIndex(f *flags) (*analyze.CardData, *scope, string, bool) {
-	sc, err := resolveScope(f)
-	if err != nil {
-		return nil, nil, "", false
-	}
-	// Federated: the answer spans module stores, so a single-store index cannot
-	// produce it. Also excluded when --root was asked for the same reason.
-	if f.bools["root"] || (sc.kind == scopeRoot && len(sc.modules) > 0) {
-		return nil, nil, "", false
-	}
-	storeRoot, err := store.Root(f.strs["store"])
-	if err != nil {
-		return nil, nil, "", false
-	}
-	s, err := openRead(storeRoot, sc.storeKey)
-	if err != nil || !s.IndexCurrent() {
-		return nil, nil, "", false
-	}
-	n, via, ok := s.ResolveExact(f.args[0])
-	if !ok || n == nil {
-		return nil, nil, "", false
-	}
-	edges, err := s.EdgesTouching(n.ID)
-	if err != nil {
-		return nil, nil, "", false
-	}
-	return analyze.CardFor(n, via, edges, ambOpts(f)...), sc, storeRoot, true
-}
-
 func cmdCard(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
 	if len(f.args) != 1 {
@@ -2264,20 +2230,27 @@ func cmdCard(args []string, stdout io.Writer) error {
 	// it — not 2.85M nodes and 5.5M edges. Measured on linux: 4,039ms -> ~2ms.
 	//
 	// It answers ONLY the cases it can prove identical, and hands everything
-	// else (last-segment, fuzzy, federated, ambiguity) to the full path below
-	// unchanged. So the fast path can make `card` quick; it cannot make it
-	// different. internal/store's equivalence test pins that claim against a
-	// real corpus.
+	// else (a missing name, --fuzzy, a phrase) to the full path below unchanged.
+	// So the fast path can make `card` quick; it cannot make it different.
+	// TestIndexedVerbsMatchFullLoad pins that claim.
 	var nodes []schema.Node
 	var edges []schema.Edge
 	var sc *scope
 	var storeRoot string
 	var c *analyze.CardData
 	var cerr error
+	scopeNote := ""
 
-	if fc, fsc, froot, ok := cardViaIndex(f); ok {
-		c, sc, storeRoot = fc, fsc, froot
-	} else {
+	fast := false
+	if l, ok := locate(f); ok {
+		if l.err != nil {
+			cerr, fast = l.err, true
+		} else if c, ok = l.card(f); ok {
+			sc, storeRoot, scopeNote, fast = l.sc, l.storeRoot, l.scopeNote, true
+		}
+		l.Close()
+	}
+	if !fast {
 		var err error
 		nodes, edges, sc, storeRoot, err = loadGraphScoped(f)
 		if err != nil {
@@ -2299,9 +2272,11 @@ func cmdCard(args []string, stdout io.Writer) error {
 			bodyRoot = sc.rootDir
 		}
 	}
+	if scopeNote != "" {
+		bodyRoot = sc.rootDir // namespaced sources resolve from the repo root
+	}
 	// Module-scope miss: don't fail — the symbol likely lives in a sibling
 	// module. Retry against the federated root graph and say where it was.
-	scopeNote := ""
 	if cerr != nil && sc != nil && sc.kind == scopeModule {
 		if len(sc.modules) == 0 {
 			var mErr error
@@ -2606,89 +2581,6 @@ const affectedIndexBudget = 25000
 
 var errIndexBudget = errors.New("indexed walk exceeded its budget")
 
-// affectedViaIndex answers `affected` from the store index when it can do so
-// provably identically to the full scan, and refuses (ok=false) otherwise.
-//
-// Refuses for everything cardViaIndex refuses — a federated or --root scope, a
-// missing or stale index, a name that does not resolve at the exact-id or
-// exact-label tier — plus a node filter (--kind and friends): its disclosure
-// is measured against every node in the store, which a point lookup never
-// reads. Identity rests on store.EdgesTo returning edges in file order, the
-// order the full path builds; analyze.AffectedFrom documents why that matters.
-func affectedViaIndex(f *flags, depth int, relations []string) (*schema.Node, []analyze.Impact, *scope, string, bool) {
-	if pred, err := graphfilter.ParsePred(f.strs); err != nil || !pred.Empty() {
-		return nil, nil, nil, "", false
-	}
-	sc, err := resolveScope(f)
-	if err != nil {
-		return nil, nil, nil, "", false
-	}
-	if f.bools["root"] || (sc.kind == scopeRoot && len(sc.modules) > 0) {
-		return nil, nil, nil, "", false
-	}
-	storeRoot, err := store.Root(f.strs["store"])
-	if err != nil {
-		return nil, nil, nil, "", false
-	}
-	s, err := openRead(storeRoot, sc.storeKey)
-	if err != nil || !s.IndexCurrent() {
-		return nil, nil, nil, "", false
-	}
-	target, _, ok := s.ResolveExact(f.args[0])
-	if !ok || target == nil {
-		return nil, nil, nil, "", false
-	}
-	// One session for the whole walk: a blast radius can visit tens of
-	// thousands of nodes, and per-call lookups reopen files every time.
-	lk, ok := s.OpenLookup()
-	if !ok {
-		return nil, nil, nil, "", false
-	}
-	defer lk.Close()
-	// Point lookups win by orders of magnitude on an ordinary blast radius, but
-	// each costs a binary search while a full load is a flat cost, so a big
-	// enough walk would lose. The walk therefore carries a budget
-	// of LOOKUPS (binary searches), checked per level before that level is
-	// paid for (see plan below).
-	//
-	// Count lookups, not decoded records: one EdgesTo on a hub decodes
-	// thousands of edges almost for free (plain `affected kfree`, 14 rows, reads
-	// its whole in-degree in ~80 ms), while the binary search per lookup is
-	// what a 71k-row walk actually pays for.
-	lookups := 0
-	incoming := func(id string) ([]schema.Edge, error) {
-		lookups++
-		return lk.EdgesTo(id)
-	}
-	node := func(id string) (schema.Node, error) {
-		lookups++
-		n, err := lk.NodeByID(id)
-		if err != nil || n == nil {
-			return schema.Node{}, err
-		}
-		return *n, nil
-	}
-	// Refuse a level before paying for it: this level's node lookups, plus as
-	// many edge lookups again if another level follows. A hub reveals its size
-	// on the FIRST level, so a giant walk is abandoned after one lookup rather
-	// than after the budget's worth.
-	plan := func(pending int, more bool) error {
-		need := pending
-		if more {
-			need += pending
-		}
-		if lookups+need > affectedIndexBudget {
-			return errIndexBudget
-		}
-		return nil
-	}
-	impacts, err := analyze.AffectedFrom(target, depth, relations, incoming, node, plan, ambOpts(f)...)
-	if err != nil {
-		return nil, nil, nil, "", false
-	}
-	return target, impacts, sc, storeRoot, true
-}
-
 func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	f := parseFlags(args)
 	if len(f.args) != 1 {
@@ -2705,8 +2597,10 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 		relations = append(relations, r)
 	}
 
-	// Index fast path — same contract as cardViaIndex: answer only what it can
-	// prove identical, hand everything else to the full load below unchanged.
+	// Index fast path — same contract as card's: answer only what it can prove
+	// identical, hand everything else to the full load below unchanged. That
+	// includes a node filter (--kind and friends): its disclosure is measured
+	// against every node in the store, which a point lookup never reads.
 	// The blast radius is a reverse walk from ONE node, so on linux it needs a
 	// few hundred edge lookups, not 2.85M nodes and 5.5M edges parsed first.
 	var nodes []schema.Node
@@ -2716,11 +2610,26 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	var target *schema.Node
 	var impacts []analyze.Impact
 	var aerr error
-	var via string // empty on the index path, which only resolves exactly
+	var via string
+	scopeNote := ""
 	fast := false
-	if ft, fi, fsc, froot, ok := affectedViaIndex(f, depth, relations); ok {
-		target, impacts, sc, storeRoot, fast = ft, fi, fsc, froot, true
-	} else {
+	if pred, perr := graphfilter.ParsePred(f.strs); perr == nil && pred.Empty() {
+		if l, ok := locate(f); ok {
+			if l.err != nil {
+				aerr, fast = l.err, true
+			} else if impacts, ok = l.affected(f, depth, relations); ok {
+				if into, ierr := l.incoming(l.found.ID); ierr == nil {
+					target, via, edges, storeRoot, scopeNote, fast = l.found, l.via, into, l.storeRoot, l.scopeNote, true
+					if scopeNote == "" { // repo-wide: the boundary note does not apply
+						sc = l.sc
+					}
+				}
+			}
+			l.Close()
+		}
+	}
+	if !fast {
+		target, impacts = nil, nil
 		var err error
 		nodes, edges, sc, storeRoot, err = loadGraphScoped(f)
 		if err != nil {
@@ -2739,7 +2648,6 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 			via = "fuzzy"
 		}
 	}
-	scopeNote := ""
 	// Module-scope miss: the symbol likely lives in a sibling module —
 	// answer repo-wide and say where it was (mirrors cmdCard).
 	if aerr != nil && sc != nil && sc.kind == scopeModule {
@@ -2776,12 +2684,6 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	note := ""
 	if sc != nil && sc.kind == scopeModule && crossModuleEcho(sc, storeRoot, target.Label) {
 		note = boundaryNote
-	}
-	if fast {
-		var ierr error
-		if edges, ierr = indexedIncoming(storeRoot, sc.storeKey, target.ID); ierr != nil {
-			return ierr
-		}
 	}
 	into := edgesInto(edges, target.ID)
 	un, unplaced := unattributedFor(analyze.CardFor(target, "", into), into, impacts), ""

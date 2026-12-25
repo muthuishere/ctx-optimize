@@ -724,6 +724,7 @@ func reconcileProducers(s *store.Store, ran map[string]bool, prune bool) (orphan
 }
 
 func gatherInto(s *store.Store, base string, dirs, excludes []string, force, skipAdapters, skipWiki bool, out io.Writer, g *gatherCtx) error {
+	defer ignore.Share(base)()
 	absBase, _ := filepath.Abs(base)
 	prev, hasPrev := recordedSource(s, absBase)
 	curHead, curHeadUnix, _ := gitHead(absBase)
@@ -764,6 +765,12 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 		if prev.HistoryStale {
 			return refreshHistory(s, g, absBase, base, dirs, excludes, prev, curHead, curHeadUnix, curSig, scopeSig, skipWiki, out)
 		}
+		// The graph stands, but an upgrade may have changed what its index holds.
+		if !s.Empty() && !s.IndexCurrent() {
+			if ierr := s.BuildIndex(); ierr != nil {
+				fmt.Fprintf(out, "index: not rebuilt (%v) — lookups fall back to a full scan\n", ierr)
+			}
+		}
 		fmt.Fprintf(out, "unchanged — source tree matches last gather; skipped (use --force to rebuild)\n")
 		return nil
 	}
@@ -800,8 +807,29 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 		return false
 	}
 
+	// The producers that only read the tree run at once; what they found is
+	// taken, and reported, in the order below.
+	var b, cb, bb, mb, rawb, gh *schema.Batch
+	var err, cerr, merr, berr, gerr error
+	var reading sync.WaitGroup
+	read := func(fn func()) {
+		reading.Add(1)
+		go func() { defer reading.Done(); fn() }()
+	}
+	read(func() { b, err = gatherMerged(base, dirs, excludes, markdown.ExtractExcluding) })
+	read(func() {
+		cb, bb, cerr = code.ExtractCached(base, dirs, excludes, code.Cache{
+			Path: s.IndexFile(code.CacheName), Seeds: g.siblingFiles(s, absBase, code.CacheName), Rebuild: force,
+		})
+	})
+	read(func() { mb, merr = gatherMerged(base, dirs, excludes, manifests.ExtractExcluding) })
+	read(func() { rawb, berr = gatherMerged(base, dirs, excludes, boundaries.ExtractExcluding) })
+	if !gitHistoryUnchanged {
+		read(func() { gh, gerr = gatherMerged(base, dirs, excludes, githistory.ExtractExcluding) })
+	}
+	reading.Wait()
+
 	var batches []*schema.Batch
-	b, err := gatherMerged(base, dirs, excludes, markdown.ExtractExcluding)
 	if lane("docs", err) {
 		batches = append(batches, b)
 	}
@@ -811,7 +839,6 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// 2026-08-14 D2). The boundary lane used to re-walk and re-read the whole
 	// tree to run regexes over the bytes — 90% of its cost — and now rides
 	// this parse instead.
-	cb, bb, cerr := code.ExtractPathsWithBoundaries(base, dirs, excludes)
 	if cb == nil {
 		cb = &schema.Batch{Producer: code.ProducerName}
 	}
@@ -827,7 +854,6 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// Manifest lane: build-tool deps/tasks + k8s topology. Always Replace,
 	// same emptied-module reasoning — removing a dependency from
 	// package.json must prune its declares edge, never keep it silently.
-	mb, merr := gatherMerged(base, dirs, excludes, manifests.ExtractExcluding)
 	if mb == nil {
 		mb = &schema.Batch{}
 	}
@@ -851,7 +877,6 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// env var must prune its port, never keep it silently.
 	// Raw-scan rules (the declared escape hatch for files no grammar parses)
 	// still need their own pass; it early-returns unless such a rule exists.
-	rawb, berr := gatherMerged(base, dirs, excludes, boundaries.ExtractExcluding)
 	if bb == nil {
 		bb = &schema.Batch{Producer: boundaries.Producer}
 	}
@@ -894,13 +919,10 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// so its producer isn't Replaced and its edges survive intact.
 	if gitHistoryUnchanged {
 		fmt.Fprintf(out, "git-history: unchanged (HEAD same), skipped\n")
-	} else {
-		gh, gerr := gatherMerged(base, dirs, excludes, githistory.ExtractExcluding)
-		if lane("git-history", gerr) {
-			batches = append(batches, gh)
-			if len(gh.Edges) > 0 {
-				fmt.Fprintf(out, "git-history: %d co-change edges\n", len(gh.Edges))
-			}
+	} else if lane("git-history", gerr) {
+		batches = append(batches, gh)
+		if len(gh.Edges) > 0 {
+			fmt.Fprintf(out, "git-history: %d co-change edges\n", len(gh.Edges))
 		}
 	}
 	// Adapters run from base (a multi-path module has no single dir — its

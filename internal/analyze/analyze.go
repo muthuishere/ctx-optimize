@@ -12,6 +12,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/query"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
+	"github.com/muthuishere/ctx-optimize/internal/termindex"
 )
 
 // Candidate is one near-match offered when fuzzy resolution has no clear
@@ -75,68 +76,8 @@ func Resolve(nodes []schema.Node, name string) (*schema.Node, error) {
 // (chromium forensics) is an agent guessing qualified id formats and
 // giving up after bare "no node" errors.
 func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) {
-	for i := range nodes {
-		if nodes[i].ID == name {
-			return &nodes[i], "exact-id", nil
-		}
-	}
-	byLabel := func(want string) *schema.Node {
-		var hit *schema.Node
-		for i := range nodes {
-			if strings.EqualFold(nodes[i].Label, want) {
-				// A DEFINITION beats a MENTION on any label tie. Among equals,
-				// smallest ID keeps determinism. See labelRank.
-				switch {
-				case hit == nil, labelRank(&nodes[i]) < labelRank(hit):
-					hit = &nodes[i]
-				case labelRank(&nodes[i]) == labelRank(hit) && nodes[i].ID < hit.ID:
-					hit = &nodes[i]
-				}
-			}
-		}
-		return hit
-	}
-	named := func(want string) (*schema.Node, error) {
-		hit := byLabel(want)
-		if hit == nil {
-			return nil, nil
-		}
-		return sameName(nodes, name, want, hit)
-	}
-	if hit, err := named(name); hit != nil || err != nil {
-		return hit, "exact-label", err
-	}
-	norm := normalizeName(name)
-	if norm != name {
-		if hit, err := named(norm); hit != nil || err != nil {
-			return hit, "exact-label", err
-		}
-	}
-	// A qualified name matches a label's tail BEFORE it is cut to its last
-	// segment, or an unrelated bare `m` would answer for `A.m`.
-	if parts := strings.Split(norm, "."); len(parts) > 1 {
-		suffixes := []string{norm}
-		if len(parts) > 2 {
-			tail := strings.Join(parts[len(parts)-2:], ".")
-			if hit := byLabel(tail); hit != nil {
-				return hit, "qualified-suffix", nil
-			}
-			suffixes = append(suffixes, tail)
-		}
-		for _, s := range suffixes {
-			if hit, err := memberMatch(nodes, name, s); hit != nil || err != nil {
-				return hit, "qualified-suffix", err
-			}
-		}
-	}
-	if base := lastSegment(norm); base != "" && !strings.EqualFold(base, norm) {
-		if hit, err := named(base); hit != nil || err != nil {
-			return hit, "last-segment", err
-		}
-	} else if norm != "" {
-		if hit, err := memberMatch(nodes, name, norm); hit != nil || err != nil {
-			return hit, "member-name", err
-		}
+	if n, via, err := ResolveNamed(nodes, name); n != nil || err != nil {
+		return n, via, err
 	}
 	// An identifier that no tier matched is missing: never answer it by token
 	// overlap (ADR 2026-12-22).
@@ -207,6 +148,89 @@ func ResolveVia(nodes []schema.Node, name string) (*schema.Node, string, error) 
 	return &nodes[best], "fuzzy", nil
 }
 
+// NamesAsked lists every spelling ResolveNamed compares a node's id, label or
+// label tail with. An index that finds the nodes MAY-be-called by any of these
+// finds everything ResolveNamed can answer from.
+func NamesAsked(name string) []string {
+	norm := normalizeName(name)
+	out := []string{name, norm, lastSegment(norm)}
+	if parts := strings.Split(norm, "."); len(parts) > 2 {
+		out = append(out, strings.Join(parts[len(parts)-2:], "."))
+	}
+	return slices.DeleteFunc(out, func(s string) bool { return s == "" })
+}
+
+// ResolveNamed is ResolveVia without its last resorts (the not-found report and
+// token overlap, which weigh the whole graph): a nil node with a nil error
+// means no tier matched. nodes may be any subset, in graph order, that holds
+// every node called one of NamesAsked(name).
+func ResolveNamed(nodes []schema.Node, name string) (*schema.Node, string, error) {
+	for i := range nodes {
+		if nodes[i].ID == name {
+			return &nodes[i], "exact-id", nil
+		}
+	}
+	byLabel := func(want string) *schema.Node {
+		var hit *schema.Node
+		for i := range nodes {
+			if strings.EqualFold(nodes[i].Label, want) {
+				// A DEFINITION beats a MENTION on any label tie. Among equals,
+				// smallest ID keeps determinism. See labelRank.
+				switch {
+				case hit == nil, labelRank(&nodes[i]) < labelRank(hit):
+					hit = &nodes[i]
+				case labelRank(&nodes[i]) == labelRank(hit) && nodes[i].ID < hit.ID:
+					hit = &nodes[i]
+				}
+			}
+		}
+		return hit
+	}
+	named := func(want string) (*schema.Node, error) {
+		hit := byLabel(want)
+		if hit == nil {
+			return nil, nil
+		}
+		return sameName(nodes, name, want, hit)
+	}
+	if hit, err := named(name); hit != nil || err != nil {
+		return hit, "exact-label", err
+	}
+	norm := normalizeName(name)
+	if norm != name {
+		if hit, err := named(norm); hit != nil || err != nil {
+			return hit, "exact-label", err
+		}
+	}
+	// A qualified name matches a label's tail BEFORE it is cut to its last
+	// segment, or an unrelated bare `m` would answer for `A.m`.
+	if parts := strings.Split(norm, "."); len(parts) > 1 {
+		suffixes := []string{norm}
+		if len(parts) > 2 {
+			tail := strings.Join(parts[len(parts)-2:], ".")
+			if hit := byLabel(tail); hit != nil {
+				return hit, "qualified-suffix", nil
+			}
+			suffixes = append(suffixes, tail)
+		}
+		for _, s := range suffixes {
+			if hit, err := memberMatch(nodes, name, s); hit != nil || err != nil {
+				return hit, "qualified-suffix", err
+			}
+		}
+	}
+	if base := lastSegment(norm); base != "" && !strings.EqualFold(base, norm) {
+		if hit, err := named(base); hit != nil || err != nil {
+			return hit, "last-segment", err
+		}
+	} else if norm != "" {
+		if hit, err := memberMatch(nodes, name, norm); hit != nil || err != nil {
+			return hit, "member-name", err
+		}
+	}
+	return nil, "", nil
+}
+
 // isImportStub reports a synthetic import-target node (module://<name>) —
 // a pointer to a name being imported, with no signature, body, or file:line.
 // Real declarations outrank these everywhere (ADR 2026-07-24-answer-quality).
@@ -217,11 +241,7 @@ func isImportStub(n *schema.Node) bool {
 // declKinds are the kinds that DEFINE a symbol — what the code producer emits
 // for a declaration. Everything else in the graph mentions, configures or
 // points at a name without being it.
-var declKinds = map[string]bool{
-	"function": true, "method": true, "class": true, "type": true,
-	"interface": true, "struct": true, "enum": true, "trait": true,
-	"file": true,
-}
+var declKinds = termindex.DeclKinds
 
 // labelRank orders nodes that share a label: a DEFINITION beats a MENTION.
 // Lower wins. It only ever settles a TIE — a repo whose only `react` node is

@@ -39,3 +39,26 @@ func TestGitignoreMatcher(t *testing.T) {
 		t.Fatal("non-repo must return nil matcher")
 	}
 }
+
+func TestShareAsksOnce(t *testing.T) {
+	root := t.TempDir()
+	if err := exec.Command("git", "-C", root, "init", "-q").Run(); err != nil {
+		t.Skip("git not on PATH")
+	}
+	ignoreFile := filepath.Join(root, ".gitignore")
+	os.WriteFile(ignoreFile, []byte("*.log\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "a.log"), []byte("x"), 0o644)
+	outer, inner := Share(root), Share(root)
+	if m := New(root); m == nil || !m("a.log") {
+		t.Fatal("not ignored")
+	}
+	os.Remove(ignoreFile)
+	inner()
+	if m := New(root); m == nil || !m("a.log") {
+		t.Fatal("the answer changed while shared")
+	}
+	outer()
+	if m := New(root); m != nil && m("a.log") {
+		t.Fatal("the answer outlived its users")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/muthuishere/ctx-optimize/internal/schema"
+	"github.com/muthuishere/ctx-optimize/internal/termindex"
 )
 
 func nodes() []schema.Node {
@@ -124,13 +125,13 @@ func TestIsTestSource(t *testing.T) {
 	no := []string{"src/flask/helpers.py", "internal/store/store.go", "docs/testing.md",
 		"src/contest.go", "attest.cs"}
 	for _, s := range yes {
-		if !isTestSource(s) {
-			t.Errorf("isTestSource(%q) = false, want true", s)
+		if !termindex.IsTestSource(s) {
+			t.Errorf("termindex.IsTestSource(%q) = false, want true", s)
 		}
 	}
 	for _, s := range no {
-		if isTestSource(s) {
-			t.Errorf("isTestSource(%q) = true, want false", s)
+		if termindex.IsTestSource(s) {
+			t.Errorf("termindex.IsTestSource(%q) = true, want false", s)
 		}
 	}
 }

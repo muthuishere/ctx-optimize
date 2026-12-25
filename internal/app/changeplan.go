@@ -60,7 +60,11 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	if len(f.args) != 1 {
 		return fmt.Errorf(`usage: ctx-optimize change-plan "X" [--depth N] [--json]`)
 	}
-	nodes, edges, sc, storeRoot, err := loadGraphScoped(f)
+	depth := 2
+	if v, ok := f.strs["depth"]; ok {
+		fmt.Sscanf(v, "%d", &depth)
+	}
+	card, impacts, edges, scopeNote, err := planFacts(f, depth)
 	if err != nil {
 		return err
 	}
@@ -69,36 +73,6 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 	stdout = cw
 	st, _ := openStoreRO(f)
 	defer func() { served(st, "change-plan", f.args[0], 1, cw, t0) }()
-
-	depth := 2
-	if v, ok := f.strs["depth"]; ok {
-		fmt.Sscanf(v, "%d", &depth)
-	}
-
-	card, cerr := analyze.Card(nodes, edges, f.args[0], ambOpts(f)...)
-	if id, ok := fuzzyPick(cerr, f); ok {
-		if card, cerr = analyze.Card(nodes, edges, id, ambOpts(f)...); cerr == nil {
-			card.ResolvedVia = "fuzzy"
-		}
-	}
-	// Module-scope miss: mirror affected/card — answer repo-wide, say where.
-	scopeNote := ""
-	if cerr != nil && sc != nil && sc.kind == scopeModule {
-		if fn, fe, ferr := federatedAll(sc, storeRoot); ferr == nil {
-			if c2, err2 := analyze.Card(fn, fe, f.args[0], ambOpts(f)...); err2 == nil {
-				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, c2.Node.Source))
-				card, cerr = c2, nil
-				nodes, edges = fn, fe
-			}
-		}
-	}
-	if cerr != nil {
-		return cerr
-	}
-	_, impacts, aerr := analyze.Affected(nodes, edges, card.Node.ID, depth, nil, ambOpts(f)...)
-	if aerr != nil {
-		return aerr
-	}
 
 	plan := changePlan{
 		Target: card.Node, Signature: card.Signature, Doc: card.Doc,
@@ -223,4 +197,81 @@ func cmdChangePlan(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "  (+%d more %s — --json for all)\n", n, what)
 	}
 	return nil
+}
+
+// planFacts gathers what a plan is composed from: the card, the blast radius,
+// and every edge into the target or between two of its nodes. The store index
+// answers when it can; otherwise the graph is loaded.
+func planFacts(f *flags, depth int) (*analyze.CardData, []analyze.Impact, []schema.Edge, string, error) {
+	if l, ok := locate(f); ok {
+		defer l.Close()
+		if l.err != nil {
+			return nil, nil, nil, "", l.err
+		}
+		if card, impacts, edges, ok := l.plan(f, depth); ok {
+			return card, impacts, edges, l.scopeNote, nil
+		}
+	}
+	nodes, edges, sc, storeRoot, err := loadGraphScoped(f)
+	if err != nil {
+		return nil, nil, nil, "", err
+	}
+	card, cerr := analyze.Card(nodes, edges, f.args[0], ambOpts(f)...)
+	if id, ok := fuzzyPick(cerr, f); ok {
+		if card, cerr = analyze.Card(nodes, edges, id, ambOpts(f)...); cerr == nil {
+			card.ResolvedVia = "fuzzy"
+		}
+	}
+	// Module-scope miss: mirror affected/card — answer repo-wide, say where.
+	scopeNote := ""
+	if cerr != nil && sc != nil && sc.kind == scopeModule {
+		if fn, fe, ferr := federatedAll(sc, storeRoot); ferr == nil {
+			if c2, err2 := analyze.Card(fn, fe, f.args[0], ambOpts(f)...); err2 == nil {
+				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, c2.Node.Source))
+				card, cerr = c2, nil
+				nodes, edges = fn, fe
+			}
+		}
+	}
+	if cerr != nil {
+		return nil, nil, nil, "", cerr
+	}
+	_, impacts, aerr := analyze.Affected(nodes, edges, card.Node.ID, depth, nil, ambOpts(f)...)
+	if aerr != nil {
+		return nil, nil, nil, "", aerr
+	}
+	return card, impacts, edges, scopeNote, nil
+}
+
+func (l *located) plan(f *flags, depth int) (*analyze.CardData, []analyze.Impact, []schema.Edge, bool) {
+	card, ok := l.card(f)
+	if !ok {
+		return nil, nil, nil, false
+	}
+	impacts, ok := l.affected(f, depth, nil)
+	if !ok {
+		return nil, nil, nil, false
+	}
+	var edges []schema.Edge
+	seen := map[string]bool{}
+	for _, id := range append([]string{l.found.ID}, impactIDs(impacts)...) {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		in, err := l.incoming(id)
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		edges = append(edges, in...)
+	}
+	return card, impacts, edges, true
+}
+
+func impactIDs(impacts []analyze.Impact) []string {
+	ids := make([]string, len(impacts))
+	for i, im := range impacts {
+		ids[i] = im.Node.ID
+	}
+	return ids
 }

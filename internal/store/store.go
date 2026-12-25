@@ -316,14 +316,66 @@ type ReplaceResult struct {
 // its own producer's artifacts, so a later batch sees an earlier one's nodes
 // exactly as it would have on disk. Output bytes are unchanged.
 func (s *Store) ReplaceAll(batches []*schema.Batch, force bool) ([]ReplaceResult, error) {
-	nodes, err := s.Nodes()
-	if err != nil {
-		return nil, err
+	var nodes []schema.Node
+	var oldEdges []schema.Edge
+	var nerr, eerr error
+	checked := make([]checkedBatch, len(batches))
+	var wg sync.WaitGroup
+	wg.Add(2 + len(batches))
+	go func() { defer wg.Done(); nodes, nerr = s.Nodes() }()
+	go func() { defer wg.Done(); oldEdges, eerr = s.Edges() }()
+	for i, b := range batches {
+		go func() { defer wg.Done(); checked[i] = checkBatch(b) }()
 	}
-	oldEdges, err := s.Edges()
-	if err != nil {
-		return nil, err
+	wg.Wait()
+	if nerr != nil {
+		return nil, nerr
 	}
+	if eerr != nil {
+		return nil, eerr
+	}
+	for _, c := range checked { // in batch order, whatever finished first
+		if c.note != "" {
+			fmt.Fprint(os.Stderr, c.note)
+		}
+	}
+	if results, ok, err := s.replaceAllMerge(nodes, oldEdges, checked, force); ok {
+		return results, err
+	}
+	return s.replaceAllMaps(nodes, oldEdges, checked, force)
+}
+
+// checkedBatch is one batch after the schema door: what is accepted, or why the
+// whole batch is refused.
+type checkedBatch struct {
+	batch    *schema.Batch
+	accepted *schema.Batch
+	err      error
+	note     string
+}
+
+func checkBatch(b *schema.Batch) checkedBatch {
+	c := checkedBatch{batch: b}
+	accepted, quarantined, verr := b.PartitionValidate(nil)
+	if verr != nil {
+		c.err = fmt.Errorf("reject batch: %w", verr)
+		return c
+	}
+	nodeDrops := len(b.Nodes) - len(accepted.Nodes)
+	if total := len(b.Nodes); total > 0 && float64(nodeDrops)/float64(total) > 0.05 {
+		c.err = fmt.Errorf("reject batch: %d/%d nodes invalid (>5%%) — producer likely broken; first: %q (%s)", nodeDrops, total, quarantined[0].ID, quarantined[0].Reason)
+		return c
+	}
+	if len(quarantined) > 0 {
+		c.note = fmt.Sprintf("ctx-optimize: quarantined %d invalid item(s), committing %d valid nodes (e.g. %q: %s)\n", len(quarantined), len(accepted.Nodes), quarantined[0].ID, quarantined[0].Reason)
+	}
+	c.accepted = accepted
+	return c
+}
+
+// replaceAllMaps is the plain statement of what ReplaceAll means, and the
+// fallback for stores the ordered merge will not vouch for.
+func (s *Store) replaceAllMaps(nodes []schema.Node, oldEdges []schema.Edge, checked []checkedBatch, force bool) ([]ReplaceResult, error) {
 	byID := make(map[string]schema.Node, len(nodes))
 	prevIDs := make(map[string]bool, len(nodes))
 	for _, n := range nodes {
@@ -335,26 +387,17 @@ func (s *Store) ReplaceAll(batches []*schema.Batch, force bool) ([]ReplaceResult
 		byKey[edgeMergeKey(e)] = e
 	}
 
-	results := make([]ReplaceResult, 0, len(batches))
+	results := make([]ReplaceResult, 0, len(checked))
 	changed := false
-	for _, b := range batches {
+	for _, c := range checked {
+		b := c.batch
 		res := ReplaceResult{Producer: b.Producer}
-		accepted, quarantined, verr := b.PartitionValidate(nil)
-		if verr != nil {
-			res.Err = fmt.Errorf("reject batch: %w", verr)
+		if c.err != nil {
+			res.Err = c.err
 			results = append(results, res)
 			continue
 		}
-		nodeDrops := len(b.Nodes) - len(accepted.Nodes)
-		if total := len(b.Nodes); total > 0 && float64(nodeDrops)/float64(total) > 0.05 {
-			res.Err = fmt.Errorf("reject batch: %d/%d nodes invalid (>5%%) — producer likely broken; first: %q (%s)", nodeDrops, total, quarantined[0].ID, quarantined[0].Reason)
-			results = append(results, res)
-			continue
-		}
-		if len(quarantined) > 0 {
-			fmt.Fprintf(os.Stderr, "ctx-optimize: quarantined %d invalid item(s), committing %d valid nodes (e.g. %q: %s)\n", len(quarantined), len(accepted.Nodes), quarantined[0].ID, quarantined[0].Reason)
-		}
-		acc := accepted
+		acc := c.accepted
 
 		prev := 0
 		for _, n := range byID {
@@ -809,6 +852,12 @@ func writeNDJSON(path string, n int, item func(int) any) error {
 		os.Remove(tmp)
 		return err
 	}
+	return swapIn(tmp, path, hex.EncodeToString(h.Sum(nil)))
+}
+
+// swapIn renames a finished temp file over path and stamps it with the hash of
+// its content.
+func swapIn(tmp, path, hash string) error {
 	// Stat the TEMP inode, before the rename. rename(2) carries the inode's
 	// size+mtime across, so this describes exactly the bytes we hashed — while
 	// stat-ing the destination after the rename could pick up a concurrent
@@ -826,7 +875,7 @@ func writeNDJSON(path string, n int, item func(int) any) error {
 		// machine-local and excluded from the manifest, so the store's
 		// transported artifact set is byte-for-byte what it was.
 		_ = writeContentStamp(path, contentStamp{
-			Size: st.Size(), MTime: st.ModTime().UnixNano(), Hash: hex.EncodeToString(h.Sum(nil)),
+			Size: st.Size(), MTime: st.ModTime().UnixNano(), Hash: hash,
 		})
 	}
 	return nil

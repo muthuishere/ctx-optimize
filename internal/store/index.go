@@ -36,6 +36,7 @@ import (
 	"strings"
 
 	"github.com/muthuishere/ctx-optimize/internal/schema"
+	"github.com/muthuishere/ctx-optimize/internal/termindex"
 )
 
 // indexVersion is bumped whenever the on-disk format changes; a mismatched
@@ -55,7 +56,23 @@ const (
 	edgesByTgt  = "edges-by-target.idx"
 )
 
+// wordsIndex is the word index `query` and name resolution read (package
+// termindex). Its own version: a change to the word rules or to the file format
+// must bump it, or an old index would answer by old rules.
+const (
+	wordsIndex        = "words.idx"
+	wordsIndexVersion = 1
+)
+
+func wordsHeader(graphHeader string) string {
+	return fmt.Sprintf("%s words=v%d", graphHeader, wordsIndexVersion)
+}
+
 func (s *Store) indexDir() string { return filepath.Join(s.Dir, "graph", "index") }
+
+// IndexFile names a file in the store's index directory: derived, rebuilt on
+// demand, and local to this machine (outside the manifest and remote push).
+func (s *Store) IndexFile(name string) string { return filepath.Join(s.indexDir(), name) }
 
 // jsonField extracts a JSON string value by key without a full unmarshal.
 //
@@ -108,33 +125,6 @@ func jsonField(line []byte, key string) string {
 	return out
 }
 
-// scanOffsets walks an ndjson file, calling fn with each line and its byte
-// offset. One pass, no per-record allocation beyond the extracted keys.
-func scanOffsets(path string, fn func(line []byte, off int64)) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	var off int64
-	for len(data) > 0 {
-		i := bytes.IndexByte(data, '\n')
-		var line []byte
-		if i < 0 {
-			line, data = data, nil
-		} else {
-			line, data = data[:i], data[i+1:]
-		}
-		if len(bytes.TrimSpace(line)) > 0 {
-			fn(line, off)
-		}
-		off += int64(len(line) + 1)
-	}
-	return nil
-}
-
 func indexHeader(hash string) string { return fmt.Sprintf("#ctxidx v%d sha256=%s", indexVersion, hash) }
 
 // buildStamp is the fail-safe header written at BUILD time: the content hash of
@@ -163,122 +153,6 @@ func readStamp(path string) (string, bool) {
 		return "", false
 	}
 	return indexHeader(c.Hash), true
-}
-
-// writeIndex serializes key -> offsets as sorted plain text, atomically.
-func writeIndex(path, header string, m map[string][]int64) error {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	f, err := createTemp(path) // unique per writer — see store.go createTemp
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	w := bufio.NewWriterSize(f, 4<<20)
-	fmt.Fprintln(w, header)
-	for _, k := range keys {
-		// A key containing a tab or newline would break the line format. Such
-		// keys exist (kernel config labels carry tabs), so they are stored
-		// JSON-quoted and decoded on read — never silently dropped.
-		if strings.ContainsAny(k, "\t\n") {
-			b, _ := json.Marshal(k)
-			w.Write(b)
-		} else {
-			w.WriteString(k)
-		}
-		offs := m[k]
-		sort.Slice(offs, func(a, b int) bool { return offs[a] < offs[b] })
-		for _, o := range offs {
-			w.WriteByte('\t')
-			w.WriteString(strconv.FormatInt(o, 10))
-		}
-		w.WriteByte('\n')
-	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
-}
-
-// BuildIndex rebuilds every index for this store from the graph on disk.
-// Called after a gather writes the graph; safe to call any time.
-//
-// Measured: ~2.5s / 432MB on linux (2.85M nodes, 5.54M edges), 0.008s / 0.6MB
-// on a 1,476-file repo — i.e. ~2% of a kernel gather, and noise on real repos.
-func (s *Store) BuildIndex() error {
-	if err := os.MkdirAll(s.indexDir(), 0o755); err != nil {
-		return err
-	}
-
-	if _, err := os.Stat(s.nodesPath()); err == nil {
-		hdr, err := buildStamp(s.nodesPath())
-		if err != nil {
-			return err
-		}
-		// Labels are keyed LOWERCASED because ResolveVia matches them with
-		// strings.EqualFold. A case-sensitive index would silently fail to
-		// resolve `alpha` -> `Alpha` — findable by the old path, unfindable by
-		// the new one, which is a changed answer.
-		labels := make(map[string][]int64, 1024)
-		ids := make(map[string][]int64, 1024)
-		if err := scanOffsets(s.nodesPath(), func(line []byte, off int64) {
-			if l := jsonField(line, "label"); l != "" {
-				labels[strings.ToLower(l)] = append(labels[strings.ToLower(l)], off)
-			}
-			// IDs are case-SENSITIVE: ResolveVia's first tier is `ID == name`.
-			if id := jsonField(line, "id"); id != "" {
-				ids[id] = append(ids[id], off)
-			}
-		}); err != nil {
-			return err
-		}
-		if err := writeIndex(filepath.Join(s.indexDir(), labelsIndex), hdr, labels); err != nil {
-			return err
-		}
-		if err := writeIndex(filepath.Join(s.indexDir(), idsIndex), hdr, ids); err != nil {
-			return err
-		}
-	}
-
-	if _, err := os.Stat(s.edgesPath()); err == nil {
-		hdr, err := buildStamp(s.edgesPath())
-		if err != nil {
-			return err
-		}
-		bySrc := make(map[string][]int64, 1024)
-		byTgt := make(map[string][]int64, 1024)
-		if err := scanOffsets(s.edgesPath(), func(line []byte, off int64) {
-			if v := jsonField(line, "source"); v != "" {
-				bySrc[v] = append(bySrc[v], off)
-			}
-			if v := jsonField(line, "target"); v != "" {
-				byTgt[v] = append(byTgt[v], off)
-			}
-		}); err != nil {
-			return err
-		}
-		if err := writeIndex(filepath.Join(s.indexDir(), edgesBySrc), hdr, bySrc); err != nil {
-			return err
-		}
-		if err := writeIndex(filepath.Join(s.indexDir(), edgesByTgt), hdr, byTgt); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // openIndex opens an index IF it is current for its source file, WITHOUT
@@ -561,6 +435,11 @@ func (s *Store) IndexCurrent() bool {
 			}
 			f.Close()
 		}
+		w, ok := s.OpenWords()
+		if !ok {
+			return false
+		}
+		w.Close()
 	}
 	if _, err := os.Stat(s.edgesPath()); err == nil {
 		for _, n := range []string{edgesBySrc, edgesByTgt} {
@@ -675,11 +554,7 @@ func isImportStubID(id string) bool { return strings.HasPrefix(id, "module://") 
 // `README.md::flask` while the slow path answered `src/flask/app.py::Flask`.
 // The equivalence test did not catch it, because no fixture node paired prose
 // with a declaration; one now does.
-var declKindsIdx = map[string]bool{
-	"function": true, "method": true, "class": true, "type": true,
-	"interface": true, "struct": true, "enum": true, "trait": true,
-	"file": true,
-}
+var declKindsIdx = termindex.DeclKinds
 
 func labelRankNode(n *schema.Node) int {
 	switch {

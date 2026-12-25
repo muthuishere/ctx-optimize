@@ -12,15 +12,61 @@ import (
 	"bytes"
 	"os/exec"
 	"strings"
+	"sync"
 )
 
 // Matcher reports whether a root-relative slash path is gitignored.
 type Matcher func(rel string) bool
 
+// shared holds the answers Share keeps, by root.
+var (
+	sharedMu sync.Mutex
+	shared   = map[string]*answer{}
+)
+
+type answer struct {
+	users int
+	once  sync.Once
+	match Matcher
+}
+
+// Share makes every New(root) until the returned func is called give one
+// answer, asked of git once. A gather walks the same tree in several producers;
+// they must agree on what is ignored, and on a big repo each question costs a
+// tenth of a second.
+func Share(root string) (done func()) {
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	a := shared[root]
+	if a == nil {
+		a = &answer{}
+		shared[root] = a
+	}
+	a.users++
+	return func() {
+		sharedMu.Lock()
+		defer sharedMu.Unlock()
+		if a.users--; a.users == 0 {
+			delete(shared, root)
+		}
+	}
+}
+
 // New builds a Matcher for root. Returns nil when git is unavailable, root
 // is not a work tree, or nothing is ignored — callers treat nil as
 // "no extra filtering".
 func New(root string) Matcher {
+	sharedMu.Lock()
+	a := shared[root]
+	sharedMu.Unlock()
+	if a == nil {
+		return ask(root)
+	}
+	a.once.Do(func() { a.match = ask(root) })
+	return a.match
+}
+
+func ask(root string) Matcher {
 	out, err := exec.Command("git", "-C", root, "ls-files",
 		"--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
 	if err != nil || len(out) == 0 {

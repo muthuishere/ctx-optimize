@@ -12,14 +12,13 @@ package query
 import (
 	"fmt"
 	"math"
-	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/muthuishere/ctx-optimize/internal/schema"
+	"github.com/muthuishere/ctx-optimize/internal/termindex"
 )
 
 type Hit struct {
@@ -49,35 +48,9 @@ type Result struct {
 	Hits  []Hit  `json:"hits"`
 }
 
-var tokenRe = regexp.MustCompile(`[A-Za-z0-9]+`)
-
-// Tokenize lower-cases and splits camelCase/snake_case — code identifiers are
-// the corpus, so "BlkMqSubmitBio" must match "submit bio" and "HTTPServer"
-// must yield both "http" and "server" (acronym runs stay whole).
-func Tokenize(s string) []string {
-	// Boundary before an uppercase rune when the previous rune is not
-	// uppercase, or when it starts a new word after an acronym run
-	// (…P│Server). ASCII scan is fine — identifiers are the corpus.
-	var sb strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c >= 'A' && c <= 'Z' && i > 0 {
-			prevUpper := s[i-1] >= 'A' && s[i-1] <= 'Z'
-			nextLower := i+1 < len(s) && s[i+1] >= 'a' && s[i+1] <= 'z'
-			if !prevUpper || nextLower {
-				sb.WriteByte(' ')
-			}
-		}
-		sb.WriteByte(c)
-	}
-	var out []string
-	for _, m := range tokenRe.FindAllString(strings.ToLower(sb.String()), -1) {
-		if len(m) > 1 { // single chars are noise
-			out = append(out, m)
-		}
-	}
-	return out
-}
+// Tokenize splits text into the words the graph is searched by. The rules live
+// in termindex, shared with the word index.
+func Tokenize(s string) []string { return termindex.Tokenize(s) }
 
 // questionStopwords are the grammar of an English question. They must be
 // dropped from the QUERY, never from node tokens — IDF makes them actively
@@ -118,22 +91,6 @@ func dropStopwords(qTokens []string) []string {
 		return qTokens
 	}
 	return kept
-}
-
-// callableKind marks kinds whose dotted labels are real symbols, not child
-// declarations of a parent scope.
-//
-// `port` belongs here for exactly that reason: a boundary identifier is
-// `api.openai.com` or `CONFIG_ENCRYPTION_KEY` — a whole external NAME, never a
-// child of a parent scope. Omitting it meant every hostname (dots are what a
-// hostname IS) took scoreNode's 5x child-declaration downrank, so a partial
-// query like "openai" returned nine hits with the host among none of them. The
-// exact-match tier (ADR 14 D1) rescued verbatim queries; this rescues the
-// partial ones the tier cannot see.
-var callableKind = map[string]bool{
-	"function": true, "method": true, "class": true, "interface": true,
-	"file": true, "module": true, "table": true, "document": true,
-	"section": true, "topic": true, "port": true,
 }
 
 // normalizeExact is the ONLY normalization an exact match gets: trim and
@@ -366,37 +323,49 @@ func run(nodes []schema.Node, edges []schema.Edge, nb Neighbors, question string
 		if err != nil || !ok {
 			return nil
 		}
-		list := make([]Neighbor, 0, len(es))
-		for _, e := range es {
-			if e.Source == id {
-				list = append(list, Neighbor{ID: e.Target, Relation: e.Relation, Dir: "out"})
-			}
-			if e.Target == id {
-				list = append(list, Neighbor{ID: e.Source, Relation: e.Relation, Dir: "in"})
-			}
-		}
-		return list
+		return neighborList(id, es)
 	}
 
 	res := &Result{Query: question}
 	spent := 0
 	for _, c := range candidates {
 		n := nodes[c.idx]
-		neighbors := neighborsOf(n.ID)
-		if len(neighbors) > 12 { // hubs: cap, don't dump
-			neighbors = neighbors[:12]
-		}
-		cost := estimateTokens(n, neighbors)
-		if spent+cost > budget && len(res.Hits) > 0 {
-			break
-		}
-		res.Hits = append(res.Hits, Hit{Node: n, Score: round2(c.score), Neighbors: neighbors})
-		spent += cost
-		if len(res.Hits) >= 20 {
+		if !res.take(n, c.score, neighborsOf(n.ID), &spent, budget) {
 			break
 		}
 	}
 	return res
+}
+
+const maxHits = 20
+
+// take adds a hit if the budget allows it, and reports whether to go on.
+func (r *Result) take(n schema.Node, score float64, neighbors []Neighbor, spent *int, budget int) bool {
+	if len(neighbors) > 12 { // hubs: cap, don't dump
+		neighbors = neighbors[:12]
+	}
+	cost := estimateTokens(n, neighbors)
+	if *spent+cost > budget && len(r.Hits) > 0 {
+		return false
+	}
+	r.Hits = append(r.Hits, Hit{Node: n, Score: round2(score), Neighbors: neighbors})
+	*spent += cost
+	return len(r.Hits) < maxHits
+}
+
+// neighborList turns the edges touching id into its neighbours, a self-edge
+// contributing both directions with out first.
+func neighborList(id string, es []schema.Edge) []Neighbor {
+	list := make([]Neighbor, 0, len(es))
+	for _, e := range es {
+		if e.Source == id {
+			list = append(list, Neighbor{ID: e.Target, Relation: e.Relation, Dir: "out"})
+		}
+		if e.Target == id {
+			list = append(list, Neighbor{ID: e.Source, Relation: e.Relation, Dir: "in"})
+		}
+	}
+	return list
 }
 
 // scoreNode applies the three match tiers (exact-IDF, prefix, trigram —
@@ -458,7 +427,7 @@ func scoreNode(nodes []schema.Node, nodeTokens []map[string]bool, qTokens []stri
 			s += 0.4 * (0.1 + math.Log(total/(1+float64(df[best]))))
 		}
 	}
-	if s > 0 && strings.ContainsRune(nodes[i].Label, '.') && !callableKind[nodes[i].Kind] {
+	if s > 0 && strings.ContainsRune(nodes[i].Label, '.') && !termindex.CallableKind[nodes[i].Kind] {
 		s *= 0.2
 	}
 	return s
@@ -480,7 +449,7 @@ func intentAdjust(n *schema.Node, s float64, wantsImports, wantsTests, wantsDocs
 	if !wantsImports && strings.HasPrefix(n.ID, "module://") {
 		s *= 0.25
 	}
-	if !wantsTests && isTestSource(n.Source) {
+	if !wantsTests && termindex.IsTestSource(n.Source) {
 		s *= 0.5
 	}
 	// Prose repeats a question's words far more often than code does, so on a
@@ -499,36 +468,6 @@ func intentAdjust(n *schema.Node, s float64, wantsImports, wantsTests, wantsDocs
 		s *= docDemote
 	}
 	return s
-}
-
-// isTestSource marks nodes whose source file is test-only, across the six
-// bench languages: tests/ dirs, test_*.py, *_test.go, *.spec.ts, *.test.ts,
-// *Test.java / *Tests.cs.
-func isTestSource(src string) bool {
-	if src == "" {
-		return false
-	}
-	s := strings.ToLower(filepath.ToSlash(src))
-	if strings.HasPrefix(s, "tests/") || strings.Contains(s, "/tests/") ||
-		strings.HasPrefix(s, "test/") || strings.Contains(s, "/test/") {
-		return true
-	}
-	base := s[strings.LastIndexByte(s, '/')+1:]
-	if strings.HasPrefix(base, "test_") || strings.Contains(base, ".spec.") || strings.Contains(base, ".test.") {
-		return true
-	}
-	if strings.HasSuffix(strings.TrimSuffix(base, filepath.Ext(base)), "_test") {
-		return true
-	}
-	// Java/C# convention is a CamelCase class ending in Test/Tests
-	// (FooTest.java) — match on the ORIGINAL case so "attest.cs" stays clean.
-	orig := filepath.ToSlash(src)
-	origBase := orig[strings.LastIndexByte(orig, '/')+1:]
-	origStem := strings.TrimSuffix(origBase, filepath.Ext(origBase))
-	if strings.HasSuffix(base, ".java") || strings.HasSuffix(base, ".cs") {
-		return strings.HasSuffix(origStem, "Test") || strings.HasSuffix(origStem, "Tests")
-	}
-	return false
 }
 
 // testIntent / importIntent: does the question itself ask about tests or

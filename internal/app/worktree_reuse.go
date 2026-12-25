@@ -528,26 +528,48 @@ func hasReuseSource(storeRoot, key, dir string) bool {
 	return false
 }
 
+// siblings lists the stores of this repository's other checkouts, when absBase
+// is in a linked worktree.
+func (g *gatherCtx) siblings(absBase string) []reuseCand {
+	in := gitwt.Find(absBase)
+	if !in.Linked {
+		return nil
+	}
+	top, common, err := g.view.info()
+	if err != nil {
+		return nil
+	}
+	relBase, err := filepath.Rel(top, realPath(absBase))
+	if err != nil {
+		return nil
+	}
+	return g.candidates(in, top, common, filepath.ToSlash(relBase))
+}
+
+// siblingFiles names a file of the index directory in each of those stores, for
+// a store that does not have it yet. Unlike tryReuse this asks nothing about
+// their trees: the reader matches entries by content.
+func (g *gatherCtx) siblingFiles(s *store.Store, absBase, name string) []string {
+	if g == nil || g.view == nil || g.storeRoot == "" {
+		return nil
+	}
+	if _, err := os.Stat(s.IndexFile(name)); err == nil {
+		return nil
+	}
+	var out []string
+	for _, c := range g.siblings(absBase) {
+		out = append(out, c.st.IndexFile(name))
+	}
+	return out
+}
+
 // tryReuse seeds s from the best source store and records this checkout.
 // It returns true when s now holds a reused graph and a source record.
 func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []string, curHead string, curHeadUnix int64, curSig, scopeSig string, adaptersSkipped bool, out io.Writer) bool {
 	if g == nil || g.view == nil || g.storeRoot == "" || s.HasGraph() || curHead == "" {
 		return false
 	}
-	in := gitwt.Find(absBase)
-	if !in.Linked {
-		return false
-	}
-	top, common, err := g.view.info()
-	if err != nil {
-		return false
-	}
-	relBase, err := filepath.Rel(top, realPath(absBase))
-	if err != nil {
-		return false
-	}
-	relBase = filepath.ToSlash(relBase)
-	cands := g.candidates(in, top, common, relBase)
+	cands := g.siblings(absBase)
 	if len(cands) == 0 {
 		return false
 	}

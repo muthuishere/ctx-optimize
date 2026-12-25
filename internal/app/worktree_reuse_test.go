@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/muthuishere/ctx-optimize/internal/extract/code"
 	"github.com/muthuishere/ctx-optimize/internal/freshness"
 	"github.com/muthuishere/ctx-optimize/internal/gitwt"
 	"github.com/muthuishere/ctx-optimize/internal/store"
@@ -481,5 +482,35 @@ func TestReuseKeysAreExactToTheWorktree(t *testing.T) {
 	}
 	if _, _, ok := reuseKeys("mono/svc", in); ok {
 		t.Fatal("a main store key is not a worktree key")
+	}
+}
+
+// A worktree on another branch cannot take a sibling's graph, but it reads the
+// sibling's per-file extractions for every file the two share.
+func TestDifferentBranchReadsTheSiblingsExtractions(t *testing.T) {
+	w := wtmMonorepo(t)
+	wt := w.worktree("wt-branch", w.head(), false)
+	edits := w.edits(wt)
+	wtmApplyEdits(t, wt, edits)
+	mod := filepath.FromSlash(w.fx.editModule)
+	mainKey := filepath.Join(filepath.Base(w.mainDir()), mod)
+	key := filepath.Base(w.mainDir()) + wtSuffix(gitwt.Find(wt))
+	s := store.Handle(w.store, filepath.Join(key, mod))
+	g := &gatherCtx{storeRoot: w.store, storeKey: filepath.ToSlash(filepath.Join(key, mod)), view: newCheckoutView(wt)}
+	want := store.Handle(w.store, filepath.ToSlash(mainKey)).IndexFile(code.CacheName)
+	if got := g.siblingFiles(s, filepath.Join(wt, mod), code.CacheName); len(got) == 0 || got[0] != want {
+		t.Fatalf("siblings = %v, want %s first", got, want)
+	}
+	before, err := os.ReadFile(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.gather(wt)
+	w.requireSameGraph("edited worktree", wtmGraph(t, w.store, key), w.oracleFor(w.head(), edits).graph)
+	if after, _ := os.ReadFile(want); string(after) != string(before) {
+		t.Fatal("gathering the worktree changed the sibling's cache")
+	}
+	if got := g.siblingFiles(s, filepath.Join(wt, mod), code.CacheName); got != nil {
+		t.Fatalf("a store with its own cache asked for %v", got)
 	}
 }

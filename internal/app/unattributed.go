@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -55,18 +54,4 @@ func unattributedFor(c *analyze.CardData, edges []schema.Edge, impacts []analyze
 	}
 	u.text = analyze.UnattributedNotice(c) + "tests to run: INCOMPLETE — " + tests + "\n"
 	return u
-}
-
-// indexedIncoming reads the target's incoming edges on the index path, which loads no graph.
-func indexedIncoming(storeRoot, key, id string) ([]schema.Edge, error) {
-	s, err := openRead(storeRoot, key)
-	if err != nil {
-		return nil, err
-	}
-	lk, ok := s.OpenLookup()
-	if !ok {
-		return nil, fmt.Errorf("affected: the store index went away while reading")
-	}
-	defer lk.Close()
-	return lk.EdgesTo(id)
 }
