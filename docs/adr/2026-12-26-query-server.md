@@ -40,7 +40,7 @@ Its own file, not `config.yaml`: that one is read strictly, so older versions an
 `local` is built in and cannot be redefined. Secrets are written as `${where:NAME}`, the same in `profiles.yaml`, `server.yaml` and `plugins.yaml`:
 
 - `${env:NAME}`: the environment variable, else `~/.config/ctx-optimize/.env`, as model keys work today. A repo's own `.env` is not read.
-- `${sec:NAME}`: the `sec` vault. The program starts itself once more through `sec run NAME -- ...`, so the value exists only inside that one process and never on screen or in a file. It works in every shell and every agent with nothing exported. Measured with a throwaway vault: about 5 ms per command, and exit codes and stop signals pass through. `sec` holds back the last 270 or so bytes of output until more arrives, so a server started this way logs its last line late.
+- `${sec:NAME}`: the `sec` vault. The program starts itself once more through `sec run NAME -- ...`, so the value exists only inside that one process and never on screen or in a file. It works in every shell and every agent with nothing exported. Measured with a throwaway vault: `sec` takes about 5 ms and starting the command again brings it to about 50 ms; exit codes and stop signals pass through. `sec` holds back the last 270 or so bytes of output until more arrives, so a server started this way logs its last line late.
 - `${file:PATH}`: the contents of a file, for Docker and Kubernetes secret files.
 - **More later:** each source is one small function behind one interface (`vault`, `op`, ...). Adding one changes no setting and no existing file.
 
@@ -137,11 +137,26 @@ The server times leave out the network and the start of the client command, whic
 
 What it buys: no build and no 424 MB store on each machine, and questions about repos you have not checked out.
 
+## Spike result, 26 Dec 2026 (branch `spike/team-server`, never merged)
+
+Server in a Linux container (4 GB), client on the Mac, same commits on both sides. Repos: gin, ctx-optimize, Kubernetes (40 modules).
+
+- **Same answers:** 268 questions asked both ways, 0 different (`query`, `card`, `affected`, `change-plan`, text and JSON, whole repo and one module folder).
+- **Time for a whole command:** 45 to 60 ms either way for lookups on Kubernetes (median; `query` 81 local, 85 remote, 54 cached). Server and client were on one Mac, so a real network adds its round trip. `${sec:...}` adds about 50 ms, because the command starts twice (the 5 ms above was `sec` alone).
+- **Onboarding Kubernetes:** 7 s git, 11 s graph.
+- **At once:** 960 lookups from 33 clients during syncs, 0 different, no data race reported.
+- **Refused as it should be:** wrong token, read token onboarding, a repo not allowed, odd addresses, `--store` from a client. Server down: an error, not an empty answer. A hostile repo ran nothing (adapters, remote commands) and its links out of the clone were not read.
+- **Size and start:** +0.07 MB, no slower.
+
+**Found, must be fixed in the real build:** while a sync finishes, 337 of 14,198 uncached answers had the new code but named the old commit. So a sync builds in a new folder and switches checkout, graph and commit together; a lookup keeps the folder it started with.
+
+Not covered: a real network, a private repo login, the dashboard, a big repo syncing under load.
+
 ## Decisions proposed
 
 1. **The profile decides, nothing switches by itself.** The server knows `main`, not your branch or your uncommitted edits. With a remote profile the answer still comes from the server, and the first line warns when your checkout is on another commit and names `--profile local`. The skill tells the agent to use `--profile local` before it edits code. No silent fallback from one profile to another.
 2. **Every server answer says what it is.** First line (with `--json` on stderr, so the JSON stays valid; the age is worked out per answer, never cached): `[server: main @ 1a2b3c4, built 2 h ago]`. If your checkout is on another commit it adds `your checkout differs, use --profile local`. This compares commits only; uncommitted edits are not checked, to keep it fast. An agent must not edit from a stale line number without knowing.
-3. **The server builds from git.** People onboard and sync; nobody uploads a graph from their machine. One branch per repo in the first version. Lookups during an update are safe: files are replaced whole, tested in 0.25.0 with 2,105 lookups during updates.
+3. **The server builds from git.** People onboard and sync; nobody uploads a graph from their machine. One branch per repo in the first version. A sync builds in a new folder and switches at once, so an answer always matches the commit it names (see the spike).
 4. **Which repo:** `host/owner/repo`, everywhere: onboarding, `profile_for`, `repos.allow`, the CLI. A checkout is matched by its git `origin` address (https and ssh forms are the same repo), and the folder inside it picks the module. The short name (`api`) works while only one repo has it; otherwise the error lists the choices. `--path <name>` asks about another repo. No `origin`: a remote profile says so.
 5. **Server down:** say so, name `--profile local`, exit with an error. Never an empty answer that looks like "no callers". Time limit 3 s.
 

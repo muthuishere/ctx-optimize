@@ -24,6 +24,7 @@ Each step ships alone behind `task ci`. Nothing is published without the owner.
 - [ ] CLI size and start time before and after
 
 ## 5. Repos on the server
+- [ ] A sync builds in a new folder and switches checkout, graph and commit together; test with changing commits and no cache
 - [ ] Onboard, sync, remove, the timer, the queue; CLI and dashboard
 - [ ] Plugin interface with git as the first; Settings page with form, test and locked values; `plugins.yaml`
 - [ ] Test: the page cannot widen `server.yaml`, take a value, or name another secret
