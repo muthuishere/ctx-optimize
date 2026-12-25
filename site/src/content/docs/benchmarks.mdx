@@ -42,7 +42,7 @@ The update used to take us 8 seconds. It now parses only the files whose content
 | Find code | <span class="win">11 of 12</span> | 8 of 12 | 10 of 12 |
 | Find callers | <span class="lose">9 of 12</span> | 12 of 12 | 8 of 12 |
 
-On **Elasticsearch** (54,410 files, one run), with SpannerCG's own 12 retrieval cases, <span class="lose">it passed 10 and we passed 8</span>. It is better at plain-English questions. Those took it 14 to 18 s each and us under 0.1 s.
+On **Elasticsearch** (54,410 files), with SpannerCG's own 12 retrieval cases, <span class="lose">it passed 10 and we passed 8</span>. It is better at plain-English questions. We do not publish times for that run: the machine got much busier while SpannerCG was being measured.
 
 **Read with care.** The Mac was in use. Every lookup starts a new process; inside an MCP session SpannerCG stays running and would answer faster, which we did not measure. Its shared Cloud Spanner graph was not tested either. This says nothing about tokens or cost. [All rows, commits and the runner](https://github.com/muthuishere/ctx-optimize/blob/main/benchmarks/results/spannercg-2026-12-25.md).
 
@@ -57,7 +57,7 @@ On **Elasticsearch** (54,410 files, one run), with SpannerCG's own 12 retrieval 
 | Find callers, asked from the root | 9 ms | 14 ms |
 | First build | 4.4 s | <span class="lose">12.6 s</span> |
 
-That rename is in the largest part of the repo. An edit in a smaller module such as `client-go` takes about 1.0 s. The first build is slower because the modules share one memory limit for parsing.
+That rename is in the largest part of the repo. An edit in a smaller module such as `client-go` takes about 1.0 s. The first build is slower in modules; we have not worked on that yet.
 
 ### New branch, new worktree
 
@@ -141,7 +141,7 @@ The position here is the honest entrant, so these sit in the same section as the
 
 A cold gather is paid once. A warm one is paid on every edit.
 
-**Names that do not exist, at kernel scale.** Until 0.24.0 every `query` loaded the whole graph: 4.04 s on the Linux kernel against CodeGraph's 0.98 s. Since 0.25.0 it reads an index: a five-word query takes about 0.09 s, and one very common word 0.44 s. A name that is nowhere in the graph still loads all of it, about 3.3 s on the kernel. CodeGraph was not rerun.
+**Names that do not exist, at kernel scale.** Until 0.24.0 every `query` loaded the whole graph: 4.04 s on the Linux kernel against CodeGraph's 0.98 s. Since 0.25.0 it reads an index: a five-word query takes about 0.09 s; the slowest we saw took 0.44 s. A name that is nowhere in the graph still loads all of it, about 3.3 s on the kernel. CodeGraph was not rerun.
 
 **Callers in TypeScript.** Two of the three caller questions we missed above are in Hono. One is about a function held in a constant (`const f = () => …`), which has no call edges yet. The other is about a class created with `new` inside a constructor.
 

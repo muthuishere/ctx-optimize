@@ -29,6 +29,8 @@ Everything new lives in `graph/index/`: machine-local, outside the manifest and 
 ## Proof
 
 - **Same graph.** Kubernetes after a series of edits, additions and deletions: the updated store, a cold build by the new binary and a cold build by 0.24.0 have byte-identical `nodes.ndjson` and `edges.ndjson`. Also Linux v6.9 cold (2.1 GB of graph), and a worktree on another commit.
+- **Other languages.** The same three-way comparison after random edits, copies and deletions on gson, Spring (with the Kotlin pack), Hono, TypeScript, Newtonsoft.Json, EF Core, Django and Postgres: identical. 1,425 lookups against 0.24.0: one differed, a line order in `change-plan` that also varies from run to run in 0.24.0 when lookups run in parallel.
+- **Several processes.** Postgres: 2,105 lookups from six threads while updates ran, four rounds with two updates at once: every answer was the one from before or after the edit. 40 updates killed at random points: the graph files were always the whole old or whole new ones, and the next update was right. A worktree reading a sibling's cache while it was rewritten: identical to a cold build, 4 of 4.
 - **Same answers.** 0.24.0 against the new binary, 138 commands each on the Kubernetes single store and the 32-module store: no difference. 8 on Linux: none.
 - **Tests:** random graphs, merge against maps (300 seeds, byte for byte); word index against the scan (150 seeds, one store and several); every lookup verb with the index and with it deleted, from a root, from inside a module and in a plain repo; cached extraction against cold; damaged cache entries; every field of a cached record by reflection.
 - **Gate:** `task ci`; golden suite with the pinned Linux and Newtonsoft clones (floors held).
@@ -50,6 +52,11 @@ MacBook, 18 cores, machine in use (load 7 to 14 unless stated). Old is 0.24.0, o
 | Linux v6.9, a five-word `query` | 2.3 s | 0.09 s |
 
 The comparison with SpannerCG is on the benchmarks page.
+
+## Open
+
+- A first build in modules is slower than as one store (12.6 s against 4.4 s on Kubernetes), as in 0.24.0. Not profiled.
+- `change-plan` can print its "more impacts" line in a different place when many run at once. Older than this change.
 
 ## Costs
 

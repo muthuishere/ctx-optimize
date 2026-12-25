@@ -23,24 +23,22 @@ Totals on the first build, 12 questions each: find code 11 against 8 (`query`) o
 After the rename, neither tool returned the old name and both found the new one.
 
 ## Notes
+- Before each run the fresh copy is warmed with one `git status`, for every tool, and the runner waits 5 s. Without that, git re-reads every file once and an update that asks git is charged for the copy.
+- ctx-optimize ran first in rounds 1 and 3, SpannerCG in round 2.
 - A lookup is one new process for each tool. An MCP session keeps SpannerCG running, which removes its start-up cost; we did not measure that.
 - One Kubernetes callers question names a function that no longer exists after the rename. We load the whole graph to suggest near names: about 310 ms.
-- The first Kubernetes build in modules is slower than as one store: modules share one budget of parser workers. 0.24.0 takes the same time.
+- The first Kubernetes build in modules is slower than as one store: 0.24.0 takes the same time (18 s each, back to back, at load 20 to 29). The cause has not been profiled.
 - The first gather after a new binary parses every file again.
 
 ## Elasticsearch
-SpannerCG's own 12 retrieval cases, `benchmarks/session/spannercg/elastic.py`. Commit `3e8a8bd`, 54,410 files, one build each, SpannerCG first; load average 8 at the start and 22 at the end.
+SpannerCG's own 12 retrieval cases, `benchmarks/session/spannercg/elastic.py`. Commit `3e8a8bd`, 54,410 files, one build each.
 The grading is ours: a case passes when half of its expected symbols are in the output.
 
 | | ctx-optimize | SpannerCG |
 |---|---|---|
 | cases passed | 8 of 12 | 10 of 12 |
 | expected symbols found | 60% | 76% |
-| median time | 29 ms | 7.8 s |
-| a name (6 cases) | 24 to 63 ms | 0.5 to 1.0 s |
-| a plain-English question (6 cases) | 22 to 70 ms | 14.5 to 17.7 s |
 | output for all 12 | 76 KB | 148 KB |
-| first build | 24 s | 373 s |
 
-SpannerCG's plain-English answers include source text; ours do not. Both missed bulk indexing. On an older checkout with 31,900 files, run earlier the same day,
-SpannerCG passed 9 of 12, built in 109 s and took about 6 s per plain-English question.
+SpannerCG's plain-English answers include source text; ours do not. Both missed bulk indexing.
+No times are given: the load rose from 8 to 22 during the run and SpannerCG's lookups came last, so its times are not comparable with ours.

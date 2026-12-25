@@ -9,7 +9,7 @@ ctx-optimize is a Go CLI plus an agent skill: no server, no model in the gather,
 
 ## Features
 
-All of these build a code graph. They differ in what they do around it. This table is about features only, checked on 2026-12-22 against each project's current source and documentation. **"Not found" means we searched and could not confirm it, not that the tool cannot do it.** Projects move fast; check theirs.
+All of these build a code graph. They differ in what they do around it. This table is about features only, checked on 2026-12-22 against each project's current source and documentation. **"Not found" means we searched and could not confirm it, not that the tool cannot do it.** Projects move fast; check theirs. The Monorepos row was added on 2026-12-25 from slightly older checkouts, [listed here](https://github.com/muthuishere/ctx-optimize/blob/main/docs/compare-evidence-2026-12-22.md).
 
 [Graphify](https://github.com/safishamsi/graphify) `2229fd5` (0.9.132) · [CodeGraph](https://github.com/colbymchenry/codegraph) `6b9839f` (1.6.7) · [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) `0be8aa4` (0.1.19, derived from CodeGraph) · [GitNexus](https://github.com/abhigyanpatwari/GitNexus) `38461ce` · [CodeGraphContext](https://github.com/Shashankss1205/CodeGraphContext) `2148986` (0.6.15)
 
@@ -39,14 +39,14 @@ What compression, images, delegation and the gate do on each of our hosts differ
 - **Exact references:** SpannerCG and CodeGraphContext can use SCIP compiler indexes. We resolve by name and mark ambiguous ones.
 - **Breadth of input:** Graphify takes documents, PDF, Office files, images, audio and video into the same graph.
 - **Deeper analysis:** GitNexus offers optional data-flow and taint analysis, API route impact and rename.
-- **Plain-English questions:** on SpannerCG's own 12 Elasticsearch cases it passed 10 and we passed 8. It also found more callers in our small set (12 of 12 against 9). [Numbers](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes).
+- **Plain-English questions:** SpannerCG did better than us on its own Elasticsearch cases, and its `impact` found more callers in our small set. [Numbers](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes).
 - **Framework and cross-language links:** CodeGraph links routes to handlers across many web frameworks and bridges languages such as Swift and Objective-C.
 
 Serena and potpie are a different shape (a language server over MCP; a Neo4j platform with agents) and are not in the table.
 
 ## Where the numbers are
 
-**Newest: ctx-optimize 0.25.0 and SpannerCG 0.1.19 on Kubernetes, 25 December 2026.** Update after one edit 2.45 s and 2.48 s; finding code 19 ms and 240 ms; first build 4.4 s and 31.1 s. [Full table, limits and method](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes). The tables below are older.
+**Newest: [ctx-optimize 0.25.0 and SpannerCG on Kubernetes](/ctx-optimize/benchmarks/#next-to-googles-spannercg-on-kubernetes), 25 December 2026.** The tables below are older.
 
 Serena and potpie have no rows below — we have not run them, and an empty cell stays empty.
 
@@ -87,6 +87,7 @@ Cold gather: we lead all six. **Warm re-gather: we lost all six to CodeGraph**, 
 | If you want | Take |
 |---|---|
 | MCP on every host today | CodeGraph |
+| Fastest queries on a very large repo | CodeGraph (not re-measured since our 0.25.0) |
 | Deepest Claude MCP (noncommercial) | GitNexus |
 | Type-exact rename | Serena — LSP is more precise than any static graph, ours included |
 | A funded Neo4j platform | potpie |
