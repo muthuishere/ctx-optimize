@@ -295,26 +295,20 @@ func lastSegment(name string) string {
 // the difference between a dead end and a one-step correction. Runs only on
 // the total-miss path, so the full scan is acceptable.
 func didYouMean(nodes []schema.Node, name string) string {
-	want := triSet(strings.ToLower(name))
-	base := triSet(strings.ToLower(lastSegment(name)))
+	want := newTrigrams(name)
+	base := newTrigrams(lastSegment(name))
 	type cand struct {
 		label string
 		score float64
 	}
 	seen := map[string]bool{}
 	var cands []cand
+	var tmp trigrams
 	for i := range nodes {
 		l := nodes[i].Label
-		if l == "" || seen[l] {
-			continue
-		}
-		seen[l] = true
-		got := triSet(strings.ToLower(l))
-		s := diceSim(want, got)
-		if b := diceSim(base, got); b > s {
-			s = b
-		}
-		if s >= 0.3 {
+		tmp = tmp.read(l)
+		if s := max(want.dice(tmp), base.dice(tmp)); s >= 0.3 && !seen[l] {
+			seen[l] = true
 			cands = append(cands, cand{l, s})
 		}
 	}
@@ -337,29 +331,61 @@ func didYouMean(nodes []schema.Node, name string) string {
 	return " — did you mean: " + strings.Join(labels, ", ") + "?"
 }
 
-func triSet(s string) map[string]bool {
-	t := map[string]bool{}
-	for i := 0; i+3 <= len(s); i++ {
-		t[s[i:i+3]] = true
-	}
-	return t
-}
+// trigrams is the set of three-byte pieces of a lower-cased name, sorted. This
+// scan runs over every symbol of a repo, so reading one allocates nothing.
+type trigrams []uint32
 
-func diceSim(a, b map[string]bool) float64 {
-	if len(a) == 0 || len(b) == 0 {
-		return 0
-	}
-	small, big := a, b
-	if len(b) < len(a) {
-		small, big = b, a
-	}
-	inter := 0
-	for t := range small {
-		if big[t] {
-			inter++
+func newTrigrams(s string) trigrams { return trigrams(nil).read(s) }
+
+// read reuses t's memory.
+func (t trigrams) read(s string) trigrams {
+	t = t[:0]
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 { // folding outside ASCII needs the real thing
+			s = strings.ToLower(s)
+			break
 		}
 	}
-	return 2 * float64(inter) / float64(len(a)+len(b))
+	var last uint32
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		last = (last<<8 | uint32(c)) & 0xffffff
+		if i >= 2 {
+			t = append(t, last)
+		}
+	}
+	slices.Sort(t)
+	return slices.Compact(t)
+}
+
+// has reports whether the first trigram of the lower-cased s is in t.
+func (t trigrams) has(s string) bool {
+	_, ok := slices.BinarySearch(t, uint32(s[0])<<16|uint32(s[1])<<8|uint32(s[2]))
+	return ok
+}
+
+// dice is 2·shared/(all of both): 1 for the same set, 0 for nothing in common.
+func (t trigrams) dice(o trigrams) float64 {
+	if len(t) == 0 || len(o) == 0 {
+		return 0
+	}
+	shared := 0
+	for i, j := 0, 0; i < len(t) && j < len(o); {
+		switch {
+		case t[i] == o[j]:
+			shared++
+			i++
+			j++
+		case t[i] < o[j]:
+			i++
+		default:
+			j++
+		}
+	}
+	return 2 * float64(shared) / float64(len(t)+len(o))
 }
 
 // ---- path ----

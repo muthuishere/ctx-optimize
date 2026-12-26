@@ -20,6 +20,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrChanged: the condition of a Put did not hold.
 	ErrChanged = errors.New("changed by someone else")
+	// ErrIgnores: the storage takes a conditional write and ignores the condition.
+	ErrIgnores = errors.New("this storage ignores conditional writes, so two servers could undo each other's changes")
 )
 
 // Cond makes a Put conditional. The zero value always writes.
@@ -84,7 +86,7 @@ func CheckConditional(ctx context.Context, s Store) error {
 		return fmt.Errorf("%s: cannot write: %w", s, err)
 	}
 	defer s.Delete(ctx, key)
-	unsupported := fmt.Errorf("%s: this storage ignores conditional writes, so two servers could undo each other's changes", s)
+	unsupported := fmt.Errorf("%s: %w", s, ErrIgnores)
 	if _, err := s.Put(ctx, key, strings.NewReader("2"), Cond{IfAbsent: true}); !errors.Is(err, ErrChanged) {
 		return orErr(err, unsupported)
 	}

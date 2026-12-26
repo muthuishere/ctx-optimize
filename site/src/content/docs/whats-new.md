@@ -5,6 +5,13 @@ description: One short entry per release, newest first.
 
 Newest first. The full record is [CHANGELOG.md](https://github.com/muthuishere/ctx-optimize/blob/main/CHANGELOG.md); each entry links its GitHub release.
 
+## Unreleased
+
+**An optional server for a team**
+
+- `ctx-optimize serve` with a `server.yaml` holds the graphs of your team's repos. It runs in a container and keeps everything in one bucket. [Team server](/ctx-optimize/team-server/).
+- `profile` chooses which server a repo or a command asks. The default stays your own graph.
+
 ## 0.25.0 — 2026-12-25
 
 **Faster updates and lookups on big repos**

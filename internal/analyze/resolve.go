@@ -48,7 +48,8 @@ func candidate(n *schema.Node) Candidate {
 // never offered for an identifier.
 func similar(nodes []schema.Node, name string) []Candidate {
 	asked := strings.ToLower(lastSegment(normalizeName(name)))
-	want := triSet(asked)
+	want := newTrigrams(asked)
+	var tmp trigrams
 	score := map[string]float64{}
 	best := map[string]*schema.Node{}
 	for i := range nodes {
@@ -58,11 +59,16 @@ func similar(nodes []schema.Node, name string) []Candidate {
 		}
 		// The whole name, or one word of it: "Chekout" is HandleCheckout's.
 		leaf := lastSegment(n.Label)
-		s := diceSim(want, triSet(strings.ToLower(leaf)))
-		for _, word := range query.Tokenize(leaf) {
-			// A word counts only when it starts like the asked name.
-			if len(asked) >= 3 && strings.HasPrefix(word, asked[:3]) {
-				s = max(s, diceSim(want, triSet(word)))
+		tmp = tmp.read(leaf)
+		s := want.dice(tmp)
+		// A word counts only when it starts like the asked name. Such a word puts
+		// its first trigram in the leaf's set, so most leaves need no splitting.
+		if len(want) > 0 && tmp.has(asked) {
+			for _, word := range query.Tokenize(leaf) {
+				if strings.HasPrefix(word, asked[:3]) {
+					tmp = tmp.read(word)
+					s = max(s, want.dice(tmp))
+				}
 			}
 		}
 		if s >= 0.5 && (best[n.Label] == nil || n.ID < best[n.Label].ID) {

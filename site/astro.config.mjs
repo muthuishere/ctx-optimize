@@ -58,6 +58,7 @@ export default defineConfig({
 						{ label: 'What it is', slug: 'concepts' },
 						{ label: 'Compression and switches', slug: 'compression' },
 						{ label: 'Code Mode', slug: 'code-mode' },
+						{ label: 'Team server', slug: 'team-server' },
 					],
 				},
 				{

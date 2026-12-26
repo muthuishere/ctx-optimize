@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +61,29 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// private puts the host behind a login, as a real one does for a private repo.
+func (h *gitHost) private(t *testing.T, password string) {
+	t.Helper()
+	execPath := git(t, h.dir, "--exec-path")
+	backend := &cgi.Handler{Path: filepath.Join(execPath, "git-http-backend"), Env: []string{"GIT_PROJECT_ROOT=" + h.dir, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_GLOBAL=" + os.Getenv("GIT_CONFIG_GLOBAL")}}
+	if _, err := os.Stat(backend.Path); err != nil {
+		t.Skip("this git has no http-backend")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, p, _ := r.BasicAuth(); p != password {
+			w.Header().Set("WWW-Authenticate", "Basic realm=git")
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		backend.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	text := fmt.Sprintf("[url \"%s/\"]\n\tinsteadOf = https://git.test/\n[safe]\n\tdirectory = *\n[user]\n\tname = t\n\temail = t@t\n", srv.URL)
+	if err := os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (h *gitHost) commit(t *testing.T, repo string, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(h.dir, filepath.FromSlash(repo))
@@ -100,7 +125,7 @@ var gateOnce sync.Once
 
 func startTeam(t *testing.T, data blob.Store, config string) *team {
 	t.Helper()
-	gateOnce.Do(func() { loadGate = make(chan struct{}, 1) }) // as serveTeam does; before any server runs
+	gateOnce.Do(func() { loaded.room = 1 << 30; loadGate = make(chan struct{}, 1) }) // as serveTeam does; before any server runs
 	t.Setenv("CTX_T_READ", testRead)
 	t.Setenv("CTX_T_ADMIN", testAdmin)
 	if config != "" {
@@ -762,4 +787,98 @@ func TestProfileChoice(t *testing.T) {
 		t.Error(e)
 	}
 	from("local", "card", "A", "--profile", "local")
+}
+
+// Requests on a server share one loaded graph, so no lookup may change it.
+func TestLookupsDoNotChangeTheGraph(t *testing.T) {
+	h := newGitHost(t)
+	for i := range 4 {
+		h.commit(t, "acme/app", with(mono, "services/api/shared.go", mono["services/api/shared.go"]+fmt.Sprintf("\n// %d\n", i)))
+	}
+	tm := startTeam(t, blob.Dir(t.TempDir()), slowSync)
+	tm.do(t, "onboard", "git.test/acme/app")
+	print := func() map[string]string {
+		loaded.Lock()
+		defer loaded.Unlock()
+		out := map[string]string{}
+		for k, g := range loaded.graphs {
+			if strings.Contains(k, "git.test") {
+				b, _ := json.Marshal([]any{g.nodes, g.edges})
+				out[k] = string(b)
+			}
+		}
+		return out
+	}
+	folders := []string{"", "services/api", "services/worker"}
+	ask := func(folder, verb string, args ...string) {
+		if code, out := tm.call(t, "POST", "/v1/lookup", testRead, teamserver.Ask{Verb: verb, Repo: "app", Folder: folder, Args: args}); code != 200 {
+			t.Errorf("%s %v in %s: %d %s", verb, args, folder, code, out)
+		}
+	}
+	for _, f := range folders { // load every graph there is
+		ask(f, "card", "NoSuchName")
+		ask(f, "query", "payroll", "--kind", "function")
+	}
+	before := print()
+	if len(before) == 0 {
+		t.Fatal("no graph was shared")
+	}
+	var wg sync.WaitGroup
+	for _, f := range folders {
+		for i := range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for _, name := range []string{"SharedThing", "HandleChekout", "missing", "handler.go", "payroll notes", "api"} {
+					d := fmt.Sprint(i + 1)
+					ask(f, "card", name, "--fuzzy")
+					ask(f, "card", name, "--include-ambiguous", "--include-content")
+					ask(f, "affected", name, "--depth", d, "--fuzzy")
+					ask(f, "affected", name, "--depth", d, "--kind", "function")
+					ask(f, "affected", name, "--depth", d, "--relation", "calls", "--include-ambiguous")
+					ask(f, "change-plan", name, "--depth", d, "--fuzzy")
+					ask(f, "query", name, "--budget", d+"00", "--kind", "function", "--include-content")
+					ask(f, "query", name, "--budget", d+"00", "--relation", "calls")
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	after := print()
+	for k, v := range before {
+		if a, ok := after[k]; !ok {
+			t.Errorf("%s was dropped, so it was not checked", k)
+		} else if a != v {
+			t.Errorf("%s changed", k)
+		}
+	}
+}
+
+func TestPrivateRepo(t *testing.T) {
+	h := newGitHost(t)
+	want := h.commit(t, "acme/app", mono)
+	const password = "a-git-token-for-tests"
+	h.private(t, password)
+	t.Setenv("CTX_T_GIT", password)
+	t.Setenv("CTX_T_WRONG", "wrong-token-for-tests")
+	config := slowSync + "\ngit: {hosts: {%s: {login: '${env:%s}'}}}"
+
+	for name, login := range map[string][2]string{"wrong token": {"git.test", "CTX_T_WRONG"}, "token of another host": {"other.test", "CTX_T_GIT"}} {
+		store := t.TempDir()
+		tm := startTeam(t, blob.Dir(store), fmt.Sprintf(config, login[0], login[1]))
+		_, out := tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/app"})
+		if !strings.Contains(out, "git:") || strings.Contains(out, `"done":true`) || strings.Contains(out, "-token-for-tests") {
+			t.Errorf("%s: %s", name, out)
+		}
+		tm.stop()
+	}
+	store := t.TempDir()
+	tm := startTeam(t, blob.Dir(store), fmt.Sprintf(config, "git.test", "CTX_T_GIT"))
+	out := tm.do(t, "onboard", "git.test/acme/app")
+	if _, a, _ := tm.ask(t, "app", "card", "SharedThing"); a.Commit != want {
+		t.Errorf("answered at %q, want %s", a.Commit, want)
+	}
+	if strings.Contains(out+tm.log.String(), password) {
+		t.Error("the token was shown")
+	}
 }

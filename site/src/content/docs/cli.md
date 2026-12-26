@@ -289,7 +289,23 @@ From 0.22.0, when call sites cannot be attributed, `change-plan` and `affected` 
 
 **Do.** `ctx-optimize serve [--port 4747] [--host H]`
 
-**Does.** Dashboard on `127.0.0.1:4747`. Alias: `dashboard`. Writes stay loopback + token. [Lock](/ctx-optimize/dashboard/).
+**Does.** Dashboard on `127.0.0.1:4747`. Alias: `dashboard`. Writes stay loopback + token. [Lock](/ctx-optimize/dashboard/). With `~/ctxoptimize/server.yaml` or `CTX_SERVER_DATA` it is a [team server](/ctx-optimize/team-server/) instead.
+
+### profile
+
+**When.** Your team runs a server and you want its graph, for one repo or one command.
+
+**Do.** `ctx-optimize profile` · `profile add NAME URL --token '${env:NAME}'` · `profile use NAME` · `profile use local` · `profile remove NAME`
+
+**Does.** `query`, `card`, `affected` and `change-plan` (and `code`) ask that server. `--profile NAME` or `CTX_OPTIMIZE_PROFILE` for one command. The default is always `local`. [Team server](/ctx-optimize/team-server/).
+
+### server
+
+**When.** You manage the repos on a team server.
+
+**Do.** `ctx-optimize server repos|onboard|sync|remove [host/owner/repo] [--branch B] [--profile NAME]`
+
+**Does.** Adds a repo by address, syncs it now, or removes it. All but `repos` need the admin token.
 
 ### nodes
 
@@ -896,6 +912,6 @@ ctx-optimize manifests list
 
 ## What the binary will never do.
 
-No LLM calls. No database drivers. No embeddings. No MCP server. No network — except when **you** ask: `update` (npm / GitHub Releases, sha256-verified), `languages add`'s one-time zig fetch, and whatever your own remote scripts do. No telemetry. The host agent is the only intelligence; the binary is deterministic and its artifacts are plain, sorted, git-diffable files. Full reasoning: [VISION.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/VISION.md) and the standing counter-weight [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md).
+No LLM calls. No database drivers. No embeddings. No MCP server. No network — except when **you** ask: `update` (npm / GitHub Releases, sha256-verified), `languages add`'s one-time zig fetch, whatever your own remote scripts do, and a [team server](/ctx-optimize/team-server/) if you choose one or run one. No telemetry. The host agent is the only intelligence; the binary is deterministic and its artifacts are plain, sorted, git-diffable files. Full reasoning: [VISION.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/VISION.md) and the standing counter-weight [CRITIQUE.md](https://github.com/muthuishere/ctx-optimize/blob/main/docs/CRITIQUE.md).
 
 **[](/ctx-optimize/)[](https://github.com/muthuishere/ctx-optimize)[](https://www.npmjs.com/package/@muthuishere/ctx-optimize)[](https://github.com/muthuishere)

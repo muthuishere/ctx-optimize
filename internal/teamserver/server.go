@@ -82,7 +82,16 @@ func New(ctx context.Context, opt Options, say io.Writer) (*Server, error) {
 		return nil, err
 	}
 	if opt.Bucket && cfg.syncs() {
-		if err := blob.CheckConditional(ctx, opt.Data); err != nil {
+		err := blob.CheckConditional(ctx, opt.Data)
+		for try := 1; err != nil && !errors.Is(err, blob.ErrIgnores) && try < 5; try++ { // storage often starts along with the server
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(try) * time.Second):
+			}
+			err = blob.CheckConditional(ctx, opt.Data)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

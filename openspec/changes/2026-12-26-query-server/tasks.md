@@ -13,33 +13,33 @@ Each step ships alone behind `task ci`. Nothing is published without the owner.
 - [x] Tests: unknown source, empty, plain value, value never in an error
 
 ## 3. Profiles, client side
-- [ ] `profiles.yaml` with `profiles` and `profile_for`; repo identity from the git `origin` address
-- [ ] `profile add|use|remove` and the list; `--profile`; `CTX_OPTIMIZE_PROFILE`
-- [ ] The four lookup verbs through one interface, local or HTTP
+- [x] `profiles.yaml` with `profiles` and `profile_for`; repo identity from the git `origin` address
+- [x] `profile add|use|remove` and the list; `--profile`; `CTX_OPTIMIZE_PROFILE`
+- [x] The four lookup verbs through one interface, local or HTTP
 
 ## 4. Server lookups
-- [ ] `server.yaml`, tokens, `/healthz`, `/v1/lookup`, limits, cache
-- [ ] Test: same output as local for every verb, one-store and multi-module, many at once under `-race`
-- [ ] Browser sign-in; only listed arguments accepted from a client
-- [ ] CLI size and start time before and after
+- [x] `server.yaml`, tokens, `/healthz`, `/v1/lookup`, limits, cache
+- [x] Test: same output as local for every verb, one-store and multi-module, many at once under `-race`
+- [x] Browser sign-in; only listed arguments accepted from a client
+- [x] CLI size and start time before and after
 
 ## 5. Repos on the server
-- [ ] A sync builds in a new folder and switches checkout, graph and commit together; test with changing commits and no cache
-- [ ] Storage behind one interface: a folder, or a bucket (`s3://`); packs, `repos.json` by conditional write; check for conditional writes at start
-- [ ] Test against a real S3-compatible server: empty container, two containers racing, broken upload, bucket down
-- [ ] Old dashboard routes on a team server: reads need a token, writes off
-- [ ] A one-file sync on Kubernetes stays incremental; skip when the commit is unchanged
-- [ ] Onboard, sync, remove, the timer, the queue; CLI and dashboard
-- [ ] Plugin interface with git as the first; Settings page with form, test and locked values; `plugins.yaml`
-- [ ] Test: the page cannot widen `server.yaml`, take a value, or name another secret
-- [ ] Hostile-repo test: adapters, declared sources, `.env`, grammar files, remote commands, hooks, submodules, symlinks out of the clone, odd names
-- [ ] Audit lines
+- [x] A sync builds in a new folder and switches checkout, graph and commit together; test with changing commits and no cache
+- [x] Storage behind one interface: a folder, or a bucket (`s3://`); packs, `repos.json` by conditional write; check for conditional writes at start
+- [x] Test against a real S3-compatible server: empty container, two containers racing, broken upload, bucket down
+- [x] The old dashboard is not loaded on a team server
+- [x] A one-file sync on Kubernetes stays incremental; skip when the commit is unchanged
+- [x] Onboard, sync, remove, the timer, the queue; CLI and dashboard
+- [x] Plugin interface with git as the first; Settings page with form, test and locked values; `plugins.yaml`
+- [x] Test: the page cannot widen `server.yaml`, take a value, or name another secret
+- [x] Hostile-repo test: adapters, declared sources, `.env`, grammar files, remote commands, hooks, submodules, symlinks out of the clone, odd names
+- [x] Audit lines
 
 ## 6. Running it
-- [ ] Dockerfile, `compose.yaml`, `kubernetes.yaml`; each started for real
-- [ ] Capacity: memory and disk per repo, answers per second with one and two containers, a burst of names that do not exist in 4 GB
+- [x] Dockerfile, `compose.yaml`, `kubernetes.yaml`; each started for real
+- [x] Capacity: memory and disk per repo, answers per second with one and two containers, a burst of names that do not exist in 4 GB
 - [ ] Median `card` over a real network
 
 ## 7. Docs
-- [ ] Skill: use `--profile local` before editing code
-- [ ] CLI page, a server page, compare page wording, CLAUDE.md layout and the "network only when asked" line
+- [ ] Skill: use `--profile local` before editing code (written; needs a real-host run)
+- [x] CLI page, a server page, compare page wording, CLAUDE.md layout and the "network only when asked" line

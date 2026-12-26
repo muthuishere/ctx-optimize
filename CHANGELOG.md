@@ -6,9 +6,21 @@ All notable changes to ctx-optimize. Format loosely follows
 (`@muthuishere/ctx-optimize`) and the GitHub release tags.
 
 The contract never changes: **the binary is deterministic — no LLM, no DB, no
-embeddings, no MCP, no network except your configured remote.**
+embeddings, no MCP, no network except your configured remote or team server.**
 
 ## [Unreleased]
+
+### Added
+- **A team server.** `ctx-optimize serve` with a `server.yaml` (or `CTX_SERVER_DATA=s3://bucket/folder`) builds and
+  syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the local CLI
+  does. Config, repo list, code and graphs can live in one S3-compatible bucket, so several containers can share them.
+  Nothing in an onboarded repo is run. Container, compose and Kubernetes files are in `deploy/`.
+- **Profiles.** `profile add|use|remove`, `--profile` and `CTX_OPTIMIZE_PROFILE` choose a server. The default is always
+  `local`. Secrets are written `${env:NAME}`, `${sec:NAME}` or `${file:PATH}`.
+- `server repos|onboard|sync|remove` manages the repos on a team server.
+
+### Changed
+- Looking up a name that does not exist is about a quarter faster on a big repo (Kubernetes: 508 ms to 389 ms).
 
 ### Fixed
 - **A pulled graph answers from the index.** After `remote pull`, or an `up` that pulls, every lookup loaded the whole

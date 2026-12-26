@@ -5,7 +5,7 @@ description: "Features compared with Graphify, CodeGraph, SpannerCG, GitNexus an
 
 Also below: [Serena](https://github.com/oraios/serena) · [potpie](https://github.com/potpie-ai/potpie).
 
-ctx-optimize is a Go CLI plus an agent skill: no server, no model in the gather, no MCP.
+ctx-optimize is a Go CLI plus an agent skill: no server needed, no model in the gather, no MCP.
 
 ## Features
 
@@ -16,7 +16,7 @@ All of these build a code graph. They differ in what they do around it. This tab
 | | ctx-optimize | Graphify | CodeGraph | SpannerCG | GitNexus | CodeGraphContext |
 |---|---|---|---|---|---|---|
 | Code graph | yes; CLI + skill | yes; CLI, skill, MCP | yes; MCP, CLI | yes; MCP, CLI, skill | yes; CLI, MCP, skills, web UI | yes; CLI, MCP, HTTP |
-| Shared team graph | through push/pull scripts you write | yes: committed graph, self-hosted or hosted MCP | not found (hosted product announced) | yes: central Cloud Spanner graph | yes: self-hosted server; SaaS offered | yes: graph bundles, registry, remote database |
+| Shared team graph | yes: [self-hosted server](/ctx-optimize/team-server/), or your own push/pull scripts | yes: committed graph, self-hosted or hosted MCP | not found (hosted product announced) | yes: central Cloud Spanner graph | yes: self-hosted server; SaaS offered | yes: graph bundles, registry, remote database |
 | Compiler-accurate edges | no; names resolved from tree-sitter | not found | not found | yes, with SCIP files, for some languages | not found; own type inference | opt-in SCIP, some languages |
 | Plain-English lookup | lexical, no embeddings | lexical; your agent expands terms | lexical full-text | lexical full-text | lexical; optional embeddings | keyword; an LLM writes queries in the web view |
 | Non-code sources | 9 live connectors (databases, Kafka, NATS, S3, OpenAPI), Markdown, your adapters | Postgres, SQL, documents, PDF, Office, images, audio, video, URLs | in-repo Terraform, config keys, SQL maps, routes | in-repo Terraform, SQL maps, some config | Markdown, notebooks, API spec files | MySQL, Cassandra, Redis schemas, Terraform, build files |
@@ -35,7 +35,7 @@ What compression, images, delegation and the gate do on each of our hosts differ
 
 ### Where others are ahead
 
-- **Team sharing:** SpannerCG, Graphify, GitNexus and CodeGraphContext ship a shared or served graph. We give you push and pull hooks and leave the transport to you.
+- **Team sharing:** SpannerCG, Graphify, GitNexus and CodeGraphContext ship a shared or served graph. So do we, as an [optional server](/ctx-optimize/team-server/) in your own bucket, or push and pull hooks with your own transport. Your local graph follows your branch and your edits; the server is there for repos you have not checked out.
 - **Exact references:** SpannerCG and CodeGraphContext can use SCIP compiler indexes. We resolve by name and mark ambiguous ones.
 - **Breadth of input:** Graphify takes documents, PDF, Office files, images, audio and video into the same graph.
 - **Deeper analysis:** GitNexus offers optional data-flow and taint analysis, API route impact and rename.
@@ -94,6 +94,6 @@ Cold gather: we lead all six. **Warm re-gather: we lost all six to CodeGraph**, 
 | One hosted graph for a whole team, with compiler-accurate references | SpannerCG |
 | Documents, PDFs and media in the same graph as code | Graphify |
 | An exact string | ripgrep — and your agent should still use it |
-| One binary, no server, no model, cited `file:line`, and what your system talks to | <span class="win">ctx-optimize</span> |
+| One binary, no server needed, no model, cited `file:line`, and what your system talks to | <span class="win">ctx-optimize</span> |
 
 What we will not claim: [limits](/ctx-optimize/limits/).

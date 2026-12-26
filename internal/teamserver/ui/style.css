@@ -17,6 +17,7 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:6px;paddin
 table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:.4rem .75rem .4rem 0;border-bottom:1px solid var(--line);white-space:nowrap}
 td button{padding:.15rem .5rem;margin-right:.35rem}
+#msg:not(:empty){position:sticky;top:0;margin:0;padding:.5rem 0;background:Canvas}
 .bad{color:var(--bad)}td.bad{white-space:normal}
 .hint,#from{font-size:.85rem;opacity:.8}
 [hidden]{display:none!important}

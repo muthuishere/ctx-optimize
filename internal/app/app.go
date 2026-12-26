@@ -1388,16 +1388,7 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		var qd *discloser
 		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
 		if !ok {
-			leave, err := enterLoad()
-			if err != nil {
-				return err
-			}
-			defer leave()
-			nodes, err := s.Nodes()
-			if err != nil {
-				return err
-			}
-			edges, err := s.Edges()
+			nodes, edges, err := loadStore(sc, s)
 			if err != nil {
 				return err
 			}
@@ -1430,17 +1421,7 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		}
 		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
 		if !ok {
-			leave, err := enterLoad()
-			if err != nil {
-				return err
-			}
-			nodes, err := s.Nodes()
-			if err != nil {
-				leave()
-				return err
-			}
-			edges, err := s.Edges()
-			leave() // before the whole repo is tried below: that waits for the same gate
+			nodes, edges, err := loadStore(sc, s)
 			if err != nil {
 				return err
 			}
@@ -2119,20 +2100,8 @@ func loadGraphScoped(f *flags) ([]schema.Node, []schema.Edge, *scope, string, er
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
-	leave, err := enterLoad()
-	if err != nil {
-		return nil, nil, nil, "", err
-	}
-	defer leave()
-	nodes, err := s.Nodes()
-	if err != nil {
-		return nil, nil, nil, "", err
-	}
-	edges, err := s.Edges()
-	if err != nil {
-		return nil, nil, nil, "", err
-	}
-	return nodes, edges, sc, storeRoot, nil
+	nodes, edges, err := loadStore(sc, s)
+	return nodes, edges, sc, storeRoot, err
 }
 
 func cmdPath(args []string, stdout io.Writer) error {
@@ -4368,7 +4337,7 @@ Secrets stay env-var NAMES in commands and scripts; the shell expands them
 at run time (values are never written or printed).
 
 The binary is deterministic: no LLM, no DB, and network ONLY when you ask —
-your remote (push/pull), update (releases), grammar build (zig, once), "model test" and "delegate run" (only if you configured a model, never automatically).
+your remote (push/pull), a team server you chose, update (releases), grammar build (zig, once), "model test" and "delegate run" (only if you configured a model, never automatically).
 `
 }
 

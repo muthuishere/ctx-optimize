@@ -30,7 +30,7 @@ A graph lives on one machine. A team wants one place that holds the graphs of it
 
 **Server**
 - No `server.yaml`: `serve` is byte for byte what it is today, writes still from this machine only.
-- Every `/v1/` request and every dashboard page except `/healthz` needs a token. Read token: lookups. Admin token: also onboard, sync, remove.
+- Every `/v1/` request needs a token. The empty page, its style and script, `/healthz` and `/readyz` do not. Read token: lookups. Admin token: also onboard, sync, remove.
 - No `tokens` configured: made once, kept in `server.token` (mode 0600), the path printed and never the value. A configured but empty token stops the server.
 - Onboarding accepts only `host/owner/repo` matching `repos.allow`, uses the machine's git, never prompts, never runs hooks or submodules.
 - Settings page, admin only: built-in plugins, git first, each with a form and a test. Saved in `plugins.yaml`; `server.yaml` wins and cannot be widened from the page. No secret values, only `env`/`sec` names starting `CTX_GIT_`. No plugin upload.
@@ -46,5 +46,5 @@ A graph lives on one machine. A team wants one place that holds the graphs of it
 - Tokens must be configured. No key, token or git login is ever written to the bucket.
 
 **Existing dashboard on a team server**
-- No request is trusted for coming from this machine. Old reads need a token; old writes are off.
+- It is not loaded. No request is trusted for coming from this machine.
 - A repo cannot supply grammars, sources, `.env` values, adapters or remote commands to the server.

@@ -59,7 +59,7 @@ The same `ctx-optimize serve` we have. It already has the dashboard, lookups, on
     ctx-optimize serve        # no server.yaml: as today, your own dashboard, this machine only
     ctx-optimize serve        # with server.yaml: a server for the team; the first line it prints says so
 
-The file sits beside `profiles.yaml` in the store root, so `CTX_OPTIMIZE_STORE` moves both. `--config FILE` points somewhere else.
+The file sits beside `profiles.yaml` in the store root, so `CTX_OPTIMIZE_STORE` moves both.
 
 What is new: `/v1/` for the CLI, onboarding by repo address instead of a folder, tokens, the timer and the cache. No second program.
 
@@ -77,11 +77,11 @@ cache_mb: 256
 
 In a container use `${env:...}`: compose and Kubernetes set those. On a plain machine with sec, use `${sec:...}`. `sec gen` makes the tokens and `sec sync` moves them to the server machine.
 
-**Access to repos is the machine's own git.** The server runs the `git` that is installed, with the login that machine already has in its global git config: a credential helper, an SSH key, or `gh auth setup-git`. Any host works, and ctx-optimize handles no git keys. If `git ls-remote` works there, onboarding works. In a container, mount a `.gitconfig` with its credentials, read only; use a login that can only read the repos you need. Git never prompts; a failed login is shown on the repo's row.
+**Access to repos is the machine's own git.** The server runs the `git` that is installed, with the login that machine already has in its global git config: a credential helper, an SSH key, or `gh auth setup-git`. Any host works, and ctx-optimize handles no git keys. If `git ls-remote` works there, onboarding works. In a container, name a token per host in `server.yaml` (`git.hosts`, for example `github.com: {login: "${env:CTX_GIT_GITHUB}"}`, or `ssh`); use one that can only read the repos you need. Git never prompts; a failed login is shown on the repo's row.
 
 `repos.allow` matters because that login can usually see more than the team should. Without it, anyone with the admin token could onboard any private repo it can read and show it to everyone. Set it in `server.yaml` or on the Settings page.
 
-**Settings page.** An admin can also set this up in the dashboard: Settings lists the plugins the server has, each with its form, a Test button and its last error. Git is the first one, with the hosts, which login to use and which repos are allowed. A plugin is one Go interface built into ctx-optimize (its settings, test, list repos, fetch), so another source later adds one form and one implementation, and the rest stays the same.
+**Settings page.** An admin can also set this up in the browser: Settings has a form and a Test button per plugin; a repo's last error is on its row. Git is the first one, with the hosts, which login to use and which repos are allowed. A plugin is one Go interface built into ctx-optimize (its settings, test, list repos, fetch), so another source later adds one form and one implementation, and the rest stays the same.
 
 - What the page saves goes to `~/ctxoptimize/plugins.yaml`; `server.yaml` stays yours and may be read only. What `server.yaml` sets wins and is shown as locked, so `repos.allow` there is a limit the page cannot widen. If neither file allows a repo, nothing can be onboarded.
 - The login is the machine's own git, or a reference such as `${env:CTX_GIT_ACME}`. The page never takes a secret value. It accepts only `env` and `sec` names that start with `CTX_GIT_`; otherwise an admin could send any secret on the machine to a host they choose.
@@ -97,7 +97,7 @@ A reference that is written but empty (`${env:CTX_READ_TOKEN}` with nothing set)
 
 Graphs, clones and the list of repos (`repos.json`) live in the same store root. Every line has a default; nothing can be onboarded until some repos are allowed. An unknown key or a token value written in the file stops the server with a clear message.
 
-People use it in the browser (the same dashboard, plus onboarding by repo address) or from the CLI:
+People use it in the browser (a small page of its own) or from the CLI:
 
     ctx-optimize server repos                              # list: commit, age, last sync, last error
     ctx-optimize server onboard github.com/acme/api [--branch main]
@@ -122,7 +122,7 @@ services:
       - AWS_ENDPOINT_URL                             # only for R2, MinIO and the like
       - CTX_READ_TOKEN
       - CTX_ADMIN_TOKEN
-    volumes: ["./gitconfig:/etc/gitconfig:ro"]       # the git login; no data volume
+      - CTX_GIT_GITHUB                               # only for private repos; no volume
     ports: ["127.0.0.1:4747:4747"]                   # put your TLS proxy in front
     mem_limit: 4g
     restart: unless-stopped
@@ -150,7 +150,7 @@ s3://acme-ctx/team/
 - **Start:** read `server.yaml` and `repos.json`, fetch the packs, build the lookup index on the local disk, answer. The disk is only a cache; lose the container and nothing is lost.
 - **Sync:** build in a new folder, upload the pack, then replace `repos.json` only if nobody else changed it meanwhile (a conditional write). Code, graph and commit switch together, which is also the fix for the problem the spike found. A half-finished upload is never live.
 - **More people:** start more containers on the same bucket. Each checks `repos.json` every few seconds, fetches a new pack and switches. If two build the same repo, one wins and the other's work is thrown away: wasted time, never a wrong answer. `sync: off` makes a container answer only.
-- **Old packs** are deleted after a day, so a container still fetching one is not cut off.
+- **Old packs** are deleted once they are an hour old and no longer live, so a container still fetching one is not cut off.
 - **Any S3-compatible store** (AWS, R2, MinIO) that supports conditional writes; the server checks this at start and says so if not. Keys come from the usual `AWS_*` variables or the container's own role, never from `server.yaml`.
 - **Tokens must be configured** when a bucket is used. Making them on first start would give each container its own, or put a credential in the bucket.
 - **The bucket is trusted.** Whoever can write to it can change `server.yaml` and the answers; whoever can read it can read the code. It must be private.
@@ -162,8 +162,31 @@ This puts an S3 client in the main program, for the server only. ADR 2026-07-16 
 
 Today "the request comes from this machine" means "it is the owner". Behind a proxy in the same pod every request comes from this machine, so on a team server that rule is gone:
 
-- Every old page and read needs the read token. The old writes (onboard a folder, config, packs, delete, remote push and pull) are off, not merely hidden; the new ones need the admin token.
+- **The old dashboard is not loaded at all.** A team server has a small page of its own: sign in, look up, repos, git settings. The empty page and its style need no token; everything it shows does. The graph viewer stays local in this version.
 - The gather on the server also skips a repo's own grammar files (they are code), its declared sources and its `.env`, besides adapters and remote commands.
+
+## Measured on the real thing (26 Dec 2026)
+
+One container limited to 4 GB, data in MinIO, client on the same Mac (so no network time), Kubernetes with its full history (40 modules). The Mac was in use.
+
+| | |
+|---|---|
+| Onboard Kubernetes | 3 min 35 s git, 19 s build; gin 11 s and 0.4 s |
+| Sync one changed file | 7 s: git 0.2 to 0.9 s, build 3.1 to 3.6 s, the rest is storing and switching |
+| First sync on a new container | the whole clone again; the old answers go on meanwhile |
+| Lookups during a sync | 139 uncached, median 21 ms, slowest 248 ms, every one named the commit it came from |
+| Pack / live copy / build copy | 78 MB / 0.9 GB / 2.2 GB |
+| Empty container to ready, 3 repos | 4 to 5 s |
+| One lookup, uncached | `query` 15 ms, filtered `query` 227 ms, a name that does not exist 67 ms (median of 16 names) |
+| 32 clients asking for names that do not exist | 44 a second, 2.7 GB; before graphs were shared 15 a second, 3.1 GB, and most were refused as busy |
+| 100 clients, mixed uncached, a quarter filtered | about 100 a second, 95% under 10 s, 2% refused as busy; two containers on this one Mac were no faster, so what a second machine adds is not measured |
+| 32 clients, cached | 25,000 a second |
+| CLI | +0.5 MB (48.9 to 49.4), start and lookups unchanged |
+
+- **Shared graphs.** Most lookups read the index. A missing name, an ambiguous one and a filter need the whole graph, and loading Kubernetes for each request took all of the server's time. Requests now share one loaded copy, forgotten after 2 minutes. No lookup may change it: `TestLookupsDoNotChangeTheGraph`.
+- **History.** The full git history is fetched because `change-plan` names files that change together. The spike used shallow copies on both sides, so its "0 different" could not show this. `history: off` fetches only the newest commit.
+- **Tried for real:** the image, compose, and the Kubernetes file in a throwaway cluster with two replicas and a rolling restart (36,481 lookups, 0 failed, once `preStop` was added; 174 failed without it), a private repo behind a login, and the page in a browser.
+- **Not tried:** a real network, a real S3 or R2 account, ssh logins.
 
 ## Measured (throwaway prototype, 26 Dec 2026, Kubernetes, 334k nodes, client and server on one Mac)
 

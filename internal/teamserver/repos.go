@@ -25,7 +25,7 @@ const (
 	reposFile = "repos.json"
 	leaseFile = "sync-lease.json"
 	maxRepos  = 16 << 20
-	keepPacks = 24 * time.Hour
+	keepPacks = time.Hour // a big repo's pack is tens of MB, and one is made per sync
 )
 
 // Repo is one line of repos.json. Pack names the code and graph that are live;
@@ -405,7 +405,7 @@ func (s *Server) remove(ctx context.Context, id string) error {
 	return err
 }
 
-// sweep deletes packs that have not been live for a day.
+// sweep deletes packs that are not live, once they are older than keepPacks.
 func (s *Server) sweep(ctx context.Context) error {
 	packs, err := s.opt.Data.List(ctx, "packs/") // before the list of repos: a pack made since is not in it
 	if err != nil {

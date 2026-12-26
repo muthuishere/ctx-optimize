@@ -65,6 +65,7 @@ type scope struct {
 	mod        *scan.Module // the resolved module when kind == scopeModule (carries Dirs/KeySeg/NSPrefix)
 	cfg        *project.Config
 	modules    []scan.Module // expanded, concrete (root configs only)
+	request    string        // on a team server: which request this is (teamserve.go)
 }
 
 // syncPrefix is the remote-layout prefix for a module scope: the store-key
@@ -81,6 +82,14 @@ func (sc *scope) syncPrefix() string {
 // .ctxoptimize/config.json — how git finds .git. No config anywhere → single
 // scope keyed by basename (compat with pre-config stores).
 func resolveScope(f *flags) (*scope, error) {
+	sc, err := findScope(f)
+	if err == nil {
+		sc.request = f.strs[requestFlag]
+	}
+	return sc, err
+}
+
+func findScope(f *flags) (*scope, error) {
 	start, err := resolvePath(f)
 	if err != nil {
 		return nil, err
@@ -1431,15 +1440,14 @@ func namespacedLoad(storeRoot, key, modPath string) ([]schema.Node, []schema.Edg
 // loadFederated concatenates the selected modules (nil = all) plus the root
 // residual store into one namespaced in-memory graph.
 func loadFederated(sc *scope, storeRoot string, only []scan.Module) ([]schema.Node, []schema.Edge, error) {
-	leave, err := enterLoad()
-	if err != nil {
-		return nil, nil, err
+	mods, key := only, "" // a chosen few modules are read each time
+	if mods == nil || len(mods) == len(sc.modules) {
+		mods, key = sc.modules, storeRoot+"\x00"+sc.rootKey
 	}
-	defer leave()
-	mods := only
-	if mods == nil {
-		mods = sc.modules
-	}
+	return shareGraph(sc.request, key, func() ([]schema.Node, []schema.Edge, error) { return readFederated(sc, storeRoot, mods) })
+}
+
+func readFederated(sc *scope, storeRoot string, mods []scan.Module) ([]schema.Node, []schema.Edge, error) {
 	var nodes []schema.Node
 	var edges []schema.Edge
 	rn, re, err := namespacedLoad(storeRoot, sc.rootKey, "")

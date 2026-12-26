@@ -31,6 +31,7 @@ spec:
           envFrom: [{secretRef: {name: ctx-optimize}}]
           ports: [{containerPort: 4747}]
           readinessProbe: {httpGet: {path: /readyz, port: 4747}, periodSeconds: 3}
+          lifecycle: {preStop: {exec: {command: [sleep, "5"]}}}   # traffic moves away first
           livenessProbe: {httpGet: {path: /healthz, port: 4747}, periodSeconds: 20, timeoutSeconds: 5}
           resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 4Gi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

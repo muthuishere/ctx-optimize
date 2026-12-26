@@ -79,6 +79,9 @@ Do NOT default to `query` for everything. The verb follows the intent:
 | **I need the abstained call sites too** | Re-run the same verb with **`--include-ambiguous`** (`card`, `explain`, `affected`, `path`, `hubs`, `change-plan`). Widened rows are marked `?` / listed under a `MAYBE` heading — treat them as candidates to verify, never as callers. Flat list instead: `edges --relation calls --confidence AMBIGUOUS --to <id>` (or `--from`). Then settle: `grep -rn '\b<Name>\b' .` for a name collision, `grep -rn '\.<Method>(' .` + check each receiver's type for an unresolved receiver |
 | **About to hand a citation to a human** — does this claim still hold? | `ctx-optimize verify "<label or file:L10-L20>" --json` — node exists (exact only), file exists, range in bounds, drifted-since-gather |
 
+**First line `[name: repo @ commit, …]`?** That answer came from the team's server, for its branch, not from your
+checkout. About to edit code: run the same command with `--profile local`.
+
 If you ran `query` and then immediately wanted callers or tests — you picked
 the wrong verb; the intent was edit → `change-plan`.
 
