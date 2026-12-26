@@ -25,14 +25,19 @@ Each step ships alone behind `task ci`. Nothing is published without the owner.
 
 ## 5. Repos on the server
 - [ ] A sync builds in a new folder and switches checkout, graph and commit together; test with changing commits and no cache
+- [ ] Storage behind one interface: a folder, or a bucket (`s3://`); packs, `repos.json` by conditional write; check for conditional writes at start
+- [ ] Test against a real S3-compatible server: empty container, two containers racing, broken upload, bucket down
+- [ ] Old dashboard routes on a team server: reads need a token, writes off
+- [ ] A one-file sync on Kubernetes stays incremental; skip when the commit is unchanged
 - [ ] Onboard, sync, remove, the timer, the queue; CLI and dashboard
 - [ ] Plugin interface with git as the first; Settings page with form, test and locked values; `plugins.yaml`
 - [ ] Test: the page cannot widen `server.yaml`, take a value, or name another secret
-- [ ] Hostile-repo test: adapters, remote commands, hooks, submodules, symlinks out of the clone, odd names
+- [ ] Hostile-repo test: adapters, declared sources, `.env`, grammar files, remote commands, hooks, submodules, symlinks out of the clone, odd names
 - [ ] Audit lines
 
 ## 6. Running it
 - [ ] Dockerfile, `compose.yaml`, `kubernetes.yaml`; each started for real
+- [ ] Capacity: memory and disk per repo, answers per second with one and two containers, a burst of names that do not exist in 4 GB
 - [ ] Median `card` over a real network
 
 ## 7. Docs

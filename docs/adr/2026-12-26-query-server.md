@@ -113,16 +113,57 @@ Onboarding clones the repo, finds its modules and builds the graph; sync pulls a
 services:
   ctx:
     image: ghcr.io/muthuishere/ctx-optimize:0.26
-    command: serve                                   # the image sets CTX_OPTIMIZE_STORE=/data
-    environment: [CTX_READ_TOKEN, CTX_ADMIN_TOKEN]   # names only; values come from your shell or secret store
-    volumes: ["ctx-data:/data", "./server.yaml:/data/server.yaml:ro", "./gitconfig:/etc/gitconfig:ro"]
+    command: serve
+    environment:                                     # names only; values come from your shell or secret store
+      - CTX_SERVER_DATA                              # s3://bucket/folder; server.yaml is in there
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_REGION
+      - AWS_ENDPOINT_URL                             # only for R2, MinIO and the like
+      - CTX_READ_TOKEN
+      - CTX_ADMIN_TOKEN
+    volumes: ["./gitconfig:/etc/gitconfig:ro"]       # the git login; no data volume
     ports: ["127.0.0.1:4747:4747"]                   # put your TLS proxy in front
     mem_limit: 4g
     restart: unless-stopped
-volumes: { ctx-data: {} }
 ```
 
-The Kubernetes file is the same thing: one Deployment with one replica, one volume claim, one Service, `server.yaml` from a ConfigMap, the tokens and git login from a Secret, and health checks on `/healthz`. One replica because one process writes the volume; at the speed measured below one is enough for a team.
+The Kubernetes file is the same thing: one Deployment, one Service, the tokens, bucket keys and git login from a Secret, and health checks on `/healthz`. No volume claim. One replica is enough for a team at the speed measured below; raise the number when it is not.
+
+## Everything in one bucket (owner, 26 Dec 2026)
+
+"it should be served from a container itself with data repo and all put in some s3 including a config file and all so a container can serve for all guys."
+
+The container keeps nothing of its own. One address and the bucket's keys are all it needs:
+
+    CTX_SERVER_DATA=s3://acme-ctx/team  ctx-optimize serve
+
+```text
+s3://acme-ctx/team/
+  server.yaml                                    written by you; the server only reads it
+  plugins.yaml                                   what the Settings page saved
+  repos.json                                     each repo: commit, build time, which pack is live
+  packs/github.com/acme/api/<commit>-<id>.tar.gz  the code and its graph, together, never changed once written
+  audit/<day>/<container>-<n>.ndjson
+```
+
+- **Start:** read `server.yaml` and `repos.json`, fetch the packs, build the lookup index on the local disk, answer. The disk is only a cache; lose the container and nothing is lost.
+- **Sync:** build in a new folder, upload the pack, then replace `repos.json` only if nobody else changed it meanwhile (a conditional write). Code, graph and commit switch together, which is also the fix for the problem the spike found. A half-finished upload is never live.
+- **More people:** start more containers on the same bucket. Each checks `repos.json` every few seconds, fetches a new pack and switches. If two build the same repo, one wins and the other's work is thrown away: wasted time, never a wrong answer. `sync: off` makes a container answer only.
+- **Old packs** are deleted after a day, so a container still fetching one is not cut off.
+- **Any S3-compatible store** (AWS, R2, MinIO) that supports conditional writes; the server checks this at start and says so if not. Keys come from the usual `AWS_*` variables or the container's own role, never from `server.yaml`.
+- **Tokens must be configured** when a bucket is used. Making them on first start would give each container its own, or put a credential in the bucket.
+- **The bucket is trusted.** Whoever can write to it can change `server.yaml` and the answers; whoever can read it can read the code. It must be private.
+- Without `CTX_SERVER_DATA` the same layout lives in the store root on a disk, as described above.
+
+This puts an S3 client in the main program, for the server only. ADR 2026-07-16 took transports out of `remote push|pull`, and that stays: those still run your own script. The client is the standard library, like the S3 source connector, with no SDK.
+
+## The old dashboard on a team server
+
+Today "the request comes from this machine" means "it is the owner". Behind a proxy in the same pod every request comes from this machine, so on a team server that rule is gone:
+
+- Every old page and read needs the read token. The old writes (onboard a folder, config, packs, delete, remote push and pull) are off, not merely hidden; the new ones need the admin token.
+- The gather on the server also skips a repo's own grammar files (they are code), its declared sources and its `.env`, besides adapters and remote commands.
 
 ## Measured (throwaway prototype, 26 Dec 2026, Kubernetes, 334k nodes, client and server on one Mac)
 
@@ -172,7 +213,7 @@ Not covered: a real network, a private repo login, the dashboard, a big repo syn
 - **Clients send a fixed set of arguments.** The server refuses anything else, `--path` and `--store` above all. The lookup code was written for one command per process, so the same-output test also runs many requests at once under the race detector.
 - **Limits:** request size, answer size, time per request, and how many whole-graph loads run at once. The prototype reached 1.8 GB of memory on Kubernetes because missing names load the whole graph.
 - **Version:** the path starts with `/v1/`. A server older than the client says so.
-- **Backup:** the graphs can always be rebuilt from git, so only the list of repos matters. It is one small file on the volume, `repos.json`; copy it anywhere, S3 included. A new server given that file rebuilds the rest (about 5 s for Kubernetes, 51 s for the Linux kernel, plus the clones).
+- **Backup:** the graphs can always be rebuilt from git, so only the list of repos matters. It is one small file, `repos.json`; with a bucket it is already there. A new server given that file rebuilds the rest (about 5 s for Kubernetes, 51 s for the Linux kernel, plus the clones).
 
 ## Fix first, useful without a server
 
@@ -191,7 +232,7 @@ A graph that arrives without a usable index answers a lookup in 200 to 520 ms in
 
 ## Not in this version
 
-MCP, uploading a graph, a person-by-person login, per-repo permissions, several branches per repo, more than one replica, questions across all repos at once, webhooks.
+MCP, uploading a graph, a person-by-person login, per-repo permissions, several branches per repo, questions across all repos at once, webhooks.
 MCP stays possible later: it would be a thin layer over the same `/v1/`.
 
 ## Kill it if

@@ -11,6 +11,7 @@ A graph lives on one machine. A team wants one place that holds the graphs of it
 - The CLI has profiles. `local` is always the default; a remote is chosen per repo or per command.
 - `ctx-optimize serve` becomes a team server when `~/ctxoptimize/server.yaml` exists.
 - Secrets are written `${env:NAME}`, `${sec:NAME}`, `${file:PATH}`, with room for more.
+- A container needs only a bucket address: config, repo list, code and graphs live in S3, and more containers can share them.
 - `remote pull` leaves a store that answers fast; the sample push scripts no longer copy the index.
 
 ## Requirements
@@ -37,3 +38,13 @@ A graph lives on one machine. A team wants one place that holds the graphs of it
 - One build at a time; lookups go on during a build and give the answer from before or after it.
 - A cached answer is never given for a graph or a binary other than the one that made it. The cache has a size limit.
 - Onboard, sync and remove are written to the audit log.
+
+**Bucket**
+- With `CTX_SERVER_DATA=s3://...` nothing that matters is kept on the container: a new one on an empty disk gives the same answers.
+- Code, graph and commit of a repo switch together. A failed or half-finished upload is never live.
+- Several containers on one bucket: a lost race never loses another repo from the list, and an answer always matches the commit it names.
+- Tokens must be configured. No key, token or git login is ever written to the bucket.
+
+**Existing dashboard on a team server**
+- No request is trusted for coming from this machine. Old reads need a token; old writes are off.
+- A repo cannot supply grammars, sources, `.env` values, adapters or remote commands to the server.
