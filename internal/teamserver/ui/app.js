@@ -11,8 +11,12 @@ async function call(method, path, body) {
   throw new Error(msg);
 }
 
+// A command line that wants to sign in opens this page with what it needs after
+// the #, which browsers do not send to the server.
+const want = new URLSearchParams(location.hash.slice(1));
+
 function signedOut() {
-  $('app').hidden = $('out').hidden = true;
+  $('app').hidden = $('out').hidden = $('login').hidden = true;
   $('signin').hidden = false;
   $('token').focus();
 }
@@ -38,25 +42,32 @@ async function load() {
   const d = await (await call('GET', 'v1/repos')).json();
   $('signin').hidden = true;
   $('app').hidden = $('out').hidden = false;
+  if (want.get('login')) {
+    $('login').hidden = false;
+    $('machine').textContent = want.get('name') || 'another machine';
+    $('asrole').textContent = d.admin ? 'an admin' : 'a reader';
+  }
   for (const el of document.querySelectorAll('[data-admin]')) el.hidden = !d.admin;
   $('onboard').hidden = !d.admin || !d.syncs;
   $('none').hidden = d.repos.length > 0;
   const chosen = $('repo').value;
-  $('repo').replaceChildren(...d.repos.map(r => new Option(r.id, r.id, false, r.id === chosen)));
+  $('repo').replaceChildren(...d.repos.map(r => {
+    const v = r.id + (r.main ? '' : '#' + r.branch);
+    return new Option(r.id + (r.main ? '' : ' (' + r.branch + ')'), v, false, v === chosen);
+  }));
   $('repos').replaceChildren(...d.repos.flatMap(r => {
     const tr = document.createElement('tr');
     const cell = text => { const td = tr.insertCell(); td.textContent = text; return td; };
-    cell(r.id + (r.branch ? ' (' + r.branch + ')' : ''));
+    cell(r.main ? r.id + (r.branch ? ' (' + r.branch + ')' : '') : '\u2003branch ' + r.branch);
     cell(r.commit.slice(0, 7));
     cell(age(r.built));
-    cell(Math.max(1, Math.round(r.bytes / 1048576)) + ' MB');
-    const act = cell('');
-    if (d.admin) {
-      if (d.syncs) act.append(button('Sync', () => job('sync', {repo: r.id})));
-      act.append(button('Remove', async () => {
-        if (confirm('Remove ' + r.id + ' from this server?')) await job('remove', {repo: r.id});
-      }));
-    }
+    cell((r.bytes / 1048576).toFixed(1) + ' MB');
+    const act = cell(''), one = {repo: r.id, branch: r.main ? '' : r.branch};
+    if (d.syncs) act.append(button('Sync', () => job('sync', one)));
+    if (d.admin) act.append(button('Remove', async () => {
+      const what = r.main ? r.id + ' and all its branches' : 'branch ' + r.branch + ' of ' + r.id;
+      if (confirm('Remove ' + what + ' from this server?')) await job('remove', one);
+    }));
     if (!r.error) return [tr];
     const er = document.createElement('tr'), td = er.insertCell();
     td.colSpan = 5; td.className = 'bad'; td.textContent = 'Last sync failed: ' + r.error;
@@ -120,10 +131,23 @@ on($('signin'), 'submit', async () => {
 on($('out'), 'click', async () => { await call('DELETE', 'v1/session'); location.reload(); });
 on($('ask'), 'submit', async () => {
   const t0 = performance.now();
-  const a = await (await call('POST', 'v1/lookup', {verb: $('verb').value, repo: $('repo').value, args: [$('q').value]})).json();
-  $('from').textContent = a.repo + ' at ' + a.commit.slice(0, 7) + ', built ' + age(a.built) + ', ' + Math.round(performance.now() - t0) + ' ms';
+  const [repo, ...branch] = $('repo').value.split('#');
+  const a = await (await call('POST', 'v1/lookup', {verb: $('verb').value, repo, branch: branch.join('#'), args: [$('q').value]})).json();
+  $('from').textContent = a.repo + (a.branch ? ' (' + a.branch + ')' : '') + ' at ' + a.commit.slice(0, 7) + ', built ' + age(a.built) + ', ' + Math.round(performance.now() - t0) + ' ms' + (a.note ? '; ' + a.note : '');
   $('answer').hidden = false;
   $('answer').textContent = (a.out + (a.err || '')) || 'Nothing found.';
+});
+on($('login'), 'submit', async () => {
+  const d = await (await call('POST', 'v1/login/allow', {hash: want.get('login'), name: want.get('name') || ''})).json();
+  history.replaceState(null, '', location.pathname); // the link is used up
+  const port = Number(want.get('port'));
+  want.delete('login');
+  if (Number.isInteger(port) && port > 1023 && port < 65536) { // back to the command line on this same machine, nowhere else
+    location.href = 'http://127.0.0.1:' + port + '/?code=' + encodeURIComponent(d.code);
+    return;
+  }
+  $('code').textContent = d.code;
+  $('codeline').hidden = false;
 });
 on($('onboard'), 'submit', async () => {
   await job('onboard', {repo: $('newrepo').value.trim(), branch: $('branch').value.trim()});

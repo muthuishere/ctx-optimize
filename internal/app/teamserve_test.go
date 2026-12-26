@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -125,6 +126,11 @@ var gateOnce sync.Once
 
 func startTeam(t *testing.T, data blob.Store, config string) *team {
 	t.Helper()
+	return startTeamIn(t, data, config, t.TempDir())
+}
+
+func startTeamIn(t *testing.T, data blob.Store, config, cache string) *team {
+	t.Helper()
 	gateOnce.Do(func() { startServing(1<<30, 3) }) // as serveTeam does; before any server runs
 	t.Setenv("CTX_T_READ", testRead)
 	t.Setenv("CTX_T_ADMIN", testAdmin)
@@ -136,7 +142,7 @@ func startTeam(t *testing.T, data blob.Store, config string) *team {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	log := &syncBuffer{}
-	s, err := teamserver.New(ctx, teamserver.Options{Data: data, Bucket: true, Cache: t.TempDir(), Ops: teamOps()}, log)
+	s, err := teamserver.New(ctx, teamserver.Options{Data: data, Bucket: true, Cache: cache, Ops: teamOps()}, log)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -272,7 +278,7 @@ func TestServerAnswersAsLocal(t *testing.T) {
 					if lc != rc || out != lo.String() || msg != le.String() {
 						t.Errorf("%s in %s: exit %d and %d\n--- local\n%s%s\n--- team\n%s%s", args, f, lc, rc, lo.String(), le.String(), out, msg)
 					}
-					if !strings.HasPrefix(src, "[team: git.test/acme/"+repo+" @ ") || strings.Contains(src, "another commit") {
+					if !strings.HasPrefix(src, "[team: git.test/acme/"+repo+" (main) @ ") || strings.Contains(src, "another commit") {
 						t.Fatalf("source line: %q", src)
 					}
 					together = together || c[0] == "change-plan" && strings.Contains(lo.String(), "co-changes with")
@@ -570,9 +576,9 @@ func TestWhoMayDoWhat(t *testing.T) {
 		want              int
 	}{
 		{"POST", "/v1/lookup", "", look, 401}, {"POST", "/v1/lookup", "wrong", look, 401}, {"GET", "/v1/repos", "", nil, 401},
-		{"POST", "/v1/repos/onboard", testRead, one, 403}, {"POST", "/v1/repos/remove", testRead, one, 403}, {"GET", "/v1/settings", testRead, nil, 403},
+		{"POST", "/v1/repos/onboard", testRead, one, 403}, {"POST", "/v1/repos/remove", testRead, one, 403}, {"POST", "/v1/repos/sync", "", one, 401}, {"POST", "/v1/repos/sync", testRead, one, 404}, {"POST", "/v1/login/allow", testRead, map[string]string{"hash": strings.Repeat("a", 43)}, 403}, {"GET", "/v1/settings", testRead, nil, 403},
 		{"PUT", "/v1/settings", testRead, nil, 403}, {"POST", "/v1/settings/test", testRead, one, 403},
-		{"POST", "/v1/repos/onboard", testAdmin, one, 200}, {"POST", "/v1/lookup", testRead, look, 200},
+		{"POST", "/v1/repos/onboard", testAdmin, one, 200}, {"POST", "/v1/repos/sync", testRead, one, 200}, {"POST", "/v1/lookup", testRead, look, 200},
 		{"POST", "/v1/lookup", testRead, teamserver.Ask{Verb: "card", Repo: "one", Args: []string{"A", "--store", "/"}}, 400},
 		{"POST", "/v1/lookup", testRead, teamserver.Ask{Verb: "card", Repo: "one", Args: []string{"A", "--path=/"}}, 400},
 		{"POST", "/v1/lookup", testRead, teamserver.Ask{Verb: "add", Repo: "one"}, 400},
@@ -626,7 +632,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if a, b, c := browser(ck.Value, "1"), browser(ck.Value, ""), browser("2.99999999999."+strings.Split(ck.Value, ".")[2], "1"); a != 200 || b != 401 || c != 401 {
+	if a, b, c := browser(ck.Value, "1"), browser(ck.Value, ""), browser(base64.RawURLEncoding.EncodeToString([]byte(`{"r":2,"u":99999999999,"n":""}`))+"."+strings.Split(ck.Value, ".")[1], "1"); a != 200 || b != 401 || c != 401 {
 		t.Errorf("cookie %d, no header %d, forged %d", a, b, c)
 	}
 }
@@ -700,7 +706,7 @@ func TestBusyIsNotAnAnswer(t *testing.T) {
 	tm.do(t, "onboard", "git.test/acme/app")
 	loadGate <- struct{}{} // someone else is loading a big graph and does not finish
 	for _, verb := range []string{"card", "affected", "change-plan"} {
-		if code, out := tm.call(t, "POST", "/v1/lookup", testRead, teamserver.Ask{Verb: verb, Repo: "app", Folder: "services/api", Args: []string{"NoSuchName"}}); code != 503 {
+		if code, out := tm.call(t, "POST", "/v1/lookup", testRead, teamserver.Ask{Verb: verb, Repo: "app", Folder: "services/api", Args: []string{"NoSuchName", "--fuzzy"}}); code != 503 {
 			t.Errorf("%s: %d %s", verb, code, out)
 		}
 	}
@@ -717,7 +723,7 @@ func TestBusyIsNotAnAnswer(t *testing.T) {
 		heavySlot <- struct{}{}
 	}
 	t0 := time.Now()
-	if code, _, raw := tm.ask(t, "app", "card", "NoSuchName2"); code != 503 || time.Since(t0) > 3*time.Second {
+	if code, _, raw := tm.ask(t, "app", "card", "NoSuchName2", "--fuzzy"); code != 503 || time.Since(t0) > 3*time.Second {
 		t.Errorf("%d after %s: %s", code, time.Since(t0), raw)
 	}
 	for range cap(heavySlot) {
@@ -728,7 +734,7 @@ func TestBusyIsNotAnAnswer(t *testing.T) {
 	room := loaded.room
 	loaded.room = 10
 	for _, verb := range []string{"card", "affected", "change-plan"} {
-		if code, a, raw := tm.ask(t, "app", verb, "NoSuchName3"); code != 200 || a.Code != 1 || !strings.Contains(a.Err, "too big for this server") {
+		if code, a, raw := tm.ask(t, "app", verb, "NoSuchName3", "--fuzzy"); code != 200 || a.Code != 1 || !strings.Contains(a.Err, "too big for this server") {
 			t.Errorf("%s: %s", verb, raw)
 		}
 	}
@@ -791,8 +797,11 @@ func TestProfileChoice(t *testing.T) {
 	if out, _ := runCLI(t, 0, "server", "onboard", "https://git.test/acme/one.git", "--profile", "boss"); !strings.Contains(out, "onboard done") {
 		t.Error(out)
 	}
-	if _, e := runCLI(t, 1, "server", "sync", "one", "--profile", "team"); !strings.Contains(e, "admin token") {
+	if _, e := runCLI(t, 1, "server", "remove", "one", "--profile", "team"); !strings.Contains(e, "admin token") {
 		t.Error(e)
+	}
+	if out, _ := runCLI(t, 0, "server", "sync", "--profile", "team"); !strings.Contains(out, "git.test/acme/one: up to date") {
+		t.Error(out)
 	}
 	if out, _ := runCLI(t, 0, "server", "repos", "--profile", "team"); !strings.Contains(out, "git.test/acme/one") {
 		t.Error(out)

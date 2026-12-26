@@ -1,0 +1,19 @@
+# A team server with Kamal: copy this to config/deploy.yml, then
+#   kamal registry login && kamal deploy --skip-push --version=0.26.0
+# Kamal starts only images labelled with the service name; ours has that label.
+service: ctx-optimize
+image: muthuishere/ctx-optimize
+servers: [YOUR.SERVER.IP]
+registry: {server: ghcr.io, username: YOUR-GITHUB-NAME, password: [KAMAL_REGISTRY_PASSWORD]}
+proxy:
+  host: ctx.YOUR-DOMAIN.com
+  ssl: true
+  app_port: 4747
+  healthcheck: {path: /healthz}
+  response_timeout: 1800             # adding a big repo is one long request
+env:
+  clear:
+    CTX_SERVER_DATA: s3://YOUR-BUCKET/team
+    AWS_REGION: us-east-1
+  secret: [CTX_READ_TOKEN, CTX_ADMIN_TOKEN, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, CTX_GIT_GITHUB]
+builder: {arch: amd64}

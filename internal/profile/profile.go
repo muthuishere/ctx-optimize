@@ -105,6 +105,9 @@ func check(name string, p Profile) error {
 	return nil
 }
 
+// Check says what is wrong with a profile before it is saved.
+func Check(name string, p Profile) error { return check(name, p) }
+
 // ClearText reports whether the token would cross a network unencrypted.
 func (p Profile) ClearText() bool {
 	u, err := url.Parse(p.URL)
@@ -156,7 +159,7 @@ func Use(root, repo, name string) error {
 		return err
 	}
 	if _, ok := f.Profiles[name]; !ok && name != Local {
-		return fmt.Errorf("no profile %q; add it with: ctx-optimize profile add %s URL --token '${env:NAME}'", name, name)
+		return fmt.Errorf("no profile %q; add it with: ctx-optimize profile login %s https://...", name, name)
 	}
 	if name == Local && f.For[repo] == "" {
 		return nil

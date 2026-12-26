@@ -18,6 +18,7 @@ USER 10001
 # Only a cache: everything that matters is in the bucket (CTX_SERVER_DATA).
 ENV CTX_OPTIMIZE_STORE=/data HOME=/data
 EXPOSE 4747
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD wget -qO- http://127.0.0.1:4747/healthz || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD wget -qO- http://127.0.0.1:${PORT:-4747}/healthz || exit 1
+LABEL org.opencontainers.image.source=https://github.com/muthuishere/ctx-optimize service=ctx-optimize
 ENTRYPOINT ["ctx-optimize"]
 CMD ["serve"]

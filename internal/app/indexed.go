@@ -24,6 +24,7 @@ type partSet struct {
 	parts []query.Part
 	words []*store.Words
 	looks []*store.Lookup // by part
+	from  []*store.Store  // by part
 }
 
 func (ps *partSet) Close() {
@@ -57,6 +58,7 @@ func openParts(sc *scope, storeRoot string, mods []scan.Module) (*partSet, bool)
 			return false
 		}
 		ps.looks = append(ps.looks, l)
+		ps.from = append(ps.from, s)
 		if prefix != "" {
 			prefix = strings.Trim(prefix, "/") + "/"
 		}
@@ -134,6 +136,19 @@ func (ps *partSet) resolve(name string) (*schema.Node, string, error, bool) {
 	return n, via, err, true
 }
 
+// notFound is the refusal for a name no store has, with the ones like it.
+func (ps *partSet) notFound(name string) (error, bool) {
+	var parts []analyze.Names
+	for i, s := range ps.from {
+		list, err := namesOf(s)
+		if err != nil {
+			return nil, false
+		}
+		parts = append(parts, analyze.Names{Prefix: ps.parts[i].Prefix, List: list})
+	}
+	return analyze.Missing(parts, name), true
+}
+
 // located is a symbol found through the indexes, with them still open.
 type located struct {
 	*partSet
@@ -193,6 +208,7 @@ func locate(f *flags) (*located, bool) {
 		return l, true
 	}
 	var several *analyze.AmbiguousError
+	unsure := false // whether it is missing everywhere
 	missing := l.err == nil && !strings.ContainsAny(strings.TrimSpace(name), " \t\n\v\f\r")
 	if f.bools["fuzzy"] || !(missing || errors.As(l.err, &several)) {
 		ps.Close()
@@ -206,17 +222,22 @@ func locate(f *flags) (*located, bool) {
 					return &located{partSet: all, sc: sc, storeRoot: storeRoot, found: n, via: via,
 						scopeNote: fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, n.Source))}, true
 				} else if !ok || (err == nil && n == nil) {
-					missing = true
+					missing, unsure = true, !ok || l.err != nil
 				}
 				all.Close()
 			} else {
-				missing = true
+				missing, unsure = true, true
 			}
 		} else {
-			missing = true
+			missing, unsure = true, true
 		}
 	}
-	if missing { // the near names it might have meant come from the whole graph
+	if missing { // only the near names it might have meant are left to say
+		if !unsure {
+			if l.err, ok = ps.notFound(name); ok {
+				return l, true
+			}
+		}
 		ps.Close()
 		return nil, false
 	}

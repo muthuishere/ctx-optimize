@@ -5,6 +5,7 @@ package analyze
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"sort"
 	"strings"
@@ -43,22 +44,59 @@ func candidate(n *schema.Node) Candidate {
 	return Candidate{ID: n.ID, Label: n.Label, Kind: n.Kind, Source: n.Source, Location: n.Location}
 }
 
-// similar is up to five code symbols whose last name segment truly resembles
+// Names are the symbols of one store that may be offered for a missing name;
+// Prefix is the module path its ids and sources get in the whole repo.
+type Names struct {
+	Prefix string
+	List   []Candidate // see NamesOf
+}
+
+// NamesOf keeps the nodes that can be offered.
+func NamesOf(nodes []Candidate) []Candidate {
+	return slices.Clip(slices.DeleteFunc(nodes, func(c Candidate) bool { return !offered(c.Kind) }))
+}
+
+func offered(kind string) bool { return declKinds[kind] && kind != "file" }
+
+// Missing is ResolveVia's answer for one word that ResolveNamed did not find,
+// without the graph.
+func Missing(parts []Names, name string) error {
+	return &NotFoundError{Name: name, Candidates: near(func(yield func(string, Candidate) bool) {
+		for _, p := range parts {
+			for _, c := range p.List {
+				if !yield(p.Prefix, c) {
+					return
+				}
+			}
+		}
+	}, name)}
+}
+
+func similar(nodes []schema.Node, name string) []Candidate {
+	return near(func(yield func(string, Candidate) bool) {
+		for i := range nodes {
+			if offered(nodes[i].Kind) && !yield("", candidate(&nodes[i])) {
+				return
+			}
+		}
+	}, name)
+}
+
+// near is up to five code symbols whose last name segment truly resembles
 // the asked one (trigram dice >= 0.5). Docs, config keys and import stubs are
 // never offered for an identifier.
-func similar(nodes []schema.Node, name string) []Candidate {
+func near(all iter.Seq2[string, Candidate], name string) []Candidate {
 	asked := strings.ToLower(lastSegment(normalizeName(name)))
 	want := newTrigrams(asked)
 	var tmp trigrams
 	score := map[string]float64{}
-	best := map[string]*schema.Node{}
-	for i := range nodes {
-		n := &nodes[i]
-		if !declKinds[n.Kind] || n.Kind == "file" || isImportStub(n) {
+	best := map[string]Candidate{}
+	for prefix, c := range all {
+		if prefix == "" && strings.HasPrefix(c.ID, "module://") { // isImportStub
 			continue
 		}
 		// The whole name, or one word of it: "Chekout" is HandleCheckout's.
-		leaf := lastSegment(n.Label)
+		leaf := lastSegment(c.Label)
 		tmp = tmp.read(leaf)
 		s := want.dice(tmp)
 		// A word counts only when it starts like the asked name. Such a word puts
@@ -71,16 +109,23 @@ func similar(nodes []schema.Node, name string) []Candidate {
 				}
 			}
 		}
-		if s >= 0.5 && (best[n.Label] == nil || n.ID < best[n.Label].ID) {
-			score[n.Label], best[n.Label] = s, n
+		if s < 0.5 {
+			continue
+		}
+		c.ID = prefix + c.ID
+		if c.Source != "" && !strings.Contains(c.Source, "://") {
+			c.Source = prefix + c.Source
+		}
+		if old, ok := best[c.Label]; !ok || c.ID < old.ID {
+			score[c.Label], best[c.Label] = s, c
 		}
 	}
 	var out, tests []Candidate
-	for _, n := range best {
-		if isTestFile(n.Source) {
-			tests = append(tests, candidate(n))
+	for _, c := range best {
+		if isTestFile(c.Source) {
+			tests = append(tests, c)
 		} else {
-			out = append(out, candidate(n))
+			out = append(out, c)
 		}
 	}
 	if len(out) == 0 {

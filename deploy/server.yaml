@@ -1,10 +1,12 @@
-# Put this file in the bucket, beside where the data will go:
+# Not needed to start: without it the two tokens come from CTX_READ_TOKEN and
+# CTX_ADMIN_TOKEN, and the Settings page says which repos may be added. To fix
+# these here instead, put the file in the bucket, beside where the data will go:
 #   aws s3 cp server.yaml s3://YOUR-BUCKET/team/server.yaml
 # It holds names of secrets, never values. The server only reads it; restart
 # the server after a change.
 tokens:
-  read: ${env:CTX_READ_TOKEN}      # for everyone: look things up
-  admin: ${env:CTX_ADMIN_TOKEN}    # also add, sync and remove repos, and Settings
+  read: ${env:CTX_READ_TOKEN}      # for everyone: look things up and sync
+  admin: ${env:CTX_ADMIN_TOKEN}    # also add and remove repos, and Settings
 
 repos:
   allow: [github.com/YOUR-ORG/*]   # leave this out to set it on the Settings page
@@ -14,6 +16,7 @@ git:
     github.com: {login: "${env:CTX_GIT_GITHUB}"}   # a token that can only read those repos
 
 # sync_every: 5m
+# branches: 50     # how many more branches per repo; 0 = only the default one
 # cache_mb: 256
 # history: off     # fetch only the newest commit: less disk, but change-plan no longer names files that change together
 # sync: off        # this server only answers; another one on the same bucket syncs

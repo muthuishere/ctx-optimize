@@ -3,11 +3,9 @@ package teamserver
 import (
 	"container/list"
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +17,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +43,7 @@ type Options struct {
 	Root   string     // store root: server.yaml and server.token when there is no bucket
 	Data   blob.Store // repos.json, packs/, plugins.yaml, audit/
 	Bucket bool       // Data is shared: server.yaml comes from it, tokens must be set
+	Image  bool       // CTX_SERVER_DATA is set, as in a container: server.yaml may be missing, and others must reach us
 	Cache  string     // folder on this machine that may be lost at any time
 	Ops    Ops
 }
@@ -59,13 +57,19 @@ type Server struct {
 	lookups     chan struct{}
 	cache       *lru
 	ready       atomic.Bool
+	waiting     atomic.Int32    // builds in the queue
+	life        context.Context // ends with the server
+	bg          sync.WaitGroup  // work no request waits for
 
 	mu         sync.Mutex
 	repos      map[string]Repo
+	changes    int // how often this server changed the list
 	live       map[string]*liveRepo
 	plugins    Plugins
 	pluginsTag string
-	failed     map[string]string // repo -> its last sync error on this server
+	failed     map[string]string // repo or branch -> its last sync error on this server
+	bases      map[string]*baseCopy
+	adding     map[string]*adding
 }
 
 // New checks everything that can be wrong before the first request.
@@ -77,7 +81,7 @@ func New(ctx context.Context, opt Options, say io.Writer) (*Server, error) {
 	host, _ := os.Hostname()
 	s := &Server{opt: opt, cfg: cfg, who: host + "-" + randHex(4), building: make(chan struct{}, 1),
 		lookups: make(chan struct{}, 8*runtime.GOMAXPROCS(0)), cache: newLRU(int64(cfg.CacheMB) << 20),
-		repos: map[string]Repo{}, live: map[string]*liveRepo{}, failed: map[string]string{}}
+		life: ctx, repos: map[string]Repo{}, live: map[string]*liveRepo{}, failed: map[string]string{}, bases: map[string]*baseCopy{}, adding: map[string]*adding{}}
 	if s.read, s.admin, err = s.tokens(say); err != nil {
 		return nil, err
 	}
@@ -137,6 +141,7 @@ func (s *Server) Run(ctx context.Context, ln net.Listener, say io.Writer) error 
 	if ctx.Err() != nil {
 		<-stopped
 		wg.Wait()
+		s.bg.Wait()
 		return nil
 	}
 	return err
@@ -155,6 +160,10 @@ func (s *Server) follow(ctx context.Context, say io.Writer) {
 				err = errors.Join(err, s.fetch(ctx, id))
 			}
 			s.ready.Store(true)
+			for _, k := range s.liveBranches() { // the others are fetched when someone asks
+				err = errors.Join(err, s.fetch(ctx, k))
+			}
+			s.dropBases()
 		}
 		if ctx.Err() != nil {
 			return
@@ -178,9 +187,34 @@ func (s *Server) ids() []string {
 	defer s.mu.Unlock()
 	out := make([]string, 0, len(s.repos))
 	for id := range s.repos {
-		out = append(out, id)
+		if !isBranch(id) {
+			out = append(out, id)
+		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+func (s *Server) branchesOf(id string) (out []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.repos {
+		if strings.HasPrefix(k, id+"#") {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *Server) liveBranches() (out []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, l := range s.live {
+		if isBranch(k) && l.now != nil {
+			out = append(out, k)
+		}
+	}
 	return out
 }
 
@@ -193,14 +227,24 @@ func (s *Server) timer(ctx context.Context, say io.Writer) {
 				if ctx.Err() != nil {
 					return
 				}
-				before := s.repo(id).Pack
-				err := s.build(ctx, id, "", false, io.Discard)
-				if ctx.Err() != nil {
-					return
+				h, err := s.remoteHeads(ctx, id) // once for all its branches
+				if err == nil {
+					err = s.tidy(ctx, id, h)
 				}
-				s.note(id, err, say)
-				if err == nil && s.repo(id).Pack != before {
-					s.audit(ctx, "timer", "sync", id)
+				if err != nil {
+					s.note(id, err, say)
+					continue
+				}
+				for _, key := range append([]string{id}, s.branchesOf(id)...) {
+					before := s.repo(key).Pack
+					err := s.build(ctx, job{key: key, heads: &h}, io.Discard)
+					if ctx.Err() != nil {
+						return
+					}
+					s.note(key, err, say)
+					if err == nil && s.repo(key).Pack != before {
+						s.audit(ctx, "timer", "sync", key)
+					}
 				}
 			}
 			if time.Since(swept) > time.Hour {
@@ -253,15 +297,23 @@ func same(a, b string) bool {
 	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
 }
 
-func (s *Server) roleOf(token string) role {
+func (r role) String() string { return [...]string{"nobody", "reader", "admin"}[r] }
+
+// userOf knows the team's two tokens and the ones `profile login` gave out.
+func (s *Server) userOf(token string) user {
 	a, r := same(token, s.admin), same(token, s.read)
 	switch {
 	case a:
-		return admin
+		return user{admin, "admin token"}
 	case r:
-		return reader
+		return user{reader, "read token"}
 	}
-	return nobody
+	if own, ok := strings.CutPrefix(token, tokenPrefix); ok {
+		if c, ok := s.accept("cli", own); ok {
+			return user{c.Role, c.Name + " (" + c.Role.String() + ")"}
+		}
+	}
+	return user{}
 }
 
 const (
@@ -269,56 +321,39 @@ const (
 	sessionFor = 12 * time.Hour
 )
 
-// A session is its role and end time, signed with that role's token. Every
-// server with the same tokens accepts it, and changing a token ends it.
-func (s *Server) seal(r role, until int64) string {
-	key := s.read
-	if r == admin {
-		key = s.admin
-	}
-	body := fmt.Sprintf("%d.%d", r, until)
-	m := hmac.New(sha256.New, []byte("session:"+key))
-	m.Write([]byte(body))
-	return body + "." + hex.EncodeToString(m.Sum(nil))
-}
-
-func (s *Server) session(r *http.Request) role {
+func (s *Server) session(r *http.Request) user {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
-		return nobody
+		return user{}
 	}
-	p := strings.Split(c.Value, ".")
-	if len(p) != 3 {
-		return nobody
+	cl, ok := s.accept("session", c.Value)
+	if !ok {
+		return user{}
 	}
-	n, err1 := strconv.Atoi(p[0])
-	until, err2 := strconv.ParseInt(p[1], 10, 64)
-	who := role(n)
-	if err1 != nil || err2 != nil || who != reader && who != admin || time.Now().Unix() > until || !same(c.Value, s.seal(who, until)) {
-		return nobody
-	}
-	return who
+	return user{cl.Role, "browser (" + cl.Role.String() + ")"}
 }
 
-func (s *Server) need(want role, h func(http.ResponseWriter, *http.Request, role)) http.HandlerFunc {
+func (s *Server) need(want role, h func(http.ResponseWriter, *http.Request, user)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var have role
+		var who user
 		if t, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			have = s.roleOf(t)
-		} else if have = s.session(r); have != nobody && r.Method != "GET" && r.Header.Get("X-Ctx") != "1" {
-			have = nobody // another site's form cannot set this header
+			who = s.userOf(t)
+		} else if who = s.session(r); who.role != nobody && r.Method != "GET" && r.Header.Get("X-Ctx") != "1" {
+			who = user{} // another site's form cannot set this header
 		}
 		switch {
-		case have == nobody:
+		case who.role == nobody:
 			fail(w, 401, "the token was not accepted")
-		case have < want:
-			fail(w, 403, "this needs the admin token")
+		case who.role < want:
+			fail(w, 403, needAdmin)
 		default:
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-			h(w, r, have)
+			h(w, r, who)
 		}
 	}
 }
+
+const needAdmin = "this needs the admin token"
 
 func fail(w http.ResponseWriter, code int, msg string) {
 	reply(w, code, map[string]string{"error": msg})
@@ -358,9 +393,11 @@ func (s *Server) Handler() http.Handler {
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("POST /v1/login/allow", s.need(reader, s.allowLogin))
+	mux.HandleFunc("POST /v1/login", s.finishLogin)
 	mux.HandleFunc("POST /v1/lookup", s.need(reader, s.lookup))
 	mux.HandleFunc("GET /v1/repos", s.need(reader, s.listRepos))
-	mux.HandleFunc("POST /v1/repos/{do}", s.need(admin, s.manage))
+	mux.HandleFunc("POST /v1/repos/{do}", s.need(reader, s.manage))
 	mux.HandleFunc("GET /v1/settings", s.need(admin, s.getSettings))
 	mux.HandleFunc("PUT /v1/settings", s.need(admin, s.putSettings))
 	mux.HandleFunc("POST /v1/settings/test", s.need(admin, s.testSettings))
@@ -381,13 +418,13 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &q) {
 		return
 	}
-	who := s.roleOf(strings.TrimSpace(q.Token))
+	who := s.userOf(strings.TrimSpace(q.Token)).role
 	if who == nobody {
 		fail(w, 401, "the token was not accepted")
 		return
 	}
 	until := time.Now().Add(sessionFor)
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.seal(who, until.Unix()), Path: "/", Expires: until, HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.issue("session", claims{Role: who, Until: until.Unix()}), Path: "/", Expires: until, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
 	reply(w, 200, map[string]bool{"admin": who == admin})
 }
@@ -399,6 +436,7 @@ type Ask struct {
 	Verb   string   `json:"verb"`
 	Repo   string   `json:"repo"`
 	Folder string   `json:"folder,omitempty"`
+	Branch string   `json:"branch,omitempty"` // the one the asker is on; "" = the repo's own
 	Args   []string `json:"args"`
 }
 
@@ -410,6 +448,7 @@ type Answer struct {
 	Out    string    `json:"out"`
 	Err    string    `json:"err,omitempty"`
 	Code   int       `json:"code"`
+	Note   string    `json:"note,omitempty"` // why this is not the branch asked for
 }
 
 const maxAnswer = 16 << 20
@@ -428,7 +467,7 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (s *Server) lookup(w http.ResponseWriter, r *http.Request, _ role) {
+func (s *Server) lookup(w http.ResponseWriter, r *http.Request, who user) {
 	var q Ask
 	if !body(w, r, &q) {
 		return
@@ -453,7 +492,12 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, _ role) {
 		fail(w, 404, err.Error())
 		return
 	}
-	v, done, err := s.use(r.Context(), id)
+	from, note := s.pick(id, q.Branch, who.name)
+	v, done, err := s.use(r.Context(), from)
+	if err != nil && from != id { // the branch was just dropped
+		note = "branch " + q.Branch + " is not on this server"
+		v, done, err = s.use(r.Context(), id)
+	}
 	if err != nil {
 		code := 503
 		if errors.As(err, new(notHere)) {
@@ -465,6 +509,7 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, _ role) {
 	defer done()
 	key, _ := json.Marshal([]any{v.Pack, q.Verb, q.Folder, q.Args})
 	if a, ok := s.cache.get(string(key)); ok {
+		a.Branch, a.Note = v.Branch, note
 		reply(w, 200, a)
 		return
 	}
@@ -494,6 +539,7 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, _ role) {
 	}
 	a := Answer{Repo: id, Commit: v.Commit, Branch: v.Branch, Built: v.Built, Out: string(out.b), Err: string(msg.b), Code: code}
 	s.cache.put(string(key), a, int64(len(key)+len(a.Out)+len(a.Err)+300))
+	a.Note = note
 	reply(w, 200, a)
 }
 
@@ -552,18 +598,27 @@ type RepoLine struct {
 	Branch string    `json:"branch,omitempty"`
 	Built  time.Time `json:"built"`
 	Bytes  int64     `json:"bytes"`
+	Main   bool      `json:"main"` // the repo itself; false = one more branch
 	Error  string    `json:"error,omitempty"`
 }
 
-func (s *Server) listRepos(w http.ResponseWriter, _ *http.Request, who role) {
+func (s *Server) listRepos(w http.ResponseWriter, _ *http.Request, who user) {
 	s.mu.Lock()
 	out := make([]RepoLine, 0, len(s.repos))
-	for id, r := range s.repos {
-		out = append(out, RepoLine{id, r.Commit, r.Branch, r.Built, r.Bytes, s.failed[id]})
+	for key, r := range s.repos {
+		out = append(out, RepoLine{repoOf(key), r.Commit, r.Branch, r.Built, r.Bytes, !isBranch(key), s.failed[key]})
 	}
 	s.mu.Unlock()
-	slices.SortFunc(out, func(a, b RepoLine) int { return strings.Compare(a.ID, b.ID) })
-	reply(w, 200, map[string]any{"repos": out, "admin": who == admin, "syncs": s.cfg.syncs()})
+	slices.SortFunc(out, func(a, b RepoLine) int {
+		if c := strings.Compare(a.ID, b.ID); c != 0 {
+			return c
+		}
+		if a.Main != b.Main {
+			return map[bool]int{true: -1, false: 1}[a.Main]
+		}
+		return strings.Compare(a.Branch, b.Branch)
+	})
+	reply(w, 200, map[string]any{"repos": out, "admin": who.role == admin, "syncs": s.cfg.syncs()})
 }
 
 // Progress is one line of a running onboard, sync or remove. The connection
@@ -575,29 +630,38 @@ type Progress struct {
 	Done  bool   `json:"done,omitempty"`
 }
 
-func (s *Server) manage(w http.ResponseWriter, r *http.Request, _ role) {
+// manage: everyone may bring a repo that is here, or a branch of it, up to date;
+// the rest is for admins.
+func (s *Server) manage(w http.ResponseWriter, r *http.Request, who user) {
 	var q struct{ Repo, Branch string }
 	if !body(w, r, &q) {
 		return
 	}
-	do, id := r.PathValue("do"), q.Repo
+	do, j := r.PathValue("do"), job{key: q.Repo}
+	if do != "sync" && who.role != admin {
+		fail(w, 403, needAdmin)
+		return
+	}
+	if do != "remove" && !s.cfg.syncs() {
+		fail(w, 409, "this server only answers (sync: off); ask one that syncs")
+		return
+	}
 	switch do {
 	case "onboard":
-		if !s.cfg.syncs() {
-			fail(w, 409, "this server only answers (sync: off); ask one that syncs")
-			return
-		}
+		j.onboard, j.branch = true, q.Branch
 	case "sync", "remove":
 		if err := s.refresh(r.Context()); err != nil {
 			fail(w, 503, err.Error())
 			return
 		}
-		full, _, err := s.find(q.Repo)
+		full, main, err := s.find(q.Repo)
 		if err != nil {
 			fail(w, 404, err.Error())
 			return
 		}
-		id = full
+		if j.key = full; q.Branch != "" && q.Branch != main.Branch {
+			j.key, j.add = branchKey(full, q.Branch), true
+		}
 	default:
 		fail(w, 404, "unknown action")
 		return
@@ -613,15 +677,15 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, _ role) {
 		var err error
 		switch say := (sayer{ctx, lines}); do {
 		case "remove":
-			err = s.remove(ctx, id)
+			err = s.remove(ctx, j.key)
 		default:
-			err = s.build(ctx, id, q.Branch, do == "onboard", say)
-			if s.repo(id).Pack != "" {
-				s.note(id, err, io.Discard)
+			err = s.build(ctx, j, say)
+			if s.repo(j.key).Pack != "" {
+				s.note(j.key, err, io.Discard)
 			}
 		}
 		if err == nil {
-			s.audit(ctx, "admin", do, id)
+			s.audit(ctx, who.name, do, j.key)
 			lines <- Progress{Done: true}
 		} else {
 			lines <- Progress{Error: err.Error()}
@@ -668,14 +732,14 @@ func (s sayer) Write(p []byte) (int, error) {
 
 // ---- settings ----
 
-func (s *Server) getSettings(w http.ResponseWriter, _ *http.Request, _ role) {
+func (s *Server) getSettings(w http.ResponseWriter, _ *http.Request, _ user) {
 	s.mu.Lock()
 	page := s.plugins.Git
 	s.mu.Unlock()
 	reply(w, 200, map[string]any{"git": page, "locked": GitSettings{Allow: s.cfg.Repos.Allow, Hosts: s.cfg.Git.Hosts}})
 }
 
-func (s *Server) putSettings(w http.ResponseWriter, r *http.Request, _ role) {
+func (s *Server) putSettings(w http.ResponseWriter, r *http.Request, who user) {
 	var q struct {
 		Git GitSettings `json:"git"`
 	}
@@ -717,11 +781,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request, _ role) {
 		fail(w, 503, err.Error())
 		return
 	}
-	s.audit(r.Context(), "admin", "settings", "git")
+	s.audit(r.Context(), who.name, "settings", "git")
 	w.WriteHeader(204)
 }
 
-func (s *Server) testSettings(w http.ResponseWriter, r *http.Request, _ role) {
+func (s *Server) testSettings(w http.ResponseWriter, r *http.Request, _ user) {
 	var q struct{ Repo string }
 	if !body(w, r, &q) {
 		return
@@ -732,10 +796,10 @@ func (s *Server) testSettings(w http.ResponseWriter, r *http.Request, _ role) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	sha, err := s.remoteHead(ctx, q.Repo, "")
+	h, err := s.remoteHeads(ctx, q.Repo)
 	if err != nil {
 		fail(w, 502, err.Error())
 		return
 	}
-	reply(w, 200, map[string]string{"commit": sha})
+	reply(w, 200, map[string]string{"commit": h.at[h.def]})
 }

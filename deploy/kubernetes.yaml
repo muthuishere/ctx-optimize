@@ -24,7 +24,7 @@ spec:
       securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: ctx-optimize
-          image: ctx-optimize      # your registry's copy of the image built from deploy/Dockerfile
+          image: ghcr.io/muthuishere/ctx-optimize:latest   # better: a fixed version
           env:
             - {name: CTX_SERVER_DATA, value: "s3://YOUR-BUCKET/team"}
             - {name: AWS_REGION, value: "us-east-1"}

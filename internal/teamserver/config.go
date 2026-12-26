@@ -5,6 +5,7 @@ package teamserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -48,7 +49,8 @@ type Config struct {
 	Sync      *bool         `yaml:"sync"` // off: this server only answers
 	SyncEvery time.Duration `yaml:"sync_every"`
 	CacheMB   int           `yaml:"cache_mb"`
-	History   *bool         `yaml:"history"` // off: fetch the newest commit only, and change-plan has no "changes together"
+	Branches  *int          `yaml:"branches"` // how many more branches per repo; 0 = only the repo's own
+	History   *bool         `yaml:"history"`  // off: fetch the newest commit only, and change-plan has no "changes together"
 }
 
 // HostLogin says how git signs in to one host: "machine" (the git set up on
@@ -100,6 +102,9 @@ func parseConfig(data []byte) (*Config, error) {
 	if c.CacheMB < 0 {
 		return nil, fmt.Errorf("%s: cache_mb must be positive", configFile)
 	}
+	if c.branches() < 0 {
+		return nil, fmt.Errorf("%s: branches must be 0 or more", configFile)
+	}
 	g := GitSettings{c.Repos.Allow, c.Git.Hosts}
 	if err := g.check(false); err != nil {
 		return nil, fmt.Errorf("%s: %w", configFile, err)
@@ -108,6 +113,13 @@ func parseConfig(data []byte) (*Config, error) {
 }
 
 func (c *Config) syncs() bool { return c.Sync == nil || *c.Sync }
+
+func (c *Config) branches() int {
+	if c.Branches == nil {
+		return 50
+	}
+	return *c.Branches
+}
 
 var gitName = regexp.MustCompile(`^CTX_GIT_[A-Z0-9_]+$`)
 
@@ -267,27 +279,37 @@ func SecretRefs(ctx context.Context, opt Options) ([]secretref.Ref, error) {
 	return out, nil
 }
 
+// noConfig is server.yaml when a container has none: its two tokens come from
+// the environment, and which repos are allowed is set on the Settings page.
+const noConfig = "tokens: {read: '${env:CTX_READ_TOKEN}', admin: '${env:CTX_ADMIN_TOKEN}'}"
+
 func readConfig(ctx context.Context, opt Options) (*Config, error) {
+	var b []byte
+	var err error
 	if opt.Bucket {
-		b, _, err := blob.ReadAll(ctx, opt.Data, configFile, maxConfig)
-		if errors.Is(err, blob.ErrNotFound) {
-			return nil, fmt.Errorf("there is no %s in %s", configFile, opt.Data)
-		} else if err != nil {
-			return nil, err
-		}
-		c, err := parseConfig(b)
-		if err == nil && c.Listen == "" {
-			c.Listen = "0.0.0.0:4747" // a container: this machine only would reach nobody
-		}
-		return c, err
+		b, _, err = blob.ReadAll(ctx, opt.Data, configFile, maxConfig)
+	} else {
+		b, err = os.ReadFile(filepath.Join(opt.Root, configFile))
 	}
-	b, err := os.ReadFile(filepath.Join(opt.Root, configFile))
-	if err != nil {
+	missing := errors.Is(err, blob.ErrNotFound) || errors.Is(err, os.ErrNotExist)
+	switch {
+	case missing && opt.Image && (opt.Bucket || os.Getenv("CTX_READ_TOKEN")+os.Getenv("CTX_ADMIN_TOKEN") != ""):
+		b = []byte(noConfig)
+	case missing && opt.Image:
+		b = nil // a folder of its own: tokens are made on the first start
+	case missing && opt.Bucket:
+		return nil, fmt.Errorf("there is no %s in %s", configFile, opt.Data)
+	case err != nil && opt.Bucket:
+		return nil, err
+	case err != nil:
 		return nil, fmt.Errorf("cannot read %s", filepath.Join(opt.Root, configFile))
 	}
 	c, err := parseConfig(b)
 	if err == nil && c.Listen == "" {
 		c.Listen = "127.0.0.1:4747"
+		if opt.Image { // this machine only would reach nobody; hosts such as Railway choose the port
+			c.Listen = "0.0.0.0:" + cmp.Or(os.Getenv("PORT"), "4747")
+		}
 	}
 	return c, err
 }

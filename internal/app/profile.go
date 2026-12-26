@@ -50,8 +50,8 @@ func cutProfile(args []string) (rest []string, name string, err error) {
 
 // asked is where a command was asked: which repo and which folder in it.
 type asked struct {
-	repo, folder, head string
-	why                string // why repo is empty
+	repo, folder, head, branch string
+	why                        string // why repo is empty
 }
 
 func gitLine(dir string, args ...string) string {
@@ -81,7 +81,16 @@ func whereAsked(dir string) asked {
 	if id == "" {
 		return asked{why: "the git origin here is not a host/owner/repo address; name a repo with --path"}
 	}
-	return asked{repo: id, folder: strings.TrimSuffix(gitLine(dir, "rev-parse", "--show-prefix"), "/"), head: gitLine(dir, "rev-parse", "HEAD")}
+	a := asked{repo: id}
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix", "HEAD", "--symbolic-full-name", "HEAD").Output()
+	if l := strings.Split(string(out), "\n"); err == nil && len(l) >= 3 {
+		a.folder, a.head = strings.TrimSuffix(l[0], "/"), l[1]
+		a.branch, _ = strings.CutPrefix(l[2], "refs/heads/")
+		if a.branch == l[2] {
+			a.branch = "" // no branch is checked out
+		}
+	}
+	return a
 }
 
 func orSame(a, b string) string {
@@ -242,6 +251,9 @@ func connect(c choice, stdout, stderr io.Writer) (cl *client, again *int, err er
 	}
 	tok, err := ref.Value()
 	if err != nil {
+		if s := signInAgain(c.name, c.p.Token, ""); s != "" {
+			return nil, nil, fmt.Errorf("profile %s: %s; %s", c.name, s, useLocal)
+		}
 		return nil, nil, fmt.Errorf("profile %s: token: %w", c.name, err)
 	}
 	secretref.Forget()
@@ -263,7 +275,9 @@ func (cl *client) do(ctx context.Context, method, path string, body any) (*http.
 	if err != nil {
 		return nil, fmt.Errorf("profile %s: the url is not usable", cl.c.name)
 	}
-	req.Header.Set("Authorization", "Bearer "+cl.token)
+	if cl.token != "" {
+		req.Header.Set("Authorization", "Bearer "+cl.token)
+	}
 	// The token goes to the address in the profile and nowhere else.
 	h := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := h.Do(req)
@@ -279,6 +293,9 @@ func (cl *client) do(ctx context.Context, method, path string, body any) (*http.
 	defer resp.Body.Close()
 	var e struct{ Error string }
 	json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&e)
+	if s := signInAgain(cl.c.name, cl.c.p.Token, cl.token); resp.StatusCode == 401 && cl.token != "" && s != "" {
+		e.Error = s
+	}
 	if e.Error == "" {
 		if resp.Header.Get("X-Ctx-Version") != "" {
 			e.Error = "the server is an older version and does not know this request"
@@ -312,7 +329,7 @@ func remoteLookup(c choice, verb string, args []string, stdout, stderr io.Writer
 	if c.at.repo == "" {
 		return fail(fmt.Errorf("profile %s: %s; %s", c.name, c.at.why, useLocal))
 	}
-	q.Repo, q.Folder = c.at.repo, c.at.folder
+	q.Repo, q.Folder, q.Branch = c.at.repo, c.at.folder, c.at.branch
 	cl, again, err := connect(c, stdout, stderr)
 	if err != nil {
 		return fail(err)
@@ -339,8 +356,11 @@ func remoteLookup(c choice, verb string, args []string, stdout, stderr io.Writer
 		src = stderr // the JSON stays valid
 	}
 	note := ""
+	if a.Note != "" {
+		note = "; " + a.Note
+	}
 	if c.at.head != "" && c.at.head != a.Commit {
-		note = "; your checkout is on another commit, before editing use --profile local"
+		note += "; your checkout is on another commit, before editing use --profile local"
 	}
 	fmt.Fprintf(src, "[%s: %s%s @ %.7s, built %s ago%s]\n", c.name, a.Repo, inBranch(a.Branch), a.Commit, ago(a.Built), note)
 	io.WriteString(stdout, a.Out)
@@ -368,7 +388,7 @@ func ago(t time.Time) string {
 	}
 }
 
-const serverUsage = "usage: ctx-optimize server repos | onboard HOST/OWNER/REPO [--branch NAME] | sync REPO | remove REPO   [--profile NAME]"
+const serverUsage = "usage: ctx-optimize server repos | sync [REPO] [--branch NAME] | onboard HOST/OWNER/REPO [--branch NAME] | remove REPO [--branch NAME]   [--profile NAME]"
 
 func serverCommand(c choice, args []string, stdout, stderr io.Writer) int {
 	fail := func(err error) int { fmt.Fprintf(stderr, "ctx-optimize: %v\n", err); return 1 }
@@ -381,10 +401,29 @@ func serverCommand(c choice, args []string, stdout, stderr io.Writer) int {
 	if len(f.args) > 0 {
 		do = f.args[0]
 	}
-	if do == "" || do == "repos" && len(f.args) != 1 || do != "repos" && len(f.args) != 2 ||
-		!slices.Contains([]string{"repos", "onboard", "sync", "remove"}, do) || f.strs["branch"] != "" && do != "onboard" {
+	branch := f.strs["branch"]
+	here := do == "sync" && len(f.args) == 1 // this checkout: its repo and its branch
+	if do == "" || do == "repos" && (len(f.args) != 1 || branch != "") || do != "repos" && len(f.args) != 2 && !here ||
+		!slices.Contains([]string{"repos", "onboard", "sync", "remove"}, do) {
 		fmt.Fprintln(stderr, serverUsage)
 		return 2
+	}
+	var repo string
+	switch {
+	case here:
+		at := whereAsked("")
+		if at.repo == "" {
+			return fail(errors.New(at.why))
+		}
+		if repo = at.repo; branch == "" {
+			branch = at.branch
+		}
+	case do == "onboard":
+		if repo = profile.RepoID(f.args[1]); repo == "" {
+			return fail(errors.New("a repo is written host/owner/repo, for example github.com/acme/api"))
+		}
+	case do != "repos":
+		repo = orSame(profile.RepoID(f.args[1]), f.args[1])
 	}
 	cl, again, err := connect(c, stdout, stderr)
 	if err != nil {
@@ -412,22 +451,18 @@ func serverCommand(c choice, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "no repos yet; add one with: ctx-optimize server onboard HOST/OWNER/REPO")
 		}
 		for _, r := range l.Repos {
-			fmt.Fprintf(stdout, "%s%s  %.7s  built %s ago  %d MB\n", r.ID, inBranch(r.Branch), r.Commit, ago(r.Built), max(r.Bytes>>20, 1))
+			name := r.ID + inBranch(r.Branch)
+			if !r.Main {
+				name = "  branch " + r.Branch
+			}
+			fmt.Fprintf(stdout, "%s  %.7s  built %s ago  %.1f MB\n", name, r.Commit, ago(r.Built), float64(r.Bytes)/(1<<20))
 			if r.Error != "" {
 				fmt.Fprintf(stdout, "  last sync failed: %s\n", r.Error)
 			}
 		}
 		return 0
 	}
-	repo := f.args[1]
-	if do == "onboard" {
-		if repo = profile.RepoID(repo); repo == "" {
-			return fail(errors.New("a repo is written host/owner/repo, for example github.com/acme/api"))
-		}
-	} else {
-		repo = orSame(profile.RepoID(repo), repo)
-	}
-	resp, err := cl.do(context.Background(), "POST", "/v1/repos/"+do, map[string]string{"repo": repo, "branch": f.strs["branch"]})
+	resp, err := cl.do(context.Background(), "POST", "/v1/repos/"+do, map[string]string{"repo": repo, "branch": branch})
 	if err != nil {
 		return fail(err)
 	}
@@ -449,7 +484,7 @@ func serverCommand(c choice, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-const profileUsage = "usage: ctx-optimize profile | profile add NAME URL --token '${env:NAME}' [--timeout 3s] | profile use NAME | profile remove NAME"
+const profileUsage = "usage: ctx-optimize profile | profile login NAME [URL] [--no-browser] | profile add NAME URL --token '${env:NAME}' [--timeout 3s] | profile use NAME | profile remove NAME"
 
 func cmdProfile(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
@@ -479,10 +514,17 @@ func cmdProfile(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout, "note: http sends the token unencrypted; use https outside your own machine")
 		}
 		return nil
+	case do == "login" && (len(f.args) == 2 || len(f.args) == 3):
+		addr := ""
+		if len(f.args) == 3 {
+			addr = f.args[2]
+		}
+		return loginProfile(root, f.args[1], addr, f.bools["no-browser"], stdout)
 	case do == "remove" && len(f.args) == 2:
 		if err := profile.Remove(root, f.args[1]); err != nil {
 			return err
 		}
+		os.Remove(tokenPath(root, f.args[1]))
 		fmt.Fprintf(stdout, "profile %s removed; repos that used it are back to local\n", f.args[1])
 		return nil
 	case do == "use" && len(f.args) == 2:
@@ -527,7 +569,7 @@ func listProfiles(root string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "%s %-12s this machine\n", mark, n)
 			continue
 		}
-		fmt.Fprintf(stdout, "%s %-12s %s  token %s  %s\n", mark, n, pf.Profiles[n].URL, pf.Profiles[n].Token, <-health[i])
+		fmt.Fprintf(stdout, "%s %-12s %s  %s  %s\n", mark, n, pf.Profiles[n].URL, tokenLine(root, n, pf.Profiles[n].Token), <-health[i])
 	}
 	repos := make([]string, 0, len(pf.For))
 	for r := range pf.For {
@@ -538,6 +580,18 @@ func listProfiles(root string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "  %s uses %s\n", r, pf.For[r])
 	}
 	return nil
+}
+
+func tokenLine(root, name, ref string) string {
+	if ref != ownToken(root, name) {
+		return "token " + ref
+	}
+	data, _ := os.ReadFile(tokenPath(root, name))
+	until, _, ok := teamserver.TokenInfo(strings.TrimSpace(string(data)))
+	if !ok || time.Now().After(until) {
+		return "signed out"
+	}
+	return "signed in until " + until.Format("2 Jan 2006")
 }
 
 // answers asks a server's health page; no token is sent.

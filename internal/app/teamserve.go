@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/muthuishere/ctx-optimize/internal/analyze"
 	"github.com/muthuishere/ctx-optimize/internal/blob"
 	"github.com/muthuishere/ctx-optimize/internal/project"
 	"github.com/muthuishere/ctx-optimize/internal/scan"
@@ -66,7 +67,7 @@ func servingTeam() bool { return loadGate != nil }
 // startServing turns this process into a server. room is the memory for whole
 // graphs, heavySlots how many requests may work on one at a time.
 func startServing(room int64, heavySlots int) {
-	loaded.room = room
+	loaded.room, nameLists.room = room, room/4
 	heavySlot = make(chan struct{}, heavySlots)
 	loadGate = make(chan struct{}, 1)
 	scan.Confine()
@@ -258,6 +259,70 @@ func shareGraph(sc *scope, key string, dirs []string, load func() ([]schema.Node
 	return g.nodes, g.edges, g.err
 }
 
+// nameLists holds what a missing name is answered from: per node file only the
+// names. Branches share the lists of the files they did not change.
+var nameLists struct {
+	sync.Mutex
+	m    map[string]*nameList // by content
+	size int64
+	room int64
+}
+
+type nameList struct {
+	once sync.Once
+	list []analyze.Candidate
+	err  error
+	size int64
+	used time.Time
+}
+
+func readNames(s *store.Store) ([]analyze.Candidate, error) {
+	all, err := store.ReadNodes[analyze.Candidate](s)
+	return analyze.NamesOf(all), err
+}
+
+func namesOf(s *store.Store) ([]analyze.Candidate, error) {
+	key, ok := s.NodesHash()
+	if !servingTeam() || !ok {
+		return readNames(s)
+	}
+	n := &nameLists
+	n.Lock()
+	l := n.m[key]
+	if l == nil {
+		l = &nameList{}
+		if fi, err := os.Stat(filepath.Join(s.Dir, "graph", "nodes.ndjson")); err == nil {
+			l.size = fi.Size()
+		}
+		if n.m == nil {
+			n.m = map[string]*nameList{}
+		}
+		n.m[key] = l
+		for n.size += l.size; n.size > n.room && len(n.m) > 1; {
+			old := ""
+			for k, o := range n.m {
+				if k != key && (old == "" || o.used.Before(n.m[old].used)) {
+					old = k
+				}
+			}
+			n.size -= n.m[old].size
+			delete(n.m, old)
+		}
+	}
+	l.used = time.Now()
+	n.Unlock()
+	l.once.Do(func() { l.list, l.err = readNames(s) })
+	if l.err != nil {
+		n.Lock()
+		if n.m[key] == l {
+			n.size -= l.size
+			delete(n.m, key)
+		}
+		n.Unlock()
+	}
+	return l.list, l.err
+}
+
 // dropGraphs forgets idle graphs. The caller holds the lock.
 func dropGraphs(keep string) {
 	for k, g := range loaded.graphs {
@@ -364,12 +429,19 @@ func serveTeam(f *flags, root string, stdout io.Writer) (ok bool, err error) {
 		}
 		opt.Data = blob.Dir(filepath.Join(root, ".team"))
 	} else {
-		if !strings.HasPrefix(addr, "s3://") {
-			return true, fmt.Errorf("%s must be s3://bucket/folder", serverDataEnv)
-		}
-		opt.Bucket = true
-		if opt.Data, err = blob.Open(addr); err != nil {
-			return true, err
+		opt.Image = true
+		if filepath.IsAbs(addr) { // a volume of one server
+			if err := os.MkdirAll(addr, 0o700); err != nil {
+				return true, fmt.Errorf("%s: this folder cannot be made: %s", serverDataEnv, addr)
+			}
+			opt.Root, opt.Data = addr, blob.Dir(addr)
+		} else if !strings.HasPrefix(addr, "s3://") {
+			return true, fmt.Errorf("%s must be s3://bucket/folder, or a folder such as /data/team", serverDataEnv)
+		} else {
+			opt.Bucket = true
+			if opt.Data, err = blob.Open(addr); err != nil {
+				return true, err
+			}
 		}
 	}
 	for _, n := range []string{"host", "port", "path"} {

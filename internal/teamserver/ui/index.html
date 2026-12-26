@@ -11,6 +11,11 @@
   <label>Token <input id="token" type="password" autocomplete="off" required></label>
   <button>Sign in</button>
 </form>
+<form id="login" hidden>
+  <p>The command line on <b id="machine"></b> wants to sign in as <b id="asrole"></b>. Press Allow only if you just ran <code>ctx-optimize profile login</code> there.</p>
+  <button>Allow</button>
+  <p id="codeline" hidden>Paste this code in that terminal within two minutes: <code id="code"></code></p>
+</form>
 <main id="app" hidden>
   <section>
     <h2>Look up</h2>

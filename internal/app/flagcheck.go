@@ -97,7 +97,7 @@ var verbFlags = map[string][]string{
 	"wiki":         {"delete", "rebuild"},
 	"report-save":  {"answer", "correction", "nodes", "outcome", "question", "type"},
 	"reflect":      {"half-life-days", "min-corroboration"},
-	"profile":      {"token", "timeout"},
+	"profile":      {"token", "timeout", "no-browser"},
 	"profiles":     {"token", "timeout"},
 	"server":       {"branch"},
 	"serve":        {"host", "port"},

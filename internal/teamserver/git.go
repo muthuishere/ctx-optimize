@@ -104,26 +104,44 @@ var (
 	commitRe = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
 )
 
-// remoteHead asks the host which commit the branch is at, without fetching.
-func (s *Server) remoteHead(ctx context.Context, id, branch string) (string, error) {
+// goodBranch: a name that is safe in a git command, a key and a message.
+func goodBranch(b string) bool { return branchRe.MatchString(b) && !strings.Contains(b, "..") }
+
+// heads is where a repo's branches are on its host right now.
+type heads struct {
+	def string            // the host's default branch
+	at  map[string]string // branch -> commit; "" = HEAD
+}
+
+type noBranch string
+
+func (b noBranch) Error() string {
+	return fmt.Sprintf("there is no branch %q on the git host", string(b))
+}
+
+// remoteHeads asks the host for all of them at once, without fetching.
+func (s *Server) remoteHeads(ctx context.Context, id string) (heads, error) {
 	url, host := s.address(id)
-	ref := "HEAD"
-	if branch != "" {
-		ref = "refs/heads/" + branch
-	}
-	out, err := s.gitCmd(ctx, host, "ls-remote", "--", url, ref)
+	h := heads{at: map[string]string{}}
+	out, err := s.gitCmd(ctx, host, "ls-remote", "--symref", "--", url, "HEAD", "refs/heads/*")
 	if err != nil {
-		return "", err
+		return h, err
 	}
 	for _, l := range strings.Split(out, "\n") {
-		if sha, name, ok := strings.Cut(l, "\t"); ok && name == ref && commitRe.MatchString(sha) {
-			return sha, nil
+		what, ref, _ := strings.Cut(l, "\t")
+		if d, ok := strings.CutPrefix(what, "ref: refs/heads/"); ok && ref == "HEAD" {
+			h.def = d
+		} else if b, isBranch := strings.CutPrefix(ref, "refs/heads/"); (isBranch || ref == "HEAD") && commitRe.MatchString(what) {
+			if !isBranch {
+				b = ""
+			}
+			h.at[b] = what
 		}
 	}
-	if branch != "" {
-		return "", fmt.Errorf("there is no branch %q", branch)
+	if h.at[""] == "" && len(h.at) == 0 {
+		return h, errors.New("the repo is empty")
 	}
-	return "", errors.New("the repo is empty")
+	return h, nil
 }
 
 // checkout leaves dir holding exactly the files of the branch's newest commit.

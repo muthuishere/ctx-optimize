@@ -21,3 +21,4 @@ td button{padding:.15rem .5rem;margin-right:.35rem}
 .bad{color:var(--bad)}td.bad{white-space:normal}
 .hint,#from{font-size:.85rem;opacity:.8}
 [hidden]{display:none!important}
+#login:not([hidden]){border:1px solid var(--line);border-radius:6px;padding:.75rem}#code{overflow-wrap:anywhere}

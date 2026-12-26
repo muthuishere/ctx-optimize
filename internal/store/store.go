@@ -150,6 +150,15 @@ func (s *Store) Nodes() ([]schema.Node, error) {
 	return parseNDJSONParallel[schema.Node](s.nodesPath())
 }
 
+// ReadNodes loads all nodes with only the fields T has.
+func ReadNodes[T any](s *Store) ([]T, error) { return parseNDJSONParallel[T](s.nodesPath()) }
+
+// NodesHash names the content of the node file, as recorded with the index.
+func (s *Store) NodesHash() (string, bool) {
+	c, ok := readContentStamp(s.nodesPath())
+	return c.Hash, ok
+}
+
 // Edges loads all edges.
 func (s *Store) Edges() ([]schema.Edge, error) {
 	return parseNDJSONParallel[schema.Edge](s.edgesPath())

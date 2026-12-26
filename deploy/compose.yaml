@@ -1,19 +1,27 @@
-# One team server. No volume: config, repos and graphs are in the bucket.
-#   docker compose -f deploy/compose.yaml up -d
-# Values come from your shell or your secret store, not from this file.
+# A team server. This one file is enough:
+#   docker compose up -d
+#   docker compose exec ctx-optimize cat /data/team/server.token
+# That keeps everything in the volume and makes the two tokens itself. Sign in
+# on http://localhost:4747 and say under Settings which repos may be added.
+#
+# To keep everything in a bucket instead, so that more servers can share it, set
+# these before "up" (from your shell or secret store, not in this file):
+#   CTX_SERVER_DATA=s3://YOUR-BUCKET/team  AWS_ACCESS_KEY_ID  AWS_SECRET_ACCESS_KEY
+#   AWS_REGION  CTX_READ_TOKEN  CTX_ADMIN_TOKEN  (each token 16 characters or more)
 services:
   ctx-optimize:
-    build: {context: .., dockerfile: deploy/Dockerfile}
-    image: ctx-optimize
+    image: ghcr.io/muthuishere/ctx-optimize:${CTX_VERSION:-latest}
     environment:
-      - CTX_SERVER_DATA            # s3://YOUR-BUCKET/team
-      - AWS_ACCESS_KEY_ID
-      - AWS_SECRET_ACCESS_KEY
-      - AWS_REGION
-      - AWS_ENDPOINT_URL           # only for R2, MinIO and other S3-compatible storage
-      - CTX_READ_TOKEN
-      - CTX_ADMIN_TOKEN
-      - CTX_GIT_GITHUB             # only for private repos
-    ports: ["127.0.0.1:4747:4747"] # put your https proxy in front
+      CTX_SERVER_DATA: ${CTX_SERVER_DATA:-/data/team}
+      CTX_READ_TOKEN:
+      CTX_ADMIN_TOKEN:
+      CTX_GIT_GITHUB:                # only for private repos: a token that can read them
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_REGION:
+      AWS_ENDPOINT_URL:              # only for R2, MinIO and other S3-compatible storage
+    volumes: ["ctx-optimize:/data"]  # with a bucket this is only a cache
+    ports: ["127.0.0.1:4747:4747"]   # put your https proxy in front
     mem_limit: 4g
     restart: unless-stopped
+volumes: {ctx-optimize: {}}
