@@ -26,6 +26,7 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/blob"
 	"github.com/muthuishere/ctx-optimize/internal/project"
+	"github.com/muthuishere/ctx-optimize/internal/scan"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
 	"github.com/muthuishere/ctx-optimize/internal/secretref"
 	"github.com/muthuishere/ctx-optimize/internal/store"
@@ -62,10 +63,30 @@ var loadGate chan struct{}
 
 func servingTeam() bool { return loadGate != nil }
 
+// startServing turns this process into a server. room is the memory for whole
+// graphs, heavySlots how many requests may work on one at a time.
+func startServing(room int64, heavySlots int) {
+	loaded.room = room
+	heavySlot = make(chan struct{}, heavySlots)
+	loadGate = make(chan struct{}, 1)
+	scan.Confine()
+}
+
+// mayRead: on a server only files of the repo itself, whatever a graph says.
+func mayRead(source string) bool {
+	return !servingTeam() || filepath.IsLocal(filepath.FromSlash(source))
+}
+
 const (
-	loadWait  = 10 * time.Second
+	loadWait  = 2500 * time.Millisecond // less than a client waits by default (3s), so it hears "busy"
 	graphIdle = 2 * time.Minute
 )
+
+// errTooBig travels like errServerBusy, but trying again does not help.
+var errTooBig = fmt.Errorf("%w", errServerBusy)
+
+const tooBig = "this question needs the whole graph, and the graph is too big for this server's memory. " +
+	"Ask with an exact name and no filter, or use --profile local"
 
 // loaded holds whole graphs that requests share. Most lookups never need one:
 // the index answers. A name that does not exist, one that many symbols have, or
@@ -85,10 +106,8 @@ type loadedGraph struct {
 	edges []schema.Edge
 	err   error
 	used  time.Time
+	size  int64
 }
-
-// size is a rough estimate of the memory a graph takes.
-func (g *loadedGraph) size() int64 { return int64(len(g.nodes))*1000 + int64(len(g.edges))*500 }
 
 func (g *loadedGraph) ready() bool {
 	select {
@@ -105,37 +124,52 @@ func (g *loadedGraph) ready() bool {
 // until the command has returned.
 const requestFlag = "team-request"
 
-var heavy struct {
-	slots   chan struct{} // nil: no limit
-	next    atomic.Int64
-	holding sync.Map // request id -> struct{}
+var (
+	heavySlot   chan struct{}
+	requests    sync.Map // id -> *teamRequest
+	nextRequest atomic.Int64
+)
+
+type teamRequest struct {
+	ctx   context.Context // ends when the client left or waited long enough
+	mu    sync.Mutex
+	heavy bool
 }
 
-func enterHeavy(request string) error {
-	if heavy.slots == nil || request == "" {
-		return nil
+func beginRequest(ctx context.Context) (id string, end func()) {
+	ctx, cancel := context.WithTimeout(ctx, loadWait)
+	r := &teamRequest{ctx: ctx}
+	id = strconv.FormatInt(nextRequest.Add(1), 10)
+	requests.Store(id, r)
+	return id, func() {
+		cancel()
+		requests.Delete(id)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.heavy {
+			<-heavySlot
+		}
 	}
-	if _, has := heavy.holding.Load(request); has {
+}
+
+func (r *teamRequest) enterHeavy() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.heavy {
 		return nil
 	}
 	select {
-	case heavy.slots <- struct{}{}:
-		heavy.holding.Store(request, struct{}{})
+	case heavySlot <- struct{}{}:
+		r.heavy = true
 		return nil
-	case <-time.After(loadWait):
+	case <-r.ctx.Done():
 		return errServerBusy
-	}
-}
-
-func leaveHeavy(request string) {
-	if _, had := heavy.holding.LoadAndDelete(request); had {
-		<-heavy.slots
 	}
 }
 
 // loadStore reads one store whole.
 func loadStore(sc *scope, s *store.Store) ([]schema.Node, []schema.Edge, error) {
-	return shareGraph(sc.request, s.Dir, func() ([]schema.Node, []schema.Edge, error) {
+	return shareGraph(sc, s.Dir, []string{s.Dir}, func() ([]schema.Node, []schema.Edge, error) {
 		nodes, err := s.Nodes()
 		if err != nil {
 			return nil, nil, err
@@ -145,26 +179,43 @@ func loadStore(sc *scope, s *store.Store) ([]schema.Node, []schema.Edge, error) 
 	})
 }
 
-// shareGraph is load itself for a command. On a server, requests that need the
-// same graph get one copy. key "" loads without keeping the result.
-func shareGraph(request, key string, load func() ([]schema.Node, []schema.Edge, error)) ([]schema.Node, []schema.Edge, error) {
-	if !servingTeam() {
+// graphSize estimates the memory the graphs in these stores take together:
+// about three times their files.
+func graphSize(dirs []string) (n int64) {
+	for _, d := range dirs {
+		for _, f := range []string{"nodes.ndjson", "edges.ndjson"} {
+			if fi, err := os.Stat(filepath.Join(d, "graph", f)); err == nil {
+				n += 3 * fi.Size()
+			}
+		}
+	}
+	return n
+}
+
+// shareGraph is load itself for a command, and for a server's own builds. A
+// server's requests that need the same graph get one copy.
+func shareGraph(sc *scope, key string, dirs []string, load func() ([]schema.Node, []schema.Edge, error)) ([]schema.Node, []schema.Edge, error) {
+	v, ok := requests.Load(sc.request)
+	if !ok {
 		return load()
 	}
-	if err := enterHeavy(request); err != nil {
+	r := v.(*teamRequest)
+	size := graphSize(dirs)
+	if size > loaded.room {
+		return nil, nil, errTooBig
+	}
+	if err := r.enterHeavy(); err != nil {
 		return nil, nil, err
 	}
 	loaded.Lock()
 	g := loaded.graphs[key]
 	mine := g == nil
 	if mine {
-		g = &loadedGraph{done: make(chan struct{})}
-		if key != "" {
-			if loaded.graphs == nil {
-				loaded.graphs = map[string]*loadedGraph{}
-			}
-			loaded.graphs[key] = g
+		g = &loadedGraph{done: make(chan struct{}), size: size}
+		if loaded.graphs == nil {
+			loaded.graphs = map[string]*loadedGraph{}
 		}
+		loaded.graphs[key] = g
 	}
 	g.used = time.Now()
 	loaded.Unlock()
@@ -172,7 +223,7 @@ func shareGraph(request, key string, load func() ([]schema.Node, []schema.Edge, 
 		select {
 		case <-g.done:
 			return g.nodes, g.edges, g.err
-		case <-time.After(loadWait):
+		case <-r.ctx.Done():
 			return nil, nil, errServerBusy
 		}
 	}
@@ -191,10 +242,13 @@ func shareGraph(request, key string, load func() ([]schema.Node, []schema.Edge, 
 	select {
 	case loadGate <- struct{}{}:
 		defer func() { <-loadGate }()
-	case <-time.After(loadWait / 2):
+	case <-r.ctx.Done():
 		g.err = errServerBusy
 		return nil, nil, g.err
 	}
+	loaded.Lock()
+	makeRoom(size, key)
+	loaded.Unlock()
 	nodes, edges, err := load()
 	if nodes == nil {
 		nodes = []schema.Node{}
@@ -204,28 +258,33 @@ func shareGraph(request, key string, load func() ([]schema.Node, []schema.Edge, 
 	return g.nodes, g.edges, g.err
 }
 
-// dropGraphs forgets idle graphs, and the least recently used ones when there
-// is no room. keep stays. The caller holds the lock.
+// dropGraphs forgets idle graphs. The caller holds the lock.
 func dropGraphs(keep string) {
-	var keys []string
-	var total int64
 	for k, g := range loaded.graphs {
-		if !g.ready() {
-			continue
-		}
-		if k != keep && time.Since(g.used) >= graphIdle {
+		if k != keep && g.ready() && time.Since(g.used) >= graphIdle {
 			delete(loaded.graphs, k)
-			continue
 		}
-		total += g.size()
-		keys = append(keys, k)
+	}
+}
+
+// makeRoom forgets the least recently used graphs until size more fit. The
+// caller holds the lock.
+func makeRoom(size int64, keep string) {
+	var keys []string
+	total := size
+	for k, g := range loaded.graphs {
+		if k != keep && g.ready() {
+			total += g.size
+			keys = append(keys, k)
+		}
 	}
 	slices.SortFunc(keys, func(a, b string) int { return loaded.graphs[a].used.Compare(loaded.graphs[b].used) })
 	for _, k := range keys {
-		if total > loaded.room && k != keep {
-			total -= loaded.graphs[k].size()
-			delete(loaded.graphs, k)
+		if total <= loaded.room {
+			return
 		}
+		total -= loaded.graphs[k].size
+		delete(loaded.graphs, k)
 	}
 }
 
@@ -256,14 +315,17 @@ func teamOps() teamserver.Ops {
 			}
 			return append([]string{"json", "root"}, verbFlags[verb]...)
 		},
-		Lookup: func(verb string, args []string, dir, graph string, stdout, stderr io.Writer) (int, bool) {
+		Lookup: func(ctx context.Context, verb string, args []string, dir, graph string, stdout, stderr io.Writer) (int, bool) {
 			if err := checkFlags(verb, args); err != nil {
 				fmt.Fprintf(stderr, "ctx-optimize: %v\n", err)
 				return 2, false
 			}
-			request := strconv.FormatInt(heavy.next.Add(1), 10)
-			defer leaveHeavy(request)
+			request, end := beginRequest(ctx)
+			defer end()
 			err := runLookup(verb, append(slices.Clone(args), "--path", dir, "--store", graph, "--"+requestFlag, request), stdout, stderr)
+			if errors.Is(err, errTooBig) {
+				err = errors.New(tooBig)
+			}
 			if errors.Is(err, errServerBusy) {
 				return 1, true
 			} else if err != nil {
@@ -332,8 +394,8 @@ func serveTeam(f *flags, root string, stdout io.Writer) (ok bool, err error) {
 		go func() { <-ctx.Done(); c.Process.Signal(syscall.SIGTERM) }()
 		return true, c.Wait()
 	}
-	limitMemory()
-	loadGate = make(chan struct{}, 1)
+	limit := limitMemory()
+	startServing(limit/10*4, min(max(int(limit>>30), 1), runtime.GOMAXPROCS(0)))
 	go dropIdleGraphs(ctx)
 	s, err := teamserver.New(ctx, opt, stdout)
 	if err != nil {
@@ -358,8 +420,8 @@ func againWithSec(refs []secretref.Ref) (*exec.Cmd, error) {
 }
 
 // limitMemory makes the garbage collector work harder near the container's
-// limit instead of being killed at it, and sizes the room for shared graphs.
-func limitMemory() {
+// limit instead of being killed at it. It returns the limit, or 4 GB.
+func limitMemory() int64 {
 	limit := int64(4 << 30)
 	if b, err := os.ReadFile("/sys/fs/cgroup/memory.max"); err == nil {
 		if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil && n > 0 {
@@ -369,6 +431,5 @@ func limitMemory() {
 			}
 		}
 	}
-	loaded.room = limit / 10 * 4
-	heavy.slots = make(chan struct{}, min(max(int(limit>>30), 1), runtime.GOMAXPROCS(0)))
+	return limit
 }

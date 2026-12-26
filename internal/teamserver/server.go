@@ -36,7 +36,7 @@ var uiFS embed.FS
 
 // Ops are the CLI's own functions, so an answer is the one the CLI prints.
 type Ops struct {
-	Lookup func(verb string, args []string, dir, graph string, stdout, stderr io.Writer) (code int, busy bool)
+	Lookup func(ctx context.Context, verb string, args []string, dir, graph string, stdout, stderr io.Writer) (code int, busy bool)
 	Flags  func(verb string) []string // what a client may pass; nil = not a lookup
 	Build  func(src, graph string) error
 	Index  func(graph string) error
@@ -185,6 +185,7 @@ func (s *Server) ids() []string {
 }
 
 func (s *Server) timer(ctx context.Context, say io.Writer) {
+	defer s.releaseLease()
 	var swept time.Time
 	for {
 		if s.lease(ctx) {
@@ -482,7 +483,7 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, _ role) {
 		return
 	}
 	var out, msg capped
-	code, busy := s.opt.Ops.Lookup(q.Verb, q.Args, dir, filepath.Join(v.dir, "graph"), &out, &msg)
+	code, busy := s.opt.Ops.Lookup(r.Context(), q.Verb, q.Args, dir, filepath.Join(v.dir, "graph"), &out, &msg)
 	switch {
 	case busy:
 		fail(w, 503, errBusy.Error())

@@ -125,7 +125,7 @@ var gateOnce sync.Once
 
 func startTeam(t *testing.T, data blob.Store, config string) *team {
 	t.Helper()
-	gateOnce.Do(func() { loaded.room = 1 << 30; loadGate = make(chan struct{}, 1) }) // as serveTeam does; before any server runs
+	gateOnce.Do(func() { startServing(1<<30, 3) }) // as serveTeam does; before any server runs
 	t.Setenv("CTX_T_READ", testRead)
 	t.Setenv("CTX_T_ADMIN", testAdmin)
 	if config != "" {
@@ -149,7 +149,12 @@ func startTeam(t *testing.T, data blob.Store, config string) *team {
 	go func() { defer close(ended); s.Run(ctx, ln, log) }()
 	var once sync.Once
 	tm := &team{url: "http://" + ln.Addr().String(), log: log, stop: func() { once.Do(func() { cancel(); <-ended }) }}
-	t.Cleanup(tm.stop)
+	t.Cleanup(func() {
+		tm.stop()
+		if len(heavySlot)+len(loadGate) != 0 {
+			t.Errorf("%d places for whole-graph work and %d for loading were not given back", len(heavySlot), len(loadGate))
+		}
+	})
 	return tm
 }
 
@@ -706,6 +711,67 @@ func TestBusyIsNotAnAnswer(t *testing.T) {
 	if code, a, raw := tm.ask(t, "app", "card", "NoSuchName"); code != 200 || a.Code != 1 {
 		t.Errorf("the busy answer was kept: %s", raw)
 	}
+
+	// All places taken by requests that work on whole graphs.
+	for range cap(heavySlot) {
+		heavySlot <- struct{}{}
+	}
+	t0 := time.Now()
+	if code, _, raw := tm.ask(t, "app", "card", "NoSuchName2"); code != 503 || time.Since(t0) > 3*time.Second {
+		t.Errorf("%d after %s: %s", code, time.Since(t0), raw)
+	}
+	for range cap(heavySlot) {
+		<-heavySlot
+	}
+
+	// A graph this server can never hold: say so, do not say "busy".
+	room := loaded.room
+	loaded.room = 10
+	for _, verb := range []string{"card", "affected", "change-plan"} {
+		if code, a, raw := tm.ask(t, "app", verb, "NoSuchName3"); code != 200 || a.Code != 1 || !strings.Contains(a.Err, "too big for this server") {
+			t.Errorf("%s: %s", verb, raw)
+		}
+	}
+	loaded.room = room
+}
+
+// A repo's own config must not make the server gather files outside the repo.
+func TestModuleOutsideTheRepo(t *testing.T) {
+	h := newGitHost(t)
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "outside.go"), []byte("package outside\n\nfunc OutsideSecret() {}\n"), 0o644)
+	os.WriteFile(filepath.Join(outside, "go.mod"), []byte("module outside\n"), 0o644)
+	up := strings.Repeat("../", 30) + strings.TrimPrefix(filepath.ToSlash(outside), "/")
+	for i, modules := range []string{
+		`[{"path":%q}]`, `[{"name":"x","paths":["in",%q]}]`, `[{"path":"in/../%s"}]`, `[{"path":"%s*"}]`, `[{"path":"in"},{"name":"y","path":"/%s"}]`,
+	} {
+		modules = fmt.Sprintf(modules, up)
+		name := fmt.Sprintf("evil%d", i)
+		h.commit(t, "acme/"+name, map[string]string{"go.mod": "module evil\n", "a.go": "package a\n\nfunc Fine() {}\n", "in/b.go": "package in\n",
+			".ctxoptimize/config.json": `{"name":"evil","modules":` + modules + `}`})
+		tm := startTeam(t, blob.Dir(t.TempDir()), slowSync)
+		_, out := tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/" + name})
+		if !strings.Contains(out, "leaves the repo") {
+			t.Errorf("%s: %s", modules, out)
+		}
+		tm.stop()
+	}
+	// A config inside a module, one that names another root, and scan settings.
+	h.commit(t, "acme/nested", map[string]string{"go.mod": "module evil\n", "a.go": "package a\n\nfunc Fine() {}\n", "in/b.go": "package in\n\nfunc In() {}\n", "in/go.mod": "module in\n",
+		".ctxoptimize/config.json":    fmt.Sprintf(`{"name":"evil","scan":{"include":[%q]},"modules":[{"path":"in"}]}`, up),
+		"in/.ctxoptimize/config.json": fmt.Sprintf(`{"name":"../../up","module_of":"../../../up","modules":[{"path":%q}]}`, up)})
+	files := t.TempDir()
+	tm := startTeam(t, blob.Dir(files), slowSync)
+	tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/nested"})
+	for _, folder := range []string{"", "in"} {
+		_, out := tm.call(t, "POST", "/v1/lookup", testRead, teamserver.Ask{Verb: "card", Repo: "nested", Folder: folder, Args: []string{"OutsideSecret"}})
+		if strings.Contains(out, "outside.go") {
+			t.Errorf("folder %q: %s", folder, out)
+		}
+	}
+	if mayRead("../server.token") || mayRead("/etc/passwd") || !mayRead("a/b.go") {
+		t.Error("a graph can name a file outside the repo")
+	}
 }
 
 func TestProfileChoice(t *testing.T) {
@@ -744,6 +810,7 @@ func TestProfileChoice(t *testing.T) {
 	from("team", "card", "--profile=team", "A")
 	runCLI(t, 0, "profile", "use", "team")
 	from("team", "card", "A")
+	from("team", "card", "A", "--path", "git.test/acme/one")
 	from("local", "card", "A", "--profile", "local")
 	t.Setenv("CTX_OPTIMIZE_PROFILE", "local")
 	from("local", "card", "A")
@@ -880,5 +947,51 @@ func TestPrivateRepo(t *testing.T) {
 	}
 	if strings.Contains(out+tm.log.String(), password) {
 		t.Error("the token was shown")
+	}
+	tm.stop()
+
+	// The host sends us on to another one: that one must not get the token.
+	var asked, got atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if r.Header.Get("Authorization") != "" {
+			got.Add(1)
+		}
+		w.Header().Set("WWW-Authenticate", "Basic realm=git")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer other.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
+	}))
+	defer first.Close()
+	text := fmt.Sprintf("[url \"%s/\"]\n\tinsteadOf = https://git.test/\n", first.URL)
+	os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte(text), 0o600)
+	tm = startTeam(t, blob.Dir(t.TempDir()), fmt.Sprintf(config, "git.test", "CTX_T_GIT"))
+	tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/app"})
+	if asked.Load() == 0 || got.Load() != 0 {
+		t.Errorf("the other host was asked %d times and got a token %d times", asked.Load(), got.Load())
+	}
+}
+
+// A server that stops lets another one take over the timed syncs at once.
+func TestLeaseIsGivenBack(t *testing.T) {
+	h := newGitHost(t)
+	h.commit(t, "acme/app", mono)
+	data := blob.Dir(t.TempDir())
+	holder := func() string {
+		b, _, _ := blob.ReadAll(context.Background(), data, "sync-lease.json", 1<<10)
+		return string(b)
+	}
+	tm := startTeam(t, data, slowSync)
+	for i := 0; i < 100 && !strings.Contains(holder(), "who"); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(holder(), "who") {
+		t.Fatal("no server took the timed syncs")
+	}
+	tm.stop()
+	if h := holder(); h != "{}" {
+		t.Errorf("still held after the stop: %s", h)
 	}
 }

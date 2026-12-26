@@ -75,18 +75,22 @@ What Kubernetes (the repo, 40 modules) takes, in one container limited to 4 GB:
 | | |
 |---|---|
 | Add it | 3.6 min of git, 19 s to build |
-| Sync one changed file | 7 s |
+| Sync one changed file | 7 to 8 s; a second container has it 2 s later |
 | An empty container joins, 3 repos | about 5 s |
 | In the bucket | 78 MB per version; old ones go after an hour or two |
 | On the container's disk | 0.9 GB to answer, 2.2 GB more to sync |
-| Memory, busiest test | 2.9 GB |
+| Memory, busiest test | 3.3 GB |
+| Different lookups, 32 clients asking non-stop | about 430 a second, half within 45 ms |
+| Questions that need the whole graph (a filter such as `--kind`) | 7 to 10 a second; beyond that the server says it is busy |
 
 Git takes that long because the whole history is fetched: `change-plan` names files that change together. `history: off` fetches only the newest commit and gives that up.
 
 ## Know this
 
+- It has been tried in containers on one machine, with MinIO as the bucket. Your network adds its own time to every answer.
 - **Everyone with the read token sees every repo on the server.** Run two servers if that is not right.
 - **Whoever can read the bucket can read the code; whoever can write to it can change the answers.** Keep it private.
-- **Nothing in a repo is run.** Adapters, database sources, remote commands and grammar packs are skipped, and `.env` files are deleted from the server's copy.
+- **Nothing in a repo is run.** Adapters, database sources, remote commands and grammar packs are skipped, `.env` files are deleted from the server's copy, and a repo whose config names a folder outside itself is refused.
+- A graph can be too big for the container's memory. Exact names still work; filters and unknown names are refused.
 - One branch per repo.
 - The browser page has lookups, repos and git settings. The graph viewer is only in the [local dashboard](/ctx-optimize/dashboard/).

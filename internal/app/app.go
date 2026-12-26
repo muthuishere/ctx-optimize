@@ -2363,6 +2363,9 @@ func bodyRootFor(sc *scope) string {
 // citation to a human).
 func hydrateHits(hits []query.Hit, root string) {
 	for i := range hits {
+		if !mayRead(hits[i].Node.Source) {
+			continue
+		}
 		body, err := readSourceBody(root, hits[i].Node)
 		if err != nil {
 			hits[i].ContentError = err.Error()
@@ -2396,6 +2399,9 @@ func bodyHead(root string, n schema.Node) string {
 	}
 	if root == "" {
 		root = "."
+	}
+	if !mayRead(n.Source) {
+		return ""
 	}
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(n.Source)))
 	if err != nil {

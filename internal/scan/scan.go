@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/muthuishere/ctx-optimize/internal/extract/ignore"
 )
@@ -241,6 +242,9 @@ func Scan(root string, o Options) (*Result, error) {
 	// module anyway, say so and you get it. Pinned by
 	// TestIncludeOverridesGitignore.
 	for _, g := range o.Include {
+		if leaves(g) {
+			continue
+		}
 		matches, _ := filepath.Glob(filepath.Join(absRoot, filepath.FromSlash(g)))
 		for _, m := range matches {
 			if fi, e := os.Stat(m); e != nil || !fi.IsDir() {
@@ -272,6 +276,15 @@ func DefaultName(path string) string {
 	return strings.ReplaceAll(strings.Trim(filepath.ToSlash(path), "/"), "/", "-")
 }
 
+var confined atomic.Bool
+
+// Confine refuses module paths that lead out of the repo, from now on. A team
+// server sets it: there the config is written by whoever wrote the repo, and
+// ../../.. would gather the server's own files.
+func Confine() { confined.Store(true) }
+
+func leaves(p string) bool { return confined.Load() && !filepath.IsLocal(filepath.FromSlash(p)) }
+
 // Expand resolves a declared module list (which may contain globs) against
 // the repo root into concrete existing directories, sorted, each at most
 // once (first declaration wins its name).
@@ -296,6 +309,9 @@ func Expand(root string, declared []Module) ([]Module, error) {
 		p := strings.Trim(filepath.ToSlash(m.Path), "/")
 		if p == "" || p == "." {
 			continue
+		}
+		if leaves(p) {
+			return nil, fmt.Errorf("module path %q leaves the repo", m.Path)
 		}
 		var dirs []string
 		if strings.ContainsAny(p, "*?[") {
@@ -347,6 +363,9 @@ func expandMulti(absRoot, root string, m Module, seen map[string]bool) (*Module,
 		p := strings.Trim(filepath.ToSlash(raw), "/")
 		if p == "" || p == "." {
 			continue
+		}
+		if leaves(p) {
+			return nil, fmt.Errorf("module %q path %q leaves the repo", name, raw)
 		}
 		var dirs []string
 		if strings.ContainsAny(p, "*?[") {

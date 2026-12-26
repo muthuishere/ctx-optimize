@@ -172,18 +172,22 @@ One container limited to 4 GB, data in MinIO, client on the same Mac (so no netw
 | | |
 |---|---|
 | Onboard Kubernetes | 3 min 35 s git, 19 s build; gin 11 s and 0.4 s |
-| Sync one changed file | 7 s: git 0.2 to 0.9 s, build 3.1 to 3.6 s, the rest is storing and switching |
+| Sync one changed file | 7 to 8 s: git 0.2 to 0.9 s, build 3.1 to 3.6 s, the rest is storing and switching; a second container has it 2.1 s later (its disk peak 1.7 GB) |
 | First sync on a new container | the whole clone again; the old answers go on meanwhile |
 | Lookups during a sync | 139 uncached, median 21 ms, slowest 248 ms, every one named the commit it came from |
 | Pack / live copy / build copy | 78 MB / 0.9 GB / 2.2 GB |
 | Empty container to ready, 3 repos | 4 to 5 s |
 | One lookup, uncached | `query` 15 ms, filtered `query` 227 ms, a name that does not exist 67 ms (median of 16 names) |
-| 32 clients asking for names that do not exist | 44 a second, 2.7 GB; before graphs were shared 15 a second, 3.1 GB, and most were refused as busy |
-| 100 clients, mixed uncached, a quarter filtered | about 100 a second, 95% under 10 s, 2% refused as busy; two containers on this one Mac were no faster, so what a second machine adds is not measured |
+| 32 clients, different lookups by index | 416 to 434 a second, half under 44 ms, 95% under 251 ms; 100 clients on two containers 484 to 620 (same Mac, so this says little about a second machine) |
+| 32 clients asking for names that do not exist | 48 a second, 2.8 GB; before graphs were shared 15 a second, 3.1 GB, and most were refused as busy |
+| Filtered `query` (needs the whole graph) | 7 a second for 8 clients (half under 1.2 s); 32 clients: about 9 answered a second and a third refused as busy after 2.5 s. This is the first thing to run out |
+| Two repos of this size, 32 clients | 12 missing names a second, 3.2 GB, not killed (measured before the wait was shortened) |
 | 32 clients, cached | 25,000 a second |
 | CLI | +0.5 MB (48.9 to 49.4), start and lookups unchanged |
 
 - **Shared graphs.** Most lookups read the index. A missing name, an ambiguous one and a filter need the whole graph, and loading Kubernetes for each request took all of the server's time. Requests now share one loaded copy, forgotten after 2 minutes. No lookup may change it: `TestLookupsDoNotChangeTheGraph`.
+- **A client waits 3 s, so the server gives up after 2.5** and says it is busy. A graph too big for the memory is refused with that reason; exact names still work.
+- **Security review, two holes found and closed.** A repo's own config could name a module outside the repo (`../../..`), and the server would have gathered and served its own files; the build now refuses. A git host that redirects elsewhere would have received the login token; the token now goes to its own host only. Both have a test that fails without the fix.
 - **History.** The full git history is fetched because `change-plan` names files that change together. The spike used shallow copies on both sides, so its "0 different" could not show this. `history: off` fetches only the newest commit.
 - **Tried for real:** the image, compose, and the Kubernetes file in a throwaway cluster with two replicas and a rolling restart (36,481 lookups, 0 failed, once `preStop` was added; 174 failed without it), a private repo behind a login, and the page in a browser.
 - **Not tried:** a real network, a real S3 or R2 account, ssh logins.

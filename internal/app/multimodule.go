@@ -1440,11 +1440,15 @@ func namespacedLoad(storeRoot, key, modPath string) ([]schema.Node, []schema.Edg
 // loadFederated concatenates the selected modules (nil = all) plus the root
 // residual store into one namespaced in-memory graph.
 func loadFederated(sc *scope, storeRoot string, only []scan.Module) ([]schema.Node, []schema.Edge, error) {
-	mods, key := only, "" // a chosen few modules are read each time
-	if mods == nil || len(mods) == len(sc.modules) {
-		mods, key = sc.modules, storeRoot+"\x00"+sc.rootKey
+	mods := only
+	if mods == nil {
+		mods = sc.modules
 	}
-	return shareGraph(sc.request, key, func() ([]schema.Node, []schema.Edge, error) { return readFederated(sc, storeRoot, mods) })
+	dirs := []string{filepath.Join(storeRoot, filepath.FromSlash(sc.rootKey))}
+	for _, m := range mods {
+		dirs = append(dirs, filepath.Join(storeRoot, filepath.FromSlash(store.SanitizeKeyPath(sc.rootKey+"/"+m.KeySeg()))))
+	}
+	return shareGraph(sc, strings.Join(dirs, "\x00"), dirs, func() ([]schema.Node, []schema.Edge, error) { return readFederated(sc, storeRoot, mods) })
 }
 
 func readFederated(sc *scope, storeRoot string, mods []scan.Module) ([]schema.Node, []schema.Edge, error) {

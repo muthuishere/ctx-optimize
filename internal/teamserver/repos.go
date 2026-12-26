@@ -427,6 +427,16 @@ func (s *Server) sweep(ctx context.Context) error {
 	return err
 }
 
+// releaseLease lets another server take over the timed syncs at once.
+func (s *Server) releaseLease() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	data, tag, err := blob.ReadAll(ctx, s.opt.Data, leaseFile, 4<<10)
+	if err == nil && strings.Contains(string(data), `"`+s.who+`"`) {
+		s.opt.Data.Put(ctx, leaseFile, blob.Bytes([]byte("{}")), blob.Cond{IfTag: tag})
+	}
+}
+
 // lease says whether this server does the timed syncs now. It only saves double
 // work: if two think so, build still lets just one win.
 func (s *Server) lease(ctx context.Context) bool {

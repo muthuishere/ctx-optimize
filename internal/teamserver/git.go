@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,15 +25,20 @@ func (s *Server) gitCmd(ctx context.Context, host string, args ...string) (strin
 	defer cancel()
 	base := []string{"-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "submodule.recurse=false",
 		"-c", "protocol.ext.allow=never", "-c", "core.fsmonitor=false", "-c", "gc.auto=0"}
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "GCM_INTERACTIVE=never", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_LFS_SKIP_SMUDGE=1")
+	env := append(slices.DeleteFunc(os.Environ(), secretVar), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "GCM_INTERACTIVE=never", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_LFS_SKIP_SMUDGE=1")
 	g, _ := s.git()
 	var secret string
 	if ref, err := secretref.Parse(g.Hosts[host].Login); err == nil && host != "" {
 		if secret, err = ref.Value(); err != nil {
 			return "", err
 		}
-		// The value travels in git's environment, never on a command line.
-		base = append(base, "-c", "credential.helper=", "-c", `credential.helper=!f() { test "$1" = get && printf 'username=x-access-token\npassword=%s\n' "$CTX_GIT_VALUE"; }; f`)
+		// The value travels in git's environment, never on a command line, and
+		// only to this host: not to one it redirects to.
+		to, err := s.effectiveHost(ctx, host)
+		if err != nil {
+			return "", err
+		}
+		base = append(base, "-c", "credential.helper=", "-c", "credential."+to+`.helper=!f() { test "$1" = get && printf 'username=x-access-token\npassword=%s\n' "$CTX_GIT_VALUE"; }; f`)
 		env = append(env, "CTX_GIT_VALUE="+secret)
 	}
 	c := exec.CommandContext(ctx, "git", append(base, args...)...)
@@ -49,6 +56,22 @@ func (s *Server) gitCmd(ctx context.Context, host string, args ...string) (strin
 		return "", gitError(msg.String(), secret)
 	}
 	return out.String(), nil
+}
+
+// secretVar: other hosts' tokens and what sec supplied are not git's business.
+func secretVar(kv string) bool {
+	return strings.HasPrefix(kv, "CTX_GIT_") || strings.HasPrefix(kv, secretref.EnvPrefix)
+}
+
+// effectiveHost is where git really goes for a host: the machine's git config
+// may send it to a mirror (url.<base>.insteadOf).
+func (s *Server) effectiveHost(ctx context.Context, host string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "ls-remote", "--get-url", "https://"+host+"/x").Output()
+	u, uerr := url.Parse(strings.TrimSpace(string(out)))
+	if err != nil || uerr != nil || u.Host == "" {
+		return "", errors.New("git: the address of " + host + " could not be read")
+	}
+	return u.Scheme + "://" + u.Host, nil
 }
 
 var urlLogin = regexp.MustCompile(`(://)[^/@\s]*@`)

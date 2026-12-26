@@ -126,7 +126,12 @@ func chooseProfile(flag, dir string) (choice, error) {
 		}
 		w := whereAsked(dir)
 		at = &w
-		if name = pf.For[w.repo]; name == "" || name == profile.Local {
+		if name = pf.For[w.repo]; name == "" && dir != "" {
+			if _, err := os.Stat(dir); err != nil { // a repo that only a server can have: ask the one this folder uses
+				name = pf.For[whereAsked("").repo]
+			}
+		}
+		if name == "" || name == profile.Local {
 			return choice{name: profile.Local}, nil
 		}
 	}

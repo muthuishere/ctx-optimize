@@ -119,10 +119,11 @@ func fromFile(r Ref) (string, error) {
 
 // sec never prints a value; it hands one to a command. So the program runs
 // itself again under `sec run`, and there the value is in the environment.
-const secPrefix = "CTX_OPTIMIZE_SECREF_"
+// EnvPrefix starts the names of the variables sec fills.
+const EnvPrefix = "CTX_OPTIMIZE_SECREF_"
 
 func (r Ref) secVar() string {
-	return secPrefix + fmt.Sprintf("%x", r.Name) // any name becomes a legal variable
+	return EnvPrefix + fmt.Sprintf("%x", r.Name) // any name becomes a legal variable
 }
 
 func fromSec(r Ref) (string, error) {
@@ -142,7 +143,7 @@ func SecCommand(refs []Ref, argv []string) (*exec.Cmd, error) {
 			names = append(names, r.Name+"="+r.secVar())
 		}
 	}
-	if len(names) == 0 || os.Getenv(secPrefix+"ACTIVE") != "" {
+	if len(names) == 0 || os.Getenv(EnvPrefix+"ACTIVE") != "" {
 		return nil, nil
 	}
 	bin, err := exec.LookPath("sec")
@@ -150,7 +151,7 @@ func SecCommand(refs []Ref, argv []string) (*exec.Cmd, error) {
 		return nil, errors.New("a ${sec:...} reference needs the sec command, which is not installed")
 	}
 	cmd := exec.Command(bin, append([]string{"run", strings.Join(names, ","), "--"}, argv...)...)
-	cmd.Env = append(os.Environ(), secPrefix+"ACTIVE=1")
+	cmd.Env = append(os.Environ(), EnvPrefix+"ACTIVE=1")
 	return cmd, nil
 }
 
@@ -158,7 +159,7 @@ func SecCommand(refs []Ref, argv []string) (*exec.Cmd, error) {
 // started later (git, for one) inherits it. Call it once the values are read.
 func Forget() {
 	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, secPrefix) {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, EnvPrefix) {
 			os.Unsetenv(k)
 		}
 	}
