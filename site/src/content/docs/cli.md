@@ -289,23 +289,23 @@ From 0.22.0, when call sites cannot be attributed, `change-plan` and `affected` 
 
 **Do.** `ctx-optimize serve [--port 4747] [--host H]`
 
-**Does.** Dashboard on `127.0.0.1:4747`. Alias: `dashboard`. Writes stay loopback + token. [Lock](/ctx-optimize/dashboard/). With `~/ctxoptimize/server.yaml` or `CTX_SERVER_DATA` it is a [team server](/ctx-optimize/team-server/) instead.
+**Does.** Dashboard on `127.0.0.1:4747`. Alias: `dashboard`. Writes stay loopback + token. [Lock](/ctx-optimize/dashboard/). With `~/ctxoptimize/server.yaml`, or `CTX_SERVER_DATA` set to a folder or `s3://bucket/folder`, it is a [team server](/ctx-optimize/team-server/) instead.
 
 ### profile
 
 **When.** Your team runs a server and you want its graph, for one repo or one command.
 
-**Do.** `ctx-optimize profile` · `profile add NAME URL --token '${env:NAME}'` · `profile use NAME` · `profile use local` · `profile remove NAME`
+**Do.** `ctx-optimize profile` · `profile login NAME URL` (in the browser; `--no-browser` over ssh) · `profile add NAME URL --token '${env:NAME}'` · `profile use NAME` · `profile use local` · `profile remove NAME`
 
 **Does.** `query`, `card`, `affected` and `change-plan` (and `code`) ask that server. `--profile NAME` or `CTX_OPTIMIZE_PROFILE` for one command. The default is always `local`. [Team server](/ctx-optimize/team-server/).
 
 ### server
 
-**When.** You manage the repos on a team server.
+**When.** You just pushed and want the server to have it now, or you manage its repos.
 
 **Do.** `ctx-optimize server repos|onboard|sync|remove [host/owner/repo] [--branch B] [--profile NAME]`
 
-**Does.** Adds a repo by address, syncs it now, or removes it. All but `repos` need the admin token.
+**Does.** `sync` with no repo updates this checkout's branch. `onboard` adds a repo by address, `remove` drops a repo or one `--branch`. Anyone signed in may list and sync; `onboard` and `remove` need the admin token.
 
 ### nodes
 

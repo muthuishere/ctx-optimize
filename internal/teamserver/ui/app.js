@@ -44,6 +44,7 @@ async function load() {
   $('app').hidden = $('out').hidden = false;
   if (want.get('login')) {
     $('login').hidden = false;
+    $('check').textContent = want.get('login').slice(0, 6);
     $('machine').textContent = want.get('name') || 'another machine';
     $('asrole').textContent = d.admin ? 'an admin' : 'a reader';
   }

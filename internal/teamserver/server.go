@@ -70,6 +70,7 @@ type Server struct {
 	failed     map[string]string // repo or branch -> its last sync error on this server
 	bases      map[string]*baseCopy
 	adding     map[string]*adding
+	loading    map[string]*loading
 }
 
 // New checks everything that can be wrong before the first request.
@@ -81,7 +82,7 @@ func New(ctx context.Context, opt Options, say io.Writer) (*Server, error) {
 	host, _ := os.Hostname()
 	s := &Server{opt: opt, cfg: cfg, who: host + "-" + randHex(4), building: make(chan struct{}, 1),
 		lookups: make(chan struct{}, 8*runtime.GOMAXPROCS(0)), cache: newLRU(int64(cfg.CacheMB) << 20),
-		life: ctx, repos: map[string]Repo{}, live: map[string]*liveRepo{}, failed: map[string]string{}, bases: map[string]*baseCopy{}, adding: map[string]*adding{}}
+		life: ctx, repos: map[string]Repo{}, live: map[string]*liveRepo{}, failed: map[string]string{}, bases: map[string]*baseCopy{}, adding: map[string]*adding{}, loading: map[string]*loading{}}
 	if s.read, s.admin, err = s.tokens(say); err != nil {
 		return nil, err
 	}
@@ -418,7 +419,12 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &q) {
 		return
 	}
-	who := s.userOf(strings.TrimSpace(q.Token)).role
+	q.Token = strings.TrimSpace(q.Token)
+	who := s.userOf(q.Token).role
+	if strings.HasPrefix(q.Token, tokenPrefix) { // or it could renew itself for ever, page by page
+		fail(w, 403, "sign in with the team's token; this one is for the command line")
+		return
+	}
 	if who == nobody {
 		fail(w, 401, "the token was not accepted")
 		return

@@ -106,6 +106,7 @@ func loginProfile(root, name, addr string, noBrowser bool, stdout io.Writer) err
 		}()
 	}
 	page := strings.TrimRight(p.URL, "/") + "/#" + ask.Encode()
+	check := teamserver.Check(ask.Get("login"))
 	if paste {
 		in := loginInput()
 		if f, ok := in.(*os.File); ok && !fromKeyboard(f) {
@@ -118,9 +119,9 @@ func loginProfile(root, name, addr string, noBrowser bool, stdout io.Writer) err
 				}
 			}
 		}()
-		fmt.Fprintf(stdout, "Open this page, press Allow, and paste the code here:\n\n  %s\n\n", page)
+		fmt.Fprintf(stdout, "Open this page, check that it shows %s, press Allow, and paste the code here:\n\n  %s\n\n", check, page)
 	} else {
-		fmt.Fprintf(stdout, "Opening your browser. If it does not open, use this address:\n\n  %s\n\n", page)
+		fmt.Fprintf(stdout, "Opening your browser; the page must show %s. If it does not open, use this address:\n\n  %s\n\n", check, page)
 		openBrowser(page)
 	}
 	cl := &client{c: choice{name: name, p: p}}

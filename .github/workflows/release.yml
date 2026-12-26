@@ -92,3 +92,35 @@ jobs:
             exit 0
           fi
           cd npm && npm publish --access public
+
+  # The team server's image (ADR 2026-12-26-query-server). Safe to run again.
+  # One-time setup (owner, web UI): the first push may make a PRIVATE package;
+  # github.com/users/muthuishere/packages/container/ctx-optimize/settings →
+  # Change visibility → Public. The last step says when that is needed.
+  image:
+    runs-on: ubuntu-latest
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: build for amd64 and arm64, and publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=ghcr.io/muthuishere/ctx-optimize
+          v="${GITHUB_REF_NAME#v}"
+          tags=(-t "$image:$v")
+          case "$v" in *-*) ;; *) tags+=(-t "$image:latest") ;; esac
+          docker run --privileged --rm tonistiigi/binfmt@sha256:1b804311fe87047a4c96d38b4b3ef6f62fca8cd125265917a9e3dc3c996c39e6 --install arm64
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build -f deploy/Dockerfile --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$v" --build-arg COMMIT="${GITHUB_SHA::7}" "${tags[@]}" --push .
+      - name: anyone can pull it, and it starts
+        run: |
+          image="ghcr.io/muthuishere/ctx-optimize:${GITHUB_REF_NAME#v}"
+          docker logout ghcr.io
+          docker pull -q "$image" || { echo "::error::the image is not public yet: make the package public (see the note in release.yml), then re-run this job"; exit 1; }
+          sh deploy/smoke.sh "$image"

@@ -40,6 +40,16 @@ Each step ships alone behind `task ci`. Nothing is published without the owner.
 - [x] Capacity: memory and disk per repo, answers per second with one and two containers, a burst of names that do not exist in 4 GB
 - [ ] Median `card` over a real network
 
-## 7. Docs
-- [ ] Skill: use `--profile local` before editing code (written; needs a real-host run)
+## 7. Everyone, every branch (second round)
+- [x] `profile login` in the browser and by pasted code; tokens signed, not stored on the server
+- [x] Sync for everyone signed in; a branch is added when asked for, with limits; dropped when deleted or unused
+- [x] Full pack plus deltas; hard links on disk; one clone per repo
+- [x] Test: each branch answers like its own clean checkout; no answer from the wrong branch under load
+- [x] Missing names without the whole graph
+- [x] Start from `CTX_SERVER_DATA` alone; `PORT`; compose, Kubernetes and Kamal files on the public image
+- [x] Release job for the image (runs for the first time with the owner's tag)
+- [x] Second security review: findings fixed
+
+## 8. Docs
+- [x] Skill: a real-host run (`e2e/profile/run.sh`)
 - [x] CLI page, a server page, compare page wording, CLAUDE.md layout and the "network only when asked" line

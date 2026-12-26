@@ -738,7 +738,10 @@ func (s *Store) RecordSource(src freshness.Source) error {
 		if srcs[i].Path == src.Path {
 			srcs[i] = src
 			replaced = true
-			break
+		} else {
+			// The graph now holds src, so a tree gathered here before must not
+			// pass for unchanged.
+			srcs[i].TreeSig = ""
 		}
 	}
 	if !replaced {

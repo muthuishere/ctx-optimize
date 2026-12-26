@@ -15,7 +15,7 @@ FROM alpine:3.21
 RUN apk add --no-cache git openssh-client ca-certificates && adduser -D -u 10001 ctx && install -d -o ctx /data
 COPY --from=build /ctx-optimize /usr/local/bin/ctx-optimize
 USER 10001
-# Only a cache: everything that matters is in the bucket (CTX_SERVER_DATA).
+# With a bucket (CTX_SERVER_DATA) this is only a cache.
 ENV CTX_OPTIMIZE_STORE=/data HOME=/data
 EXPOSE 4747
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD wget -qO- http://127.0.0.1:${PORT:-4747}/healthz || exit 1

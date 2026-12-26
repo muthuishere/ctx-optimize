@@ -5,6 +5,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -406,6 +408,9 @@ func teamOps() teamserver.Ops {
 					return err
 				}
 			}
+			if err := sameLayout(src, graph); err != nil {
+				return err
+			}
 			gather := append([]string{"--no-adapters", "--no-wiki"}, at...)
 			if err := cmdAdd(gather, io.Discard, strings.NewReader("")); err == nil {
 				return nil
@@ -416,6 +421,41 @@ func teamOps() teamserver.Ops {
 		},
 		Index: func(graph string) error { return indexPulled(graph, graph) },
 	}
+}
+
+// sameLayout empties the build folder when the repo's configs are not the ones
+// it was last used with. All branches are built there, and a config says which
+// folder goes into which graph: without this a branch could leave its code in
+// the graph of another branch's module.
+func sameLayout(src, graph string) error {
+	h := sha256.New()
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return fs.SkipDir
+		}
+		if !d.Type().IsRegular() || !strings.EqualFold(filepath.Base(filepath.Dir(p)), filepath.Dir(filepath.FromSlash(project.FileName))) {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		rel, _ := filepath.Rel(src, p)
+		fmt.Fprintf(h, "%q %d\n", rel, len(data))
+		h.Write(data)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	mark, now := graph+".layout", hex.EncodeToString(h.Sum(nil))
+	if was, err := os.ReadFile(mark); err == nil && string(was) == now {
+		return nil
+	}
+	if err := errors.Join(os.RemoveAll(graph), os.MkdirAll(graph, 0o700)); err != nil {
+		return err
+	}
+	return os.WriteFile(mark, []byte(now), 0o600)
 }
 
 // serveTeam runs the team server when it is set up; ok=false means it is not

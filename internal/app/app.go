@@ -4269,12 +4269,15 @@ commands:
                               s3://bucket/folder, it is a server for a team
   profile                     where query, card, affected and change-plan ask:
                               local (default) or a team server; lists them
+    login NAME URL [--no-browser]
+                              sign this machine in to a server, in the browser
     add NAME URL --token '${env:NAME}' [--timeout 3s]
                               define a server; also ${sec:NAME}, ${file:PATH}
     use NAME                  this repo asks NAME from now on (use local: back)
     remove NAME               forget it; one command only: --profile NAME
   server repos                the repos of the team server in the profile
-    onboard HOST/OWNER/REPO [--branch B] | sync REPO | remove REPO
+    sync [REPO] [--branch B]  update it now; no REPO = this checkout's branch
+    onboard HOST/OWNER/REPO [--branch B] | remove REPO [--branch B]
                               admin token only
   log                         print the mutation audit (<store>/audit.ndjson):
                               ts, actor, action, target, hashes  [--json]

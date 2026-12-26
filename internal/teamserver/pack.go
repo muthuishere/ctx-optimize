@@ -49,7 +49,7 @@ func listFiles(src, graph string) (out []packFile, err error) {
 			}
 			rel = filepath.ToSlash(rel)
 			base := strings.ToLower(path.Base(rel))
-			skip := strings.HasSuffix(rel, "graph/index") || strings.Contains(base, ".tmp-")
+			skip := !d.IsDir() && inIndex(rel) || strings.Contains(base, ".tmp-")
 			if r.as == "src/" {
 				skip = base == ".git" || base == ".env" || strings.HasPrefix(base, ".env.")
 			}
@@ -76,6 +76,12 @@ func listFiles(src, graph string) (out []packFile, err error) {
 		}
 	}
 	return out, nil
+}
+
+// inIndex: name is a file of a store's lookup index, STORE/graph/index/FILE.
+func inIndex(name string) bool {
+	d := path.Dir(name)
+	return path.Base(d) == "index" && path.Base(path.Dir(d)) == "graph"
 }
 
 // differ compares files with an unpacked base. bytes counts what is changed.
@@ -189,7 +195,7 @@ func linkBase(dir, base string, has map[string]bool, gone []string) error {
 		has[n] = true
 	}
 	for n := range has {
-		if d := path.Dir(n); path.Base(d) == "graph" {
+		if d := path.Dir(n); path.Base(d) == "graph" && strings.HasPrefix(n, "graph/") {
 			stale[d+"/index"] = true
 		}
 	}

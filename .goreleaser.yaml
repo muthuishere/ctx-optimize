@@ -82,3 +82,9 @@ release:
   github:
     owner: muthuishere
     name: ctx-optimize
+  # To host a team server without cloning the repo.
+  extra_files:
+    - glob: ./deploy/compose.yaml
+    - glob: ./deploy/kubernetes.yaml
+    - glob: ./deploy/kamal.yml
+    - glob: ./deploy/server.yaml

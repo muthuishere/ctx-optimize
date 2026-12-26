@@ -44,12 +44,14 @@ type claims struct {
 	Hash  string `json:"h,omitempty"` // of the CLI's secret; codes only
 }
 
-// sign uses the token of the role, so changing that token ends everything
-// signed with it. what keeps a cookie, a code and a CLI token apart.
+// sign always uses the admin token, so nobody with the read token can sign for
+// themselves. Changing a token ends what was signed with it: the admin token
+// everything, the read token the readers'. what keeps a cookie, a code and a
+// CLI token apart.
 func (s *Server) sign(what string, r role, body string) string {
-	key := s.read
-	if r == admin {
-		key = s.admin
+	key := s.admin
+	if r != admin {
+		key += "\x00" + s.read
 	}
 	m := hmac.New(sha256.New, []byte(what+":"+key))
 	m.Write([]byte(body))
@@ -118,6 +120,10 @@ func (s *Server) allowLogin(w http.ResponseWriter, r *http.Request, who user) {
 	s.audit(r.Context(), who.name, "login", name)
 	reply(w, 200, map[string]string{"code": code})
 }
+
+// Check is what the terminal and the page both show of a sign-in, so that a
+// person sees that the page belongs to their own command.
+func Check(hash string) string { return hash[:min(len(hash), 6)] }
 
 // finishLogin is the CLI's half.
 func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request) {

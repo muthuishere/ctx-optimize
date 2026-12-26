@@ -93,7 +93,7 @@ In a container use `${env:...}`: compose and Kubernetes set those. On a plain ma
     team server on 0.0.0.0:4747
     no tokens in server.yaml, made new ones: ~/ctxoptimize/server.token
 
-A reference that is written but empty (`${env:CTX_READ_TOKEN}` with nothing set) is still an error: a typing mistake must not quietly replace the team's token. This file is the one place ctx-optimize keeps a credential on disk, an exception to our rule that it stores none; it is never pushed, never listed, and left out of backups.
+A reference that is written but empty (`${env:CTX_READ_TOKEN}` with nothing set) is still an error: a typing mistake must not quietly replace the team's token. This file and the sign-ins of `profile login` (see the second round) are the only credentials ctx-optimize keeps on disk, an exception to our rule that it stores none; it is never pushed, never listed, and left out of backups.
 
 Graphs, clones and the list of repos (`repos.json`) live in the same store root. Every line has a default; nothing can be onboarded until some repos are allowed. An unknown key or a token value written in the file stops the server with a clear message.
 
@@ -165,7 +165,43 @@ Today "the request comes from this machine" means "it is the owner". Behind a pr
 - **The old dashboard is not loaded at all.** A team server has a small page of its own: sign in, look up, repos, git settings. The empty page and its style need no token; everything it shows does. The graph viewer stays local in this version.
 - The gather on the server also skips a repo's own grammar files (they are code), its declared sources and its `.env`, besides adapters and remote commands.
 
-## Measured on the real thing (26 Dec 2026)
+## Second round (owner, 26 Dec 2026)
+
+"remote available for everyone with a simple token or login like … profile login browser from that serve so you will get a token and also sync and whatever update the branch"; "container images public should be part of release so people can host just like that"; "worktree size is used better from only one just some incremental for every branch that way you can answer all."
+
+**Sign in from the browser.** `profile login NAME URL` opens the server's page. The person signs in with a team token, sees which machine asks, and presses Allow. The CLI gets a token of its own for 90 days.
+
+- The server stores nothing: a sign-in is a signed value, so every container accepts it. The key is the admin token, plus the read token for readers, so someone with only the read token cannot sign for themselves; changing the admin token ends all sign-ins, changing the read token the readers'. A CLI token cannot open a browser session, so it cannot renew itself. One machine cannot be cut off alone; that would need a list on the server.
+- The code goes only to `127.0.0.1` on the CLI's machine, lasts 2 minutes and is useless without the secret the CLI kept. Over ssh the person pastes it. The terminal and the page show the same six characters, so a link sent by someone else is noticed.
+- It is kept in `<store root>/.tokens/NAME` (0600). A lookup never opens a browser; it says a person has to run `profile login`.
+- The audit log names the machine.
+
+**Everyone may sync, every branch is answered.** The CLI sends its branch. One the server does not have is added in the background, and until then the answer comes from the default branch and says so. Limits: 50 branches a repo, 32 waiting (the timer is not held back by them); a branch goes when it is deleted or unasked for 14 days, or, when all places are taken, for 2 days. An advisor preferred that a lookup never starts a build; we kept it, capped, because the owner wants every branch answered.
+
+**One copy, small additions.** One clone and one build folder per repo. The first pack is full; a branch or a new version is a pack of changed files plus a list of removed ones. When half has changed, the default branch gets a new full pack. On disk a version is a folder of hard links to the shared copy.
+
+**Names that do not exist** need only the symbol names, not the whole graph. The names are kept per file content, so branches share them: six branches went from 3 to 54 a second.
+
+**Hosting.** `CTX_SERVER_DATA` alone starts it (a folder makes its own tokens; a bucket needs them set), `PORT` is honoured, and `server.yaml` is optional. The tag builds and pushes the image for amd64 and arm64 and attaches the deploy files.
+
+Measured: Kubernetes, full history (cloned from the same disk), 14 branches, one container of 4 GB on a Mac in use (load 8 to 24).
+
+| | |
+|---|---|
+| Add the repo | 101 s: 72 s git, 25 s build; 79 MB in storage |
+| Add a branch: one line / 60 commits / 1,500 commits apart | 4 to 5 s, 6 to 9 MB / 8 s, 21 MB / 36 s, 47 MB |
+| Disk per branch | 165 / 445 / 600 MB, beside 836 MB for the shared copy |
+| Empty container ready; first answer on a branch | 4.3 s; 0.6 to 1.9 s |
+| 32 clients, different lookups | 1 branch 1,123 a second (p95 54 ms); 6 branches 809 (p95 72 ms) |
+| Names that do not exist, 8 clients | 1 branch 62 a second; 6 branches 54 (before: 43 and 3) |
+| Filtered `query`, one person | 0.5 s on one branch, about 1.8 s across six |
+| Filtered `query`, 16 clients on 6 branches | nearly all refused as busy: the weak spot, stated in the docs |
+
+**Security review by a second agent, one serious hole found and closed.** All branches are built in one folder. A branch whose config called its own folder `services/api` left its code in that module's graph, and main then skipped the module as unchanged and served that code as its own. Closed twice: a store remembers only the tree it was last gathered from (this also corrects the local CLI when two folders are gathered into one store), and the build folder is emptied when the repo's configs differ from the last build. Also fixed: a CLI token could renew itself; readers could hold back the timer; each lookup on a branch still loading started its own download; code in folders called `graph/index` was left out; a branch in use could be dropped by a server with an old list. Each has a test, and the tests for the hole, the token, the downloads, the folders and the full list were seen to fail without the fix. The timer and old-list fixes have no test of their own.
+
+1,120 answers across 7 branches equal those of a clean checkout of each. Tried for real: the CLI and page in a browser, `compose.yaml` alone in an empty folder with a restart, two servers on one MinIO bucket with `PORT` set, the image built for both processors and run on arm64. Not tried: AWS, Railway, a real Kamal deploy, a real network.
+
+## Measured on the real thing, first round (26 Dec 2026)
 
 One container limited to 4 GB, data in MinIO, client on the same Mac (so no network time), Kubernetes with its full history (40 modules). The Mac was in use.
 
@@ -224,7 +260,7 @@ Not covered: a real network, a private repo login, the dashboard, a big repo syn
 
 1. **The profile decides, nothing switches by itself.** The server knows `main`, not your branch or your uncommitted edits. With a remote profile the answer still comes from the server, and the first line warns when your checkout is on another commit and names `--profile local`. The skill tells the agent to use `--profile local` before it edits code. No silent fallback from one profile to another.
 2. **Every server answer says what it is.** First line (with `--json` on stderr, so the JSON stays valid; the age is worked out per answer, never cached): `[server: main @ 1a2b3c4, built 2 h ago]`. If your checkout is on another commit it adds `your checkout differs, use --profile local`. This compares commits only; uncommitted edits are not checked, to keep it fast. An agent must not edit from a stale line number without knowing.
-3. **The server builds from git.** People onboard and sync; nobody uploads a graph from their machine. One branch per repo in the first version. A sync builds in a new folder and switches at once, so an answer always matches the commit it names (see the spike).
+3. **The server builds from git.** People onboard and sync; nobody uploads a graph from their machine. Every pushed branch, see the second round. A sync builds in a new folder and switches at once, so an answer always matches the commit it names (see the spike).
 4. **Which repo:** `host/owner/repo`, everywhere: onboarding, `profile_for`, `repos.allow`, the CLI. A checkout is matched by its git `origin` address (https and ssh forms are the same repo), and the folder inside it picks the module. The short name (`api`) works while only one repo has it; otherwise the error lists the choices. `--path <name>` asks about another repo. No `origin`: a remote profile says so.
 5. **Server down:** say so, name `--profile local`, exit with an error. Never an empty answer that looks like "no callers". Time limit 3 s.
 
@@ -233,7 +269,7 @@ Not covered: a real network, a private repo login, the dashboard, a big repo syn
 - **Cache:** key = verb, arguments, scope, graph identity and binary version, so a new graph or a new binary never serves an old answer. Bounded by size, oldest out first. No expiry time needed.
 - **Nothing from an onboarded repo is ever run.** Today `add` runs the repo's adapter scripts through a shell, and `remote push|pull` run commands from its config. On a shared server that would let anyone who can onboard a repo run code on it. The server skips adapters, live database sources and remote commands, and says so on the repo's page. Tested with a hostile repo.
 - **Repo names are checked.** Only `host/owner/repo` that matches `repos.allow`, over `https` or `ssh`; no local paths, no login inside an address, no submodules, no git hooks, and a size and time limit on the clone.
-- **Sign-in:** two tokens. The read token can look things up. The admin token can also onboard, sync and remove. Configured ones are `${where:NAME}` references, never stored or printed. There is always a token: configured, or made on the first start. In the browser: a sign-in page takes the token once and sets a session cookie (HttpOnly, SameSite=Strict); the CLI sends it as a header, never in an address. TLS comes from the reverse proxy in front.
+- **Sign-in:** two tokens. The read token can look things up and sync. The admin token can also onboard, remove and change settings. Configured ones are `${where:NAME}` references, never stored or printed. There is always a token: configured, or made on the first start. In the browser: a sign-in page takes the token once and sets a session cookie (HttpOnly, SameSite=Strict); the CLI sends it as a header, never in an address. TLS comes from the reverse proxy in front.
 - **Every onboard, sync and remove is written to the audit log,** which exists already.
 - **A repo cannot choose the server.** Profiles live in the person's own config. A cloned repo may suggest one in its config, and we only print the suggestion. Otherwise any repo could send your questions, and your token, to a stranger and feed your agent false answers.
 - **Everyone with the token sees every repo on the server.** Teams that need separation run two servers. Per-repo access is not in the first version.
@@ -259,7 +295,7 @@ A graph that arrives without a usable index answers a lookup in 200 to 520 ms in
 
 ## Not in this version
 
-MCP, uploading a graph, a person-by-person login, per-repo permissions, several branches per repo, questions across all repos at once, webhooks.
+MCP, uploading a graph, accounts per person, cutting off one machine, per-repo permissions, questions across all repos at once, webhooks.
 MCP stays possible later: it would be a thin layer over the same `/v1/`.
 
 ## Kill it if
@@ -271,4 +307,4 @@ MCP stays possible later: it would be a thin layer over the same `/v1/`.
 
 ## Still the owner's call
 
-Publishing the Docker image on GitHub's registry, and the release. Until then the image is built locally.
+The release. The image is published by the release tag; the first time, the owner makes the package public once.

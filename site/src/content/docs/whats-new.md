@@ -9,8 +9,9 @@ Newest first. The full record is [CHANGELOG.md](https://github.com/muthuishere/c
 
 **An optional server for a team**
 
-- `ctx-optimize serve` with a `server.yaml` holds the graphs of your team's repos. It runs in a container and keeps everything in one bucket. [Team server](/ctx-optimize/team-server/).
-- `profile` chooses which server a repo or a command asks. The default stays your own graph.
+- One container holds the graphs of your team's repos and answers for the branch each person is on. One full copy per repo; a branch adds only what differs. [Team server](/ctx-optimize/team-server/).
+- `profile login` signs a machine in through the browser; `profile use` chooses the server for a repo. The default stays your own graph.
+- A public image, with compose, Kubernetes and Kamal files.
 
 ## 0.25.0 — 2026-12-25
 

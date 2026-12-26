@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -166,7 +167,7 @@ func (s *Server) load(ctx context.Context) (map[string]Repo, error) {
 	same := at == s.changes
 	s.mu.Unlock()
 	if same {
-		s.setRepos(m)
+		s.setRepos(maps.Clone(m)) // the caller's stays its own
 	}
 	return m, nil
 }
@@ -404,7 +405,7 @@ func (s *Server) build(ctx context.Context, j job, say io.Writer) error {
 	if g, _ := s.git(); !g.allows(id) {
 		return fmt.Errorf("%s is not allowed here; allowed are the repos in repos.allow or on the Settings page", id)
 	}
-	if s.waiting.Add(1) > maxWaiting {
+	if s.waiting.Add(1) > maxWaiting && j.heads == nil { // people cannot keep the timer out
 		s.waiting.Add(-1)
 		return errBusy
 	}
@@ -447,8 +448,22 @@ func (s *Server) build(ctx context.Context, j job, say io.Writer) error {
 	if head == "" {
 		return noBranch(want)
 	}
+	drop := ""
 	if !known && branch != "" && countBranches(m, id) >= s.cfg.branches() {
-		return fmt.Errorf("%s has %d more branches here already, the limit (branches in server.yaml)", id, s.cfg.branches())
+		if drop = longestUnused(m, id); drop == "" {
+			return fmt.Errorf("%s has %d more branches here already, the limit (branches in server.yaml)", id, s.cfg.branches())
+		}
+	}
+	if j.heads != nil && branch != "" && head == main.Commit && head != before.Commit {
+		// The timer asked a while ago. Someone may have synced a newer commit
+		// since, and this would go back to an older one without looking.
+		now, err := s.remoteHeads(ctx, id)
+		if err != nil {
+			return err
+		}
+		if head = now.at[want]; head == "" {
+			return noBranch(want)
+		}
 	}
 	oldBase := branch != "" && known && before.full() != main.full() && time.Since(before.Built) > rebaseAge
 	if known && head == before.Commit && want == before.Branch && fixed == before.Fixed && !oldBase {
@@ -471,6 +486,9 @@ func (s *Server) build(ctx context.Context, j job, say io.Writer) error {
 		}
 		if next.Asked = now.Asked; branch != "" && !known {
 			next.Asked = time.Now().UTC().Truncate(time.Second)
+			if countBranches(m, id) >= s.cfg.branches() {
+				delete(m, drop)
+			}
 		}
 		m[j.key] = next
 		return nil
@@ -516,6 +534,17 @@ func countBranches(m map[string]Repo, id string) (n int) {
 		}
 	}
 	return n
+}
+
+// longestUnused is the branch that makes room for a new one: nobody asked for
+// it for two days. (Asked is written once a day.) "" = all are in use.
+func longestUnused(m map[string]Repo, id string) (key string) {
+	for k, r := range m {
+		if strings.HasPrefix(k, id+"#") && time.Since(r.Asked) > 48*time.Hour && (key == "" || r.Asked.Before(m[key].Asked)) {
+			key = k
+		}
+	}
+	return key
 }
 
 // make builds one version and stores its pack: a delta of the repo's full pack
@@ -665,11 +694,10 @@ func (s *Server) pick(id, branch, who string) (from, note string) {
 			s.asked(key, r)
 			return key, ""
 		}
-		done := make(chan error, 1)
-		s.bg.Go(func() { done <- s.fetch(s.life, key) })
+		l := s.loadBranch(key)
 		select {
-		case err := <-done:
-			if err == nil {
+		case <-l.done:
+			if l.err == nil {
 				s.asked(key, r)
 				return key, ""
 			}
@@ -698,7 +726,9 @@ func (s *Server) pick(id, branch, who string) (from, note string) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			a.busy, a.at = false, time.Now()
-			if err != nil {
+			if errors.Is(err, errBusy) {
+				delete(s.adding, key) // the next question tries again
+			} else if err != nil {
 				a.err = err.Error()
 			}
 		})
@@ -709,14 +739,50 @@ func (s *Server) pick(id, branch, who string) (from, note string) {
 	return id, "branch " + branch + " is being added"
 }
 
+// loading is one download of a branch, however many ask for it.
+type loading struct {
+	done chan struct{}
+	err  error // once done
+	at   time.Time
+}
+
+const loadAgain = 10 * time.Second // after a branch could not be loaded
+
+func (s *Server) loadBranch(key string) *loading {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l := s.loading[key]; l != nil {
+		select {
+		case <-l.done:
+			if l.err != nil && time.Since(l.at) < loadAgain {
+				return l
+			}
+		default:
+			return l
+		}
+	}
+	l := &loading{done: make(chan struct{})}
+	s.loading[key] = l
+	s.bg.Go(func() {
+		err := s.fetch(s.life, key)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if l.err, l.at = err, time.Now(); err == nil {
+			delete(s.loading, key)
+		}
+		close(l.done)
+	})
+	return l
+}
+
 // asked remembers, about once a day, that a branch is in use.
 func (s *Server) asked(key string, r Repo) {
 	if time.Since(r.Asked) < 24*time.Hour {
 		return
 	}
 	s.mu.Lock()
-	r = s.repos[key]
-	again := time.Since(r.Asked) >= 24*time.Hour
+	r, here := s.repos[key]
+	again := here && time.Since(r.Asked) >= 24*time.Hour
 	if again {
 		r.Asked = time.Now().UTC().Truncate(time.Second)
 		s.repos[key] = r // so that the next lookup does not do this too
@@ -739,19 +805,22 @@ func (s *Server) asked(key string, r Repo) {
 
 // tidy drops the branches that are gone from the git host or that nobody uses.
 func (s *Server) tidy(ctx context.Context, id string, h heads) error {
-	s.mu.Lock()
-	var old []string
-	for k, r := range s.repos {
-		if b, ok := strings.CutPrefix(k, id+"#"); ok && (h.at[b] == "" || time.Since(r.Asked) > idleFor || b == s.repos[id].Branch) {
-			old = append(old, k)
+	old := func(m map[string]Repo) (keys []string) {
+		for k, r := range m {
+			if b, ok := strings.CutPrefix(k, id+"#"); ok && (h.at[b] == "" || time.Since(r.Asked) > idleFor || b == m[id].Branch) {
+				keys = append(keys, k)
+			}
 		}
+		return keys
 	}
+	s.mu.Lock()
+	some := len(old(s.repos)) > 0
 	s.mu.Unlock()
-	if len(old) == 0 {
+	if !some {
 		return nil
 	}
 	return s.change(ctx, func(m map[string]Repo) error {
-		for _, k := range old {
+		for _, k := range old(m) { // as it is now: another server may have noted a use
 			delete(m, k)
 		}
 		return nil

@@ -11,18 +11,23 @@ embeddings, no MCP, no network except your configured remote or team server.**
 ## [Unreleased]
 
 ### Added
-- **A team server.** `ctx-optimize serve` with a `server.yaml` (or `CTX_SERVER_DATA=s3://bucket/folder`) builds and
-  syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the local CLI
-  does. Config, repo list, code and graphs can live in one S3-compatible bucket, so several containers can share them.
-  Nothing in an onboarded repo is run. Container, compose and Kubernetes files are in `deploy/`.
-- **Profiles.** `profile add|use|remove`, `--profile` and `CTX_OPTIMIZE_PROFILE` choose a server. The default is always
-  `local`. Secrets are written `${env:NAME}`, `${sec:NAME}` or `${file:PATH}`.
-- `server repos|onboard|sync|remove` manages the repos on a team server.
+- **A team server.** `ctx-optimize serve` with `CTX_SERVER_DATA` (a folder or `s3://bucket/folder`) or a `server.yaml`
+  builds and syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the
+  local CLI does, for the branch each person is on. A repo has one clone and one full copy; every branch and every new
+  version is stored as what differs from it. With a bucket several containers share everything. Nothing in an onboarded
+  repo is run.
+- **Profiles.** `profile login NAME URL` signs this machine in through the browser. `profile add|use|remove`, `--profile`
+  and `CTX_OPTIMIZE_PROFILE` choose a server. The default is always `local`. Secrets are written `${env:NAME}`,
+  `${sec:NAME}` or `${file:PATH}`.
+- `server repos|onboard|sync|remove`; `server sync` alone updates this checkout's branch. Anyone signed in may sync.
+- **A public image**, `ghcr.io/muthuishere/ctx-optimize` (amd64, arm64), and compose, Kubernetes and Kamal files attached
+  to the release.
 
 ### Changed
 - Looking up a name that does not exist is about a quarter faster on a big repo (Kubernetes: 508 ms to 389 ms).
 
 ### Fixed
+- Two folders gathered into one store in turn: going back to the first said "unchanged" and kept the graph of the second.
 - **A pulled graph answers from the index.** After `remote pull`, or an `up` that pulls, every lookup loaded the whole
   graph until the next gather. The pull now builds the index for every module.
 - The sample push scripts (git and S3) leave `graph/index/` out. It is of no use on another machine and is about a third

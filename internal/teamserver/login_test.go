@@ -31,14 +31,25 @@ func TestSignedValues(t *testing.T) {
 				t.Errorf("%s: %q is accepted", what, bad)
 			}
 		}
-		// The admin's token changed: the reader's sign-ins stay, the admin's end.
+		// Someone who knows the read token cannot sign for themselves.
+		if _, ok := s.accept(what, (&Server{read: s.read, admin: s.read}).issue(what, claims{Role: reader, Until: later})); ok {
+			t.Errorf("%s: made with the read token alone", what)
+		}
+		// A new admin token ends all sign-ins, a new read token the readers'.
 		boss := s.issue(what, claims{Role: admin, Until: later})
 		n := &Server{read: s.read, admin: "another-token-1234"}
 		if _, ok := n.accept(what, boss); ok {
 			t.Errorf("%s: outlives the admin token", what)
 		}
-		if _, ok := n.accept(what, good); !ok {
-			t.Errorf("%s: a reader is signed out by a new admin token", what)
+		if _, ok := n.accept(what, good); ok {
+			t.Errorf("%s: a reader's outlives the admin token", what)
+		}
+		n = &Server{read: "another-token-1234", admin: s.admin}
+		if _, ok := n.accept(what, boss); !ok {
+			t.Errorf("%s: a new read token signs the admin out", what)
+		}
+		if _, ok := n.accept(what, good); ok {
+			t.Errorf("%s: outlives the read token", what)
 		}
 	}
 	tok := tokenPrefix + s.issue("cli", claims{Role: admin, Until: later, Name: "x"})

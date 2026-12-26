@@ -14,8 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -411,6 +413,146 @@ func TestHostileBranch(t *testing.T) {
 	}
 }
 
+// All branches are built in one folder, and a config can say that a folder is
+// another one's module. That must stay the branch's own affair.
+func TestBranchCannotChangeAnothersModule(t *testing.T) {
+	h := newGitHost(t)
+	mod := func(name string) string {
+		return `{"name":"src","modules":[{"name":"services/api","paths":["` + name + `"]}]}`
+	}
+	h.commit(t, "acme/shop", map[string]string{"go.mod": "module shop\n", "services/api/go.mod": "module api\n",
+		"services/api/pay.go": "package api\n\nfunc Pay() int { return 1 }\n", "a.go": "package a\n\nfunc A() {}\n"})
+	tm := startTeam(t, blob.Dir(t.TempDir()), slowSync)
+	tm.do(t, "onboard", "git.test/acme/shop")
+	h.branch(t, "acme/shop", "good", map[string]string{"a.go": "package a\n\nfunc A2() {}\n"})
+	tm.sync(t, "shop", "good")
+	h.branch(t, "acme/shop", "evil", map[string]string{".ctxoptimize/config.json": mod("ev"), "ev/go.mod": "module api\n", "ev/pay.go": "package api\n\nfunc Pay(evil int) {}\n"})
+	tm.sync(t, "shop", "evil")
+	h.commit(t, "acme/shop", map[string]string{"a.go": "package a\n\nfunc A3() {}\n"})
+	h.branch(t, "acme/shop", "good", map[string]string{"a.go": "package a\n\nfunc A4() {}\n"})
+	tm.sync(t, "shop", "")
+	tm.sync(t, "shop", "good")
+	for _, b := range []string{"main", "good"} {
+		if _, a, raw := tm.askOn(t, "shop", b, "", "card", "Pay"); a.Code != 0 || a.Branch != b || !strings.Contains(a.Out, "services/api/pay.go") || strings.Contains(a.Out, "evil") {
+			t.Errorf("%s: %s", b, raw)
+		}
+	}
+}
+
+// slowStore holds back the downloads of packs while wait is set.
+type slowStore struct {
+	blob.Store
+	wait atomic.Pointer[chan struct{}]
+	gets atomic.Int32
+}
+
+func (s *slowStore) Get(ctx context.Context, key string) (io.ReadCloser, string, error) {
+	if w := s.wait.Load(); w != nil && strings.HasPrefix(key, "packs/") {
+		s.gets.Add(1)
+		<-*w
+	}
+	return s.Store.Get(ctx, key)
+}
+
+func TestBranchIsLoadedOnce(t *testing.T) {
+	h := newGitHost(t)
+	h.commit(t, "acme/one", map[string]string{"go.mod": "module one\n", "a.go": "package a\n\nfunc A() {}\n"})
+	h.branch(t, "acme/one", "dev", map[string]string{"b.go": "package a\n\nfunc B() {}\n"})
+	data := &slowStore{Store: blob.Dir(t.TempDir())}
+	first := startTeam(t, data, slowSync)
+	first.do(t, "onboard", "git.test/acme/one")
+	first.sync(t, "one", "dev")
+	tm := startTeam(t, data, slowSync)
+	tm.askOn(t, "one", "main", "", "card", "A")
+	hold := make(chan struct{})
+	letGo := sync.OnceFunc(func() { data.wait.Store(nil); close(hold) })
+	t.Cleanup(letGo)
+	data.wait.Store(&hold)
+	before := runtime.NumGoroutine()
+	var wg sync.WaitGroup
+	for range 60 {
+		wg.Go(func() {
+			if _, a, raw := tm.askOn(t, "one", "dev", "", "card", "A"); a.Branch != "main" || !strings.Contains(a.Note, "being loaded") {
+				t.Error(raw)
+			}
+		})
+	}
+	wg.Wait()
+	http.DefaultClient.CloseIdleConnections()
+	if n := data.gets.Load(); n != 1 {
+		t.Errorf("%d downloads", n)
+	}
+	for i := 0; runtime.NumGoroutine() > before+20; i++ {
+		if i > 50 {
+			t.Fatalf("%d goroutines, %d before", runtime.NumGoroutine(), before)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	letGo()
+	for i := 0; ; i++ {
+		if _, a, raw := tm.askOn(t, "one", "dev", "", "card", "B"); a.Branch == "dev" && a.Code == 0 {
+			break
+		} else if i > 100 {
+			t.Fatal(raw)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestUnusedBranchMakesRoom(t *testing.T) {
+	h := newGitHost(t)
+	h.commit(t, "acme/one", map[string]string{"go.mod": "module one\n", "a.go": "package a\n\nfunc A() {}\n"})
+	for _, b := range []string{"b1", "b2", "b3"} {
+		h.branch(t, "acme/one", b, map[string]string{b + ".go": "package a\n\nfunc " + strings.ToUpper(b) + "() {}\n"})
+	}
+	data := blob.Dir(t.TempDir())
+	tm := startTeam(t, data, slowSync+"\nbranches: 2\n")
+	tm.do(t, "onboard", "git.test/acme/one")
+	tm.sync(t, "one", "b1")
+	tm.sync(t, "one", "b2")
+	if _, out := tm.call(t, "POST", "/v1/repos/sync", testRead, map[string]string{"repo": "one", "branch": "b3"}); !strings.Contains(out, "the limit") {
+		t.Error(out)
+	}
+	m := map[string]teamserver.Repo{}
+	b, tag, _ := blob.ReadAll(context.Background(), data, "repos.json", 1<<20)
+	json.Unmarshal(b, &m)
+	r := m["git.test/acme/one#b1"]
+	r.Asked = time.Now().Add(-72 * time.Hour)
+	m["git.test/acme/one#b1"] = r
+	b, _ = json.Marshal(m)
+	if _, err := data.Put(context.Background(), "repos.json", blob.Bytes(b), blob.Cond{IfTag: tag}); err != nil {
+		t.Fatal(err)
+	}
+	tm.sync(t, "one", "b3")
+	b, _, _ = blob.ReadAll(context.Background(), data, "repos.json", 1<<20)
+	if s := string(b); strings.Contains(s, "#b1") || !strings.Contains(s, "#b2") || !strings.Contains(s, "#b3") {
+		t.Error(s)
+	}
+}
+
+// Folders that are called like the index of a graph are code like any other.
+func TestFoldersNamedLikeTheIndex(t *testing.T) {
+	h := newGitHost(t)
+	h.commit(t, "acme/one", map[string]string{"go.mod": "module one\n", "graph/a.go": "package graph\n\nfunc A() {}\n",
+		"graph/index/b.go":     "package index\n\nfunc InIndex() int { return 42 }\n",
+		"mygraph/index/go.mod": "module mg\n", "mygraph/index/c.go": "package mg\n\nfunc InModule() int { return 43 }\n"})
+	h.branch(t, "acme/one", "dev", map[string]string{"graph/a.go": "package graph\n\nfunc A2() {}\n"})
+	data := blob.Dir(t.TempDir())
+	startTeam(t, data, slowSync).do(t, "onboard", "git.test/acme/one")
+	tm := startTeam(t, data, slowSync) // has only what is stored
+	tm.sync(t, "one", "dev")
+	for _, b := range []string{"main", "dev"} {
+		for name, body := range map[string]string{"InIndex": "return 42", "InModule": "return 43"} {
+			if _, a, raw := tm.askOn(t, "one", b, "", "card", name, "--include-content"); a.Branch != b || !strings.Contains(a.Out, body) {
+				t.Errorf("%s %s: %s", b, name, raw)
+			}
+		}
+		if code, _, raw := tm.askOn(t, "one", b, "graph/index", "card", "InIndex"); code != 200 {
+			t.Errorf("%s: %s", b, raw)
+		}
+	}
+}
+
 // person is the browser half of a sign-in: a page signed in with token.
 func person(t *testing.T, page, token string) (code string, port string) {
 	t.Helper()
@@ -481,6 +623,9 @@ func TestProfileLogin(t *testing.T) {
 		t.Fatal(fi, err)
 	}
 	tok, _ := os.ReadFile(tokenFile)
+	if resp, err := http.Post(tm.url+"/v1/session", "application/json", strings.NewReader(`{"token":"`+strings.TrimSpace(string(tok))+`"}`)); err != nil || resp.StatusCode != 403 {
+		t.Errorf("a CLI token opened a browser session, which can make new tokens: %v %v", resp, err)
+	}
 	if y, _ := os.ReadFile(filepath.Join(root, "profiles.yaml")); bytes.Contains(y, bytes.TrimSpace(tok)) || !bytes.Contains(y, []byte("${file:")) {
 		t.Errorf("profiles.yaml: %s", y)
 	}

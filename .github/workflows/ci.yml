@@ -46,3 +46,11 @@ jobs:
         working-directory: dashboard-ui
       - run: npm test
         working-directory: dashboard-ui
+
+  # The team server's image builds and starts with nothing configured.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - run: docker build -f deploy/Dockerfile -t ctx-optimize:ci .
+      - run: sh deploy/smoke.sh ctx-optimize:ci
