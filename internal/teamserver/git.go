@@ -1,0 +1,138 @@
+package teamserver
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/muthuishere/ctx-optimize/internal/secretref"
+)
+
+const gitTimeout = 30 * time.Minute
+
+// gitCmd runs the machine's git without prompts, hooks, submodules, links or
+// anything a repo could make it start.
+func (s *Server) gitCmd(ctx context.Context, host string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	base := []string{"-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "submodule.recurse=false",
+		"-c", "protocol.ext.allow=never", "-c", "core.fsmonitor=false", "-c", "gc.auto=0"}
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "GCM_INTERACTIVE=never", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_LFS_SKIP_SMUDGE=1")
+	g, _ := s.git()
+	var secret string
+	if ref, err := secretref.Parse(g.Hosts[host].Login); err == nil && host != "" {
+		if secret, err = ref.Value(); err != nil {
+			return "", err
+		}
+		// The value travels in git's environment, never on a command line.
+		base = append(base, "-c", "credential.helper=", "-c", `credential.helper=!f() { test "$1" = get && printf 'username=x-access-token\npassword=%s\n' "$CTX_GIT_VALUE"; }; f`)
+		env = append(env, "CTX_GIT_VALUE="+secret)
+	}
+	c := exec.CommandContext(ctx, "git", append(base, args...)...)
+	c.Env = env
+	c.WaitDelay = 5 * time.Second
+	var out, msg bytes.Buffer
+	c.Stdout, c.Stderr = &out, &msg
+	if err := c.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", errors.New("git is not installed on the server")
+		}
+		if ctx.Err() != nil {
+			return "", errors.New("git took too long")
+		}
+		return "", gitError(msg.String(), secret)
+	}
+	return out.String(), nil
+}
+
+var urlLogin = regexp.MustCompile(`(://)[^/@\s]*@`)
+
+func gitError(msg, secret string) error {
+	if secret != "" {
+		msg = strings.ReplaceAll(msg, secret, "***")
+	}
+	msg = urlLogin.ReplaceAllString(msg, "$1")
+	last := ""
+	for _, l := range strings.Split(msg, "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "fatal:") || strings.HasPrefix(l, "ERROR:") || strings.HasPrefix(l, "remote:") || last == "" {
+			last = l
+		}
+	}
+	return fmt.Errorf("git: %.200s", last)
+}
+
+func (s *Server) address(id string) (url, host string) {
+	host, rest, _ := strings.Cut(id, "/")
+	g, _ := s.git()
+	if g.Hosts[host].Login == "ssh" {
+		return "ssh://git@" + host + "/" + rest, host
+	}
+	return "https://" + id, host
+}
+
+var (
+	branchRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./+@-]{0,199}$`)
+	commitRe = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
+)
+
+// remoteHead asks the host which commit the branch is at, without fetching.
+func (s *Server) remoteHead(ctx context.Context, id, branch string) (string, error) {
+	url, host := s.address(id)
+	ref := "HEAD"
+	if branch != "" {
+		ref = "refs/heads/" + branch
+	}
+	out, err := s.gitCmd(ctx, host, "ls-remote", "--", url, ref)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if sha, name, ok := strings.Cut(l, "\t"); ok && name == ref && commitRe.MatchString(sha) {
+			return sha, nil
+		}
+	}
+	if branch != "" {
+		return "", fmt.Errorf("there is no branch %q", branch)
+	}
+	return "", errors.New("the repo is empty")
+}
+
+// checkout leaves dir holding exactly the files of the branch's newest commit.
+func (s *Server) checkout(ctx context.Context, id, branch, dir string) (commit string, err error) {
+	url, host := s.address(id)
+	ref := "HEAD"
+	if branch != "" {
+		ref = "refs/heads/" + branch
+	}
+	if _, err := os.Stat(dir + "/.git"); err != nil {
+		if err := os.RemoveAll(dir); err != nil {
+			return "", err
+		}
+		if _, err := s.gitCmd(ctx, "", "init", "-q", "--template=", "--", dir); err != nil {
+			return "", err
+		}
+	}
+	fetch := []string{"-C", dir, "fetch", "-q", "--no-tags", "--no-recurse-submodules"}
+	if s.cfg.History != nil && !*s.cfg.History {
+		fetch = append(fetch, "--depth=1")
+	}
+	if _, err := s.gitCmd(ctx, host, append(fetch, "--", url, ref)...); err != nil {
+		return "", err
+	}
+	for _, a := range [][]string{{"reset", "-q", "--hard", "FETCH_HEAD"}, {"clean", "-ffdxq"}} {
+		if _, err := s.gitCmd(ctx, "", append([]string{"-C", dir}, a...)...); err != nil {
+			return "", err
+		}
+	}
+	out, err := s.gitCmd(ctx, "", "-C", dir, "rev-parse", "HEAD")
+	if commit = strings.TrimSpace(out); err != nil || !commitRe.MatchString(commit) {
+		return "", errors.New("git: no commit after the checkout")
+	}
+	return commit, nil
+}

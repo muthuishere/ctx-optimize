@@ -67,6 +67,9 @@ func (d *dir) Put(_ context.Context, key string, body io.ReadSeeker, cond Cond) 
 	if err != nil {
 		return "", err
 	}
+	if _, err := body.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return "", err
 	}

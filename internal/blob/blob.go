@@ -38,6 +38,7 @@ type Object struct {
 // half a Put.
 type Store interface {
 	Get(ctx context.Context, key string) (body io.ReadCloser, tag string, err error)
+	// Put writes the whole body, wherever it was read up to.
 	Put(ctx context.Context, key string, body io.ReadSeeker, cond Cond) (tag string, err error)
 	List(ctx context.Context, prefix string) ([]Object, error)
 	Delete(ctx context.Context, key string) error // deleting nothing is fine

@@ -109,6 +109,8 @@ func TestCurrentRepoAndProtectedFilesNeverDeleted(t *testing.T) {
 	}
 	put(t, filepath.Join(root, "grammars", "x.wasm"), 100*kb, 99*hour)
 	put(t, filepath.Join(root, "toolchain", "zig", "zig"), 100*kb, 99*hour)
+	put(t, filepath.Join(root, ".team", "packs", "x.tar.gz"), 100*kb, 99*hour)
+	put(t, filepath.Join(root, ".team-cache", "live", "h", "o", "r", "v", "graph", "r", "graph", "nodes.ndjson"), 100*kb, 99*hour)
 	put(t, filepath.Join(root, "agent-abc", "notes.txt"), 100*kb, 99*hour) // not a store (no graph/)
 	p, err := MakePlan(Input{Root: root, CapBytes: 1, Protect: []string{"mine/sub"}})
 	if err != nil {
@@ -122,7 +124,8 @@ func TestCurrentRepoAndProtectedFilesNeverDeleted(t *testing.T) {
 		t.Fatal("expected deletions at a 1 byte cap")
 	}
 	for _, keep := range []string{"mine/graph/nodes.ndjson", "mine/sub/graph/nodes.ndjson", "config.json", "config.yaml", "audit.ndjson",
-		"compress.ndjson", "compress.pruned", "grammars/x.wasm", "toolchain/zig/zig", "agent-abc/notes.txt"} {
+		"compress.ndjson", "compress.pruned", "grammars/x.wasm", "toolchain/zig/zig", "agent-abc/notes.txt",
+		".team/packs/x.tar.gz", ".team-cache/live/h/o/r/v/graph/r/graph/nodes.ndjson"} {
 		if !exists(filepath.Join(root, keep)) {
 			t.Errorf("%s must never be deleted", keep)
 		}

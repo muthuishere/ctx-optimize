@@ -39,7 +39,9 @@ func contract(t *testing.T, s Store) {
 	}
 	key := "packs/github.com/a+b/c d~é/1.tar.gz"
 	big := bytes.Repeat([]byte("0123456789"), 300_000)
-	if _, err := s.Put(ctx, key, Bytes(big), Cond{}); err != nil {
+	rd := Bytes(big)
+	rd.Seek(0, io.SeekEnd) // as after writing a file
+	if _, err := s.Put(ctx, key, rd, Cond{}); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err := ReadAll(ctx, s, key, 10<<20)

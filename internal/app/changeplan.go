@@ -9,6 +9,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -225,7 +226,9 @@ func planFacts(f *flags, depth int) (*analyze.CardData, []analyze.Impact, []sche
 	// Module-scope miss: mirror affected/card — answer repo-wide, say where.
 	scopeNote := ""
 	if cerr != nil && sc != nil && sc.kind == scopeModule {
-		if fn, fe, ferr := federatedAll(sc, storeRoot); ferr == nil {
+		if fn, fe, ferr := federatedAll(sc, storeRoot); errors.Is(ferr, errServerBusy) {
+			return nil, nil, nil, "", ferr // not the same as "not found"
+		} else if ferr == nil {
 			if c2, err2 := analyze.Card(fn, fe, f.args[0], ambOpts(f)...); err2 == nil {
 				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, c2.Node.Source))
 				card, cerr = c2, nil

@@ -71,6 +71,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if cmd == "run" {
 		return cmdRun(rest, stdout, stderr, os.Stdin)
 	}
+	// A profile may send a lookup to a team server instead (ADR 2026-12-26-query-server).
+	rest, code, done := dispatchProfile(cmd, rest, stdout, stderr)
+	if done {
+		return code
+	}
 	// A mistyped flag used to be ignored in silence, exit 0 — so
 	// `boundaries --sensitve` printed everything while the reader believed they
 	// were seeing only secrets. Reject it here, before any work, with the same
@@ -188,6 +193,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdExport(rest, stdout, stderr)
 	case "serve", "dashboard":
 		err = cmdServe(rest, stdout)
+	case "profile", "profiles":
+		err = cmdProfile(rest, stdout)
 	case "languages", "grammar": // `grammar` kept as an alias
 		err = cmdLanguages(rest, stdout)
 	case "routes":
@@ -1381,6 +1388,11 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		var qd *discloser
 		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
 		if !ok {
+			leave, err := enterLoad()
+			if err != nil {
+				return err
+			}
+			defer leave()
 			nodes, err := s.Nodes()
 			if err != nil {
 				return err
@@ -1418,11 +1430,17 @@ func cmdQuery(args []string, stdout, stderr io.Writer) error {
 		}
 		res, ok := queryIndexed(f, sc, storeRoot, nil, q, budget)
 		if !ok {
-			nodes, err := s.Nodes()
+			leave, err := enterLoad()
 			if err != nil {
 				return err
 			}
+			nodes, err := s.Nodes()
+			if err != nil {
+				leave()
+				return err
+			}
 			edges, err := s.Edges()
+			leave() // before the whole repo is tried below: that waits for the same gate
 			if err != nil {
 				return err
 			}
@@ -2101,6 +2119,11 @@ func loadGraphScoped(f *flags) ([]schema.Node, []schema.Edge, *scope, string, er
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
+	leave, err := enterLoad()
+	if err != nil {
+		return nil, nil, nil, "", err
+	}
+	defer leave()
 	nodes, err := s.Nodes()
 	if err != nil {
 		return nil, nil, nil, "", err
@@ -2265,6 +2288,13 @@ func cmdCard(args []string, stdout io.Writer) error {
 		}
 	}
 	bodyRoot := f.strs["path"]
+	if servingTeam() && sc != nil {
+		// A client's folder is where it stands, not a root it named: find the
+		// source as the same command without --path would.
+		if bodyRoot = ""; sc.kind == scopeSingle {
+			bodyRoot = sc.dir
+		}
+	}
 	if bodyRoot == "" && sc != nil {
 		switch sc.kind {
 		case scopeModule: // module sources are module-relative
@@ -2286,6 +2316,9 @@ func cmdCard(args []string, stdout io.Writer) error {
 			}
 		}
 		fn, fe, ferr := loadFederated(sc, storeRoot, nil)
+		if errors.Is(ferr, errServerBusy) {
+			return ferr // not the same as "not found"
+		}
 		if ferr == nil {
 			if fc, ferr2 := analyze.Card(fn, fe, f.args[0], ambOpts(f)...); ferr2 == nil {
 				owner := moduleOwnerOf(sc, fc.Node.Source)
@@ -2652,7 +2685,9 @@ func cmdAffected(args []string, stdout, stderr io.Writer) error {
 	// Module-scope miss: the symbol likely lives in a sibling module —
 	// answer repo-wide and say where it was (mirrors cmdCard).
 	if aerr != nil && sc != nil && sc.kind == scopeModule {
-		if fn, fe, ferr := federatedAll(sc, storeRoot); ferr == nil {
+		if fn, fe, ferr := federatedAll(sc, storeRoot); errors.Is(ferr, errServerBusy) {
+			return ferr // not the same as "not found"
+		} else if ferr == nil {
 			if t2, v2, i2, err2 := analyze.AffectedVia(fn, fe, f.args[0], depth, relations, ambOpts(f)...); err2 == nil {
 				via = v2
 				scopeNote = fmt.Sprintf("[not in %s — found in %s]", sc.moduleName, moduleOwnerOf(sc, t2.Source))
@@ -3177,6 +3212,9 @@ func cmdServe(args []string, stdout io.Writer) error {
 	f := parseFlags(args)
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
+		return err
+	}
+	if ok, err := serveTeam(f, root, stdout); ok {
 		return err
 	}
 	ops := serveOps(f.strs["store"])
@@ -4252,6 +4290,17 @@ commands:
                               onboarding, graph viewer, query, settings,
                               change log  [--port 4747] [--host 127.0.0.1]
                               (mutations stay loopback-only even with --host)
+                              With ~/ctxoptimize/server.yaml, or CTX_SERVER_DATA=
+                              s3://bucket/folder, it is a server for a team
+  profile                     where query, card, affected and change-plan ask:
+                              local (default) or a team server; lists them
+    add NAME URL --token '${env:NAME}' [--timeout 3s]
+                              define a server; also ${sec:NAME}, ${file:PATH}
+    use NAME                  this repo asks NAME from now on (use local: back)
+    remove NAME               forget it; one command only: --profile NAME
+  server repos                the repos of the team server in the profile
+    onboard HOST/OWNER/REPO [--branch B] | sync REPO | remove REPO
+                              admin token only
   log                         print the mutation audit (<store>/audit.ndjson):
                               ts, actor, action, target, hashes  [--json]
   languages add <name|url>    add a language: known name (kotlin, ruby, lua…)

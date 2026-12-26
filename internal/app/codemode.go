@@ -42,13 +42,15 @@ func codeRegistry() *codemode.Registry {
 			cmdtree.WithSideEffects(codemode.SideEffectNone)))
 	}
 	ro("ctx.query", "Find symbols/docs by 2-4 terms. args: [\"<terms>\", \"--budget\", \"N\"].",
-		func(_ context.Context, a []string, o, e io.Writer) error { return cmdQuery(a, o, e) })
+		func(_ context.Context, a []string, o, e io.Writer) error { return profiledLookup("query", a, o, e) })
 	ro("ctx.card", "Inspect one symbol: signature, doc, callers. args: [\"<label>\"].",
-		func(_ context.Context, a []string, o, _ io.Writer) error { return cmdCard(a, o) })
+		func(_ context.Context, a []string, o, e io.Writer) error { return profiledLookup("card", a, o, e) })
 	ro("ctx.change_plan", "Before editing a symbol: callers, blast radius, tests to run. args: [\"<symbol>\"].",
-		func(_ context.Context, a []string, o, _ io.Writer) error { return cmdChangePlan(a, o) })
+		func(_ context.Context, a []string, o, e io.Writer) error {
+			return profiledLookup("change-plan", a, o, e)
+		})
 	ro("ctx.affected", "Reverse impact of a symbol. args: [\"<symbol>\", \"--depth\", \"2\"].",
-		func(_ context.Context, a []string, o, e io.Writer) error { return cmdAffected(a, o, e) })
+		func(_ context.Context, a []string, o, e io.Writer) error { return profiledLookup("affected", a, o, e) })
 	ro("ctx.path", "How two symbols connect. args: [\"<a>\", \"<b>\"].",
 		func(_ context.Context, a []string, o, _ io.Writer) error { return cmdPath(a, o) })
 	ro("ctx.hubs", "Most-connected nodes. args: [\"--top\", \"10\"].",

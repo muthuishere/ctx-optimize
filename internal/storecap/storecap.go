@@ -63,6 +63,7 @@ var protectedTop = map[string]bool{
 	"compress.ndjson": true, "compress.pruned": true,
 	"grammars": true, "toolchain": true, "artifacts": true, // artifacts is tier 1 (files), never as a whole
 	MarkerName: true, LockName: true,
+	".team": true, ".team-cache": true, // a team server's repos (ADR 2026-12-26-query-server)
 }
 
 // Item is one thing the plan deletes.

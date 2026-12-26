@@ -1431,6 +1431,11 @@ func namespacedLoad(storeRoot, key, modPath string) ([]schema.Node, []schema.Edg
 // loadFederated concatenates the selected modules (nil = all) plus the root
 // residual store into one namespaced in-memory graph.
 func loadFederated(sc *scope, storeRoot string, only []scan.Module) ([]schema.Node, []schema.Edge, error) {
+	leave, err := enterLoad()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer leave()
 	mods := only
 	if mods == nil {
 		mods = sc.modules

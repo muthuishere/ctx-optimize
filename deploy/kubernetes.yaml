@@ -1,0 +1,45 @@
+# A team server. No volume claim: config, repos and graphs are in the bucket, so
+# raise replicas when one is not enough. Put your https ingress in front.
+#
+# First, from your secret store:
+#   kubectl create secret generic ctx-optimize \
+#     --from-literal=CTX_READ_TOKEN=... --from-literal=CTX_ADMIN_TOKEN=... \
+#     --from-literal=AWS_ACCESS_KEY_ID=... --from-literal=AWS_SECRET_ACCESS_KEY=... \
+#     --from-literal=CTX_GIT_GITHUB=...
+# Leave the two AWS keys out if the service account has a role for the bucket.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: ctx-optimize}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ctx-optimize}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ctx-optimize}}
+  template:
+    metadata: {labels: {app: ctx-optimize}}
+    spec:
+      serviceAccountName: ctx-optimize
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: ctx-optimize
+          image: ctx-optimize      # your registry's copy of the image built from deploy/Dockerfile
+          env:
+            - {name: CTX_SERVER_DATA, value: "s3://YOUR-BUCKET/team"}
+            - {name: AWS_REGION, value: "us-east-1"}
+          envFrom: [{secretRef: {name: ctx-optimize}}]
+          ports: [{containerPort: 4747}]
+          readinessProbe: {httpGet: {path: /readyz, port: 4747}, periodSeconds: 3}
+          livenessProbe: {httpGet: {path: /healthz, port: 4747}, periodSeconds: 20, timeoutSeconds: 5}
+          resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 4Gi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: cache, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: cache, emptyDir: {}}, {name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ctx-optimize}
+spec:
+  selector: {app: ctx-optimize}
+  ports: [{port: 80, targetPort: 4747}]

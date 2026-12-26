@@ -1,0 +1,19 @@
+# One team server. No volume: config, repos and graphs are in the bucket.
+#   docker compose -f deploy/compose.yaml up -d
+# Values come from your shell or your secret store, not from this file.
+services:
+  ctx-optimize:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    image: ctx-optimize
+    environment:
+      - CTX_SERVER_DATA            # s3://YOUR-BUCKET/team
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_REGION
+      - AWS_ENDPOINT_URL           # only for R2, MinIO and other S3-compatible storage
+      - CTX_READ_TOKEN
+      - CTX_ADMIN_TOKEN
+      - CTX_GIT_GITHUB             # only for private repos
+    ports: ["127.0.0.1:4747:4747"] # put your https proxy in front
+    mem_limit: 4g
+    restart: unless-stopped

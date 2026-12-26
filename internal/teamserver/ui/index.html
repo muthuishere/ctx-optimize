@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ctx-optimize</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header><h1>ctx-optimize</h1><button id="out" hidden>Sign out</button></header>
+<p id="msg" role="status" aria-live="polite"></p>
+<form id="signin" hidden>
+  <label>Token <input id="token" type="password" autocomplete="off" required></label>
+  <button>Sign in</button>
+</form>
+<main id="app" hidden>
+  <section>
+    <h2>Look up</h2>
+    <form id="ask">
+      <label>Repo <select id="repo"></select></label>
+      <label>Command <select id="verb"><option>query</option><option>card</option><option>affected</option><option>change-plan</option></select></label>
+      <label class="wide">Name or question <input id="q" required></label>
+      <button>Ask</button>
+    </form>
+    <p id="from"></p>
+    <pre id="answer" hidden tabindex="0"></pre>
+  </section>
+  <section>
+    <h2>Repos</h2>
+    <div class="scroll"><table><thead><tr><th>Repo</th><th>Commit</th><th>Built</th><th>Size</th><th></th></tr></thead><tbody id="repos"></tbody></table></div>
+    <p id="none" hidden>No repos yet.</p>
+    <form id="onboard" data-admin hidden>
+      <label class="wide">Add a repo <input id="newrepo" placeholder="github.com/acme/api" required></label>
+      <label>Branch <input id="branch" placeholder="default"></label>
+      <button>Add</button>
+    </form>
+    <pre id="progress" hidden></pre>
+  </section>
+  <section data-admin hidden>
+    <h2>Settings: git</h2>
+    <form id="settings">
+      <label class="wide">Repos that may be added, one per line <textarea id="allow" rows="4" placeholder="github.com/acme/*"></textarea></label>
+      <p id="allowlock" hidden>Set in server.yaml, so it cannot be changed here.</p>
+      <label class="wide">Sign-in per host, one per line <textarea id="hosts" rows="4" placeholder="github.com ${env:CTX_GIT_GITHUB}"></textarea></label>
+      <p class="hint">After the host write <code>machine</code> (the git login of the server, the default), <code>ssh</code>, or the name of a secret such as <code>${env:CTX_GIT_GITHUB}</code>. Never a token itself.</p>
+      <p id="hostlock" hidden></p>
+      <button>Save</button>
+    </form>
+    <form id="test">
+      <label class="wide">Test with a repo <input id="testrepo" placeholder="github.com/acme/api" required></label>
+      <button>Test</button>
+    </form>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
