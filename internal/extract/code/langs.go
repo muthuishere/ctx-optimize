@@ -26,8 +26,21 @@ type Lang struct {
 	// shallowest-first name node). "declarator" = first name inside a
 	// *declarator subtree (C/C++: the name hides behind the return type);
 	// "lastBeforeParams" = last shallow name before the parameter list
-	// (C#: a user-typed return type is also a bare identifier).
+	// (C#: a user-typed return type is also a bare identifier);
+	// "path" = the dotted run of direct name children (Blood: fn Vec.push,
+	// owner Vec); "string" = a string literal (Blood: test "..."), and such a
+	// declaration makes calls but is never a call target.
 	NameStrategy map[string]string
+	// OwnerBlocks: block types that are no declaration themselves but own the
+	// ones inside, by the type written after the given keyword (impl X for T).
+	OwnerBlocks map[string]string
+	// CalleeByShape reads the callee from the call's first child instead of
+	// the first names near it: path calls sit deep and arguments follow
+	// directly (Blood).
+	CalleeByShape bool
+	// Namespace: the node type naming a file's namespace. When set, a dot
+	// call reaches a free function only if its qualifier is that namespace.
+	Namespace string
 	// ReceiverQualify: decl types whose qualified name comes from a receiver
 	// type before the name (Go methods: Store.Merge, not a nesting parent).
 	ReceiverQualify map[string]bool
@@ -210,6 +223,27 @@ var Languages = []Lang{
 		Names:   set("identifier", "object_reference"),
 		Calls:   set("invocation"),
 		Imports: set(),
+	},
+	{
+		// ADR 2027-01-01-blood-embedded-language. Blood has no import
+		// statement. const items are not nodes, as elsewhere.
+		ID: 12, Name: "blood", Exts: []string{".blood"},
+		Decls: map[string]string{
+			"fn_item": "function", "test_item": "function", "struct_item": "struct",
+			"enum_item": "enum", "trait_item": "trait", "service_item": "interface",
+			"layer_item": "class", "type_item": "type", "bundle_item": "type",
+		},
+		NameStrategy: map[string]string{
+			"fn_item": "path", "test_item": "string", "struct_item": "path",
+			"enum_item": "path", "trait_item": "path", "service_item": "path",
+			"layer_item": "path", "type_item": "path", "bundle_item": "path",
+		},
+		Names:         set("identifier", "raw_identifier"),
+		Calls:         set("call_expr", "generic_call_expr"),
+		Imports:       set(),
+		OwnerBlocks:   map[string]string{"impl_item": "for"},
+		CalleeByShape: true,
+		Namespace:     "namespace_item",
 	},
 }
 

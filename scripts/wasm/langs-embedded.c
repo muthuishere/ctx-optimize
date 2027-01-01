@@ -13,6 +13,7 @@ extern const TSLanguage *tree_sitter_c_sharp(void);
 extern const TSLanguage *tree_sitter_rust(void);
 extern const TSLanguage *tree_sitter_zig(void);
 extern const TSLanguage *tree_sitter_sql(void);
+extern const TSLanguage *tree_sitter_blood(void);
 
 // Order is the ABI: keep in sync with langs.go (embedded languages).
 const TSLanguage *co_lang_by_id(int id) {
@@ -29,6 +30,7 @@ const TSLanguage *co_lang_by_id(int id) {
   case 9: return tree_sitter_rust();
   case 10: return tree_sitter_zig();
   case 11: return tree_sitter_sql();
+  case 12: return tree_sitter_blood();
   default: return NULL;
   }
 }

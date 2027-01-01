@@ -22,6 +22,10 @@ embeddings, no MCP, no network except your configured remote or team server.**
 - `server repos|onboard|sync|remove`; `server sync` alone updates this checkout's branch. Anyone signed in may sync.
 - **A public image**, `ghcr.io/muthuishere/ctx-optimize` (amd64, arm64), and compose, Kubernetes and Kamal files attached
   to the release.
+- **Blood is an embedded language.** A repo with `.blood` files is indexed with no grammar pack: functions, tests,
+  structs, enums, traits, services, layers and types, calls, signatures and docs; `package.blood` dependencies. Uses the
+  official tree-sitter-blood grammar (MIT). The binary is about 2.5 MB larger. The first run after upgrading
+  re-reads each repo once.
 
 ### Changed
 - Looking up a name that does not exist is about a quarter faster on a big repo (Kubernetes: 508 ms to 389 ms).

@@ -23,8 +23,8 @@ already run.
 > **Status: v0.4.** On npm (`@muthuishere/ctx-optimize`) with
 > prebuilt binaries for macOS / Linux / Windows; CI green; benchmarks
 > reproducible (see [Proof](#proof--reproducible-not-our-word)). Working
-> today: code extraction for **12 embedded languages** (Go, Python, JS,
-> TS/TSX, Java, C, C++, C#, Rust, Zig, SQL — tree-sitter compiled to WASM,
+> today: code extraction for **13 embedded languages** (Go, Python, JS,
+> TS/TSX, Java, C, C++, C#, Rust, Zig, SQL, Blood — tree-sitter compiled to WASM,
 > zero setup) plus **drop-in grammar packs** for any other language
 > (kotlin/swift/dart ship in `grammars/`), markdown docs, the universal
 > adapter door, `query`/`path`/`explain`/`affected`/`hubs`, **symbol cards**
@@ -413,7 +413,7 @@ Commit the directory — it is safe by construction:
 
 ## Grammar packs — add any language without recompiling
 
-A language is just a grammar + a node-type mapping. The 12 embedded ones
+A language is just a grammar + a node-type mapping. The 13 embedded ones
 cover the mainstream; anything else is a **pack**: `<name>.wasm` +
 `<name>.json` dropped into `~/ctxoptimize/grammars/` (machine-wide) or
 `.ctxoptimize/grammars/` (travels with the repo). Next `add` picks it up;

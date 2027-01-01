@@ -208,6 +208,8 @@ func ExtractExcluding(root string, exclude []string) (*schema.Batch, error) {
 			extractPyproject(c, rel, content)
 		case "cargo":
 			extractCargo(c, rel, content)
+		case "blood":
+			extractBlood(c, rel, content)
 		case "requirements":
 			extractRequirements(c, rel, content)
 		case "compose":
@@ -284,6 +286,8 @@ func manifestKind(name string) string {
 		return "pyproject"
 	case "cargo.toml":
 		return "cargo"
+	case "package.blood", "workspace.blood":
+		return "blood"
 	}
 	// Compose is recognized by the exact filename set, NEVER by a `services:`
 	// key — an arbitrary yaml with services: is not compose, and every real

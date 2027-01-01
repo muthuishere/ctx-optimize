@@ -210,7 +210,7 @@ func oneDefinition(nodes []schema.Node, name string, match func(label string) bo
 // isTestFile: the path conventions of the embedded languages.
 func isTestFile(source string) bool {
 	s := "/" + strings.ToLower(source)
-	for _, mark := range []string{"/test/", "/tests/", ".tests/", "/__tests__/", "_test.", ".test.", ".spec.", "/test_"} {
+	for _, mark := range []string{"/test/", "/tests/", ".tests/", "/__tests__/", "_test.", "_tests.blood", ".test.", ".spec.", "/test_"} {
 		if strings.Contains(s, mark) {
 			return true
 		}

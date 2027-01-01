@@ -165,7 +165,7 @@ OpenCode: `ctx-optimize delegate opencode models|setup|on|off|status|audit` (sam
 ### `add .` — full gather
 
 **When**: first build, and whenever you want adapter scripts included.
-**Why**: code (tree-sitter, 12 embedded languages + packs), markdown docs,
+**Why**: code (tree-sitter, 13 embedded languages + packs), markdown docs,
 framework routes, build-tool manifests, k8s topology, git co-change — plus
 every adapter script in `.ctxoptimize/adapters/`. Re-gather prunes stale
 nodes (producer-scoped truth). A >50% shrink of one producer is refused

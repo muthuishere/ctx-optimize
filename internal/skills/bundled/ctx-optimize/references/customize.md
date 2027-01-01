@@ -14,7 +14,7 @@ committable so the whole team inherits them:
 |---|---|---|---|
 | routes | fastapi, flask, express, nestjs, angular, react-router, vue-router, openapi, drupal, ingress | **route pack** (`routes add`) | `.ctxoptimize/routes/*.json` |
 | manifests | package.json, pom.xml, csproj/sln, go.mod, gradle, **k8s** | **manifest pack** (`manifests add`) | `.ctxoptimize/manifests/*.json` |
-| languages | 12 embedded (go/py/js/ts/tsx/java/c/c++/c#/rust/zig/sql) | **grammar pack** (`languages add`) | `.ctxoptimize/grammars/` |
+| languages | 13 embedded (go/py/js/ts/tsx/java/c/c++/c#/rust/zig/sql/blood) | **grammar pack** (`languages add`) | `.ctxoptimize/grammars/` |
 | everything else | code + markdown + config | **adapter** (see `adapters.md`) | `.ctxoptimize/adapters/` |
 
 `routes list` / `manifests list` / `languages list` show core + installed
@@ -67,7 +67,7 @@ run the decision tree below.
    - `method` — fixed HTTP method; OR `method_arg` ≥ 0 to read it from a
      literal argument (method_arg wins when literal, else falls back to
      `method`, else `ROUTE`).
-   Works across every language whose grammar exposes calls (all 12 embedded +
+   Works across every language whose grammar exposes calls (all 13 embedded +
    grammar packs). Remove the `_review` marker once you've checked it, then
    `ctx-optimize add .`.
 3. **Recognizer too complex for a rule** (middleware chains, stateful

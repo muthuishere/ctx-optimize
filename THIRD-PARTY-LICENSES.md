@@ -86,6 +86,7 @@ binary. Commit SHAs are the exact revisions built, recorded in
 | tree-sitter-rust | https://github.com/tree-sitter/tree-sitter-rust | MIT | `77a3747266f4` |
 | tree-sitter-zig | https://github.com/tree-sitter-grammars/tree-sitter-zig | MIT | `6479aa13f32f` |
 | tree-sitter-sql | https://github.com/DerekStride/tree-sitter-sql | MIT | `c2e1e08db1ea` |
+| tree-sitter-blood | https://github.com/anomalyco/tree-sitter-blood | MIT (© 2026 Anomaly) | `53868306130c` |
 
 ### Grammar packs (`grammars/`) — provenance to confirm
 

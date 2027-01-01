@@ -4,4 +4,4 @@ package code
 // same change that alters what any extractor emits for an unchanged file:
 // without the bump an upgraded binary skips the unchanged tree and users never
 // see the fix.
-const ExtractorVersion = 1
+const ExtractorVersion = 2

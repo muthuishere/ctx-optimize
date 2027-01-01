@@ -7,7 +7,7 @@ Model and schema: [What it is](/ctx-optimize/concepts/). This page is the machin
 
 ## Parse
 
-Tree-sitter grammars compiled to WASI, hosted by [wazero](https://github.com/tetratelabs/wazero). `CGO_ENABLED=0`. One instance per worker. Embedded: Go, Python, JS, TS/TSX, Java, C, C++, C#, Rust, Zig, SQL. Anything else is a pack (`<name>.wasm` + `<name>.json`) in `~/ctxoptimize/grammars/` or `.ctxoptimize/grammars/`. `languages add` builds one; Zig is fetched once, sha256-checked.
+Tree-sitter grammars compiled to WASI, hosted by [wazero](https://github.com/tetratelabs/wazero). `CGO_ENABLED=0`. One instance per worker. Embedded: Go, Python, JS, TS/TSX, Java, C, C++, C#, Rust, Zig, SQL, Blood. Anything else is a pack (`<name>.wasm` + `<name>.json`) in `~/ctxoptimize/grammars/` or `.ctxoptimize/grammars/`. `languages add` builds one; Zig is fetched once, sha256-checked.
 
 Kubernetes gather: **58% of time is tree-sitter inside wasm**. The remaining lever is parsing fewer files. `GOMAXPROCS` caps workers (container-aware). That bounds wasm, not the graph — linux (~2.85M nodes) still wants ~14 GB.
 

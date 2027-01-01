@@ -7,9 +7,9 @@ tool's dependency files.
 
 ## Languages
 
-12 languages are embedded (tree-sitter compiled to WASM, zero setup):
+13 languages are embedded (tree-sitter compiled to WASM, zero setup):
 go, python, javascript, typescript, tsx, java, c, cpp, csharp, rust, zig,
-sql. Everything else is a **grammar pack** — `<name>.wasm` + `<name>.json`
+sql, blood. Everything else is a **grammar pack** — `<name>.wasm` + `<name>.json`
 in `~/ctxoptimize/grammars/` (machine) or `.ctxoptimize/grammars/`
 (committed with the repo; kotlin/swift/dart packs ship there already).
 
@@ -17,7 +17,7 @@ in `~/ctxoptimize/grammars/` (machine) or `.ctxoptimize/grammars/`
 
 ```sh
 $ ctx-optimize languages list
-embedded: go, python, javascript, typescript, tsx, java, c, cpp, csharp, rust, zig, sql
+embedded: go, python, javascript, typescript, tsx, java, c, cpp, csharp, rust, zig, sql, blood
 packs:    (none)
 addable by name (`ctx-optimize languages add <name>`): bash, cljgo, clojure, css, dart, haskell, html, julia, kotlin, lua, ocaml, php, ruby, scala, swift, toml, yaml
 anything else: `ctx-optimize languages add <github-url-of-tree-sitter-grammar>`

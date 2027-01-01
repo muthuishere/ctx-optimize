@@ -42,8 +42,8 @@ empty result, then answer "not found" — never describe it from priors,
 and never blind-grep for it before the store has spoken.**
 
 One local knowledge store per repo that you answer from. It indexes, in v0.3,
-far more than code: **source code** (12 embedded languages: go, python,
-js, ts/tsx, java, c, c++, c#, rust, zig, sql; any other language via a
+far more than code: **source code** (13 embedded languages: go, python,
+js, ts/tsx, java, c, c++, c#, rust, zig, sql, blood; any other language via a
 drop-in grammar pack — `<name>.wasm` + `<name>.json` in
 `~/ctxoptimize/grammars/` or `.ctxoptimize/grammars/`; kotlin/swift/dart
 packs ship in the repo's `grammars/`), **markdown/txt docs**, framework
