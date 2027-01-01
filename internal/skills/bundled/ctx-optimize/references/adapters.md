@@ -1,6 +1,6 @@
 # Adding content beyond code and markdown — adapters are the escape hatch
 
-The binary reads source code (12 embedded languages + grammar packs) and
+The binary reads source code (13 embedded languages + grammar packs) and
 `.md`/`.txt`. **Databases, buckets, queues, and OpenAPI services have
 NATIVE connectors now — route those through `./sources.md`
 (`adapters help <scheme>` → export the var → `ctx-optimize add <NAME>`),

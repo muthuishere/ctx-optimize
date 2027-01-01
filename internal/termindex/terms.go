@@ -76,7 +76,7 @@ func IsTestSource(src string) bool {
 	if strings.HasPrefix(base, "test_") || strings.Contains(base, ".spec.") || strings.Contains(base, ".test.") {
 		return true
 	}
-	if strings.HasSuffix(strings.TrimSuffix(base, filepath.Ext(base)), "_test") {
+	if strings.HasSuffix(strings.TrimSuffix(base, filepath.Ext(base)), "_test") || strings.HasSuffix(base, "_tests.blood") {
 		return true
 	}
 	// Java/C# convention is a CamelCase class ending in Test/Tests

@@ -21,7 +21,7 @@ import (
 
 // testPathRe recognizes test declarations by source-path convention — the
 // same heuristic the golden judge and the tests-for spike validated.
-var testPathRe = regexp.MustCompile(`(_test\.(go|py|rb)$|\.(test|spec)\.[jt]sx?$|(^|/)tests?/|\.Tests(/|$)|(^|/)test_)`)
+var testPathRe = regexp.MustCompile(`(_test\.(go|py|rb)$|_tests\.blood$|\.(test|spec)\.[jt]sx?$|(^|/)tests?/|\.Tests(/|$)|(^|/)test_)`)
 
 // caps keep the composed answer bounded (the ADR budget: ≤3,500 tokens
 // default output). Overflow is summarized as a count, never truncated silently.

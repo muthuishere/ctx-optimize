@@ -25,7 +25,7 @@ scripts/wasm/build-grammar.sh ~/src/tree-sitter-lua lua lua.wasm
 then write `lua.json` mapping the grammar's node types (see kotlin.json;
 `decls` maps AST node type → graph kind; `names`/`calls`/`imports` are node
 type lists). The embedded languages: go, python, javascript, typescript,
-tsx, java, c, cpp, c#, rust, zig, sql.
+tsx, java, c, cpp, c#, rust, zig, sql, blood.
 
 ## Languages with no declaration node type
 

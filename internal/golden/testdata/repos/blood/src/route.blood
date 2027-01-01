@@ -1,0 +1,42 @@
+namespace gateway
+
+/// One upstream provider.
+@derive(std.Json)
+pub struct Provider {
+    name: str,
+}
+
+pub enum Choice { Found(u64), Missing }
+
+pub trait Named {
+    fn label(self: Self) -> str
+}
+
+impl Named for Provider {
+    fn label(self: Provider) -> str { self.name.clone() }
+}
+
+service Clock {
+    fn now() -> u64
+}
+
+layer FixedClock: Clock {
+    fn now() -> u64 { 7 }
+}
+
+pub type Id = u64
+
+pub fn Provider.matches(p: Provider, name: str) -> bool {
+    p.name == name
+}
+
+fn len() -> u64 { 0 }
+
+/// Picks the provider called `name`.
+fn route(providers: Vec<Provider>, name: str) -> Choice {
+    for i in 0..providers.len() {
+        let p: Provider = providers[i].clone()
+        if p.matches(name) { return .Found(i) }
+    }
+    .Missing
+}

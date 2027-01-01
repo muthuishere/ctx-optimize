@@ -1,0 +1,46 @@
+== store 001 (23 nodes, 22 edges)
+E package.blood -declares-> dep:blood/http | EXTRACTED
+E package.blood -declares-> dep:blood/yaml | EXTRACTED
+E package.blood -publishes-> dep:blood/gateway | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Choice | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Clock | EXTRACTED
+E src/route.blood -contains-> src/route.blood::FixedClock | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Id | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Named | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Provider | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Provider.label | EXTRACTED
+E src/route.blood -contains-> src/route.blood::Provider.matches | EXTRACTED
+E src/route.blood -contains-> src/route.blood::len | EXTRACTED
+E src/route.blood -contains-> src/route.blood::route | EXTRACTED
+E src/route.blood::Clock -contains-> src/route.blood::Clock.now | EXTRACTED
+E src/route.blood::FixedClock -contains-> src/route.blood::FixedClock.now | EXTRACTED
+E src/route.blood::Named -contains-> src/route.blood::Named.label | EXTRACTED
+E src/route.blood::route -calls-> src/route.blood::Provider.matches | INFERRED
+E src/route.blood::route -calls-> src/route.blood::len | AMBIGUOUS
+E src/route_tests.blood -contains-> src/route_tests.blood::found | EXTRACTED
+E src/route_tests.blood -contains-> src/route_tests.blood::routes by name, v1.5 | EXTRACTED
+E src/route_tests.blood::routes by name, v1.5 -calls-> src/route.blood::route | INFERRED
+E src/route_tests.blood::routes by name, v1.5 -calls-> src/route_tests.blood::found | INFERRED
+N AGENTS.md | document | AGENTS.md | L1
+N CLAUDE.md | document | CLAUDE.md | L1
+N dep:blood/gateway | dependency | dep://blood/gateway | 
+N dep:blood/http | dependency | dep://blood/http | 
+N dep:blood/yaml | dependency | dep://blood/yaml | 
+N package.blood | file | package.blood | 
+N src/route.blood | file | src/route.blood | 
+N src/route.blood::Choice | enum | src/route.blood | L9-L9
+N src/route.blood::Clock | interface | src/route.blood | L19-L21
+N src/route.blood::Clock.now | function | src/route.blood | L20-L20
+N src/route.blood::FixedClock | class | src/route.blood | L23-L25
+N src/route.blood::FixedClock.now | function | src/route.blood | L24-L24
+N src/route.blood::Id | type | src/route.blood | L27-L27
+N src/route.blood::Named | trait | src/route.blood | L11-L13
+N src/route.blood::Named.label | function | src/route.blood | L12-L12
+N src/route.blood::Provider | struct | src/route.blood | L4-L7
+N src/route.blood::Provider.label | function | src/route.blood | L16-L16
+N src/route.blood::Provider.matches | function | src/route.blood | L29-L31
+N src/route.blood::len | function | src/route.blood | L33-L33
+N src/route.blood::route | function | src/route.blood | L36-L42
+N src/route_tests.blood | file | src/route_tests.blood | 
+N src/route_tests.blood::found | function | src/route_tests.blood | L3-L3
+N src/route_tests.blood::routes by name, v1.5 | function | src/route_tests.blood | L5-L8

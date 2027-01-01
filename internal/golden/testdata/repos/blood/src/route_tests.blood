@@ -1,0 +1,8 @@
+namespace gateway
+
+fn found(c: Choice) -> bool { c is .Found(_) }
+
+test "routes by name, v1.5" {
+    let ps: Vec<Provider> = [Provider { name: "a" }]
+    assert found(gateway.route(ps, "a"))
+}

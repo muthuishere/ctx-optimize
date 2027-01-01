@@ -324,7 +324,7 @@ func encodeResult(r *fileResult) []byte {
 	}
 	e.size(len(r.decls), r.decls == nil)
 	for _, d := range r.decls {
-		for _, s := range [...]string{d.id, d.label, d.owner, d.file} {
+		for _, s := range [...]string{d.id, d.label, d.owner, d.file, d.ns} {
 			e.str(s)
 		}
 	}
@@ -493,7 +493,7 @@ func decodeResult(body []byte) (fileResult, error) {
 		return callSite{callerID: d.str(), callee: d.str(), recv: d.str(), file: d.str()}
 	})
 	r.decls = list(d, func() declRef {
-		return declRef{id: d.str(), label: d.str(), owner: d.str(), file: d.str()}
+		return declRef{id: d.str(), label: d.str(), owner: d.str(), file: d.str(), ns: d.str()}
 	})
 	r.routes = list(d, func() routeSite {
 		return routeSite{node: d.node(), handlerID: d.str(), handlerName: d.str(), channel: d.str(), file: d.str()}

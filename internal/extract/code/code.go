@@ -94,7 +94,7 @@ func ownerOf(qual string) string {
 // which docs/VISION.md already names as the real answer.
 func receiverTies(c callSite, d declRef, scope map[string]map[string]bool) bool {
 	if d.owner == "" {
-		return true
+		return d.ns == "" || c.recv == "" || c.recv == d.ns
 	}
 	if c.recv == d.owner {
 		return true
@@ -185,6 +185,7 @@ type declRef struct {
 	label string // unqualified name
 	owner string // qualifier of the declaration ("" for a free function): Store in Store.Merge
 	file  string
+	ns    string // the file's namespace, only where Lang.Namespace is set ("-" = none)
 }
 
 // selfReceivers are receiver tokens that denote the enclosing instance rather
@@ -621,6 +622,12 @@ func extractAll(base string, roots []string, exclude []string, cache Cache) (*sc
 			}
 		}
 		if len(inFile) == 1 {
+			// In a language with namespaces (Blood) the receiver gate holds
+			// inside a file too: x.len() is not this file's len just because
+			// it is the only one.
+			if d := inFile[0]; gate && receiverGate && d.ns != "" && !receiverTies(c, *d, scopeNames) {
+				return nil
+			}
 			return inFile[0]
 		}
 		if len(inFile) == 0 && len(cands) == 1 {
@@ -862,6 +869,27 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 				}
 			}
 			return "", false
+		case "path":
+			var parts []string
+			for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
+				if raw[j].Depth != d+1 || !raw[j].Named {
+					continue
+				}
+				if lang.Names[typeOf(raw[j])] {
+					parts = append(parts, text(raw[j]))
+				} else if len(parts) > 0 {
+					break
+				}
+			}
+			return strings.Join(parts, "."), len(parts) > 0
+		case "string":
+			for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
+				if raw[j].Depth == d+1 && typeOf(raw[j]) == "string" {
+					name := strings.Trim(text(raw[j]), `"`)
+					return name, name != ""
+				}
+			}
+			return "", false
 		case "lastBeforeParams":
 			last := -1
 			for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
@@ -919,6 +947,9 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 	// method name absorb call sites that never targeted it (see the
 	// receiver gate in Extract).
 	calleeName := func(i int) (recv string, callee string, ok bool) {
+		if lang.CalleeByShape {
+			return calleeByShape(raw, i, lang.Names, typeOf, text)
+		}
 		d := raw[i].Depth
 		last, prev := -1, -1
 		for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
@@ -1045,6 +1076,18 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 		return "", "", false
 	}
 
+	// owners are the enclosing OwnerBlocks; ns qualifies this file's free
+	// functions where the language has namespaces.
+	type ownerBlock struct {
+		name  string
+		depth uint32
+	}
+	var owners []ownerBlock
+	ns := ""
+	if lang.Namespace != "" {
+		ns = "-"
+	}
+
 	var ancestors []int // named records enclosing the current one (JS family)
 	for i := 0; i < len(raw); i++ {
 		n := raw[i]
@@ -1060,7 +1103,20 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 		for len(stack) > 0 && n.Depth <= stack[len(stack)-1].depth {
 			stack = stack[:len(stack)-1]
 		}
+		for len(owners) > 0 && n.Depth <= owners[len(owners)-1].depth {
+			owners = owners[:len(owners)-1]
+		}
 		t := typeOf(n)
+		if kw := lang.OwnerBlocks[t]; kw != "" {
+			owners = append(owners, ownerBlock{name: nameAfter(raw, i, kw, lang.Names, typeOf, text), depth: n.Depth})
+		}
+		if t == lang.Namespace && t != "" {
+			for j := i + 1; j < len(raw) && raw[j].Depth > n.Depth; j++ {
+				if lang.Names[typeOf(raw[j])] {
+					ns = text(raw[j])
+				}
+			}
+		}
 
 		// Record type-shaped names per enclosing declaration — the evidence
 		// receiverTies uses to accept a receiver-qualified call. Collected on
@@ -1100,8 +1156,14 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 			if !found || name == "" {
 				continue
 			}
-			qual := name
-			if len(stack) > 0 {
+			qual, label := name, name
+			strategy := lang.NameStrategy[t]
+			if strategy == "path" {
+				label = name[strings.LastIndex(name, ".")+1:]
+			}
+			if len(owners) > 0 && owners[len(owners)-1].name != "" {
+				qual = owners[len(owners)-1].name + "." + name
+			} else if len(stack) > 0 {
 				parentID := stack[len(stack)-1].id
 				if idx := strings.LastIndex(parentID, "::"); idx >= 0 {
 					qual = parentID[idx+2:] + "." + name
@@ -1146,7 +1208,10 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 				meta["calls"] = "untracked"
 				continue
 			}
-			res.decls = append(res.decls, declRef{id: id, label: name, owner: ownerOf(qual), file: rel})
+			// A string-named declaration (a test) calls but is never called.
+			if strategy != "string" {
+				res.decls = append(res.decls, declRef{id: id, label: label, owner: ownerOf(qual), file: rel, ns: ns})
+			}
 
 			var ctrlBase string
 			var isCtrl bool
@@ -1229,6 +1294,95 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 	}
 	res.nodes = dropShadowedBound(res.nodes)
 	return res
+}
+
+// nameAfter is the first name of the node that follows the keyword among the
+// direct children of raw[i]: the T of `impl Trait for T`.
+func nameAfter(raw []RawNode, i int, keyword string, names map[string]bool, typeOf, text func(RawNode) string) string {
+	d, seen := raw[i].Depth, false
+	for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
+		if raw[j].Depth == d+1 && !raw[j].Named && text(raw[j]) == keyword {
+			seen = true
+			continue
+		}
+		if seen && (names[typeOf(raw[j])] || typeOf(raw[j]) == "scalar_type") {
+			return text(raw[j])
+		}
+	}
+	return ""
+}
+
+// calleeByShape reads (receiver, callee) of a call from its first named child,
+// the called expression: a path (a.b.f) or a member access (x.f). A receiver
+// that is itself a call or an index is "?": unknown, but not absent.
+func calleeByShape(raw []RawNode, i int, names map[string]bool, typeOf, text func(RawNode) string) (recv, callee string, ok bool) {
+	// child returns the named, non-comment direct children of raw[p].
+	child := func(p int) (out []int) {
+		for j := p + 1; j < len(raw) && raw[j].Depth > raw[p].Depth; j++ {
+			if raw[j].Depth == raw[p].Depth+1 && raw[j].Named && !strings.Contains(typeOf(raw[j]), "comment") {
+				out = append(out, j)
+			}
+		}
+		return out
+	}
+	// segments returns the names of a path expression, nil for anything else.
+	segments := func(p int) (out []string) {
+		kids := child(p)
+		if typeOf(raw[p]) != "primary" || len(kids) == 0 {
+			return nil
+		}
+		if typeOf(raw[kids[0]]) == "self" {
+			return []string{"self"}
+		}
+		if typeOf(raw[kids[0]]) != "path" {
+			return nil
+		}
+		for _, seg := range child(kids[0]) {
+			for _, n := range child(seg) {
+				if names[typeOf(raw[n])] {
+					out = append(out, text(raw[n]))
+				}
+			}
+		}
+		return out
+	}
+	member := func(p int) (object int, property string) {
+		kids := child(p)
+		if len(kids) < 2 || !names[typeOf(raw[kids[len(kids)-1]])] {
+			return -1, ""
+		}
+		return kids[0], text(raw[kids[len(kids)-1]])
+	}
+	kids := child(i)
+	if len(kids) == 0 {
+		return "", "", false
+	}
+	switch fn := kids[0]; typeOf(raw[fn]) {
+	case "primary":
+		s := segments(fn)
+		if len(s) == 0 || s[len(s)-1] == "self" {
+			return "", "", false
+		}
+		if len(s) > 1 {
+			recv = s[len(s)-2]
+		}
+		return recv, s[len(s)-1], true
+	case "member_expr", "applied_member_expr":
+		object, property := member(fn)
+		if object < 0 {
+			return "", "", false
+		}
+		recv = "?"
+		if s := segments(object); len(s) > 0 {
+			recv = s[len(s)-1]
+		} else if typeOf(raw[object]) == "member_expr" {
+			if _, p := member(object); p != "" {
+				recv = p
+			}
+		}
+		return recv, property, true
+	}
+	return "", "", false
 }
 
 // signatureOf is the declaration's header line — what an agent needs to cite

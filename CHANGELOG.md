@@ -10,6 +10,11 @@ embeddings, no MCP, no network except your configured remote.**
 
 ## [Unreleased]
 
+### Added
+- **Blood is an embedded language.** A repo with `.blood` files is indexed with no grammar pack: functions, tests,
+  structs, enums, traits, services, layers and types, calls, signatures and docs; `package.blood` dependencies. Uses the
+  official tree-sitter-blood grammar (MIT). The binary is about 2.5 MB larger.
+
 ## [0.25.0] — 2026-12-25
 
 Highlights:

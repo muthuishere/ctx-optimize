@@ -1,0 +1,11 @@
+/// A small package for the golden net.
+Package {
+    name: "gateway"
+    version: "0.1.0"
+    src: "src"
+    // Dep { name: "commented_out", source: .Blood }
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Net] }
+        Dep { name: "yaml", source: .Blood }
+    ]
+}

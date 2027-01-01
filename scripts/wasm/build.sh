@@ -13,13 +13,15 @@ LOCK="$REPO_ROOT/scripts/wasm/grammars.lock"
 
 GRAMMARS=(tree-sitter tree-sitter-go tree-sitter-python tree-sitter-javascript
           tree-sitter-typescript tree-sitter-java tree-sitter-c tree-sitter-cpp
-          tree-sitter-c-sharp tree-sitter-rust tree-sitter-zig tree-sitter-sql)
+          tree-sitter-c-sharp tree-sitter-rust tree-sitter-zig tree-sitter-sql
+          tree-sitter-blood)
 
 # wave-2 grammars live outside the tree-sitter org (repo, extra clone args)
 clone_url() {
   case "$1" in
     tree-sitter-zig)    echo "https://github.com/tree-sitter-grammars/tree-sitter-zig.git" ;;
     tree-sitter-sql)    echo "https://github.com/DerekStride/tree-sitter-sql.git" ;;
+    tree-sitter-blood)  echo "https://github.com/anomalyco/tree-sitter-blood.git" ;;
     *)                  echo "https://github.com/tree-sitter/$1.git" ;;
   esac
 }
@@ -76,7 +78,7 @@ cc_unit "$REPO_ROOT/scripts/wasm/langs-embedded.c" "${RUNTIME_INC[@]}"
 cc_unit "tree-sitter/lib/src/lib.c" "${RUNTIME_INC[@]}"
 for g in tree-sitter-go tree-sitter-python tree-sitter-javascript tree-sitter-java \
          tree-sitter-c tree-sitter-cpp tree-sitter-c-sharp tree-sitter-rust \
-         tree-sitter-zig tree-sitter-sql; do
+         tree-sitter-zig tree-sitter-sql tree-sitter-blood; do
   cc_unit "$g/src/parser.c" -I "$g/src"
   [ -f "$g/src/scanner.c" ] && cc_unit "$g/src/scanner.c" -I "$g/src"
 done

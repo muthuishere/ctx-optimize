@@ -118,7 +118,7 @@ useful 0 times to our 4. Numbers for all of it in [Proof](#proof).
    ctx-optimize add BILLING_DB_URL      # same door for s3, kafka, mongo, redis, nats, mssql, openapi
    ```
 8. **Extensible without a fork** — languages are drop-in tree-sitter
-   [grammar packs](docs/languages-packs.md) (12 embedded, `languages add` builds
+   [grammar packs](docs/languages-packs.md) (13 embedded, `languages add` builds
    any other), external systems are [dropped scripts](docs/adapters.md) through
    one validated JSON door, and the [remote is your script](docs/remote-github.md).
    The store is plain sorted ndjson at `~/ctxoptimize/<repo>/` — diffable,

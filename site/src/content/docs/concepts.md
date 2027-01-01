@@ -153,4 +153,4 @@ EXTRACTED = parsed. INFERRED = name-matched. AMBIGUOUS = shortlist, filtered out
 
 Store: `~/ctxoptimize/<name>/` (ndjson). Commit: `.ctxoptimize/`. `status` / `fresh` vs git HEAD. Autosync **off**. One store per module; cwd is the scope.
 
-Embedded langs: Go, Python, JS, TS/TSX, Java, C, C++, C#, Rust, Zig, SQL. Others are packs. [How it works](/ctx-optimize/how-it-works/).
+Embedded langs: Go, Python, JS, TS/TSX, Java, C, C++, C#, Rust, Zig, SQL, Blood. Others are packs. [How it works](/ctx-optimize/how-it-works/).

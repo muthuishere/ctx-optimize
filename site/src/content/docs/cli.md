@@ -719,9 +719,9 @@ The binary never grows drivers. An adapter is any script in `.ctxoptimize/adapte
 
 Replacement is **producer-scoped**: each adapter owns its slice of the graph; re-runs prune what it no longer emits, and other producers' nodes are untouched. `confidence` is honest provenance: `EXTRACTED` = parsed fact, `INFERRED` = name-matched. Cross-batch edges are the point — code ↔ docs ↔ schema link by node id. Read secrets from the environment inside your script; never hardcode values.
 
-## 12 embedded, everything else is a drop-in pack.
+## 13 embedded, everything else is a drop-in pack.
 
-Embedded (tree-sitter compiled to WASM, zero setup): **Go, Python, JavaScript, TypeScript/TSX, Java, C, C++, C#, Rust, Zig, SQL**. Any other language is a grammar pack — `<name>.wasm` + `<name>.json` mapping — in `~/ctxoptimize/grammars/` (machine) or `.ctxoptimize/grammars/` (repo, committable; kotlin/swift/dart ship in the repo's `grammars/`). Packs are discovered at add-time and override embedded grammars for their extensions; a malformed pack fails loudly.
+Embedded (tree-sitter compiled to WASM, zero setup): **Go, Python, JavaScript, TypeScript/TSX, Java, C, C++, C#, Rust, Zig, SQL, Blood**. Any other language is a grammar pack — `<name>.wasm` + `<name>.json` mapping — in `~/ctxoptimize/grammars/` (machine) or `.ctxoptimize/grammars/` (repo, committable; kotlin/swift/dart ship in the repo's `grammars/`). Packs are discovered at add-time and override embedded grammars for their extensions; a malformed pack fails loudly.
 
 ```text
 ctx-optimize languages list            # embedded + installed packs + names addable by name
@@ -740,7 +740,7 @@ Core recognizers stay embedded; everything else is a drop-in JSON pack, discover
 |---|---|---|
 | routes | FastAPI, Flask, Express, NestJS, Angular, React Router, Vue Router (from source); OpenAPI, Drupal `*.routing.yml`, Kubernetes Ingress (from YAML) | Any call-shaped convention of your own — `registerRoute(path, handler)` — declared as selectors in JSON. |
 | manifests | package.json, pom.xml, `*.csproj`/`*.sln`, go.mod, build.gradle, Kubernetes | Declarative path selectors over any json/xml/yaml build file. |
-| grammars | 12 embedded languages | [Grammar packs](#languages) — `<name>.wasm` + mapping. |
+| grammars | 13 embedded languages | [Grammar packs](#languages) — `<name>.wasm` + mapping. |
 | adapters | — | [Any script](#adapters) that prints one validated batch. |
 
 ```text
