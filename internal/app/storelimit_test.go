@@ -156,6 +156,16 @@ func TestAutomaticCleaningRunsAtMostHourlyAndCanBeOff(t *testing.T) {
 	_ = old
 }
 
+func TestTheCleanerItselfHonoursTheOffSwitch(t *testing.T) {
+	root, old := limitStore(t)
+	mkTestStore(t, root, "old2", 1<<20, 50*time.Hour)
+	runCLI(t, 0, "config", "store-max-mb", "1")
+	runCLI(t, 0, "config", "store-auto-prune", "off")
+	if err := cmdStoreClean(nil, io.Discard); err != nil || !has(old) {
+		t.Fatalf("cleaned while switched off: %v", err)
+	}
+}
+
 func TestBareStoreReportsAndDeletesNothing(t *testing.T) {
 	root, old := limitStore(t)
 	runCLI(t, 0, "config", "store-max-mb", "1")

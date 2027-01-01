@@ -154,9 +154,13 @@ func TestATeamServersDataIsNeverDeleted(t *testing.T) {
 	check(t, kept, nil)
 }
 
+// elsewhere is a folder that is not one of ours. It sits inside the test's temp
+// folder, so only the guard under test keeps it safe.
+func (b box) elsewhere() string { return filepath.Join(b.folders.Temp, "elsewhere") }
+
 func TestAKnownFolderMustLookLikeOne(t *testing.T) {
 	b := newBox(t)
-	other := t.TempDir()
+	other := b.elsewhere()
 	kept := []string{
 		file(t, other, "zig-1/zig", 99*day),
 		file(t, other, "wazero-1/abc", 99*day),
@@ -170,26 +174,49 @@ func TestAKnownFolderMustLookLikeOne(t *testing.T) {
 
 func TestAKnownFolderThatIsASymlinkIsNotEntered(t *testing.T) {
 	b := newBox(t)
-	outside := t.TempDir()
-	kept := []string{file(t, outside, "wazero-1/abc", 99*day)}
-	os.RemoveAll(b.folders.Cache)
-	if err := os.Symlink(outside, b.folders.Cache); err != nil {
+	// the temp folder is read with ReadDir, which follows a link
+	target := filepath.Join(b.folders.Temp, "elsewhere")
+	kept := []string{file(t, target, "ctx-grammar-1/x", 99*day)}
+	link := filepath.Join(b.folders.Temp, "link")
+	if err := os.Symlink(target, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
+	t.Setenv("TMPDIR", link)
+	t.Setenv("TMP", link)
+	b.folders = Folders{Temp: link}
+	b.root = filepath.Join(target, "root")
+	os.MkdirAll(b.root, 0o755)
 	b.clean(t)
 	check(t, kept, nil)
 }
 
-func TestALinkStandingForAToolIsLeftAlone(t *testing.T) {
+func TestALinkAmongOurFilesIsLeftAlone(t *testing.T) {
 	b := newBox(t)
-	outside := t.TempDir()
-	keep := file(t, outside, "zig", 99*day)
-	link := filepath.Join(b.folders.Toolchain, "zig-linked")
-	if err := os.Symlink(outside, link); err != nil {
+	keep := file(t, b.elsewhere(), "victim", 99*day)
+	link := filepath.Join(b.root, "artifacts", "linked.txt")
+	os.MkdirAll(filepath.Dir(link), 0o755)
+	if err := os.Symlink(keep, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
-	b.clean(t)
+	// a link's own time cannot be set from here: look a day ahead instead
+	p, err := MakePlan(Input{Root: b.root, CapBytes: 1, Now: time.Now().Add(day)})
+	if err != nil || len(p.Items) != 0 {
+		t.Fatalf("a link is not ours to delete: %v %v", err, p.Items)
+	}
 	check(t, []string{keep, link}, nil)
+}
+
+func TestTheRepoInUseIsKeptHoweverOld(t *testing.T) {
+	b := newBox(t)
+	mkStore(t, b.root, "mine", 10*kb, 99*day)
+	mkStore(t, b.root, "other", 10*kb, 99*day)
+	p, err := MakePlan(Input{Root: b.root, CapBytes: 1, Protect: []string{"mine"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names(p), ","); got != "least recently used stores:other" {
+		t.Fatalf("plan: %s", got)
+	}
 }
 
 func TestRemoveRefusesToGoThroughASymlinkedDirectory(t *testing.T) {
