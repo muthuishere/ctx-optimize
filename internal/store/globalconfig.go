@@ -47,9 +47,12 @@ type GlobalConfig struct {
 	All            string `json:"all,omitempty"`
 
 	// StoreMaxMB caps the WHOLE store root (ADR 2026-11-30-audit-switch-store-cap),
-	// in MB; 0 = the default 5120. StoreAutoPrune "off" stops up/add/sync from
+	// in MB; 0 = the default. StoreAutoPrune "off" stops up/add/sync from
 	// enforcing it by themselves (store prune --yes still does).
-	StoreMaxMB     int    `json:"store_max_mb,omitempty"`
+	StoreMaxMB int `json:"store_max_mb,omitempty"`
+	// StoreMax is the limit as written: "5%" of the disk, "2GB", "800MB". It
+	// wins over store_max_mb; absent both, 5% of the disk and at most 3 GB.
+	StoreMax       string `json:"store_max,omitempty"`
 	StoreAutoPrune string `json:"store_auto_prune,omitempty"`
 
 	// Legacy v0.2.6 shape ({"agents":{"type":...}}) — read-only alias,

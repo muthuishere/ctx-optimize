@@ -172,12 +172,12 @@ mutation log that is always on.
 
 ## `store is N GiB, over its 5.0 GiB cap — pruning` (printed by `up`, `add`, `sync`)
 
-Needs v0.18.1 or later. The whole store root is capped (`ctx-optimize config store-max-mb`, default 5120). Over it,
+Needs v0.18.1 or later. Everything ctx-optimize writes is limited (`ctx-optimize config store-max`, default 5% of the disk, at most 3 GB). Over it,
 the next write verb deletes, stopping as soon as under: saved outputs and shrunk images (oldest first), then
 orphaned worktree stores, then the least recently used stores. It never deletes this repo's store, `config.json`,
 `audit.ndjson`, `compress.ndjson`, `grammars/` or `toolchain/`. A deleted store is a derived graph: `ctx-optimize up` in
 that repo rebuilds it (reflections, usage history and `add --json` captures are not rebuilt). See what would go with
-`ctx-optimize store prune` (dry run), raise the cap with `config store-max-mb N`, or stop the automatic part with
+`ctx-optimize store prune` (dry run), raise the cap with `config store-max 10GB`, or stop the automatic part with
 `config store-auto-prune off` (then only `store prune --yes` deletes). Every deletion is in `ctx-optimize log`.
 ## `note: N orphaned worktree store(s) of this repo (SIZE) — their checkout is gone; list them with ...` (printed by `up`)
 

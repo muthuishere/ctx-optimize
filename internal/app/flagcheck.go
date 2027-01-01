@@ -119,6 +119,7 @@ var verbFlags = map[string][]string{
 	"hook-context": {"format"},
 	"adapters":     {"force", "all"},
 	"__autosync":   {"dir", "lock"},
+	"__clean":      {},
 }
 
 // wantsHelp reports whether args ask for usage rather than for the verb's

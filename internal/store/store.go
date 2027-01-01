@@ -29,6 +29,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/freshness"
 	"github.com/muthuishere/ctx-optimize/internal/schema"
@@ -137,6 +138,10 @@ func Open(root, key string) (*Store, error) {
 			return nil, fmt.Errorf("create store layout: %w", err)
 		}
 	}
+	// Mark the store as being worked on, so the size-limit cleaner leaves it
+	// alone for ten minutes while a gather runs (a new store has no such file).
+	now := time.Now()
+	_ = os.Chtimes(filepath.Join(dir, "source.json"), now, now)
 	return &Store{Dir: dir}, nil
 }
 

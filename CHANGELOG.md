@@ -10,6 +10,13 @@ embeddings, no MCP, no network except your configured remote or team server.**
 
 ## [Unreleased]
 
+### Changed
+- **One disk limit for everything ctx-optimize writes** (`config store-max 5%|2GB|800MB`; default 5% of the disk,
+  at most 3 GB, was 5 GB). It now also covers the zig build tool, the compiled-wasm cache in the user cache folder,
+  old log lines and temp leftovers, and it cleans in the background after `up`/`add`/`sync` and at session start.
+  Over the new default, you are told first and cleaning starts an hour later. Bare `ctx-optimize store [--json]`
+  shows what takes the space. `store-max-mb` and `store-auto-prune off` keep working.
+
 ### Added
 - **A team server.** `ctx-optimize serve` with `CTX_SERVER_DATA` (a folder or `s3://bucket/folder`) or a `server.yaml`
   builds and syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the

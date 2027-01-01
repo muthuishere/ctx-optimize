@@ -86,7 +86,7 @@ saved outputs: 1 files, 0.0 MB in ~/ctxoptimize/artifacts
 
 Tune with `ctx-optimize config input-compress max-lines 60` (add `--project` for one repo; `keep-days` and `max-store-mb` are machine-wide). Also `lines`, `bytes`, `keep-days`, `max-store-mb`. `ctx-optimize config input-compress` lists every setting with its default and range.
 
-`max-store-mb` caps only the saved outputs. The whole store root also has a cap, since v0.18.1 (`ctx-optimize config store-max-mb`, default 5120); see [store prune](/ctx-optimize/cli/#store-prune).
+`max-store-mb` caps only the saved outputs. Everything ctx-optimize writes also has one limit (`ctx-optimize config store-max`); see [store prune](/ctx-optimize/cli/#store-prune).
 
 ## What it covers
 

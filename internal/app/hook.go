@@ -42,8 +42,13 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	case "post-tool":
 		hookPostTool(rest, stdout, stdin)
 	case "session-start":
-		if a, on := graphHookGate(rest, stdin); on {
-			hookSessionStart(a, stdout)
+		a, on := graphHookGate(rest, stdin)
+		var notice strings.Builder
+		autoStoreCap(a, &notice) // starts the background cleaner at most hourly
+		if !on || !hookSessionStart(a, stdout, notice.String()) {
+			if notice.Len() > 0 {
+				writeHookJSON(stdout, map[string]any{"systemMessage": notice.String()})
+			}
 		}
 	case "user-prompt":
 		if a, on := graphHookGate(rest, stdin); on {
@@ -523,19 +528,19 @@ func devinOverflowFull(p string) (string, bool) {
 // hookSessionStart checks one thing without any model call: a repo that
 // commits a .ctxoptimize config but has no local store here (a fresh clone).
 // Everything else is silent, so there is no repeated verbose instruction.
-func hookSessionStart(args []string, stdout io.Writer) {
+func hookSessionStart(args []string, stdout io.Writer, notice string) (said bool) {
 	f := parseFlags(args)
 	sc, err := resolveScope(f)
 	if err != nil || sc.cfg == nil {
-		return
+		return false
 	}
 	root, err := store.Root(f.strs["store"])
 	if err != nil {
-		return
+		return false
 	}
 	if s, err := openRead(root, sc.storeKey); err == nil {
 		if nodes, err := s.Nodes(); err == nil && len(nodes) > 0 {
-			return
+			return false
 		}
 	}
 	msg := "This repo has a committed .ctxoptimize config but no local knowledge store yet. " +
@@ -548,10 +553,15 @@ func hookSessionStart(args []string, stdout io.Writer) {
 			"so do not run `up` or `add` yourself: tell the user they can run `ctx-optimize up` themselves to build it. " +
 			"Until then, read the code normally."
 	}
-	writeHookJSON(stdout, map[string]any{"hookSpecificOutput": map[string]any{
+	out := map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName":     "SessionStart",
 		"additionalContext": msg,
-	}})
+	}}
+	if notice != "" {
+		out["systemMessage"] = notice
+	}
+	writeHookJSON(stdout, out)
+	return true
 }
 
 // installLifecycle wires the opt-in lifecycle hooks for one platform and says
