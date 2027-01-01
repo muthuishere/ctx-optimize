@@ -27,7 +27,7 @@ embeddings, no MCP, no network except your configured remote or team server.**
 - Looking up a name that does not exist is about a quarter faster on a big repo (Kubernetes: 508 ms to 389 ms).
 
 ### Fixed
-- Two folders gathered into one store in turn: going back to the first said "unchanged" and kept the graph of the second.
+- Pointing a module at another folder in the config and then back lost its code from the graph: the update said "unchanged".
 - **A pulled graph answers from the index.** After `remote pull`, or an `up` that pulls, every lookup loaded the whole
   graph until the next gather. The pull now builds the index for every module.
 - The sample push scripts (git and S3) leave `graph/index/` out. It is of no use on another machine and is about a third
