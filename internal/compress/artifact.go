@@ -3,6 +3,7 @@ package compress
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -88,15 +89,21 @@ func writeOnce(dir, path, data string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	_ = os.Remove(path + gzSuffix) // stored once: an older gzipped copy is now stale
+	return nil
 }
 
 // artifactKey names the pair "<sha>.txt" + "<sha>.pretty.json" by "<sha>".
 func artifactKey(n string) string {
+	n = strings.TrimSuffix(n, gzSuffix)
 	return strings.TrimSuffix(strings.TrimSuffix(n, prettySuffix), ".txt")
 }
 
 func isArtifactName(n string) bool {
+	n = strings.TrimSuffix(n, gzSuffix)
 	return strings.HasSuffix(n, ".txt") || strings.HasSuffix(n, prettySuffix)
 }
 
@@ -248,6 +255,7 @@ func Open(storeRoot, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	path = strings.TrimSuffix(path, gzSuffix) // either name of a saved output works
 	notSaved := fmt.Errorf("%s is not a saved output: read-lines only reads the file named after \"Original:\" (under %s); read any other file with your read tool", path, dir)
 	if !filepath.IsAbs(path) {
 		if strings.ContainsAny(path, `/\`) {
@@ -259,6 +267,9 @@ func Open(storeRoot, path string) (string, error) {
 		path = filepath.Join(dir, path) // a bare artifact name is accepted
 	}
 	real, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		real, err = filepath.EvalSymlinks(path + gzSuffix)
+	}
 	if err != nil {
 		if filepath.Dir(filepath.Clean(path)) == dir {
 			return "", fmt.Errorf("artifact not found: %s", path)
@@ -272,7 +283,13 @@ func Open(storeRoot, path string) (string, error) {
 	if filepath.Dir(real) != realDir {
 		return "", notSaved
 	}
+	if strings.HasSuffix(real, gzSuffix) {
+		return readGzip(real)
+	}
 	data, err := os.ReadFile(real)
+	if errors.Is(err, os.ErrNotExist) {
+		return readGzip(real + gzSuffix) // gzipped since we looked
+	}
 	if err != nil {
 		return "", err
 	}

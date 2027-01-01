@@ -75,6 +75,7 @@ loop:
 		fmt.Fprint(stderr, "usage: ctx-optimize run [--out FILE] [--append] -- <cmd> [args...]\n")
 		return 2
 	}
+	defer maybeCompact(storeFlag)
 	return runCommand(runOpts{out: out, appendOut: appendOut, store: storeFlag}, argv, stdin, stdout, stderr)
 }
 

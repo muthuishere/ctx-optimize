@@ -10,6 +10,11 @@ embeddings, no MCP, no network except your configured remote or team server.**
 
 ## [Unreleased]
 
+### Changed
+- **Smaller files.** Saved outputs older than a day are kept gzipped (`read-lines` takes the printed path as before;
+  `cat` on it works for a day), and a compression log past 8 MB moves into gzipped parts that `usage` and the
+  dashboard still read. A background pass does it, started by a hook at most once an hour.
+
 ### Added
 - **A team server.** `ctx-optimize serve` with `CTX_SERVER_DATA` (a folder or `s3://bucket/folder`) or a `server.yaml`
   builds and syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the
