@@ -196,15 +196,16 @@ func mkTestStore(t *testing.T, root, key string, size int, age time.Duration) {
 func TestConfigStoreWords(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
-	if o, _ := runCLI(t, 0, "config", "store-max-mb"); strings.TrimSpace(o) != "5120" {
-		t.Fatalf("default cap must be 5120, got %q", o)
+	fakeDisk(t, 1<<40) // a large disk: the default is the 3 GB ceiling
+	if o, _ := runCLI(t, 0, "config", "store-max-mb"); strings.TrimSpace(o) != "3072" {
+		t.Fatalf("default cap must be 3072, got %q", o)
 	}
 	runCLI(t, 0, "config", "store-max-mb", "2048")
 	if o, _ := runCLI(t, 0, "config", "store-max-mb"); strings.TrimSpace(o) != "2048" {
 		t.Fatalf("set did not stick: %q", o)
 	}
 	runCLI(t, 0, "config", "store-max-mb", "0")
-	if o, _ := runCLI(t, 0, "config", "store-max-mb"); strings.TrimSpace(o) != "5120" {
+	if o, _ := runCLI(t, 0, "config", "store-max-mb"); strings.TrimSpace(o) != "3072" {
 		t.Fatalf("0 restores the default: %q", o)
 	}
 	runCLI(t, 1, "config", "store-max-mb", "lots")
@@ -260,6 +261,7 @@ func TestStorePruneDryRunThenYes(t *testing.T) {
 }
 
 func TestAutoStoreCapOnWriteVerbs(t *testing.T) {
+	inlineCleaner(t) // the real one is a detached process
 	root := t.TempDir()
 	t.Setenv("CTX_OPTIMIZE_STORE", root)
 	mb := 1 << 20

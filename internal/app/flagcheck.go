@@ -120,6 +120,7 @@ var verbFlags = map[string][]string{
 	"adapters":     {"force", "all"},
 	"__autosync":   {"dir", "lock"},
 	"__compact":    {"store"},
+	"__clean":      {},
 }
 
 // wantsHelp reports whether args ask for usage rather than for the verb's

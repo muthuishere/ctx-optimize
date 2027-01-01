@@ -19,7 +19,7 @@ Two different things are called "scope", and only one of them is a switch:
 | graph pointer in the user-prompt / session-start hooks | `config graph-injection …` | **on** | plain |
 | all | `config all …` | unset | master |
 
-Every one takes `on`, `off`, or `unset` (`inherit`), globally (default) or with `--project`. `unset` removes the key from that one file only. Not switches: `read-lines` recovery (always on), helper agents (`config output-delegate`, `delegate <host>`: user-level files; no project scope on purpose: a repo must not choose which model runs), and store-wide settings (`store-max-mb`, `keep-days`, `max-store-mb`).
+Every one takes `on`, `off`, or `unset` (`inherit`), globally (default) or with `--project`. `unset` removes the key from that one file only. Not switches: `read-lines` recovery (always on), helper agents (`config output-delegate`, `delegate <host>`: user-level files; no project scope on purpose: a repo must not choose which model runs), and store-wide settings (`store-max`, `keep-days`, `max-store-mb`).
 
 Tuning (`input-compress lines 40`, `image-max-edge`, …) follows the same two levels; `--project` writes the project file and never the global one, including the dotted `config compress.lines 5 --project` form.
 

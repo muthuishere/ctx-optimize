@@ -155,6 +155,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdStatus(rest, stdout)
 	case "store":
 		err = cmdStore(rest, stdout)
+	case "__clean": // what the detached size-limit cleaner runs
+		err = cmdStoreClean(rest, stdout)
 	case "fresh":
 		return cmdFresh(rest, stdout, stderr)
 	case "save-result":
@@ -983,7 +985,12 @@ func cmdConfig(args []string, stdout io.Writer) error {
 		}
 		printSwitches(stdout, switches.Load(storeRoot, sc.rootDir))
 		printScopeKeys(stdout, gcfg, pcfg)
-		fmt.Fprintf(stdout, "store-max-mb = %d\nstore-auto-prune = %s\n", storeCapBytes(gcfg)>>20, map[bool]string{true: "on", false: "off"}[storeAutoPruneOn(gcfg)])
+		if l, err := storeLimit(storeRoot, gcfg); err != nil {
+			fmt.Fprintf(stdout, "store-max = %s  (%v)\n", gcfg.StoreMax, err)
+		} else {
+			fmt.Fprintf(stdout, "store-max = %s  (%s)\nstore-max-mb = %d\n", humanBytes(l.bytes), l.desc, l.bytes>>20)
+		}
+		fmt.Fprintf(stdout, "store-auto-prune = %s\n", map[bool]string{true: "on", false: "off"}[storeAutoPruneOn(gcfg)])
 		fmt.Fprintf(stdout, "global: %s\n", filepath.Join(storeRoot, "config.json"))
 		if sc.cfg != nil {
 			fmt.Fprintf(stdout, "project: %s\n", filepath.Join(sc.rootDir, filepath.FromSlash(project.FileName)))
@@ -1521,8 +1528,8 @@ func federatedQuery(sc *scope, storeRoot string, f *flags, q string, budget int,
 // at all — leaving `rm -rf ~/ctxoptimize/<name>` as the only answer, aimed by
 // hand at a root that holds every repo's store plus the audit log.
 func cmdStore(args []string, stdout io.Writer) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: ctx-optimize store delete [--path DIR] [--yes] | store gc [--yes] | store prune [--yes]")
+	if len(args) == 0 || strings.HasPrefix(args[0], "--") {
+		return cmdStoreReport(args, stdout)
 	}
 	switch args[0] {
 	case "delete", "rm", "remove":
@@ -4145,13 +4152,17 @@ commands:
                               whole store root; never touches a main store or a
                               live worktree's. 'up' prints a one-line note when
                               this repo has any
-  store prune                 the size cap of the WHOLE store root (config store-max-mb,
-                              default 5120 MB): dry run lists what would go, --yes
-                              deletes, audited. Order: saved outputs, orphaned worktree
-                              stores, then least recently used stores; never this
-                              repo's store or config/logs/grammars/toolchain. up, add
-                              and sync enforce it by themselves (store-auto-prune off
-                              to stop)
+  store [--json]              what everything we write takes, by kind, the limit and
+                              what would go next
+  store prune                 apply the limit (config store-max: a percentage of the
+                              disk or a size; default 5%, at most 3 GB): dry run
+                              lists what would go, --yes deletes, audited. Order: old
+                              temp files, saved outputs, build tool and caches, old
+                              log lines, stores of deleted worktrees, then least
+                              recently used stores; never this repo's store,
+                              settings, sign-ins, grammars or a team server's data.
+                              up, add, sync and session start clean in the
+                              background by themselves (store-auto-prune off stops)
   store delete                delete THIS REPO's stores (the derived graph) — the
                               root store AND every module store, always the whole
                               repo, whichever dir you run it from. A sibling repo

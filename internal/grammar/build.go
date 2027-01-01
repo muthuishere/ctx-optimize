@@ -274,8 +274,9 @@ func ensureRuntime(stdout io.Writer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(home, "ctxoptimize", "toolchain", "tree-sitter-runtime")
+	dir := filepath.Join(ToolchainDir(home), "tree-sitter-runtime")
 	if _, err := os.Stat(filepath.Join(dir, "lib", "src", "lib.c")); err == nil {
+		inUse(dir)
 		return dir, nil
 	}
 	fmt.Fprintf(stdout, "downloading tree-sitter runtime (once)…\n")

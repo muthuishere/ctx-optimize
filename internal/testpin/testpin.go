@@ -41,6 +41,15 @@ func Pin() func() {
 	os.Setenv("COPILOT_HOME", "")        // empty: the resolver falls back to HOME/.copilot, inside the tree
 	os.Setenv("OPENCODE_CONFIG_DIR", "") // empty: the resolver falls back to XDG_CONFIG_HOME/opencode, inside the tree
 	os.Setenv("CTX_OPTIMIZE_STORE", filepath.Join(r, "store"))
+	// The size-limit cleaner also looks at the temp folder and the user cache
+	// folder: both must be inside the tree.
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		os.Setenv(k, r)
+	}
+	os.Setenv("CTX_OPTIMIZE_CACHE_DIR", "")
+	os.Setenv("XDG_CACHE_HOME", filepath.Join(r, "cache"))
+	os.Setenv("LOCALAPPDATA", filepath.Join(r, "cache"))
+	os.Setenv("USERPROFILE", filepath.Join(r, "home"))
 	os.MkdirAll(filepath.Join(r, "home"), 0o755)
 	return func() {
 		// A test that runs "go" under the pinned HOME fills HOME/go/pkg/mod with

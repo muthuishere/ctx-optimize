@@ -174,7 +174,7 @@ ctx-optimize config input-compress on   # big tool results and images shrink bef
 
 Claude Code and Devin CLI since v0.18.0; other hosts differ, see [what works on which host](https://muthuishere.github.io/ctx-optimize/limits/#what-works-on-which-host). [Compression, images and switches](https://muthuishere.github.io/ctx-optimize/compression/).
 
-The whole store root is capped at 5 GB since v0.18.1 (`ctx-optimize store prune` shows what would go). Each linked git worktree gets its own store since v0.18.0. `ctx-optimize code run` runs one read-only program instead of several process calls (Code Mode, since v0.16.0): [Code Mode](https://muthuishere.github.io/ctx-optimize/code-mode/). Per release: [what's new](https://muthuishere.github.io/ctx-optimize/whats-new/).
+Everything it writes is kept under one limit, 5% of the disk and at most 3 GB (`config store-max`); `ctx-optimize store` shows what takes the space. Each linked git worktree gets its own store since v0.18.0. `ctx-optimize code run` runs one read-only program instead of several process calls (Code Mode, since v0.16.0): [Code Mode](https://muthuishere.github.io/ctx-optimize/code-mode/). Per release: [what's new](https://muthuishere.github.io/ctx-optimize/whats-new/).
 
 ## Quick start
 

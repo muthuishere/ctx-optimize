@@ -19,11 +19,22 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/ulikunitz/xz"
 )
 
 const zigVersion = "0.16.0"
+
+// ToolchainDir is where the downloaded compiler and runtime sources live.
+func ToolchainDir(home string) string { return filepath.Join(home, "ctxoptimize", "toolchain") }
+
+// inUse stamps a tool's directory so the size-limit cleaner leaves it alone
+// while it is being used.
+func inUse(dir string) {
+	now := time.Now()
+	_ = os.Chtimes(dir, now, now)
+}
 
 // EnsureZig returns a runnable zig binary path.
 func EnsureZig(stdout io.Writer) (string, error) {
@@ -34,11 +45,12 @@ func EnsureZig(stdout io.Writer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(home, "ctxoptimize", "toolchain")
+	dir := ToolchainDir(home)
 	target := zigTarget()
 	root := filepath.Join(dir, fmt.Sprintf("zig-%s-%s", target, zigVersion))
 	bin := filepath.Join(root, zigBinName())
 	if _, err := os.Stat(bin); err == nil {
+		inUse(root)
 		return bin, nil
 	}
 

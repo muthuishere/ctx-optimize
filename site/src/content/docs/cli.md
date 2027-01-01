@@ -350,13 +350,13 @@ ctx-optimize config input-compress image off --project
 ctx-optimize config input-compress                # everything, with sources
 ctx-optimize config input-compress max-lines 60   # a setting
 ctx-optimize config input-compress audit on       # measurement rows for usage --compress (off by default)
-ctx-optimize config store-max-mb 8192             # the whole store root's cap (default 5120)
+ctx-optimize config store-max 10GB                # disk limit: 5% | 2GB | 800MB (default 5% of disk, at most 3 GB)
 ctx-optimize config store-auto-prune off          # up / add / sync stop enforcing the cap by themselves
 ```
 
 Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `max-store-mb` (1024), `image-max-edge` (1024), `smart-test-run`, `smart-diagnostics`, `smart-listing`, `smart-collapse`. 0 means default. All but `keep-days` and `max-store-mb` also take `--project` (this repo; it beats the global value). `external-worker` (stored as `output_delegation`) and `all` also appear in `config`: experimental, off the documented path. Helper agents are switched with `config output-delegate on|off` ([quick start](/ctx-optimize/quickstart/)).
 
-> Since v0.18.1: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max-mb` caps the **whole** store root (machine-wide; 0 = default 5120 MB); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
+> Since v0.18.1: `audit` is the switch for the measurement rows behind `usage --compress` (off by default; `all` never touches it). It is not the mutation log: `log` (`audit.ndjson`) is always on. `store-max` limits everything ctx-optimize writes (machine-wide); see [store prune](#store-prune). `max-store-mb` above caps only the saved outputs.
 
 ### remote
 
@@ -404,11 +404,11 @@ Settings: `lines`, `bytes`, `line-bytes`, `max-lines` (100), `keep-days` (7), `m
 
 > Since v0.18.1.
 
-**When.** The store root grew past its cap (default 5 GB, `config store-max-mb`), or you want to see what would go.
+**When.** What ctx-optimize writes grew past its limit (`config store-max`, default 5% of the disk, at most 3 GB), or you want to see what takes the space (`ctx-optimize store [--json]`).
 
 **Do.** `ctx-optimize store prune [--yes]`
 
-**Does.** Dry run by default; `--yes` deletes, audited. Deletes in this order and stops as soon as the root is under the cap: saved outputs and shrunk images (oldest first), then orphaned worktree stores, then the least recently used stores (freshest of the last query and the last gather). Never this repo's store (nor the base repo's from a worktree), `config.json`, `audit.ndjson`, `compress.ndjson`, `grammars/`, `toolchain/`, symlinks, or anything touched in the last 10 minutes. A deleted graph is rebuilt by `up`; reflections, usage history and `add --json` captures of it are not. `up`, `add` and `sync` do the same check by themselves (once per run, at most one full walk an hour, never in a hook or on a read verb): one line per kind deleted. `config store-auto-prune off` stops that.
+**Does.** Dry run by default; `--yes` deletes, audited. Deletes in this order and stops as soon as under: temp leftovers, saved outputs and images, the zig build tool and compiled-wasm cache, old log lines, stores of deleted worktrees, then the least recently used stores. Never this repo's store, settings, sign-ins, profiles, grammar packs, a team server's data, or anything touched in the last 10 minutes. A deleted graph is rebuilt by `up`; its reflections and usage history are not. It also runs by itself in the background after `up`, `add`, `sync` and at session start; `config store-auto-prune off` stops that.
 
 ### log
 
