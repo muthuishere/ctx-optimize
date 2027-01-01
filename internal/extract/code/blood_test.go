@@ -24,7 +24,8 @@ func TestBloodDeclarationsAndCalls(t *testing.T) {
 			"    make().len()\n" +
 			"}\n" +
 			"impl Show for Stack { fn show(self: Stack) -> str { \"\" } }\n" +
-			"fn untyped(x: u64) -> str { x.show() }\n",
+			"fn untyped(x: u64) -> str { x.show() }\n" +
+			"impl Show for std.sys.Addr<u64> { fn dotted(self: Self) {} }\n",
 		"b.blood": "namespace other\n" +
 			"fn qualified() -> u64 { app.helper() }\n" +
 			"fn text() -> str { \"n=${app.len()}\" }\n" +
@@ -49,10 +50,11 @@ func TestBloodDeclarationsAndCalls(t *testing.T) {
 		}
 	}
 	for id, want := range map[string]string{
-		"a.blood::Stack":      "struct L4-L5",
-		"a.blood::Stack.push": "function L6-L6",
-		"a.blood::Stack.show": "function L13-L13",
-		"a.blood::typed":      "function L9-L12",
+		"a.blood::Stack":       "struct L4-L5",
+		"a.blood::Stack.push":  "function L6-L6",
+		"a.blood::Stack.show":  "function L13-L13",
+		"a.blood::typed":       "function L9-L12",
+		"a.blood::Addr.dotted": "function L15-L15",
 	} {
 		if at[id] != want {
 			t.Errorf("%s = %q, want %q", id, at[id], want)

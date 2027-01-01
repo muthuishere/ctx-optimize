@@ -1296,8 +1296,8 @@ func extractFile(ctx context.Context, inst *Instance, lang *Lang, symTab map[int
 	return res
 }
 
-// nameAfter is the first name of the node that follows the keyword among the
-// direct children of raw[i]: the T of `impl Trait for T`.
+// nameAfter is the name of the type that follows the keyword among the direct
+// children of raw[i]: the T of `impl Trait for T`, and of a.b.T<u64> too.
 func nameAfter(raw []RawNode, i int, keyword string, names map[string]bool, typeOf, text func(RawNode) string) string {
 	d, seen := raw[i].Depth, false
 	for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
@@ -1305,11 +1305,37 @@ func nameAfter(raw []RawNode, i int, keyword string, names map[string]bool, type
 			seen = true
 			continue
 		}
-		if seen && (names[typeOf(raw[j])] || typeOf(raw[j]) == "scalar_type") {
-			return text(raw[j])
+		if seen && raw[j].Depth == d+1 && raw[j].Named {
+			return typeName(raw, j, names, typeOf, text)
 		}
 	}
 	return ""
+}
+
+// typeName is the last segment of a type path without its arguments, or for
+// any other type form the first name in it.
+func typeName(raw []RawNode, i int, names map[string]bool, typeOf, text func(RawNode) string) string {
+	if typeOf(raw[i]) == "scalar_type" {
+		return text(raw[i])
+	}
+	last, first := "", ""
+	d := raw[i].Depth
+	for j := i + 1; j < len(raw) && raw[j].Depth > d; j++ {
+		if !names[typeOf(raw[j])] && typeOf(raw[j]) != "scalar_type" {
+			continue
+		}
+		if first == "" {
+			first = text(raw[j])
+		}
+		// type_path > type_segment > name
+		if typeOf(raw[i]) == "type_path" && raw[j].Depth == d+2 {
+			last = text(raw[j])
+		}
+	}
+	if last != "" {
+		return last
+	}
+	return first
 }
 
 // calleeByShape reads (receiver, callee) of a call from its first named child,
