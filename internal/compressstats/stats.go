@@ -243,6 +243,10 @@ func Prune(root string, keepDays int) {
 		keepDays = defaultKeep
 	}
 	cutoff := time.Now().Add(-time.Duration(keepDays) * 24 * time.Hour)
+	dropOldParts(root, cutoff)
+	if rotate(root) { // too big to rewrite in a hook; it ages out as a part
+		return
+	}
 	st0, err := os.Stat(Path(root))
 	if err != nil {
 		return
@@ -388,22 +392,12 @@ func dims(w, h int) string {
 // recoveries whose artifact that session produced.
 func Summarize(root, session string) (*Summary, error) {
 	sum := &Summary{PassthroughWhy: map[string]int{}, TokenEstimate: "bytes / 4", Session: session, File: Path(root)}
-	f, err := os.Open(Path(root))
+	evs, err := readEvents(root)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return sum, nil
-		}
 		return nil, err
 	}
-	defer f.Close()
-	var evs []Event
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		var e Event
-		if json.Unmarshal(sc.Bytes(), &e) == nil {
-			evs = append(evs, e)
-		}
+	for i := range evs { // a row may name either form of a saved output
+		evs[i].Artifact = strings.TrimSuffix(evs[i].Artifact, ".gz")
 	}
 	// artifact id → the session that produced it, so a recovery (no payload)
 	// can be attributed to a session.
@@ -644,5 +638,5 @@ func Summarize(root, session string) (*Summary, error) {
 		}
 		return a.Session < b.Session
 	})
-	return sum, sc.Err()
+	return sum, nil
 }

@@ -295,7 +295,7 @@ best of 5 on this repo): seven processes 63 ms / 22,538 bytes back, one
 
 `some-command 2>&1 | ctx-optimize compress --command "some-command" --exit-code $?` is deterministic and
 needs no model. Output of at most 25 lines (and 8 KB) is printed unchanged. A larger one is saved exactly as an
-artifact (`<store>/artifacts/<hash>.txt`, owner-only, removed after 7 days) and replaced by the first three, middle
+artifact (`<store>/artifacts/<hash>.txt`, owner-only, removed after 7 days, kept as `.txt.gz` after three days) and replaced by the first three, middle
 three and last three lines plus every line with an error, warning, exception, failure or pass/fail verdict:
 
 ```text

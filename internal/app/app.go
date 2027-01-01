@@ -225,6 +225,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = cmdUninstall(rest, stdout)
 	case "__autosync": // hidden: the detached child spawned by lazy autosync
 		err = cmdAutosyncChild(rest)
+	case "__compact": // hidden: the detached child that gzips old saved outputs and log parts
+		err = cmdCompact(rest)
 	case "help", "-h", "--help":
 		usage(stdout)
 	default:

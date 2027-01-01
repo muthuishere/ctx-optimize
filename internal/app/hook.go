@@ -40,6 +40,7 @@ func cmdHook(args []string, stdout io.Writer, stdin io.Reader) error {
 	event, rest := args[0], args[1:]
 	switch event {
 	case "post-tool":
+		defer maybeCompact(parseFlags(rest).strs["store"])
 		hookPostTool(rest, stdout, stdin)
 	case "session-start":
 		if a, on := graphHookGate(rest, stdin); on {
