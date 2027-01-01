@@ -14,7 +14,7 @@ import (
 const (
 	gzSuffix = ".gz"
 	plainFor = 72 * time.Hour // of 738 real direct opens, 8 came after 24h, 2 after 72h, none after 7 days
-	oneBlock = 4096 // a file this small takes one disk block either way
+	oneBlock = 4096           // a file this small takes one disk block either way
 )
 
 // Compact gzips the saved outputs that are old enough. It is the slow part of
