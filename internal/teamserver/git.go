@@ -27,26 +27,43 @@ func (s *Server) gitCmd(ctx context.Context, host string, args ...string) (strin
 		"-c", "protocol.ext.allow=never", "-c", "core.fsmonitor=false", "-c", "gc.auto=0"}
 	env := append(slices.DeleteFunc(os.Environ(), secretVar), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "GCM_INTERACTIVE=never", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_LFS_SKIP_SMUDGE=1")
 	g, _ := s.git()
-	var secret string
+	var secret, to string
 	if ref, err := secretref.Parse(g.Hosts[host].Login); err == nil && host != "" {
 		if secret, err = ref.Value(); err != nil {
 			return "", err
 		}
 		// The value travels in git's environment, never on a command line, and
-		// only to this host: not to one it redirects to.
-		to, err := s.effectiveHost(ctx, host)
-		if err != nil {
+		// only to this host: git before 2.50 also hands it to one it redirects
+		// to, so git follows no redirect here (see sameHost).
+		if to, err = s.effectiveHost(ctx, host); err != nil {
 			return "", err
 		}
-		base = append(base, "-c", "credential.helper=", "-c", "credential."+to+`.helper=!f() { test "$1" = get && printf 'username=x-access-token\npassword=%s\n' "$CTX_GIT_VALUE"; }; f`)
+		base = append(base, "-c", "http.followRedirects=false", "-c", "credential.helper=", "-c", "credential."+to+`.helper=!f() { test "$1" = get && printf 'username=x-access-token\npassword=%s\n' "$CTX_GIT_VALUE"; }; f`)
 		env = append(env, "CTX_GIT_VALUE="+secret)
 	}
-	c := exec.CommandContext(ctx, "git", append(base, args...)...)
-	c.Env = env
-	c.WaitDelay = 5 * time.Second
 	var out, msg bytes.Buffer
-	c.Stdout, c.Stderr = &out, &msg
-	if err := c.Run(); err != nil {
+	run := func(env []string) error {
+		out.Reset()
+		msg.Reset()
+		c := exec.CommandContext(ctx, "git", append(slices.Clone(base), args...)...)
+		c.Env = env
+		c.WaitDelay = 5 * time.Second
+		c.Stdout, c.Stderr = &out, &msg
+		return c.Run()
+	}
+	err := run(env)
+	if i := slices.Index(args, "--"); err != nil && to != "" && i >= 0 && redirected.MatchString(msg.String()) {
+		// GitLab sends x to x.git, and a renamed repo to its new name: ask git
+		// where to, and go there when it is the same host.
+		_ = run(append(slices.Clone(env), "GIT_TRACE_CURL=1", "GIT_TRACE_CURL_NO_DATA=1"))
+		moved, merr := sameHost(to, msg.String())
+		if merr != nil {
+			return "", merr
+		}
+		base = append(base, "-c", "url."+moved+".insteadOf="+args[i+1])
+		err = run(env)
+	}
+	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", errors.New("git is not installed on the server")
 		}
@@ -56,6 +73,33 @@ func (s *Server) gitCmd(ctx context.Context, host string, args ...string) (strin
 		return "", gitError(msg.String(), secret)
 	}
 	return out.String(), nil
+}
+
+var (
+	redirected = regexp.MustCompile(`returned error: 30\d`)
+	locationRe = regexp.MustCompile(`(?i)<= Recv header: location: (\S+)`)
+)
+
+// sameHost is the repo address a redirect in git's trace leads to. Another host
+// is an error: it must not get this one's token.
+func sameHost(host, trace string) (string, error) {
+	all := locationRe.FindAllStringSubmatch(trace, -1)
+	from, err := url.Parse(host + "/")
+	if err != nil || len(all) == 0 {
+		return "", errors.New("git: the host sends this repo elsewhere, without saying where")
+	}
+	u, err := from.Parse(all[len(all)-1][1])
+	if err != nil {
+		return "", errors.New("git: the host sends this repo to an address that cannot be read")
+	}
+	if u.Scheme != from.Scheme || u.Host != from.Host {
+		return "", fmt.Errorf("git: the host sends this repo to %s, which does not get its login: onboard the repo from there", u.Host)
+	}
+	path, ok := strings.CutSuffix(u.EscapedPath(), "/info/refs")
+	if !ok || strings.ContainsAny(path, "=\\") {
+		return "", errors.New("git: the host sends this repo to a page that is not a repo (is the login right?)")
+	}
+	return host + path, nil
 }
 
 // secretVar: other hosts' tokens and what sec supplied are not git's business.

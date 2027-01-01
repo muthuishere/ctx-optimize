@@ -290,16 +290,19 @@ func TestBranchIsAddedWhenAsked(t *testing.T) {
 		last = raw
 		return a.Branch == "fix/x" && a.Note == ""
 	})
-	adds := 0
-	l, _ := data.List(context.Background(), "audit/")
-	for _, o := range l {
-		b, _, _ := blob.ReadAll(context.Background(), data, o.Key, 1<<12)
-		if strings.Contains(string(b), `"action":"branch"`) {
-			adds++
+	added := func() (n int) {
+		l, _ := data.List(context.Background(), "audit/")
+		for _, o := range l {
+			b, _, _ := blob.ReadAll(context.Background(), data, o.Key, 1<<12)
+			if strings.Contains(string(b), `"action":"branch"`) {
+				n++
+			}
 		}
+		return n
 	}
-	if adds != 1 {
-		t.Errorf("added %d times", adds)
+	eventually(t, "the audit line", func() bool { return added() > 0 }) // written just after the branch is there
+	if n := added(); n != 1 {
+		t.Errorf("added %d times", n)
 	}
 	note := func(branch, want string) {
 		t.Helper()

@@ -76,6 +76,10 @@ func (h *gitHost) private(t *testing.T, password string) {
 			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/acme/moved/"); ok { // as GitLab does for x -> x.git
+			http.Redirect(w, r, "/acme/app/"+rest+"?"+r.URL.RawQuery, http.StatusMovedPermanently)
+			return
+		}
 		backend.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -957,6 +961,11 @@ func TestPrivateRepo(t *testing.T) {
 	if strings.Contains(out+tm.log.String(), password) {
 		t.Error("the token was shown")
 	}
+	// A redirect on the same host is followed.
+	tm.do(t, "onboard", "git.test/acme/moved")
+	if _, a, _ := tm.ask(t, "git.test/acme/moved", "card", "SharedThing"); a.Commit != want {
+		t.Errorf("after a redirect: answered at %q, want %s", a.Commit, want)
+	}
 	tm.stop()
 
 	// The host sends us on to another one: that one must not get the token.
@@ -977,9 +986,9 @@ func TestPrivateRepo(t *testing.T) {
 	text := fmt.Sprintf("[url \"%s/\"]\n\tinsteadOf = https://git.test/\n", first.URL)
 	os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte(text), 0o600)
 	tm = startTeam(t, blob.Dir(t.TempDir()), fmt.Sprintf(config, "git.test", "CTX_T_GIT"))
-	tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/app"})
-	if asked.Load() == 0 || got.Load() != 0 {
-		t.Errorf("the other host was asked %d times and got a token %d times", asked.Load(), got.Load())
+	_, out = tm.call(t, "POST", "/v1/repos/onboard", testAdmin, map[string]string{"repo": "git.test/acme/app"})
+	if asked.Load() != 0 || got.Load() != 0 || !strings.Contains(out, "does not get its login") {
+		t.Errorf("the other host was asked %d times and got a token %d times: %s", asked.Load(), got.Load(), out)
 	}
 }
 
