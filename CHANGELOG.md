@@ -11,8 +11,8 @@ embeddings, no MCP, no network except your configured remote or team server.**
 ## [Unreleased]
 
 ### Changed
-- **Smaller files.** Saved outputs older than a day are kept gzipped (`read-lines` takes the printed path as before;
-  `cat` on it works for a day), and a compression log past 8 MB moves into gzipped parts that `usage` and the
+- **Smaller files.** Saved outputs older than three days are kept gzipped (`read-lines` takes the printed path as before;
+  `cat` on it works for three days), and a compression log past 8 MB moves into gzipped parts that `usage` and the
   dashboard still read. A background pass does it, started by a hook at most once an hour.
 
 ### Added

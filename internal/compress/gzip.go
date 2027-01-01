@@ -13,7 +13,7 @@ import (
 // Until then the printed path opens with cat, rg or Read; after that read-lines does.
 const (
 	gzSuffix = ".gz"
-	plainFor = 24 * time.Hour
+	plainFor = 72 * time.Hour // of 738 real direct opens, 8 came after 24h, 2 after 72h, none after 7 days
 	oneBlock = 4096 // a file this small takes one disk block either way
 )
 

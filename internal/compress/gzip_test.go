@@ -10,7 +10,8 @@ import (
 func TestCompactGzipsOnlyOldBigOutputsAndEveryReaderKeepsWorking(t *testing.T) {
 	root := t.TempDir()
 	big := strings.Repeat("the same line of tool output\n", 500)
-	old := time.Now().Add(-48 * time.Hour)
+	old := time.Now().Add(-96 * time.Hour)
+	recent := time.Now().Add(-48 * time.Hour) // still inside the three plain days
 	path, err := SaveSidecar(root, big, "[\n]\n"+big, 7, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -18,6 +19,9 @@ func TestCompactGzipsOnlyOldBigOutputsAndEveryReaderKeepsWorking(t *testing.T) {
 	pretty := PrettyPathFor(root, big)
 	small, _ := Save(root, "one block\n", 7)
 	young, _ := Save(root, big+"young\n", 7)
+	if err := os.Chtimes(young, recent, recent); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{path, pretty, small} {
 		if err := os.Chtimes(p, old, old); err != nil {
 			t.Fatal(err)
