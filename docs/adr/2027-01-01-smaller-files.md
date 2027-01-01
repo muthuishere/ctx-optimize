@@ -12,7 +12,7 @@ graph files 646 MB, lookup indexes 140 MB. compress.keep_days is 60 there.
 1. Saved outputs (*.txt, *.pretty.json) older than 24 hours become <name>.gz (gzip, Go standard library).
    The mtime is kept, so age and size limits behave as before. Files of one disk block or less stay plain.
 2. `read-lines` takes the printed path as before and reads the .gz when the plain file is gone. For a day the
-   path also works with cat, rg and Read. After that only read-lines (or gzcat, rg -z on the .gz) does.
+   path also works with cat, rg and Read. After that only read-lines (or gzip -dc, rg -z on the .gz) does.
 3. compress.ndjson: past 8 MB the hourly prune renames it to a part, compress-<time>.ndjson. Parts are later
    gzipped in chunks of at most 8 MB, each with the mtime of its newest row. usage and the dashboard read parts
    and the live file. Rows and the live file are unchanged.
@@ -33,7 +33,51 @@ graph files 646 MB, lookup indexes 140 MB. compress.keep_days is 60 there.
 - extract.cache gzips to 24% at about 5 ms/MB to write and 1 ms/MB to read, on the fast update path. Not built.
 - keep-days default stays 7.
 
+## Measured
+
+Saved outputs, generated from real files and commands (macOS, Apple silicon, load average 20 to 50):
+
+- gzip level 6: 18.6% of the bytes, 0.4 ms to write and 0.2 ms to read a 33 KB file. Level 9 gains 0.6 points, 5x slower.
+- 8000 files in artifacts/: 278 MB of disk to 64 MB. One background pass: 15 s CPU.
+- Compression log, 210 MB: 29 MB in 26 parts, usage totals identical once the old rows are pruned.
+  usage took 0.9 s over the parts, 0.6 s over one plain file.
+- Hourly hook with that log: 4.1 s wall (1.5 s CPU) before, 15 ms now (a rename replaces the rewrite).
+- Hook that saves an output, 8000 saved files, 150 runs each, interleaved, CPU min / median:
+  v0.25.0 31 / 47 ms; new 31 / 46 ms; new on a gzipped folder 31 / 46 ms. Small result: 6 / 9 ms in all three.
+  The 25 ms gap between them is the existing walk of artifacts/ on every save, unchanged here.
+- The one hook an hour that starts the pass: about 2 ms more.
+
+## What it saves on the Mac in the task
+
+From its aggregates (2027-01-01): text 458 MB, images 427 MB, 626 MB aged 7 to 30 days, 251 MB 1 to 7 days,
+9 MB under a day, oldest file 17 days, keep_days 60, size cap at the default 1024 MB.
+
+- Text 458 MB to about 105 MB (estimate from the measured 23% of disk blocks): about 350 MB at once.
+- That is not the lasting saving there: 886 MB in 17 days reaches the 1024 MB cap within days at keep 60, with or
+  without gzip. With it the cap holds about 1.7x as much history. The disk saving lasts only below the cap.
+- At the default 7 days that machine would hold 260 MB, about 155 MB gzipped.
+- Log: about 216 MB to 30 MB.
+
+## keep-days default
+
+With the same snapshot: 7 days keeps 260 MB, 3 days about 110 MB (7-day rate, no finer data), 1 day 9 MB (a quiet
+day; the 17-day average is 52 MB a day). A lower default changes nothing on a machine that sets its own, like this
+one. Left at 7.
+
+## Also checked
+
+- Stored once: text by content hash, images by source hash and size. An image copy "-full" repeats the user's own
+  file on purpose (a link would tie our mtime to theirs). Outputs over 32 MB from `run` keep their spool name, so two
+  identical ones are stored twice.
+- Where the saved path is shown: the preview and its read-lines line, the pretty-copy line, `run`'s "full output
+  kept in", status, the skill's compress reference, docs/cli.md, docs/hooks.md, docs/troubleshooting.md, the site's
+  compression, guide and cli pages (site left as is). Code mode does not read saved outputs. The dashboard and usage
+  read the log through one function.
+- Copilot keeps its originals in the system temp folder; that folder is not gzipped.
+
 ## Costs
 
 - A v0.25.0 binary on the same store cannot read the .gz files or log parts (usage would show less there).
 - A resumed session that cats a path older than a day gets "no such file".
+- Until a rotated log part is gzipped and aged out (an hour or two), usage can count rows older than keep-days.
+  No row is removed early.

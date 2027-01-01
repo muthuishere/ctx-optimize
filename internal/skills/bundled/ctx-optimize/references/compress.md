@@ -17,7 +17,7 @@ exit status: 1
   error/warning/exception/pass/fail line. `...` marks omitted lines. A line was clipped if it ends with `…`.
 - To see what was omitted: `ctx-optimize read-lines <path> --from N --to M` (exact lines, numbered, never
   compressed). Read the range the preview names, then widen it if needed. Do not re-run the command or read the
-  whole file. `read-lines` reads only ctx-optimize artifacts. A saved output older than a day is kept gzipped as `<name>.gz`: pass `read-lines` the printed path as it is (`cat` on that path finds nothing then; `gzcat` or `rg -z` read the `.gz`).
+  whole file. `read-lines` reads only ctx-optimize artifacts. A saved output older than a day is kept gzipped as `<name>.gz`: pass `read-lines` the printed path as it is (`cat` on that path finds nothing then; `gzip -dc` or `rg -z` read the `.gz`).
 - `ctx-optimize` commands (including `code run`) are never compressed. A small output is never compressed.
 - By hand: `cmd 2>&1 | ctx-optimize compress --command "cmd" --exit-code $?`. Tune: `ctx-optimize config
   compress.lines 40` (also `input-compress bytes`, `input-compress line-bytes`, `input-compress max-lines`, `input-compress keep-days`,
