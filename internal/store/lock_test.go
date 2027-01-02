@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/muthuishere/ctx-optimize/internal/freshness"
 )
 
 // holder is another process that holds the store's lock until it is killed.
@@ -164,6 +166,53 @@ func TestDeleteKeepsNestedStores(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "k", "graph")); !os.IsNotExist(err) {
 		t.Fatalf("the deleted store still looks like one: %v", err)
+	}
+}
+
+// An update that gets in while a delete is finishing keeps everything it wrote:
+// it must never end with a source record beside a missing graph, which would
+// read as "unchanged" for ever.
+func TestAWriterDuringDeleteKeepsItsFiles(t *testing.T) {
+	root := t.TempDir()
+	shortWait(t, 10*time.Second)
+	for round := range 400 {
+		s, err := Open(root, "k")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Replace(oneNode("a"), true); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var werr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if _, _, err := Delete(root, "k", false); err != nil {
+				t.Error(err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			time.Sleep(time.Duration(round%40) * 25 * time.Microsecond)
+			werr = s.Locked(func(s *Store) error {
+				if _, _, err := s.Replace(oneNode("b"), true); err != nil {
+					return err
+				}
+				return s.RecordSource(freshness.Source{Path: "/repo", TreeSig: "x"})
+			})
+		}()
+		wg.Wait()
+		if _, err := os.Stat(s.sourcePath()); werr == nil && err == nil && !s.HasGraph() {
+			t.Fatalf("round %d: a source record beside a deleted graph, and no error", round)
+		}
+		if werr != nil {
+			t.Logf("round %d: the writer said: %v", round, werr)
+		}
+		os.RemoveAll(s.Dir)
+		if t.Failed() {
+			return
+		}
 	}
 }
 

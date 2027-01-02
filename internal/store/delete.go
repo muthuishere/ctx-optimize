@@ -69,15 +69,12 @@ func Delete(root, key string, withNested bool) (deleted string, keptNested []str
 	if err != nil {
 		return "", nil, err
 	}
-	os.Remove((&Store{Dir: dir}).IndexFile(LockFileName))
-	if withNested || len(nested) == 0 {
-		if err := os.RemoveAll(dir); err != nil {
-			return "", nil, err
-		}
-		return clean, nil, nil
+	// The lock is let go, so an update may already be writing here again: from
+	// now on only the lock file and EMPTY folders are removed, never its files.
+	s := &Store{Dir: dir}
+	for _, p := range []string{s.IndexFile(LockFileName), s.indexDir(), filepath.Join(dir, "graph"), dir} {
+		os.Remove(p) // a folder that holds something stays
 	}
-	os.Remove((&Store{Dir: dir}).indexDir()) // empty now, unless a nested store sits below
-	os.Remove(filepath.Join(dir, "graph"))
 	for _, n := range nested {
 		rel, _ := filepath.Rel(absRoot, n)
 		keptNested = append(keptNested, filepath.ToSlash(rel))

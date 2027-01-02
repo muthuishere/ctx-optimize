@@ -14,6 +14,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -83,10 +84,18 @@ func (s *Store) TryLocked(fn func(*Store) error) (ran bool, err error) {
 
 func (s *Store) lock(wait time.Duration) (func(), error) {
 	path := s.IndexFile(LockFileName)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	return filelock.Acquire(path, wait, lockSlow, func() {
+	slow := func() {
 		fmt.Fprintf(os.Stderr, "ctx-optimize: waiting for another update of %s (lock %s)\n", s.Dir, path)
-	})
+	}
+	for try := 0; ; try++ {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		release, err := filelock.Acquire(path, wait, lockSlow, slow)
+		// the folder was deleted while we waited for the lock: make it again
+		if errors.Is(err, fs.ErrNotExist) && try < 10 {
+			continue
+		}
+		return release, err
+	}
 }

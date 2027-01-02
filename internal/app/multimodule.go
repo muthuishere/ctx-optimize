@@ -1359,6 +1359,9 @@ func writeNavigator(sc *scope, storeRoot string, tasks []gatherTask, stdout io.W
 		return err
 	}
 	defer release()
+	// Build only READS the module stores (no lock, no BuildIndex): taking a
+	// module's lock here, under the root's, would break the rule in
+	// internal/store/lock.go.
 	idx, err := navigator.Build(sc.rootDir, storeRoot, sc.rootKey, entries)
 	if err != nil {
 		return err
@@ -1444,6 +1447,7 @@ func refreshNavigatorEntry(sc *scope, storeRoot string) error {
 		return err
 	}
 	defer release()
+	// read-only on the module stores, as in writeNavigator
 	fresh, err := navigator.Build(sc.rootDir, storeRoot, sc.rootKey, entries)
 	if err != nil {
 		return err

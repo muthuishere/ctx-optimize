@@ -88,6 +88,11 @@ func Inside(t *testing.T, label, path string) {
 		t.Fatalf("%s resolved to an empty path", label)
 	}
 	p := resolve(path)
+	// This run's own temp tree is fine wherever it is: on Windows the temp
+	// folder lies under the user's home.
+	if Root != "" && strings.HasPrefix(p, resolve(Root)+string(os.PathSeparator)) {
+		return
+	}
 	tmp, _ := filepath.EvalSymlinks(os.TempDir())
 	if RealHome != "" && (p == RealHome || strings.HasPrefix(p, RealHome+string(os.PathSeparator))) {
 		t.Fatalf("%s resolves to %s, under the real home %s", label, p, RealHome)

@@ -1,7 +1,9 @@
 name: one-writer
 
-# Branch-only gate for ADR 2027-01-02-one-writer-per-store: the whole test suite
-# on the three systems whose file locks differ.
+# Branch-only gate for ADR 2027-01-02-one-writer-per-store, on the three systems
+# whose file locks differ. Linux and macOS run everything. Windows has never run
+# the whole suite and fails in places this change does not touch, so there the
+# change's own tests gate, and a second job compares the rest with release/next.
 on:
   push:
     branches: [fix/one-writer]
@@ -27,5 +29,56 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test ./...
-        timeout-minutes: 45
+      - if: runner.os != 'Windows'
+        run: go test ./...
+      - if: runner.os == 'Windows'
+        run: go test -count=1 ./internal/filelock ./internal/teamserver
+      # the two seed tests skipped here want hard-link counts, which Windows does
+      # not give us (release/next fails them too)
+      - if: runner.os == 'Windows'
+        run: go test -count=1 -skip 'TestBreakLinksGivesPrivateCopies|TestDirUsageCountsSharedFilesAsNotFreed' ./internal/store
+      - if: runner.os == 'Windows'
+        run: go test -count=1 -run 'LinkedStores|FreesNothing|RotatedLogPart|OneCleaner|WriteLock|HardLinks|Lock|UnderCap|Order|CurrentRepo|DryRun|Symlinks|Recently|Remove|Marker|AuditLines' ./internal/storecap
+      - if: runner.os == 'Windows'
+        run: go test -count=1 -run 'TwoProcesses|Overtaken|FarOver|Cleaner|StorePrune|BareStore|StoreDelete|Rebuild' ./internal/app
+
+  windows-compare:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: the whole suite, here and on release/next
+        shell: bash
+        run: |
+          git worktree add ../base origin/release/next
+          # the same test-only fixes on the base, so its tests compile and run
+          for f in internal/testpin/testpin.go internal/app/hook_alltools_test.go internal/app/hook_cpu_unix_test.go \
+            internal/app/run_test.go internal/bench/bench_test.go internal/bench/rss_unix_test.go \
+            internal/bench/rss_windows_test.go internal/e2e/host/host_test.go internal/e2e/host/kill_unix_test.go; do
+            cp "$f" "../base/$f"
+          done
+          failures() { # every failing test, package by package; a panic is skipped and the rest run
+            for pkg in $(go list ./...); do
+              skip=NONE
+              for try in $(seq 15); do
+                out=$(go test -count=1 -timeout 15m -skip "^($skip)\$" "$pkg" 2>&1) || true
+                echo "$out" | grep -E '^ *--- FAIL|^FAIL|build failed' | sed -E "s/ \([0-9.]+s\)//; s/\t[0-9.]+s$//; s|^|${pkg#*ctx-optimize/}: |"
+                echo "$out" | grep -q '^panic:' || break
+                name=$(echo "$out" | grep -E '^--- FAIL' | tail -1 | awk '{print $3}')
+                [ -n "$name" ] || break
+                skip="$skip|$name"
+              done
+            done | sort -u
+          }
+          failures > ../here.txt
+          (cd ../base && failures > ../base.txt)
+          echo "== failing on release/next: $(wc -l < ../base.txt) lines, here: $(wc -l < ../here.txt)"
+          echo "== only here"; comm -23 ../here.txt ../base.txt | tee ../new.txt
+          echo "== only on release/next"; comm -13 ../here.txt ../base.txt
+          echo "== both"; comm -12 ../here.txt ../base.txt
+          test ! -s ../new.txt
