@@ -20,6 +20,8 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
+// The linker drops this from a native build, where nothing refers to it.
+//
 //go:embed treesitter.wasm
 var wasmModule []byte
 
@@ -36,14 +38,17 @@ type RawNode struct {
 
 const recordSize = 24
 
+// parsers is an engine that does not run a wasm module (see engine_native.go).
+type parsers interface {
+	Symbols(langID int) ([]string, error)
+	Parse(langID int, src []byte) ([]RawNode, error)
+}
+
 type Engine struct {
+	native   parsers // nil = the wasm module below
 	rt       wazero.Runtime
 	compiled wazero.CompiledModule
 	names    atomic.Uint64 // instance name counter
-}
-
-func NewEngine(ctx context.Context) (*Engine, error) {
-	return NewEngineFromBytes(ctx, wasmModule)
 }
 
 // compilationCache is a process-wide, disk-backed wazero compilation cache
@@ -106,16 +111,24 @@ func NewEngineFromBytes(ctx context.Context, module []byte) (*Engine, error) {
 	return &Engine{rt: rt, compiled: compiled}, nil
 }
 
-func (e *Engine) Close(ctx context.Context) { e.rt.Close(ctx) }
+func (e *Engine) Close(ctx context.Context) {
+	if e.native == nil {
+		e.rt.Close(ctx)
+	}
+}
 
 // Instance is one guest with its own memory. NOT safe for concurrent use —
 // one per worker.
 type Instance struct {
+	native                                      parsers
 	mod                                         api.Module
 	alloc, free, parse, symbols, outPtr, outLen api.Function
 }
 
 func (e *Engine) NewInstance(ctx context.Context) (*Instance, error) {
+	if e.native != nil {
+		return &Instance{native: e.native}, nil
+	}
 	cfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("ts-%d", e.names.Add(1)))
 	mod, err := e.rt.InstantiateModule(experimental.WithMemoryAllocator(ctx, guestMemory), e.compiled, cfg)
 	if err != nil {
@@ -139,7 +152,11 @@ func (e *Engine) NewInstance(ctx context.Context) (*Instance, error) {
 	return i, nil
 }
 
-func (i *Instance) Close(ctx context.Context) { i.mod.Close(ctx) }
+func (i *Instance) Close(ctx context.Context) {
+	if i.native == nil {
+		i.mod.Close(ctx)
+	}
+}
 
 func (i *Instance) out(ctx context.Context) ([]byte, error) {
 	p, err := i.outPtr.Call(ctx)
@@ -159,6 +176,9 @@ func (i *Instance) out(ctx context.Context) ([]byte, error) {
 
 // Symbols returns the language's symbol-name table (index = symbol id).
 func (i *Instance) Symbols(ctx context.Context, langID int) ([]string, error) {
+	if i.native != nil {
+		return i.native.Symbols(langID)
+	}
 	rc, err := i.symbols.Call(ctx, uint64(uint32(langID)))
 	if err != nil {
 		return nil, err
@@ -193,6 +213,9 @@ func (i *Instance) Symbols(ctx context.Context, langID int) ([]string, error) {
 func (i *Instance) Parse(ctx context.Context, langID int, src []byte) ([]RawNode, error) {
 	if len(src) == 0 {
 		return nil, nil
+	}
+	if i.native != nil {
+		return i.native.Parse(langID, src)
 	}
 	p, err := i.alloc.Call(ctx, uint64(len(src)))
 	if err != nil {

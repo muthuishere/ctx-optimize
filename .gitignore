@@ -28,6 +28,9 @@
 npm/platforms/*/bin/*
 /.wasm-build/
 
+# fetched parser sources for native builds (scripts/native/fetch.sh)
+/internal/extract/code/nativets/_src/
+
 # Go test binaries (a 4.9MB wiki.test rode into main in 8cb9b94)
 *.test
 
