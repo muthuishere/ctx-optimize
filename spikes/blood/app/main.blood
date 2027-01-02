@@ -58,19 +58,22 @@ pub fn main() -> u8 needs { std.sys.Host } {
     provide { std.tasks.PoolTasks, Ts } {
         let a = std.os.args()
         if a.len() < 2 {
-            std.sys.Stdio.eprintln("usage: spike trees LIST | files DIR | card STORE NAME")
+            std.sys.Stdio.eprintln("usage: spike trees LIST | files DIR | card STORE REPO NAME")
             return 2
         }
         let out = try {
             match a[0] {
                 "trees" => trees(a[1])?
                 "files" => files(a[1])?
+                "card" if a.len() == 4 => card(a[1], a[2], a[3])?
                 _ => ""
             }
         } catch {
             std.sys.IoError => { std.sys.Stdio.eprintln("failed: file"); return 1 }
             std.Malformed => { std.sys.Stdio.eprintln("failed: text"); return 1 }
             std.Overflow => { std.sys.Stdio.eprintln("failed: number"); return 1 }
+            CardError.NotCovered => { std.sys.Stdio.eprintln("not covered by this spike"); return 3 }
+            CardError.BadStore => { std.sys.Stdio.eprintln("failed: store"); return 4 }
         }
         std.sys.Stdio.write_out(out) catch { _ => return 1 }
         0

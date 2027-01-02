@@ -39,7 +39,7 @@ jobs:
           curl -fsSLO "$b/$f" && curl -fsSLO "$b/SHA256SUMS.txt"
           grep "  $f" SHA256SUMS.txt | tr -d '\r' > one.txt
           if command -v sha256sum >/dev/null; then sha256sum -c one.txt; else shasum -a 256 -c one.txt; fi
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "$f" -d blood; else tar -xzf "$f" -C blood; fi
+          if [ "${{ matrix.ext }}" = zip ]; then 7z x -y -oblood "$f" >/dev/null; else tar -xzf "$f" -C blood; fi
           p=$(dirname "$(find "$PWD/blood" -name 'blood' -type f -o -name 'blood.exe' -type f | head -1)")
           if command -v cygpath >/dev/null; then cygpath -w "$p"; else echo "$p"; fi >> "$GITHUB_PATH"
       - run: blood --version && clang --version
@@ -65,15 +65,24 @@ jobs:
           time "$RUNNER_TEMP/spike" trees "$t/list.txt" > blood.txt
           wc -l go.txt blood.txt
           cmp go.txt blood.txt
+      - name: Same card as Go
+        run: |
+          git clone -q --depth 1 https://github.com/gin-gonic/gin.git "$RUNNER_TEMP/gin"
+          go build -o "$RUNNER_TEMP/ctxo.exe" ./cmd/ctx-optimize
+          py=python3; command -v python3 >/dev/null || py=python
+          t=$RUNNER_TEMP; if command -v cygpath >/dev/null; then t=$(cygpath -m "$t"); fi
+          PYTHONIOENCODING=utf-8 $py spikes/blood/card.py "$t/ctxo.exe" "$t/spike${{ runner.os == 'Windows' && '.exe' || '' }}" "$t/cards" "gin=$t/gin" | tee card.txt
+          ! grep -q DIFFERENT card.txt
       - name: Linux, old system and Alpine
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$RUNNER_TEMP:/w" ubuntu:20.04 /w/spike files /tmp/t
-          docker run --rm -v "$RUNNER_TEMP:/w" alpine:3.21 /w/spike files /tmp/t || echo "glibc build does not run on Alpine (expected)"
-          sudo apt-get -qq install -y musl-dev >/dev/null
+          docker run --rm -v "$RUNNER_TEMP:/w" ubuntu:20.04 /w/spike files /tmp/t || echo "glibc build: does not run on Ubuntu 20.04"
+          docker run --rm -v "$RUNNER_TEMP:/w" alpine:3.21 /w/spike files /tmp/t || echo "glibc build: does not run on Alpine"
+          sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y musl-dev qemu-user >/dev/null
           cd spikes/blood/app
           BLOOD_CPU=generic blood build --target "$(uname -m)-unknown-linux-musl" -o "$RUNNER_TEMP/spike-musl"
-          docker run --rm -v "$RUNNER_TEMP:/w" alpine:3.21 /w/spike-musl files /tmp/t
+          for i in alpine:3.21 ubuntu:20.04 debian:10 amazonlinux:2; do echo "static build on $i"; docker run --rm -v "$RUNNER_TEMP:/w" $i /w/spike-musl files /tmp/t; done
+          if [ "$(uname -m)" = x86_64 ]; then echo "static build on a 2008 CPU"; qemu-x86_64 -cpu Nehalem "$RUNNER_TEMP/spike-musl" files /tmp/q; head -40 "$RUNNER_TEMP/list.txt" > few.txt; qemu-x86_64 -cpu Nehalem "$RUNNER_TEMP/spike-musl" trees few.txt | wc -l; fi
           cd "$GITHUB_WORKSPACE" && "$RUNNER_TEMP/spike-musl" trees "$RUNNER_TEMP/list.txt" > musl.txt && cmp go.txt musl.txt
       - name: Cross-build for Intel Macs
         if: matrix.os == 'macos-15'
