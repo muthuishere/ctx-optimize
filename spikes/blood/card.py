@@ -5,10 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 go, spike, work, *repos = sys.argv[1:]
 DECL = {'function', 'method', 'class', 'type', 'interface', 'struct', 'enum', 'trait'}
 env = {k: v for k, v in os.environ.items() if not k.startswith(('CTX_', 'CLAUDE', 'KLARK', 'ANTHROPIC'))}
-env.update(HOME=work + '/home', CTX_OPTIMIZE_STORE=work + '/store', CTX_OPTIMIZE_NO_AUTO_INSTALL='1')
+env.update(HOME=work + '/home', USERPROFILE=work + '/home', CTX_OPTIMIZE_STORE=work + '/store', CTX_OPTIMIZE_NO_AUTO_INSTALL='1')
 os.makedirs(env['HOME'], exist_ok=True)
 run = lambda a, d: subprocess.run(a, cwd=d, env=env, capture_output=True)
-print('load', os.getloadavg()[0])
+print('load', os.getloadavg()[0] if hasattr(os, 'getloadavg') else '?')
 for spec in repos:
     name, src = spec.split('=')
     repo = f'{work}/{name}'
