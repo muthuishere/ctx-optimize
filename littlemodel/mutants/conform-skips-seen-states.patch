@@ -1,0 +1,13 @@
+diff --git a/model.go b/model.go
+index 9574492..b115460 100644
+--- a/model.go
++++ b/model.go
+@@ -136,7 +136,7 @@ func walk[S, A any](m Model[S, A], sut Sut[S, A], o Options) (r Result[S, A]) {
+ 				start, choices, actions = path(i)
+ 				choices, actions = append(choices, choice), append(actions, a)
+ 			}
+-			if f == nil && sut != nil {
++			if _, old := seen[m.key(next)]; f == nil && sut != nil && !old {
+ 				f = m.compare(next, func() (S, error) { return replay(sut, m.Init[start], actions) })
+ 			}
+ 			if f != nil {

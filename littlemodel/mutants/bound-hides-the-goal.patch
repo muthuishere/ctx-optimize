@@ -1,0 +1,13 @@
+diff --git a/model.go b/model.go
+index 9574492..ce5deae 100644
+--- a/model.go
++++ b/model.go
+@@ -259,7 +259,7 @@ func (m Model[S, A]) stuck(nodes []node[S, A], edges [][2]int) int {
+ 	fine := make([]bool, len(nodes))
+ 	var queue []int
+ 	for i, n := range nodes {
+-		if n.open || m.CanReach(n.state) {
++		if m.CanReach(n.state) {
+ 			fine[i] = true
+ 			queue = append(queue, i)
+ 		}

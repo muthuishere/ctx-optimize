@@ -1,0 +1,13 @@
+diff --git a/adapters.go b/adapters.go
+index 08d40d5..9875540 100644
+--- a/adapters.go
++++ b/adapters.go
+@@ -203,7 +203,7 @@ func (p *Program[S, A]) line(body []byte) ([]byte, error) {
+ 		}
+ 		how := p.end(time.Second)
+ 		return nil, fmt.Errorf("the program is gone (%s): %v; stderr: %q", how, r.err, p.stderr.String())
+-	case <-time.After(wait):
++	case <-time.After(wait * 1000):
+ 		p.end(0)
+ 		return nil, fmt.Errorf("no answer in %v; stderr: %q", wait, p.stderr.String())
+ 	}

@@ -1,0 +1,13 @@
+diff --git a/model.go b/model.go
+index 9574492..ba10a59 100644
+--- a/model.go
++++ b/model.go
+@@ -123,7 +123,7 @@ func walk[S, A any](m Model[S, A], sut Sut[S, A], o Options) (r Result[S, A]) {
+ 			if !ok {
+ 				continue
+ 			}
+-			if o.Depth > 0 && n.depth >= o.Depth {
++			if o.Depth > 0 && n.depth > o.Depth {
+ 				nodes[i].open, r.cutDepth = true, o.Depth
+ 				continue
+ 			}

@@ -1,0 +1,13 @@
+diff --git a/adapters.go b/adapters.go
+index 08d40d5..b496ac2 100644
+--- a/adapters.go
++++ b/adapters.go
+@@ -71,7 +71,7 @@ func observe[S any](c call) (s S, err error) {
+ 		return s, errors.New("observe: the reply has no state")
+ 	}
+ 	d := json.NewDecoder(bytes.NewReader(raw))
+-	d.DisallowUnknownFields()
++	
+ 	if err := d.Decode(&s); err != nil {
+ 		return s, fmt.Errorf("observe: the state does not fit the model: %w in %s", err, raw)
+ 	}

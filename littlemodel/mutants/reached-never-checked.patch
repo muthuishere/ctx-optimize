@@ -1,0 +1,13 @@
+diff --git a/model.go b/model.go
+index 9574492..d3a7abd 100644
+--- a/model.go
++++ b/model.go
+@@ -235,7 +235,7 @@ func (m Model[S, A]) vacuous(steps int, reached map[string]bool) *Failure[S, A]
+ 	}
+ 	var never []string
+ 	for name := range m.Reached {
+-		if !reached[name] {
++		if false {
+ 			never = append(never, name)
+ 		}
+ 	}

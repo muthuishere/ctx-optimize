@@ -1,0 +1,13 @@
+diff --git a/sample.go b/sample.go
+index 9663783..2afda88 100644
+--- a/sample.go
++++ b/sample.go
+@@ -104,7 +104,7 @@ func Sample[S, A any](m Model[S, A], sut Sut[S, A], o Options) (r Result[S, A])
+ 		}
+ 		if f != nil {
+ 			r.States = len(seen)
+-			return r.fail(m.shrink(sut, t.start, f))
++			return r.fail(f)
+ 		}
+ 	}
+ 	r.States, r.Outcome = len(seen), Sampled

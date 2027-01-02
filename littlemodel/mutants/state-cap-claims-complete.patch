@@ -1,0 +1,13 @@
+diff --git a/model.go b/model.go
+index 9574492..a174a40 100644
+--- a/model.go
++++ b/model.go
+@@ -147,7 +147,7 @@ func walk[S, A any](m Model[S, A], sut Sut[S, A], o Options) (r Result[S, A]) {
+ 			j, old := seen[k]
+ 			if !old {
+ 				if len(nodes) >= o.States {
+-					nodes[i].open, r.cutStates = true, o.States
++					nodes[i].open = true
+ 					continue
+ 				}
+ 				j = len(nodes)

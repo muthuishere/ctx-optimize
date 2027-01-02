@@ -1,0 +1,13 @@
+diff --git a/test.go b/test.go
+index fd348e1..c54e232 100644
+--- a/test.go
++++ b/test.go
+@@ -46,7 +46,7 @@ func Breaks[S, A any](t T, m Model[S, A], wrong Sut[S, A], o Options) Result[S,
+ 	switch {
+ 	case r.Failure == nil:
+ 		t.Errorf("the wrong version was NOT caught: %v", r)
+-	case r.Failure.Kind == Broke || r.Failure.Kind == Differs || r.Failure.Kind == Stuck:
++	case r.Failure.Kind == Broke || r.Failure.Kind == Differs || r.Failure.Kind == Stuck || r.Failure.Kind == Errored:
+ 		t.Logf("caught in %d steps: %s", len(r.Failure.Path), r.Failure.Rule)
+ 	default:
+ 		t.Errorf("the wrong version was not really checked: %v", r.Failure)

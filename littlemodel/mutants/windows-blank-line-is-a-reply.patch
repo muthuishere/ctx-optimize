@@ -1,0 +1,13 @@
+diff --git a/adapters.go b/adapters.go
+index 08d40d5..da07793 100644
+--- a/adapters.go
++++ b/adapters.go
+@@ -183,7 +183,7 @@ func (p *Program[S, A]) line(body []byte) ([]byte, error) {
+ 		}
+ 		for {
+ 			line, err := out.ReadBytes('\n')
+-			if line = bytes.TrimSpace(line); len(line) > 0 || err != nil {
++			if line = bytes.TrimSuffix(line, []byte("\n")); len(line) > 0 || err != nil {
+ 				if len(line) > 0 {
+ 					err = nil
+ 				}

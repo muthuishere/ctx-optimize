@@ -1,0 +1,13 @@
+diff --git a/sample.go b/sample.go
+index 9663783..a09366e 100644
+--- a/sample.go
++++ b/sample.go
+@@ -165,7 +165,7 @@ func Replay[S, A any](m Model[S, A], sut Sut[S, A], path string) (r Result[S, A]
+ 	if !ok || err != nil || start < 0 || start >= len(m.Init) {
+ 		return bad("does not fit this model")
+ 	}
+-	t, f := m.begin(sut, start, map[string]bool{})
++	t, f := m.begin(sut, 0, map[string]bool{})
+ 	for _, part := range strings.FieldsFunc(tail, func(c rune) bool { return c == '.' }) {
+ 		if f != nil {
+ 			break

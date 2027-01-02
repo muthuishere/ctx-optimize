@@ -1,0 +1,12 @@
+# name | test that must fail
+depth-one-too-far|TestBoundsAndCycles
+state-cap-claims-complete|TestBoundsAndCycles
+conform-skips-seen-states|TestConformFunctions
+reached-never-checked|TestReached
+bound-hides-the-goal|TestCanReach
+no-shrinking|TestSampleShrinksAndReplays
+replay-from-first-start|TestSampleShrinksAndReplays
+breaks-counts-errors|TestHelpers
+no-program-timeout|TestProgramThatFails
+windows-blank-line-is-a-reply|TestProgram
+extra-field-accepted|TestProgramThatFails
