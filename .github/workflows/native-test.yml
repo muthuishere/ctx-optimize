@@ -35,7 +35,10 @@ jobs:
         run: |
           CTX_NATIVE_TREES="$PWD/internal${{ matrix.os == 'windows' && ';' || ':' }}$PWD/internal/extract/code/nativets/_src" \
             scripts/native/go.sh ${{ matrix.os }} ${{ matrix.arch }} test -count=1 -v ${{ matrix.pkgs }} >test.log 2>&1 ||
-            { grep -E -A4 -- '--- FAIL|^FAIL|^panic|^fatal|unexpected fault|^Exception' test.log | grep -v '^=== ' | head -200; exit 1; }
+            {
+              grep -E '_test\.go:[0-9]+:|--- FAIL|^FAIL|^panic|^fatal|unexpected fault|^Exception' test.log | grep -v 'abandoned at' | cut -c1-400 | head -200
+              exit 1
+            }
           grep -E 'allocations|compared|^ok|SKIP' test.log
       - name: fuzz the ceiling
         run: |

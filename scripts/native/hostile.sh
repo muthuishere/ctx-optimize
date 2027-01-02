@@ -36,7 +36,7 @@ hostile "$w/with/repo/hostile.cpp"
 for memory in "$@"; do
   for d in without with; do
     docker run --rm --memory "$memory" --memory-swap "$memory" -v "$bin:/ctx-optimize:ro" -v "$w/$d:/w" alpine:3.21 sh -c \
-      'rm -rf /w/store && HOME=/tmp CTX_OPTIMIZE_STORE=/w/store /ctx-optimize add repo --path /w/repo >/w/out 2>/w/err; rc=$?; chmod -R a+rwX /w; exit $rc' || {
+      'rm -rf /w/store && HOME=/tmp CTX_OPTIMIZE_STORE=/w/store /ctx-optimize add /w/repo --path /w/repo >/w/out 2>/w/err; rc=$?; chmod -R a+rwX /w; exit $rc' || {
       rc=$?
       cat "$w/$d/out" "$w/$d/err"
       echo "FAIL: exit $rc with $memory, $d the hostile file"
