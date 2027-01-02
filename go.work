@@ -1,0 +1,7 @@
+// Spike only: lets the model tests use littlemodel without a change to go.mod.
+go 1.26.3
+
+use (
+	.
+	./littlemodel
+)

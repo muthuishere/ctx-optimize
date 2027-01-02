@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/muthuishere/ctx-optimize/internal/modelcheck"
+	"github.com/muthuishere/littlemodel"
 )
 
 // The things that may be cleaned. Their order here is the documented deletion
@@ -154,8 +154,8 @@ func (r rules) step(w world, a act) (world, bool) {
 	return w, true
 }
 
-func (r rules) model(inits []world) modelcheck.Model[world, act] {
-	return modelcheck.Model[world, act]{
+func (r rules) model(inits []world) littlemodel.Model[world, act] {
+	return littlemodel.Model[world, act]{
 		Init: inits,
 		Actions: func(w world) []act {
 			switch w.Phase {
@@ -409,7 +409,7 @@ func (r *rig) Observe() (world, error) {
 	return w, nil
 }
 
-func conformCleanup(t *testing.T, r rules) modelcheck.Report[world, act] {
+func conformCleanup(t *testing.T, r rules) littlemodel.Result[world, act] {
 	t.Helper()
 	// everything under the test's own temp folder, which is also TMPDIR, so the
 	// delete primitive's test guard holds and the temp places are looked at
@@ -419,7 +419,7 @@ func conformCleanup(t *testing.T, r rules) modelcheck.Report[world, act] {
 	t.Setenv("TEMP", base)
 	// two days ahead: a symlink's own time cannot be set, so this makes it old
 	g := &rig{t: t, base: base, now: time.Now().Add(48 * hour).Truncate(time.Second)}
-	rep := modelcheck.Conform(r.model(worlds()), modelcheck.Bound{}, g)
+	rep := littlemodel.Conform(r.model(worlds()), g, littlemodel.Options{})
 	if fi, err := os.Lstat(g.path("root/artifacts/linked.txt")); err == nil {
 		t.Logf("the link among our files is %d bytes here (the plan skips anything of 0 bytes)", fi.Size())
 	}
@@ -431,9 +431,9 @@ func conformCleanup(t *testing.T, r rules) modelcheck.Report[world, act] {
 }
 
 func TestModelCleanupRules(t *testing.T) { // the model alone: fast
-	rep := modelcheck.Explore(rules{}.model(worlds()), modelcheck.Bound{})
-	if rep.Failure != nil || rep.Cut {
-		t.Fatal(rep.Failure, rep.Cut)
+	rep := littlemodel.Explore(rules{}.model(worlds()), littlemodel.Options{})
+	if rep.Outcome != littlemodel.Complete {
+		t.Fatal(rep, rep.Failure)
 	}
 }
 

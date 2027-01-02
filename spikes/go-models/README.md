@@ -17,8 +17,7 @@ state within the bound) or **sampling**. Nothing here proves a program correct.
     // r.Failure is the shortest failing path; r.Cut says the bound stopped it
 
 States and actions must be comparable values. `internal/modelcheck` imports only
-the standard library; `example_test.go` is a two-worker lock, and
-`process_test.go` drives a separate process over stdin and stdout.
+the standard library. (On spike/littlemodel it is replaced by `littlemodel/`.)
 
 ## Run
 

@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/muthuishere/ctx-optimize/internal/modelcheck"
 	"github.com/muthuishere/ctx-optimize/internal/testpin"
+	"github.com/muthuishere/littlemodel"
 )
 
 var binary string // "" when the tests are run with -short
@@ -139,8 +139,8 @@ func starts() []flow {
 	return []flow{fresh, built, both}
 }
 
-func flowModel() modelcheck.Model[flow, string] {
-	return modelcheck.Model[flow, string]{Init: starts(), Actions: func(flow) []string { return commands }, Step: step}
+func flowModel() littlemodel.Model[flow, string] {
+	return littlemodel.Model[flow, string]{Init: starts(), Actions: func(flow) []string { return commands }, Step: step}
 }
 
 // rig is the real repo and store, made new for every replay.
@@ -315,7 +315,7 @@ func TestConformFlow(t *testing.T) {
 		depth = v
 	}
 	r := &rig{dir: filepath.Join(testpin.Root, "flow")}
-	rep := modelcheck.Conform(flowModel(), modelcheck.Bound{Depth: depth}, r)
+	rep := littlemodel.Conform(flowModel(), r, littlemodel.Options{Depth: depth})
 	t.Logf("MODEL flow (depth %d): %v", depth, rep)
 	if rep.Failure != nil {
 		t.Fatal(strings.TrimSpace(rep.Failure.String()))
@@ -324,6 +324,6 @@ func TestConformFlow(t *testing.T) {
 
 func TestFlowModelAlone(t *testing.T) {
 	for _, d := range []int{2, 3, 4, 5, 0} {
-		t.Logf("depth %d: %v", d, modelcheck.Explore(flowModel(), modelcheck.Bound{Depth: d}))
+		t.Logf("depth %d: %v", d, littlemodel.Explore(flowModel(), littlemodel.Options{Depth: d}))
 	}
 }

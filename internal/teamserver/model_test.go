@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/muthuishere/ctx-optimize/internal/blob"
-	"github.com/muthuishere/ctx-optimize/internal/modelcheck"
+	"github.com/muthuishere/littlemodel"
 )
 
 const (
@@ -108,12 +108,12 @@ func signinStep(s signins, a login) (signins, bool) {
 	return s.look(), true
 }
 
-func signinModel() modelcheck.Model[signins, login] {
+func signinModel() littlemodel.Model[signins, login] {
 	acts := []login{{Do: "browser sign-in", As: reader}, {Do: "browser sign-in", As: admin}, {Do: "allow"}, {Do: "finish"},
 		{Do: "finish with a wrong secret"}, {Do: "allow with the cli token"}, {Do: "browser sign-in with the cli token"},
 		{Do: "allow without the page's header"}, {Do: "change admin token"}, {Do: "change read token"},
 		{Do: "wait", Wait: 60 * sec}, {Do: "wait", Wait: 61 * sec}, {Do: "wait", Wait: webLife}, {Do: "wait", Wait: cliLife}}
-	return modelcheck.Model[signins, login]{
+	return littlemodel.Model[signins, login]{
 		Init:    []signins{{}},
 		Actions: func(signins) []login { return acts },
 		Step:    signinStep,
@@ -308,7 +308,7 @@ func TestConformSignIns(t *testing.T) {
 	if testing.Short() {
 		depth = 4
 	}
-	rep := modelcheck.Conform(signinModel(), modelcheck.Bound{Depth: depth}, &replayed{t: t})
+	rep := littlemodel.Conform(signinModel(), &replayed{t: t}, littlemodel.Options{Depth: depth})
 	t.Logf("MODEL sign-ins (depth %d): %v", depth, rep)
 	if rep.Failure != nil {
 		t.Fatal(rep.Failure)
