@@ -648,7 +648,9 @@ func TestProfileLogin(t *testing.T) {
 		b, _, _ := blob.ReadAll(context.Background(), data, o.Key, 1<<12)
 		audit += string(b)
 	}
-	if !strings.Contains(audit, `"actor":"`+thisMachine()+` (reader)"`) || !strings.Contains(audit, `"action":"login"`) || strings.Contains(audit, "ctx1_") {
+	machine := thisMachine()
+	machine = machine[:min(len(machine), 64)] // as the server cuts it; CI runners have long names
+	if !strings.Contains(audit, `"actor":"`+machine+` (reader)"`) || !strings.Contains(audit, `"action":"login"`) || strings.Contains(audit, "ctx1_") {
 		t.Errorf("audit: %s", audit)
 	}
 
