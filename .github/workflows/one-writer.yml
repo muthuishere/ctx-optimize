@@ -32,15 +32,15 @@ jobs:
       - if: runner.os != 'Windows'
         run: go test ./...
       - if: runner.os == 'Windows'
-        run: go test -count=1 ./internal/filelock ./internal/teamserver
+        run: go test -v -count=1 ./internal/filelock ./internal/teamserver
       # the two seed tests skipped here want hard-link counts, which Windows does
       # not give us (release/next fails them too)
       - if: runner.os == 'Windows'
-        run: go test -count=1 -skip 'TestBreakLinksGivesPrivateCopies|TestDirUsageCountsSharedFilesAsNotFreed' ./internal/store
+        run: go test -v -count=1 -skip 'TestBreakLinksGivesPrivateCopies|TestDirUsageCountsSharedFilesAsNotFreed' ./internal/store
       - if: runner.os == 'Windows'
-        run: go test -count=1 -run 'LinkedStores|FreesNothing|RotatedLogPart|OneCleaner|WriteLock|HardLinks|Lock|UnderCap|Order|CurrentRepo|DryRun|Symlinks|Recently|Remove|Marker|AuditLines' ./internal/storecap
+        run: go test -v -count=1 -run 'LinkedStores|FreesNothing|RotatedLogPart|OneCleaner|WriteLock|HardLinks|Lock|UnderCap|Order|CurrentRepo|DryRun|Symlinks|Recently|Remove|Marker|AuditLines' ./internal/storecap
       - if: runner.os == 'Windows'
-        run: go test -count=1 -run 'TwoProcesses|Overtaken|FarOver|Cleaner|StorePrune|BareStore|StoreDelete|Rebuild' ./internal/app
+        run: go test -v -count=1 -run 'TwoProcesses|Overtaken|FarOver|Cleaner|StorePrune|BareStore|StoreDelete|Rebuild' ./internal/app
 
   windows-compare:
     runs-on: windows-latest

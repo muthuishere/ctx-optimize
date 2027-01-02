@@ -14,7 +14,6 @@ package store
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -88,14 +87,16 @@ func (s *Store) lock(wait time.Duration) (func(), error) {
 		fmt.Fprintf(os.Stderr, "ctx-optimize: waiting for another update of %s (lock %s)\n", s.Dir, path)
 	}
 	for try := 0; ; try++ {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return nil, err
+		var release func()
+		err := os.MkdirAll(filepath.Dir(path), 0o755)
+		if err == nil {
+			release, err = filelock.Acquire(path, wait, lockSlow, slow)
 		}
-		release, err := filelock.Acquire(path, wait, lockSlow, slow)
-		// the folder was deleted while we waited for the lock: make it again
-		if errors.Is(err, fs.ErrNotExist) && try < 10 {
-			continue
+		// A store being deleted fails here in passing (macOS even says "invalid
+		// argument"), and giving up would mean writing without a lock: try again.
+		if err == nil || errors.Is(err, filelock.ErrBusy) || try == 20 {
+			return release, err
 		}
-		return release, err
+		time.Sleep(time.Millisecond)
 	}
 }

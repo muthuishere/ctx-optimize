@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -56,23 +57,33 @@ func Delete(root, key string, withNested bool) (deleted string, keptNested []str
 	}
 
 	// Wait for an update that is writing this store, and let none start while
-	// its files go. The lock file itself goes last, once it is closed: Windows
-	// cannot remove an open file.
+	// its files go. The lock file goes last and while the lock is still HELD: a
+	// writer waiting on it then sees that its file has left the path and starts
+	// over. Removing it after the release would let two writers lock two
+	// different files of one name.
 	var nested []string
 	err = (&Store{Dir: dir}).Locked(func(s *Store) error {
 		var lerr error
 		if nested, lerr = nestedStores(dir); lerr != nil {
 			return lerr
 		}
-		return removeAllBut(dir, s.IndexFile(LockFileName), nested, withNested)
+		if err := removeAllBut(dir, s.IndexFile(LockFileName), nested, withNested); err != nil {
+			return err
+		}
+		os.Remove(s.IndexFile(LockFileName)) // Windows refuses: it is open
+		return nil
 	})
 	if err != nil {
 		return "", nil, err
 	}
 	// The lock is let go, so an update may already be writing here again: from
-	// now on only the lock file and EMPTY folders are removed, never its files.
+	// now on only EMPTY folders are removed, never its files.
 	s := &Store{Dir: dir}
-	for _, p := range []string{s.IndexFile(LockFileName), s.indexDir(), filepath.Join(dir, "graph"), dir} {
+	if runtime.GOOS == "windows" {
+		// safe here only: the remove fails while anyone has the file open
+		os.Remove(s.IndexFile(LockFileName))
+	}
+	for _, p := range []string{s.indexDir(), filepath.Join(dir, "graph"), dir} {
 		os.Remove(p) // a folder that holds something stays
 	}
 	for _, n := range nested {

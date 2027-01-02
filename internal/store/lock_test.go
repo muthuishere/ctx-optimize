@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -213,6 +214,46 @@ func TestAWriterDuringDeleteKeepsItsFiles(t *testing.T) {
 		if t.Failed() {
 			return
 		}
+	}
+}
+
+// Deleting a store never lets two writers in at once: the lock file must not be
+// removed from under a writer that took it just as the delete let it go.
+func TestDeleteNeverLetsTwoWritersIn(t *testing.T) {
+	root := t.TempDir()
+	shortWait(t, 10*time.Second)
+	for round := range 300 {
+		s, err := Open(root, "k")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var inside, most atomic.Int32
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			Delete(root, "k", false)
+		}()
+		for i := range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				time.Sleep(time.Duration((round+i*7)%60) * 20 * time.Microsecond)
+				s.Locked(func(*Store) error {
+					n := inside.Add(1)
+					for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+					}
+					time.Sleep(300 * time.Microsecond)
+					inside.Add(-1)
+					return nil
+				})
+			}()
+		}
+		wg.Wait()
+		if most.Load() > 1 {
+			t.Fatalf("round %d: %d writers held the lock at once", round, most.Load())
+		}
+		os.RemoveAll(s.Dir)
 	}
 }
 
