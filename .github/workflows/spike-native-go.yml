@@ -1,0 +1,106 @@
+# Spike: tree-sitter linked natively into the Go binary. Does a cross-built file
+# run on each platform we ship, and give the graph the wasm engine gives there?
+name: spike-native-go
+on:
+  push:
+    branches: [spike/native-go]
+permissions:
+  contents: read
+concurrency:
+  group: spike-native-go
+  cancel-in-progress: true
+env:
+  ZIG: 0.16.0
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: zig
+        run: |
+          curl -fsSL https://ziglang.org/download/index.json -o index.json
+          url=$(jq -r ".\"$ZIG\".\"aarch64-macos\".tarball" index.json)
+          sum=$(jq -r ".\"$ZIG\".\"aarch64-macos\".shasum" index.json)
+          curl -fsSL "$url" -o "$RUNNER_TEMP/zig.tar.xz"
+          echo "$sum  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
+          echo "$RUNNER_TEMP/zig" >>"$GITHUB_PATH"
+      - run: bash spikes/blood/fetch.sh
+      - run: bash spikes/native-go/build.sh "$RUNNER_TEMP/out" darwin-arm64 darwin-amd64 windows-amd64 linux-amd64-musl linux-amd64-gnu217 linux-arm64-musl linux-arm64-gnu217
+      - run: tar -czf builds.tar.gz -C "$RUNNER_TEMP/out" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: builds, path: builds.tar.gz, retention-days: 3 }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, targets: windows-amd64 }
+          - { os: ubuntu-24.04, targets: "linux-amd64-gnu217 linux-amd64-musl" }
+          - { os: ubuntu-24.04-arm, targets: "linux-arm64-gnu217 linux-arm64-musl" }
+          - { os: macos-15, targets: darwin-arm64 }
+          - { os: macos-15-intel, targets: darwin-amd64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: builds }
+      - run: mkdir out && tar -xzf builds.tar.gz -C out
+      - name: Repositories
+        run: |
+          git clone -q --depth 1 --branch v1.10.1 https://github.com/gin-gonic/gin.git "$RUNNER_TEMP/gin"
+          git clone -q --depth 1 --branch 3.1.0 https://github.com/pallets/flask.git "$RUNNER_TEMP/flask"
+          git -c core.autocrlf=true clone -q --depth 1 --branch v1.10.1 https://github.com/gin-gonic/gin.git "$RUNNER_TEMP/gin-crlf"
+          git -c core.autocrlf=true clone -q --depth 1 --branch 3.1.0 https://github.com/pallets/flask.git "$RUNNER_TEMP/flask-crlf"
+          grep -q $'\r' "$RUNNER_TEMP/gin-crlf/gin.go"
+      - name: Same graph
+        run: |
+          x=; [ "$RUNNER_OS" = Windows ] && x=.exe
+          t=$RUNNER_TEMP; command -v cygpath >/dev/null && t=$(cygpath -u "$t")
+          fail=0
+          for target in ${{ matrix.targets }}; do
+            for repo in gin flask gin-crlf flask-crlf; do
+              echo "== $target $repo"
+              bash spikes/native-go/compare.sh "out/$target/ctxo-old$x" "out/$target/ctxo-native$x" "$t/$repo" || fail=1
+            done
+          done
+          exit $fail
+      - name: Same trees
+        run: |
+          x=; [ "$RUNNER_OS" = Windows ] && x=.exe
+          sep=:; [ "$RUNNER_OS" = Windows ] && sep=';'
+          t=$RUNNER_TEMP; w=$GITHUB_WORKSPACE
+          if command -v cygpath >/dev/null; then t=$(cygpath -m "$t"); w=$(cygpath -m "$w"); fi
+          export CTX_NATIVE_TREES="$t/gin$sep$t/flask$sep$w/internal$sep$w/dashboard-ui/src"
+          export CTX_OPTIMIZE_CACHE_DIR="$t/wazero"
+          fail=0
+          for target in ${{ matrix.targets }}; do
+            echo "== $target"
+            "out/$target/trees.test$x" -test.run 'TestNativeMatchesWasm' -test.v | grep -v '^=== ' || fail=1
+          done
+          exit $fail
+      - name: Old and musl-only systems
+        if: runner.os == 'Linux'
+        run: |
+          arch=amd64; [ "$(uname -m)" = aarch64 ] && arch=arm64
+          mkdir -p small && cp "$RUNNER_TEMP"/gin/gin.go "$RUNNER_TEMP"/flask/src/flask/app.py small/
+          for libc in musl gnu217; do
+            for image in alpine:3.21 ubuntu:20.04 debian:10; do
+              if docker run --rm -v "$PWD:/w:ro" "$image" sh -c "cd /tmp && CTX_OPTIMIZE_STORE=/tmp/st CTX_TS_TRACE=1 /w/out/linux-$arch-$libc/ctxo-native add small --path /w/small" >run.log 2>&1 && grep -q 'parser engine: native' run.log; then
+                echo "$libc on $image: runs"
+              else
+                echo "$libc on $image: does not run: $(grep -v '^ ' run.log | head -2)"
+                [ "$libc" = gnu217 ] && [ "$image" = alpine:3.21 ] || exit 1
+              fi
+            done
+          done

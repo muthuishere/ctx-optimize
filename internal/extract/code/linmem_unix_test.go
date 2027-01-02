@@ -16,6 +16,9 @@ import (
 // Guest mappings are not garbage collected: a gather must unmap every one, or
 // a long-lived process (serve, autosync) grows on each re-gather.
 func TestExtractFreesEveryGuestMemory(t *testing.T) {
+	if nativeEngine {
+		t.Skip("no guest memory: the embedded languages do not run in wasm here")
+	}
 	var made, freed atomic.Int64
 	prev := guestMemory
 	defer func() { guestMemory = prev }()
