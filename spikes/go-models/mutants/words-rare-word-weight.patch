@@ -1,0 +1,13 @@
+diff --git a/internal/query/words.go b/internal/query/words.go
+index 7f5d8b8..7f079ac 100644
+--- a/internal/query/words.go
++++ b/internal/query/words.go
+@@ -206,7 +206,7 @@ func RunWords(parts []Part, question string, budget int) (res *Result, ok bool)
+ 		return nil, false // see Named
+ 	}
+ 	views := make([]*view, len(parts))
+-	total := 1.0
++	total := 2.0
+ 	for i, p := range parts {
+ 		v, err := newView(p)
+ 		if err != nil {

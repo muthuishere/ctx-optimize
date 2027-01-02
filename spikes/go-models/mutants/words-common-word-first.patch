@@ -1,0 +1,13 @@
+diff --git a/internal/query/words.go b/internal/query/words.go
+index 7f5d8b8..f08b770 100644
+--- a/internal/query/words.go
++++ b/internal/query/words.go
+@@ -249,7 +249,7 @@ func RunWords(parts []Part, question string, budget int) (res *Result, ok bool)
+ 			}
+ 			sort.Slice(ws, func(a, b int) bool {
+ 				if x, y := found[ws[a]], found[ws[b]]; x != y {
+-					return x < y
++					return x > y
+ 				}
+ 				return ws[a] < ws[b]
+ 			})

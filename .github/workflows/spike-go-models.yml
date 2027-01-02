@@ -1,0 +1,76 @@
+# Spike B: small models, exhaustive checks and generated inputs in plain Go.
+# Experiment branch only.
+name: spike-go-models
+on:
+  push:
+    branches: [spike/go-models]
+permissions:
+  contents: read
+concurrency:
+  group: spike-go-models
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Models
+        run: |
+          set -o pipefail
+          go test ./internal/modelcheck ./internal/teamserver -run 'Conform|Example' -count=1 -v | tee models.txt
+          go test ./internal/storecap -run 'Model|Conform|KnownBug' -count=1 -v -timeout 30m | tee -a models.txt
+          go test ./internal/flowmodel -count=1 -v -timeout 30m | tee -a models.txt
+          sed -n 's/.*MODEL /MODEL /p' models.txt | tr -d '\r' | sort > counts-${{ matrix.os }}.txt
+          cat counts-${{ matrix.os }}.txt
+      - name: Generated inputs
+        run: |
+          go test ./internal/query -run Fuzz -count=1
+          go test ./internal/query -run '^$' -fuzz '^FuzzWordIndexAnswersLikeTheScan$' -fuzztime 60s
+          CTX_OPTIMIZE_TEST_SAMPLES=60 go test ./internal/updatefuzz -run 'FuzzUpdateEqualsFreshBuild|UpdateEqualsFreshSampled' -count=1 -timeout 30m
+          go test ./internal/updatefuzz -run '^$' -fuzz '^FuzzUpdateEqualsFreshBuild$' -fuzztime 60s
+      - name: Known bugs still reproduce
+        env:
+          CTX_OPTIMIZE_TEST_KNOWN_BUGS: "1"
+        run: |
+          tests='RotatedLogPart'
+          if [ "$RUNNER_OS" != Windows ]; then tests="$tests HardLinked"; fi
+          for t in $tests; do
+            if go test ./internal/storecap -run "TestKnownBug$t" -count=1 -timeout 30m > bug.txt; then echo "$t no longer fails"; exit 1; fi
+            grep -q "FAIL: TestKnownBug$t" bug.txt
+            cat bug.txt
+          done
+          # these two depend on the scheduler: shown, not required
+          go test ./internal/storecap -run TestKnownBugStaleLock -count=1 || true
+          go test ./internal/store -run TestKnownBugTwoWriters -count=1 || true
+      - name: Planted bugs are caught
+        run: bash spikes/go-models/mutants/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: counts-${{ matrix.os }}
+          path: counts-${{ matrix.os }}.txt
+          retention-days: 7
+  same-counts:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: counts-*
+          merge-multiple: true
+      - name: Same states and steps on every system
+        run: |
+          cat counts-ubuntu-24.04.txt
+          diff counts-ubuntu-24.04.txt counts-macos-15.txt
+          diff counts-ubuntu-24.04.txt counts-windows-latest.txt

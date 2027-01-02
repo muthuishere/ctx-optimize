@@ -1,0 +1,13 @@
+diff --git a/internal/extract/code/filecache.go b/internal/extract/code/filecache.go
+index f39a2e0..900ef1b 100644
+--- a/internal/extract/code/filecache.go
++++ b/internal/extract/code/filecache.go
+@@ -188,7 +188,7 @@ func readBack(base string, files []string, known, fresh fileCache) (held []fileR
+ 					continue
+ 				}
+ 				src, err := os.ReadFile(files[i])
+-				if err != nil || sha256.Sum256(src) != e.content {
++				if err != nil || (sha256.Sum256(src) != e.content && len(src) == 0) {
+ 					continue
+ 				}
+ 				if r, ok := e.result(files[i]); ok {

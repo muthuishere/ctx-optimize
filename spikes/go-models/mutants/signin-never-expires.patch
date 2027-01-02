@@ -1,0 +1,13 @@
+diff --git a/internal/teamserver/login.go b/internal/teamserver/login.go
+index 6744121..9976c98 100644
+--- a/internal/teamserver/login.go
++++ b/internal/teamserver/login.go
+@@ -75,7 +75,7 @@ func parseClaims(v string) (c claims, body, mac string, ok bool) {
+ 
+ func (s *Server) accept(what, v string) (claims, bool) {
+ 	c, body, mac, ok := parseClaims(v)
+-	if !ok || !same(mac, s.sign(what, c.Role, body)) || time.Now().Unix() > c.Until {
++	if !ok || !same(mac, s.sign(what, c.Role, body)) {
+ 		return claims{}, false
+ 	}
+ 	return c, true

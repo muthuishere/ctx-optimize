@@ -1,0 +1,13 @@
+diff --git a/internal/teamserver/login.go b/internal/teamserver/login.go
+index 6744121..733b32e 100644
+--- a/internal/teamserver/login.go
++++ b/internal/teamserver/login.go
+@@ -24,7 +24,7 @@ import (
+ )
+ 
+ const (
+-	codeFor     = 2 * time.Minute
++	codeFor     = 5 * time.Minute
+ 	cliFor      = 90 * 24 * time.Hour
+ 	tokenPrefix = "ctx1_"
+ )

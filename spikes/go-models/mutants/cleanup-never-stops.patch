@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..af418d5 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -448,7 +448,7 @@ plan:
+ 			}
+ 			p.Items = append(p.Items, it)
+ 			p.Freed += it.Bytes
+-			if projected -= it.Bytes; projected <= in.CapBytes {
++			if projected -= it.Bytes; projected <= 0 {
+ 				break plan
+ 			}
+ 		}

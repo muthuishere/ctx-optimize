@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..e60b819 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -384,7 +384,7 @@ func MakePlan(in Input) (*Plan, error) {
+ 		}
+ 		it := Item{Kind: pl.kind, Base: u.base, Path: filepath.Join(u.base, filepath.FromSlash(u.rel)), Rel: u.rel, Bytes: u.freed, LastUsed: u.newest, Files: u.count}
+ 		fi, lerr := os.Lstat(it.Path)
+-		if lerr != nil || fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() != pl.dir {
++		if lerr != nil || fi.IsDir() != pl.dir {
+ 			continue // a link is not something we made here
+ 		}
+ 		age := pl.age

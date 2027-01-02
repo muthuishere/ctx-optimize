@@ -1,0 +1,20 @@
+# name | package | -run | text the failure must show
+cleanup-newest-first|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-never-stops|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-no-recheck|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-repo-not-protected|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-temp-one-hour|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-follows-link|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-team-server-data|./internal/storecap|^TestConformCleanup$|differs from the model
+signin-secret-not-checked|./internal/teamserver|^TestConformSignIns$|a code was swapped without its secret
+signin-read-token-not-signed|./internal/teamserver|^TestConformSignIns$|model
+signin-cli-renews-itself|./internal/teamserver|^TestConformSignIns$|a cli token made itself a new code
+signin-code-lasts-five-minutes|./internal/teamserver|^TestConformSignIns$|differs from the model
+signin-never-expires|./internal/teamserver|^TestConformSignIns$|differs from the model
+words-common-word-first|./internal/query|^FuzzWordIndex|scan 
+words-rare-word-weight|./internal/query|^FuzzWordIndex|scan 
+words-fold-non-ascii-name|./internal/query|^FuzzWordIndex|scan 
+update-stale-parse|./internal/updatefuzz|^TestUpdateEqualsFreshSampled$|updated and fresh graphs differ
+update-deleted-files-stay|./internal/updatefuzz|^TestUpdateEqualsFreshSampled$|updated and fresh graphs differ
+flow-up-ignores-new-head|./internal/flowmodel|^TestConformFlow$|differs from the model
+flow-gc-takes-live-worktree|./internal/flowmodel|^TestConformFlow$|model

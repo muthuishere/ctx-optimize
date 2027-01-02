@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..0acadcc 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -438,7 +438,7 @@ plan:
+ 		c := cands[k]
+ 		sort.Slice(c, func(i, j int) bool {
+ 			if !c[i].LastUsed.Equal(c[j].LastUsed) {
+-				return c[i].LastUsed.Before(c[j].LastUsed)
++				return c[j].LastUsed.Before(c[i].LastUsed)
+ 			}
+ 			return c[i].Rel < c[j].Rel
+ 		})

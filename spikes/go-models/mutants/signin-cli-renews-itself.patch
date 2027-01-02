@@ -1,0 +1,13 @@
+diff --git a/internal/teamserver/login.go b/internal/teamserver/login.go
+index 6744121..b4393e6 100644
+--- a/internal/teamserver/login.go
++++ b/internal/teamserver/login.go
+@@ -106,7 +106,7 @@ func (s *Server) allowLogin(w http.ResponseWriter, r *http.Request, who user) {
+ 	if !body(w, r, &q) {
+ 		return
+ 	}
+-	if r.Header.Get("Authorization") != "" {
++	if r.Header.Get("Authorization") == "never" {
+ 		fail(w, 403, "this needs the browser")
+ 		return
+ 	}

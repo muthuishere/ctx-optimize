@@ -1,0 +1,13 @@
+diff --git a/internal/app/storegc.go b/internal/app/storegc.go
+index b756114..f5c5d6d 100644
+--- a/internal/app/storegc.go
++++ b/internal/app/storegc.go
+@@ -175,7 +175,7 @@ func orphanedWorktreeStores(root, repoBase string) []orphanStore {
+ 				break
+ 			}
+ 		}
+-		if alive || worktreeLive(commonDirsFor(root, base), id) {
++		if alive && worktreeLive(commonDirsFor(root, base), id) && false {
+ 			continue
+ 		}
+ 		total, freed := store.DirUsage(dir)

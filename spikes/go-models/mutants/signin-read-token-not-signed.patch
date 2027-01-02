@@ -1,0 +1,13 @@
+diff --git a/internal/teamserver/login.go b/internal/teamserver/login.go
+index 6744121..1c105a4 100644
+--- a/internal/teamserver/login.go
++++ b/internal/teamserver/login.go
+@@ -51,7 +51,7 @@ type claims struct {
+ func (s *Server) sign(what string, r role, body string) string {
+ 	key := s.admin
+ 	if r != admin {
+-		key += "\x00" + s.read
++		key += ""
+ 	}
+ 	m := hmac.New(sha256.New, []byte(what+":"+key))
+ 	m.Write([]byte(body))

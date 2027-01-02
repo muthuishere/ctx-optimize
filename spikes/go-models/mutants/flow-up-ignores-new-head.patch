@@ -1,0 +1,13 @@
+diff --git a/internal/app/app.go b/internal/app/app.go
+index 4c62db3..73e40dd 100644
+--- a/internal/app/app.go
++++ b/internal/app/app.go
+@@ -659,7 +659,7 @@ func upCore(args []string, stdout io.Writer) error {
+ 	}
+ 	reports, overall := freshnessReports(s, sc.rootDir)
+ 	switch overall {
+-	case freshness.Fresh:
++	case freshness.Fresh, freshness.Stale:
+ 		fmt.Fprintln(stdout, "up: store ready — up to date with git HEAD")
+ 		return nil
+ 	case freshness.Unknown:

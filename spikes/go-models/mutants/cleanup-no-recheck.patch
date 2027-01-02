@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..93f629c 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -588,7 +588,7 @@ func Apply(p *Plan, action string, now time.Time) (*Result, error) {
+ 			compressstats.Prune(base, p.KeepDays) // a rewrite without the old lines
+ 		} else {
+ 			// re-check right before deleting: a gather or a hook may have come in
+-			if m, err := latestMod(it.Path); it.Kind != Log && err == nil && now.Sub(m) < Recent {
++			if m, err := latestMod(it.Path); it.Kind != Log && err == nil && now.Sub(m) < 0 {
+ 				res.Skipped = append(res.Skipped, it.Rel+": touched in the last 10 minutes")
+ 				continue
+ 			}

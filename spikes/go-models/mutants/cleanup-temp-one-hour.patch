@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/places.go b/internal/storecap/places.go
+index e0c1087..4a75571 100644
+--- a/internal/storecap/places.go
++++ b/internal/storecap/places.go
+@@ -30,7 +30,7 @@ const (
+ var Kinds = []Kind{Temp, Outputs, Tools, Log, Orphans, Stores}
+ 
+ // tempAge is how old a temp leftover must be: its writer is certainly gone.
+-const tempAge = 24 * time.Hour
++const tempAge = time.Hour
+ 
+ type folder int
+ 

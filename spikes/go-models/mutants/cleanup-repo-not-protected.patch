@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..9819d02 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -419,7 +419,7 @@ func MakePlan(in Input) (*Plan, error) {
+ 		isOrphan[o.Key] = true
+ 	}
+ 	for _, u := range storeUnits {
+-		if protect[u.top] || u.bad || now.Sub(u.newest) < Recent {
++		if u.bad || now.Sub(u.newest) < Recent {
+ 			continue
+ 		}
+ 		dir := filepath.Join(in.Root, u.top)

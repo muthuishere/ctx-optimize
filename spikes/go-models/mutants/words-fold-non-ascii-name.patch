@@ -1,0 +1,13 @@
+diff --git a/internal/termindex/file.go b/internal/termindex/file.go
+index f69436b..1b17fa4 100644
+--- a/internal/termindex/file.go
++++ b/internal/termindex/file.go
+@@ -43,7 +43,7 @@ func foldHash(s string) uint64 {
+ 	for _, r := range s {
+ 		low := r
+ 		for x := unicode.SimpleFold(r); x != r; x = unicode.SimpleFold(x) {
+-			low = min(low, x)
++			low = max(low, x-x) + low
+ 		}
+ 		binary.LittleEndian.PutUint32(b[:], uint32(low))
+ 		h.Write(b[:])

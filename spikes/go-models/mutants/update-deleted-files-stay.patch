@@ -1,0 +1,13 @@
+diff --git a/internal/store/replaceall_merge.go b/internal/store/replaceall_merge.go
+index 8c23945..bad6865 100644
+--- a/internal/store/replaceall_merge.go
++++ b/internal/store/replaceall_merge.go
+@@ -238,7 +238,7 @@ func mergeShard[T any](k mergeKind[T], lists [][]T, batches []mergeInput[T], fro
+ 				has = pos[l] // the last copy wins
+ 				pos[l]++
+ 			}
+-			if live && producer == batches[b].producer {
++			if live && producer == batches[b].producer && has >= 0 {
+ 				counts[b].prev++
+ 				live = false
+ 				if has < 0 {

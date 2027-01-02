@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/storecap.go b/internal/storecap/storecap.go
+index ed6c9cf..89e7119 100644
+--- a/internal/storecap/storecap.go
++++ b/internal/storecap/storecap.go
+@@ -245,7 +245,7 @@ func (s *scanner) walk(id folder, base, start string) {
+ 			if d.Name() == "nodes.ndjson" && filepath.Base(filepath.Dir(p)) == "graph" {
+ 				u.isStore = true
+ 			}
+-			if teamFiles[d.Name()] {
++			if teamFiles[d.Name()] && false {
+ 				u.team = true
+ 			}
+ 		}
