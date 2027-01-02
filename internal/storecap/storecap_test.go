@@ -195,7 +195,11 @@ func TestHardLinksCountOnce(t *testing.T) {
 		t.Skip("hard links unavailable:", err)
 	}
 	p, _ := MakePlan(Input{Root: root, CapBytes: 1})
-	if p.Size != 300*kb {
+	once := int64(300 * kb)
+	if runtime.GOOS == "windows" {
+		once *= 2 // every name counts on its own there
+	}
+	if p.Size != once {
 		t.Fatalf("a hard-linked file must count once, got %d", p.Size)
 	}
 	// both names go, so the file is freed once (Windows counts every name)

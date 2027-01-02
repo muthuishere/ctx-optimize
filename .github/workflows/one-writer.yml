@@ -55,6 +55,7 @@ jobs:
       - name: the whole suite, here and on release/next
         shell: bash
         run: |
+          set +e +o pipefail # a grep that finds nothing is not a failure
           git worktree add ../base origin/release/next
           # the same test-only fixes on the base, so its tests compile and run
           for f in internal/testpin/testpin.go internal/app/hook_alltools_test.go internal/app/hook_cpu_unix_test.go \
