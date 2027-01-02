@@ -240,7 +240,7 @@ type rig struct {
 
 var neverDeleted = []string{"root/config.json", "root/profiles.yaml", "root/audit.ndjson", "root/.tokens/t",
 	"root/grammars/mine.wasm", "root/teamdata/repos.json", "root/teamdata/live/graph/nodes.ndjson",
-	"root/r/graph/nodes.ndjson", "root/notes.txt", "root/mine/readme", "outside/victim", "ctx-grammar-mine/x"}
+	"root/r/graph/nodes.ndjson", "root/packs/graph/nodes.ndjson", "root/notes.txt", "root/mine/readme", "outside/victim", "ctx-grammar-mine/x"}
 
 func (r *rig) path(rel string) string { return filepath.Join(r.base, filepath.FromSlash(rel)) }
 

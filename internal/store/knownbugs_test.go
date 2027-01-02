@@ -34,7 +34,7 @@ func TestKnownBugTwoWritersTearTheGraph(t *testing.T) {
 				b := &schema.Batch{Producer: "p",
 					Nodes: []schema.Node{{ID: w, Label: w, Kind: "function", FileType: "code", Source: "a.go"}},
 					Edges: []schema.Edge{{Source: w, Target: w, Relation: "calls", Confidence: schema.Extracted}}}
-				if _, _, err := s.Replace(b, true); err != nil {
+				if _, err := s.ReplaceAll([]*schema.Batch{b}, true); err != nil { // what a gather calls
 					t.Log(err) // Windows can refuse a rename over an open file
 				}
 			}()

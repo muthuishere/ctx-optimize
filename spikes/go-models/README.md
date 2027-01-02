@@ -50,15 +50,17 @@ where the system lets a test create one (the test says so when it does not).
 
 ## Findings (product code not fixed; tests kept, off by default)
 
-1. **Two writers can tear the graph.** Nodes of one beside edges of the other,
-   against what `concurrent_write_test.go` states. Sampled.
-2. **A stale cleanup lock can be taken twice** (`storecap.Lock`: stat, remove,
-   create). Sampled.
-3. **Hard-linked stores make the cleanup delete one store too many** (not on
-   Windows). Found by reading; the model has no third store and did not see it.
-4. **A rotated log part written after the plan is still deleted**, against
-   "touched in the last ten minutes". Found by Model 1. Small: parts are rarely
-   written again.
+1. **Hard-linked stores make the cleanup delete one store too many** (not on
+   Windows). Deterministic. Found by reading; the model has no third store and
+   did not see it.
+2. **Two writers can tear the graph** through `ReplaceAll`, the path a gather
+   takes: nodes of one beside edges of the other, against what
+   `concurrent_write_test.go` states. Nothing locks a gather. Sampled.
+3. **A stale cleanup lock can be taken twice** (`storecap.Lock`: stat, remove,
+   create). Sampled; no lost data was shown, two cleaners are tolerated.
+4. **A rotated log part written after the plan is still deleted**, which differs
+   from "touched in the last ten minutes". Found by Model 1. Small, and the code
+   may intend it: parts are rarely written again.
 
 Generated inputs found no difference in the word index or in updating.
 
@@ -80,12 +82,15 @@ plants the bug, expects the named failure and takes it out. Two notes:
   shorter means simpler; the decoder is yours to write.
 - Fuzzing instruments everything, the wasm compiler included, so the update
   fuzzer tries very few inputs. `TestUpdateEqualsFreshSampled` covers volume.
-- `synctest` time is a 64-bit nanosecond clock: thousands of 90-day waits in one
-  bubble overflow it and crash the runtime. Use one bubble per replay.
+- Thousands of 90-day waits in one `synctest` bubble crashed the runtime, which
+  fits its 64-bit nanosecond clock overflowing. Use one bubble per replay.
 - `Conform` replays from the start for every step. Fine for thousands of steps in
   memory, slow when a step is a process.
 - No replay tokens, symmetry folding, liveness, linearizability, crash sweeps or
-  linear types; Blood's `verify` has the first five, its language the last.
+  linear types. Per Blood's docs (not run here), `verify` has the first four,
+  `std.sim` crash sweeps and the language linear types.
+- `internal/app`, `internal/bench` and `internal/e2e/host` tests do not compile
+  for Windows (older than this spike), so the update checks have their own package.
 
 ## Other tools (pages read 2027-01-02)
 

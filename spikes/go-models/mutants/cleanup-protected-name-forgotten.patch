@@ -1,0 +1,13 @@
+diff --git a/internal/storecap/places.go b/internal/storecap/places.go
+index e0c1087..1fa957e 100644
+--- a/internal/storecap/places.go
++++ b/internal/storecap/places.go
+@@ -118,7 +118,7 @@ var protectedTop = map[string]bool{
+ 	"toolchain": true, "artifacts": true, // claimed file by file above, never as a whole
+ 	MarkerName: true, LockName: true, NoticeName: true, NoticedName: true,
+ 	".tokens": true, ".team": true, ".team-cache": true, // a team server's repos (ADR 2026-12-26-query-server)
+-	"server.yaml": true, "server.token": true, "repos.json": true, "plugins.yaml": true, "packs": true, "audit": true,
++	"server.yaml": true, "server.token": true, "repos.json": true, "plugins.yaml": true, "audit": true,
+ }
+ 
+ // teamFiles mark a directory as a team server's data wherever it sits.

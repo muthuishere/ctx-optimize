@@ -18,3 +18,4 @@ update-stale-parse|./internal/updatefuzz|^TestUpdateEqualsFreshSampled$|updated 
 update-deleted-files-stay|./internal/updatefuzz|^TestUpdateEqualsFreshSampled$|updated and fresh graphs differ
 flow-up-ignores-new-head|./internal/flowmodel|^TestConformFlow$|differs from the model
 flow-gc-takes-live-worktree|./internal/flowmodel|^TestConformFlow$|model
+cleanup-protected-name-forgotten|./internal/storecap|^TestConformCleanup$|differs from the model
