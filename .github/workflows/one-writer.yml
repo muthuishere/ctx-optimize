@@ -1,0 +1,31 @@
+name: one-writer
+
+# Branch-only gate for ADR 2027-01-02-one-writer-per-store: the whole test suite
+# on the three systems whose file locks differ.
+on:
+  push:
+    branches: [fix/one-writer]
+
+concurrency:
+  group: one-writer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+        timeout-minutes: 45
