@@ -615,8 +615,16 @@ func treeSignature(base string, excludes []string) (string, error) {
 	h := sha256.New()
 	// A newer extractor makes the same tree a different graph: re-gather once.
 	fmt.Fprintf(h, "extractor\x00%d\n", extractorVersion)
+	// So does another parser or parse limit: a file skipped before may fit now.
+	engine, err := code.ParseSignature()
+	if err != nil {
+		return "", err
+	}
+	if engine != "" {
+		fmt.Fprintf(h, "parser\x00%s\n", engine)
+	}
 	var lines []string
-	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

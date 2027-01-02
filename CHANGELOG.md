@@ -10,6 +10,12 @@ embeddings, no MCP, no network except your configured remote or team server.**
 
 ## [Unreleased]
 
+### Native parsers (for the release after v0.26.0)
+- Release binaries link the C parsers instead of running them as WebAssembly. Graphs are the same. `go build` and
+  `go install` are unchanged and need no C compiler.
+- A file whose parse needs more than 1 GB, or more than a quarter of a small machine's or container's memory, is
+  skipped and reported; `CTX_OPTIMIZE_PARSE_MAX_MB` changes the limit. One big file is parsed at a time.
+
 ### Added
 - **A team server.** `ctx-optimize serve` with `CTX_SERVER_DATA` (a folder or `s3://bucket/folder`) or a `server.yaml`
   builds and syncs the graphs of allowed git repos and answers `query`, `card`, `affected` and `change-plan` as the

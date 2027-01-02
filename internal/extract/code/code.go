@@ -264,6 +264,9 @@ func ExtractCached(base string, roots []string, exclude []string, cache Cache) (
 
 func extractAll(base string, roots []string, exclude []string, cache Cache) (*schema.Batch, *schema.Batch, []boundaries.Hit, error) {
 	ctx := context.Background()
+	if _, err := ParseSignature(); err != nil {
+		return nil, nil, nil, err
+	}
 	skip := map[string]bool{}
 	for _, e := range exclude {
 		if abs, err := filepath.Abs(e); err == nil {

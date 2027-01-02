@@ -14,6 +14,12 @@ const LimitEnv = "CTX_OPTIMIZE_PARSE_MAX_MB"
 
 const maxParseMB = 1024
 
+// ParseSignature names what parses and under what limit, so that what was read
+// under another is read again: a file skipped for its size is retried when the
+// limit changes. It is empty for the wasm engine, whose limit never changes.
+// The error is a bad LimitEnv, whichever the engine.
+func ParseSignature() (string, error) { return engineSignature() }
+
 // parseLimitMB is fixed for a machine or container, never what happens to be
 // free: the same repo there always gives the same graph. 1 GB, or a quarter of
 // the memory when that is less.

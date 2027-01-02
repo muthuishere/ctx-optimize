@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/muthuishere/ctx-optimize/internal/extract/code"
 	"github.com/muthuishere/ctx-optimize/internal/extract/manifests"
 	"github.com/muthuishere/ctx-optimize/internal/freshness"
 	"github.com/muthuishere/ctx-optimize/internal/gitwt"
@@ -47,7 +48,12 @@ type gatherCtx struct {
 	view      *checkoutView
 }
 
-func toolSig() string { return version.Version + " " + version.Commit }
+// toolSig is what a sibling's graph must have been built by to be reused: this
+// binary, and the same parser and parse limit.
+func toolSig() string {
+	engine, _ := code.ParseSignature() // a bad limit fails the gather itself
+	return strings.TrimSpace(version.Version + " " + version.Commit + " " + engine)
+}
 
 // scopeSignature hashes the gathered dirs and the excluded dirs relative to
 // base, so it is the same in every checkout of a tree.

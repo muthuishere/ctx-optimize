@@ -8,6 +8,13 @@ Global flags on most verbs: `--path DIR` (which repo/module, default cwd) ·
 `--store DIR` (store root, default `$CTX_OPTIMIZE_STORE` or `~/ctxoptimize`)
 · `--json` (machine-readable output).
 
+`CTX_OPTIMIZE_PARSE_MAX_MB` is the most memory one file's parse may hold in a
+release binary: 1024, or a quarter of the machine's or container's memory when
+that is less. A file that needs more is reported (`skip <file>: needs more than
+N MB to parse`), left out, and read again once the limit changes. A value that
+is not a whole number of MB stops the run. A binary built with `go install` or
+`go build` parses with WebAssembly, which has its own limit of 1 GB.
+
 ---
 
 ## Setup

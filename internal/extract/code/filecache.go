@@ -63,7 +63,11 @@ func cacheSig(packs []Pack, routes []RoutePack, rules []boundaries.Rule, service
 	if err != nil {
 		return hash{}, err
 	}
-	parts := []any{ExtractorVersion, version.Version, version.Commit, st.Size(), st.ModTime().UnixNano(), routes, rules, services}
+	engine, err := ParseSignature()
+	if err != nil {
+		return hash{}, err
+	}
+	parts := []any{ExtractorVersion, engine, version.Version, version.Commit, st.Size(), st.ModTime().UnixNano(), routes, rules, services}
 	for _, p := range packs {
 		wasm, err := os.ReadFile(p.WasmPath)
 		if err != nil {

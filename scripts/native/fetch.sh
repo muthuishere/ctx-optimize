@@ -25,9 +25,9 @@ generate_sql() {
     "Linux aarch64") a=linux-arm64 s= ;;
     *) a=windows-x64 s=.exe ;;
   esac
-  curl -fsSL "https://github.com/tree-sitter/tree-sitter/releases/download/v0.25.10/tree-sitter-$a.gz" | gunzip >"$tmp/tree-sitter$s"
-  chmod +x "$tmp/tree-sitter$s"
-  (cd "$1" && "$tmp/tree-sitter$s" generate)
+  curl -fsSL "https://github.com/tree-sitter/tree-sitter/releases/download/v0.25.10/tree-sitter-$a.gz" | gunzip >"$tmp/sql-cli$s"
+  chmod +x "$tmp/sql-cli$s"
+  (cd "$1" && "$tmp/sql-cli$s" generate)
 }
 
 while read -r name commit; do

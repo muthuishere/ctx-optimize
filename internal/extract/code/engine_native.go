@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/muthuishere/ctx-optimize/internal/extract/code/nativets"
 )
@@ -31,6 +32,14 @@ func NewEngine(context.Context) (*Engine, error) {
 const bigParse = 64 << 20
 
 type nativeParsers struct{ limitMB int }
+
+func engineSignature() (string, error) {
+	mb, err := parseLimitMB(totalMemory())
+	if err != nil {
+		return "", err
+	}
+	return "native " + strconv.Itoa(mb), nil
+}
 
 func (nativeParsers) Symbols(langID int) ([]string, error) { return nativets.Symbols(langID) }
 
