@@ -76,7 +76,7 @@ jobs:
       - name: unpack and parse one file
         run: |
           mkdir a p repo
-          if ls dist/*_${{ matrix.archive }}.zip 2>/dev/null; then unzip -q dist/*_${{ matrix.archive }}.zip -d a; else tar -xzf dist/*_${{ matrix.archive }}.tar.gz -C a; fi
+          if ls dist/*_${{ matrix.archive }}.zip 2>/dev/null; then 7z x -y -oa dist/*_${{ matrix.archive }}.zip >/dev/null; else tar -xzf dist/*_${{ matrix.archive }}.tar.gz -C a; fi
           tar -xzf packs/muthuishere-ctx-optimize-${{ matrix.pkg }}-*.tgz -C p
           printf 'def f():\n    return 1\n' >repo/a.py
           x=

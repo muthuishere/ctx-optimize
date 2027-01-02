@@ -7,15 +7,16 @@
 #   hostile.sh --write FILE   only write the hostile file
 set -euo pipefail
 
-# nested templates, just under the 2 MB a file may be to be parsed at all
+# nested templates, just under the 2 MB a file may be to be parsed at all, in
+# short lines: one enormous line is dropped as minified before it is parsed
 hostile() {
-  n=690000
+  n=670000
   {
     printf A
     yes '<A' | head -n $n | tr -d '\n' || true
     yes '>' | head -n $n | tr -d '\n' || true
     echo ' x;'
-  } >"$1"
+  } | fold -w 80 >"$1"
 }
 if [ "$1" = --write ]; then
   hostile "$2"

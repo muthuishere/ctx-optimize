@@ -15,4 +15,5 @@ while [ $# -gt 0 ] && [ "$1" != -o ]; do shift; done
 out=$2
 x=
 [ "$GOOS" = windows ] && x=.exe
-cp "$CTX_PREBUILT/$GOOS-$GOARCH/ctx-optimize$x" "$out"
+# an artifact download drops the executable bit, which npm packs as it is
+install -m 755 "$CTX_PREBUILT/$GOOS-$GOARCH/ctx-optimize$x" "$out"
