@@ -1,0 +1,63 @@
+# The native engine's tests (ADR 2027-01-02-native-parsers); ci.yml runs the
+# WebAssembly one. Called by ci.yml.
+name: native-test
+on:
+  workflow_call:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, os: linux, arch: amd64 }
+          - { runner: windows-latest, os: windows, arch: amd64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+      - run: scripts/native/fetch.sh
+      - name: trees equal the WebAssembly engine's, the ceiling, the packages that parse
+        env:
+          CTX_NATIVE_UNICODE: "1"
+        run: |
+          CTX_NATIVE_TREES="$PWD/internal${{ matrix.os == 'windows' && ';' || ':' }}$PWD/internal/extract/code/nativets/_src" \
+            scripts/native/go.sh ${{ matrix.os }} ${{ matrix.arch }} test -count=1 -v ./internal/extract/code/... >test.log 2>&1 ||
+            { grep -v '^=== ' test.log | tail -150; exit 1; }
+          grep -E 'allocations|compared|^ok|SKIP' test.log
+      - name: fuzz the ceiling
+        run: |
+          scripts/native/go.sh ${{ matrix.os }} ${{ matrix.arch }} test -run '^$' -fuzz FuzzLimit -fuzztime 3m ./internal/extract/code/nativets
+      - name: fuzz native against WebAssembly
+        env:
+          CTX_NATIVE_FUZZ_DIFF: "1"
+        run: |
+          scripts/native/go.sh ${{ matrix.os }} ${{ matrix.arch }} test -run '^$' -fuzz FuzzNative -fuzztime 2m ./internal/extract/code
+
+  asan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: "1"
+      CGO_CFLAGS: -O1 -g -fsigned-char
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/native/fetch.sh
+      - name: AddressSanitizer and LeakSanitizer
+        run: go test -asan -tags nativets -count=1 -run 'Abandon|Parallel|OneBig|OverTheLimit|TestNativeMatchesWasm' ./internal/extract/code ./internal/extract/code/nativets
+      - name: fuzz the ceiling under AddressSanitizer
+        run: go test -asan -tags nativets -run '^$' -fuzz FuzzLimit -fuzztime 3m ./internal/extract/code/nativets

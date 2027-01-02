@@ -1,0 +1,2 @@
+# read by bash and sha256sum on Windows too
+scripts/** text eol=lf

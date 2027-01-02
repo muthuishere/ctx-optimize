@@ -1,0 +1,14 @@
+# The proof for ADR 2027-01-02-native-parsers, on pushes to its branch only.
+# Delete this file when the branch is merged: native.yml and ci.yml stay.
+name: native-branch
+on:
+  push:
+    branches: [feat/native-parsers]
+permissions:
+  contents: read
+concurrency:
+  group: native-branch
+  cancel-in-progress: true
+jobs:
+  engines:
+    uses: ./.github/workflows/native-test.yml
