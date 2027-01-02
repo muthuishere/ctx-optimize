@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 copy=$(mktemp -d) && out=$(mktemp) || exit 1
-trap 'rm -rf "$copy" "$out"' EXIT
+trap 'rm -rf "$copy" "$out" 2>/dev/null' EXIT
 trap 'exit 1' INT TERM
 export GOWORK=off GIT_CEILING_DIRECTORIES="$copy/.."
 cp -R . "$copy/clean"
@@ -15,10 +15,11 @@ while IFS='|' read -r name test; do
 	case "$name" in '' | \#*) continue ;; esac
 	if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
 	total=$((total + 1))
-	rm -rf "$copy/bug" && cp -R "$copy/clean" "$copy/bug"
-	(cd "$copy/bug" && git apply "mutants/$name.patch") || { echo "NOT APPLIED      $name"; continue; }
-	if diff -r "$copy/clean" "$copy/bug" >/dev/null; then echo "CHANGED NOTHING  $name"; continue; fi
-	if (cd "$copy/bug" && go test -count=1 -timeout 10m -run "^$test\$" .) </dev/null >"$out" 2>&1; then
+	# a new folder each time: on Windows a hung child of the last bug locks its own
+	bug="$copy/bug$total" && cp -R "$copy/clean" "$bug"
+	(cd "$bug" && git apply "mutants/$name.patch") || { echo "NOT APPLIED      $name"; continue; }
+	if diff -r "$copy/clean" "$bug" >/dev/null; then echo "CHANGED NOTHING  $name"; continue; fi
+	if (cd "$bug" && go test -count=1 -timeout 10m -run "^$test\$" .) </dev/null >"$out" 2>&1; then
 		echo "NOT CAUGHT       $name"
 	elif grep -qF -- "--- FAIL: $test" "$out"; then
 		echo "caught           $name ($test)"

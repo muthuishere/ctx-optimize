@@ -73,7 +73,7 @@ func TestMain(m *testing.M) {
 func serve(how string, in io.Reader, out io.Writer) {
 	s := &server{bug: how == "newest-first"}
 	if how == "deaf" { // never reads
-		time.Sleep(time.Hour)
+		time.Sleep(2 * time.Minute)
 	}
 	sc := bufio.NewScanner(in)
 	for sc.Scan() {
@@ -83,7 +83,7 @@ func serve(how string, in io.Reader, out io.Writer) {
 			fmt.Fprintln(os.Stderr, "queue: out of cheese")
 			os.Exit(3)
 		case how == "hang" && strings.Contains(sc.Text(), "pop"):
-			time.Sleep(time.Hour)
+			time.Sleep(2 * time.Minute)
 		case how == "crlf":
 			fmt.Fprintf(out, "\r\n%s\r\n", reply)
 		case how == "garbage":
