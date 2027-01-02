@@ -1,7 +1,11 @@
 // The C scanners ask the C library what is a space or a letter, and macOS,
 // glibc, musl and Windows disagree outside ASCII. The wasm bundle has musl's
 // answers, so the native build compiles them in and asks those on every system.
+#include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #include <wctype.h>
 
