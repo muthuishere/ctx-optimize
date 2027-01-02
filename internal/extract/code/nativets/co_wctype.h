@@ -2,6 +2,7 @@
 // glibc, musl and Windows disagree outside ASCII. The wasm bundle has musl's
 // answers, so the native build compiles them in and asks those on every system.
 #include <stdint.h>
+#include <wchar.h>
 #include <wctype.h>
 
 int co_iswspace(int32_t c);
@@ -17,3 +18,7 @@ int co_iswdigit(int32_t c);
 #define iswalpha co_iswalpha
 #define iswalnum co_iswalnum
 #define iswdigit co_iswdigit
+
+// wasm's wchar_t is 32 bits and Windows' is 16; the C++ scanner keeps raw
+// string delimiters in one.
+#define wchar_t int32_t
