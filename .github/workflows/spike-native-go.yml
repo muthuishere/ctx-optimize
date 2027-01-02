@@ -16,8 +16,9 @@ defaults:
     shell: bash
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 60
+    # Apple clang builds for both Macs from either; arm64 runners were not free.
+    runs-on: macos-15-intel
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -26,8 +27,8 @@ jobs:
       - name: zig
         run: |
           curl -fsSL https://ziglang.org/download/index.json -o index.json
-          url=$(jq -r ".\"$ZIG\".\"aarch64-macos\".tarball" index.json)
-          sum=$(jq -r ".\"$ZIG\".\"aarch64-macos\".shasum" index.json)
+          url=$(jq -r ".\"$ZIG\".\"x86_64-macos\".tarball" index.json)
+          sum=$(jq -r ".\"$ZIG\".\"x86_64-macos\".shasum" index.json)
           curl -fsSL "$url" -o "$RUNNER_TEMP/zig.tar.xz"
           echo "$sum  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c -
           mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
