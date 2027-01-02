@@ -4,16 +4,17 @@
 set -u
 cd "$(dirname "$0")/../../.." || exit 1
 dir=spikes/go-models/mutants
-if [ -n "$(git status --porcelain -- cmd internal | grep -v '^??')" ]; then echo "product code has local changes: refusing"; exit 1; fi
+if [ -n "$(git status --porcelain -- cmd internal ':(exclude,glob)**/*_test.go' | grep -v '^??')" ]; then echo "product code has local changes: refusing"; exit 1; fi
 current=
 restore() { [ -n "$current" ] && git apply -R "$current" && current=; }
 trap restore EXIT
 trap 'exit 1' INT TERM
 out=$(mktemp)
 total=0 caught=0 passed=
-while IFS='|' read -r name pkg run expect; do
+while IFS='|' read -r name pkg run expect not_on; do
 	case "$name" in ''|\#*) continue ;; esac
 	if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
+	if [ "$not_on" = windows ] && [ "$(go env GOOS)" = windows ]; then echo "no effect here  $name"; continue; fi
 	total=$((total + 1))
 	# the unchanged code must pass, or "caught" means nothing
 	case "$passed" in

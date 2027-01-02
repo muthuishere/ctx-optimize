@@ -1,10 +1,10 @@
-# name | package | -run | text the failure must show
+# name | package | -run | text the failure must show | OS where the bug has no effect
 cleanup-newest-first|./internal/storecap|^TestConformCleanup$|differs from the model
 cleanup-never-stops|./internal/storecap|^TestConformCleanup$|differs from the model
 cleanup-no-recheck|./internal/storecap|^TestConformCleanup$|differs from the model
 cleanup-repo-not-protected|./internal/storecap|^TestConformCleanup$|differs from the model
 cleanup-temp-one-hour|./internal/storecap|^TestConformCleanup$|differs from the model
-cleanup-follows-link|./internal/storecap|^TestConformCleanup$|differs from the model
+cleanup-follows-link|./internal/storecap|^TestConformCleanup$|differs from the model|windows
 cleanup-team-server-data|./internal/storecap|^TestConformCleanup$|differs from the model
 signin-secret-not-checked|./internal/teamserver|^TestConformSignIns$|a code was swapped without its secret
 signin-read-token-not-signed|./internal/teamserver|^TestConformSignIns$|model

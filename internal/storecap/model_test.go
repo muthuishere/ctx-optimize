@@ -420,6 +420,9 @@ func conformCleanup(t *testing.T, r rules) modelcheck.Report[world, act] {
 	// two days ahead: a symlink's own time cannot be set, so this makes it old
 	g := &rig{t: t, base: base, now: time.Now().Add(48 * hour).Truncate(time.Second)}
 	rep := modelcheck.Conform(r.model(worlds()), modelcheck.Bound{}, g)
+	if fi, err := os.Lstat(g.path("root/artifacts/linked.txt")); err == nil {
+		t.Logf("the link among our files is %d bytes here (the plan skips anything of 0 bytes)", fi.Size())
+	}
 	if g.noSymlink {
 		t.Log("symlinks unavailable here: the symlink rule was NOT checked")
 	}

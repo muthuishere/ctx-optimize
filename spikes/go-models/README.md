@@ -69,6 +69,8 @@ plants the bug, expects the named failure and takes it out. Two notes:
 
 - A first "bug" in the word order was no bug: words with equal counts weigh the
   same. It was replaced.
+- Removing the symlink guard has no effect on Windows: a link is 0 bytes there,
+  and the plan skips what frees nothing. It is skipped there.
 - The three seed inputs missed two word-index bugs. The fuzzer found both and
   shrank them to a three-byte graph and a short question; those are now seeds.
 
