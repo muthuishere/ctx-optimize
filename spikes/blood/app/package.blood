@@ -1,0 +1,40 @@
+/// Spike for issue #57. Not the product.
+Package {
+    name: "spike_ctxo"
+    version: "0.1.0"
+    entry: "spike_ctxo.main"
+    ffi: Ffi {
+        symbols: ["spk_*"]
+        common: Link {
+            c_sources: [
+                "native/shim.c"
+                "native/langs.c"
+                "vendor/tree-sitter/lib/src/lib.c"
+                "vendor/tree-sitter-go/src/parser.c"
+                "vendor/tree-sitter-python/src/parser.c"
+                "vendor/tree-sitter-python/src/scanner.c"
+                "vendor/tree-sitter-javascript/src/parser.c"
+                "vendor/tree-sitter-javascript/src/scanner.c"
+                "vendor/tree-sitter-java/src/parser.c"
+                "vendor/tree-sitter-c/src/parser.c"
+                "vendor/tree-sitter-cpp/src/parser.c"
+                "vendor/tree-sitter-cpp/src/scanner.c"
+                "vendor/tree-sitter-c-sharp/src/parser.c"
+                "vendor/tree-sitter-c-sharp/src/scanner.c"
+                "vendor/tree-sitter-rust/src/parser.c"
+                "vendor/tree-sitter-rust/src/scanner.c"
+                "vendor/tree-sitter-zig/src/parser.c"
+                "vendor/tree-sitter-sql/src/parser.c"
+                "vendor/tree-sitter-sql/src/scanner.c"
+                "vendor/tree-sitter-blood/src/parser.c"
+                "vendor/tree-sitter-blood/src/scanner.c"
+                "vendor/tree-sitter-typescript/typescript/src/parser.c"
+                "vendor/tree-sitter-typescript/typescript/src/scanner.c"
+                "vendor/tree-sitter-typescript/tsx/src/parser.c"
+                "vendor/tree-sitter-typescript/tsx/src/scanner.c"
+            ]
+            include_dirs: ["vendor/tree-sitter/lib/include", "vendor/tree-sitter/lib/src", "vendor/tree-sitter-typescript/typescript/src"]
+            c_flags: ["-O2", "-std=c11", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE"]
+        }
+    }
+}

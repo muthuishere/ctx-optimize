@@ -1,0 +1,78 @@
+namespace spike_ctxo
+
+shareable extern service Ts {
+    fn parse(lang: u32, src: [u8]) -> u64 = "spk_parse"
+    fn len(h: u64) -> u64 = "spk_len"
+    fn copy(h: u64, mut out: [u8]) = "spk_copy"
+    fn free(h: u64) = "spk_free"
+}
+
+struct Job { lang: u32, path: str }
+
+/// The list file has one `language id<TAB>path` per line.
+fn jobs_of(text: str) -> Vec<Job> fails { std.Malformed, std.Overflow } {
+    let out: Vec<Job> = []
+    for line in text.lines() {
+        let tab = line.find("\t") catch { _ => continue }
+        out.push(Job { lang: std.num.parse_u64(line[0..tab])?.to_u32(), path: line[tab + 1..line.len()].clone() })
+    }
+    out
+}
+
+/// The preorder dump of a file's syntax tree, as the shipped parser gives it.
+fn dump(lang: u32, src: [u8]) -> Vec<u8> needs { Ts } {
+    let h = Ts.parse(lang, src)
+    if h == 0 { return [] }
+    let out: Vec<u8> = Vec.filled(Ts.len(h), 0)
+    Ts.copy(h, mut out)
+    Ts.free(h)
+    out
+}
+
+fn line_of(j: Job) -> str needs { Ts, std.sys.Fs } {
+    let src = std.sys.Fs.read(j.path) catch { _ => return "unreadable ${j.path}\n" }
+    if src.len() == 0 { return "0 0 ${j.path}\n" }
+    let d = dump(j.lang, src)
+    "${d.len() / 24} ${std.hash.fnv1a(d)} ${j.path}\n"
+}
+
+fn trees(list: str) -> str needs { Ts, std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let jobs = jobs_of(std.sys.Fs.read_text(list)?)?
+    let lines = std.tasks.par_map_dynamic(jobs, 4) { j => line_of(j) }
+    std.text.join(lines, "")
+}
+
+/// Spike A: folders, files and a rename, the calls a store needs.
+fn files(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let d = std.path.join(dir, "a b/ünï")
+    std.sys.Fs.make_dir_all(d)?
+    let p = std.path.join(d, "x.ndjson")
+    std.sys.Fs.write_atomic(p, "one\ntwo\n")?
+    std.sys.Fs.write_atomic(p, "three\n")?
+    let names = ""
+    for e in std.sys.Fs.list(d)? { names.push(e.name) }
+    "$names ${std.sys.Fs.read_text(p)?.trim()}\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { std.tasks.PoolTasks, Ts } {
+        let a = std.os.args()
+        if a.len() < 2 {
+            std.sys.Stdio.eprintln("usage: spike trees LIST | files DIR | card STORE NAME")
+            return 2
+        }
+        let out = try {
+            match a[0] {
+                "trees" => trees(a[1])?
+                "files" => files(a[1])?
+                _ => ""
+            }
+        } catch {
+            std.sys.IoError => { std.sys.Stdio.eprintln("failed: file"); return 1 }
+            std.Malformed => { std.sys.Stdio.eprintln("failed: text"); return 1 }
+            std.Overflow => { std.sys.Stdio.eprintln("failed: number"); return 1 }
+        }
+        std.sys.Stdio.write_out(out) catch { _ => return 1 }
+        0
+    }
+}
