@@ -106,6 +106,7 @@ tasks:
 
   snapshot:
     desc: goreleaser snapshot build (no publish)
+    env: { CTX_PREBUILT: none } # WebAssembly parsers; a release uses native ones
     cmds:
       - goreleaser release --snapshot --clean --skip=publish
 

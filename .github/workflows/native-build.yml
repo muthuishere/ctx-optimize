@@ -1,0 +1,83 @@
+# Builds ctx-optimize with the native parsers for all five targets, and fails
+# unless each target's graphs are the WebAssembly build's
+# (ADR 2027-01-02-native-parsers). Called by release.yml.
+#
+# The darwin job needs Apple's compiler, so a GitHub macOS runner. If none comes,
+# the job stays queued, GitHub fails it after 24 hours, and everything that
+# needs it (the release) does not run: nothing is published. Re-run the
+# workflow when Mac runners are back.
+name: native-build
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  zig: # linux (static musl) and windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+      - run: scripts/native/fetch.sh
+      - run: |
+          for t in "linux amd64" "linux arm64" "windows amd64"; do
+            scripts/native/release-build.sh "${{ inputs.version }}" $t
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: prebuilt-zig, path: prebuilt, retention-days: 7 }
+
+  darwin:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/native/fetch.sh
+      - run: |
+          scripts/native/release-build.sh "${{ inputs.version }}" darwin arm64
+          scripts/native/release-build.sh "${{ inputs.version }}" darwin amd64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: prebuilt-darwin, path: prebuilt, retention-days: 7 }
+
+  same-graph:
+    needs: [zig, darwin]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux-amd64, from: zig, corpora: "gin flask postgres spring efcore kubernetes newtonsoft linux pack" }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64, from: zig, corpora: "gin flask postgres spring pack" }
+          - { runner: windows-latest, target: windows-amd64, from: zig, corpora: "gin flask pack" }
+          - { runner: macos-latest, target: darwin-arm64, from: darwin, corpora: "gin flask postgres pack" }
+          - { runner: macos-latest, target: darwin-amd64, from: darwin, corpora: "gin flask pack" } # under Rosetta
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "prebuilt-${{ matrix.from }}", path: prebuilt }
+      - run: scripts/native/corpora.sh "$RUNNER_TEMP/corpora" ${{ matrix.corpora }}
+      - name: WebAssembly and native graphs are the same bytes
+        run: |
+          x=
+          [ "$RUNNER_OS" = Windows ] && x=.exe
+          b=prebuilt/${{ matrix.target }}
+          chmod +x "$b"/*
+          dirs=.
+          for n in ${{ matrix.corpora }}; do dirs="$dirs $RUNNER_TEMP/corpora/$n"; done
+          scripts/native/compare.sh "$b/ctx-optimize-wasm$x" "$b/ctx-optimize$x" $dirs

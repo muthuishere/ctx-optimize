@@ -8,6 +8,9 @@ project_name: ctx-optimize
 builds:
   - id: ctx-optimize
     main: ./cmd/ctx-optimize
+    # Native parsers (ADR 2027-01-02-native-parsers): built and checked by
+    # .github/workflows/native-release.yml, copied in place here.
+    tool: ./scripts/native/prebuilt.sh
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux, windows]

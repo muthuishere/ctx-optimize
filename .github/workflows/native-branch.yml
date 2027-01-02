@@ -12,3 +12,133 @@ concurrency:
 jobs:
   engines:
     uses: ./.github/workflows/native-test.yml
+
+  build:
+    uses: ./.github/workflows/native-build.yml
+    with:
+      version: v0.0.0-dry
+
+  # The release's packaging, publishing nothing.
+  dry-run:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "prebuilt-*", merge-multiple: true, path: "${{ runner.temp }}/prebuilt" }
+      - uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
+        with:
+          args: release --snapshot --clean --skip=publish
+        env:
+          CTX_PREBUILT: ${{ runner.temp }}/prebuilt
+      - name: the archives hold the checked binaries
+        run: |
+          for t in linux_amd64:linux-amd64 linux_arm64:linux-arm64 darwin_amd64:darwin-amd64 darwin_arm64:darwin-arm64; do
+            a=(dist/ctx-optimize_*_${t%:*}.tar.gz)
+            tar -xzOf "${a[0]}" ctx-optimize | cmp - "$RUNNER_TEMP/prebuilt/${t#*:}/ctx-optimize"
+          done
+          unzip -p dist/ctx-optimize_*_windows_amd64.zip ctx-optimize.exe | cmp - "$RUNNER_TEMP/prebuilt/windows-amd64/ctx-optimize.exe"
+      - name: npm packages
+        run: |
+          scripts/native/npm-versions.sh 0.0.0-dry.0
+          mkdir packs
+          for d in npm npm/platforms/*; do npm pack "./$d" --pack-destination packs; done
+          ls -la packs dist/*.tar.gz dist/*.zip
+          [ "$(ls packs | wc -l)" = 6 ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: dry-run, path: "packs\ndist/*.tar.gz\ndist/*.zip", retention-days: 7 }
+
+  # Each archive and npm package starts on its own system.
+  starts:
+    needs: dry-run
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, archive: linux_amd64, pkg: linux-x64 }
+          - { runner: ubuntu-24.04-arm, archive: linux_arm64, pkg: linux-arm64 }
+          - { runner: windows-latest, archive: windows_amd64, pkg: windows-x64 }
+          - { runner: macos-latest, archive: darwin_arm64, pkg: darwin-arm64 }
+          - { runner: macos-latest, archive: darwin_amd64, pkg: darwin-x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dry-run }
+      - name: unpack and parse one file
+        run: |
+          mkdir a p repo
+          if ls dist/*_${{ matrix.archive }}.zip 2>/dev/null; then unzip -q dist/*_${{ matrix.archive }}.zip -d a; else tar -xzf dist/*_${{ matrix.archive }}.tar.gz -C a; fi
+          tar -xzf packs/muthuishere-ctx-optimize-${{ matrix.pkg }}-*.tgz -C p
+          printf 'def f():\n    return 1\n' >repo/a.py
+          x=
+          [ "$RUNNER_OS" = Windows ] && x=.exe
+          for b in a/ctx-optimize$x p/package/bin/ctx-optimize$x; do
+            "$b" version
+            CTX_TS_TRACE=1 CTX_OPTIMIZE_STORE="$PWD/store" "$b" add repo --path repo --force 2>err
+            grep 'parser engine: native' err
+            grep -q 'a.py::f' store/repo/graph/nodes.ndjson
+          done
+          a/ctx-optimize-adapters$x version
+
+  # The ADR's container and memory checks, and the numbers behind them (the log's
+  # MEASURE lines). Only this branch runs it.
+  prove:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "prebuilt-*", merge-multiple: true, path: prebuilt }
+      - name: control, the native build before the ceiling (commit 57a2a12)
+        run: |
+          chmod +x prebuilt/linux-amd64/*
+          scripts/native/fetch.sh
+          git worktree add -q "$RUNNER_TEMP/before" 57a2a12
+          cp -R internal/extract/code/nativets/_src "$RUNNER_TEMP/before/internal/extract/code/nativets/"
+          mkdir -p "$RUNNER_TEMP/before/scripts/native" && cp scripts/native/go.sh "$RUNNER_TEMP/before/scripts/native/"
+          "$RUNNER_TEMP/before/scripts/native/go.sh" linux amd64 build -o "$RUNNER_TEMP/ctxo-before" ./cmd/ctx-optimize
+      - name: the hostile file in containers of 2 GB and 512 MB
+        run: scripts/native/hostile.sh prebuilt/linux-amd64/ctx-optimize 2g 512m
+      - name: the same check fails without the ceiling
+        run: |
+          if scripts/native/hostile.sh "$RUNNER_TEMP/ctxo-before" 2g >log 2>&1; then cat log; echo "the control passed: the file is not hostile enough"; exit 1; fi
+          grep FAIL log
+      - name: peak memory on Kubernetes, and the allocator's cost
+        run: |
+          scripts/native/corpora.sh "$RUNNER_TEMP/c" kubernetes postgres spring
+          b=$PWD/prebuilt/linux-amd64
+          nproc; free -m; uptime
+          for r in kubernetes postgres spring; do
+            for n in 1 2 3; do # interleaved, so a slow minute hits all three
+              scripts/native/measure.sh "$r wasm" "$b/ctx-optimize-wasm" "$RUNNER_TEMP/c/$r" 1
+              scripts/native/measure.sh "$r native-no-ceiling" "$RUNNER_TEMP/ctxo-before" "$RUNNER_TEMP/c/$r" 1
+              scripts/native/measure.sh "$r native" "$b/ctx-optimize" "$RUNNER_TEMP/c/$r" 1
+            done
+          done
+      - name: worst case, one and twelve hostile files at once
+        run: |
+          b=$PWD/prebuilt/linux-amd64
+          mkdir -p "$RUNNER_TEMP/h1" "$RUNNER_TEMP/h12"
+          scripts/native/hostile.sh --write "$RUNNER_TEMP/h1/h.cpp"
+          for i in $(seq 12); do cp "$RUNNER_TEMP/h1/h.cpp" "$RUNNER_TEMP/h12/h$i.cpp"; done
+          for d in h1 h12; do
+            scripts/native/measure.sh "$d native" "$b/ctx-optimize" "$RUNNER_TEMP/$d" 1
+            scripts/native/measure.sh "$d wasm" "$b/ctx-optimize-wasm" "$RUNNER_TEMP/$d" 1
+          done

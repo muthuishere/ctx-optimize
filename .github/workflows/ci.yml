@@ -26,6 +26,10 @@ jobs:
       - run: ./bin/ctx-optimize version
       - run: ./bin/ctx-optimize help
 
+  # The same code with the parsers linked in, as the release builds it.
+  native:
+    uses: ./.github/workflows/native-test.yml
+
   # The dashboard UI ships as a COMMITTED dist (go:embed), so the Go gate above
   # — and `go install` — never need node. But that also means a crash inside the
   # bundle reaches users without any Go test noticing (v0.3.6 shipped a Viewer
