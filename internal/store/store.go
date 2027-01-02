@@ -124,6 +124,8 @@ func sanitizeKey(name string) string {
 // just Open — pointing at a folder IS the database, no ceremony).
 type Store struct {
 	Dir string
+	// held: this value was handed out by Locked and owns the write lock.
+	held bool
 }
 
 // Handle returns the Store for root/key WITHOUT creating anything: for read
@@ -238,6 +240,14 @@ func parseNDJSONParallel[T any](path string) ([]T, error) {
 // (source,target,relation). Files are rewritten sorted so diffs stay stable —
 // git-clean is a feature, not an accident.
 func (s *Store) Merge(b *schema.Batch) (nodesAdded, edgesAdded int, err error) {
+	err = s.Locked(func(s *Store) error {
+		nodesAdded, edgesAdded, err = s.merge(b)
+		return err
+	})
+	return nodesAdded, edgesAdded, err
+}
+
+func (s *Store) merge(b *schema.Batch) (nodesAdded, edgesAdded int, err error) {
 	if err := b.Validate(); err != nil {
 		return 0, 0, fmt.Errorf("reject batch: %w", err)
 	}
@@ -295,10 +305,7 @@ func (s *Store) Merge(b *schema.Batch) (nodesAdded, edgesAdded int, err error) {
 	}
 	edges := mergeOrdered(oldEdges, byKey, edgeKeyOf)
 
-	if err := writeNDJSON(s.nodesPath(), len(nodes), func(i int) any { return nodes[i] }); err != nil {
-		return 0, 0, err
-	}
-	if err := writeNDJSON(s.edgesPath(), len(edges), func(i int) any { return edges[i] }); err != nil {
+	if err := s.writeGraph(nodes, edges); err != nil {
 		return 0, 0, err
 	}
 	return nodesAdded, edgesAdded, nil
@@ -329,7 +336,15 @@ type ReplaceResult struct {
 // batches are applied IN ORDER against the running state, each pruning only
 // its own producer's artifacts, so a later batch sees an earlier one's nodes
 // exactly as it would have on disk. Output bytes are unchanged.
-func (s *Store) ReplaceAll(batches []*schema.Batch, force bool) ([]ReplaceResult, error) {
+func (s *Store) ReplaceAll(batches []*schema.Batch, force bool) (results []ReplaceResult, err error) {
+	err = s.Locked(func(s *Store) error {
+		results, err = s.replaceAll(batches, force)
+		return err
+	})
+	return results, err
+}
+
+func (s *Store) replaceAll(batches []*schema.Batch, force bool) ([]ReplaceResult, error) {
 	var nodes []schema.Node
 	var oldEdges []schema.Edge
 	var nerr, eerr error
@@ -483,11 +498,8 @@ func (s *Store) replaceAllMaps(nodes []schema.Node, oldEdges []schema.Edge, chec
 	out := mergeOrdered(nodes, byID, nodeKey)
 	edges := mergeOrdered(oldEdges, byKey, edgeKeyOf)
 
-	if err := writeNDJSON(s.nodesPath(), len(out), func(i int) any { return out[i] }); err != nil {
-		return results, err
-	}
-	if err := writeNDJSON(s.edgesPath(), len(edges), func(i int) any { return edges[i] }); err != nil {
-		return results, err
+	if err := s.writeGraph(out, edges); err != nil {
+		return nil, err // nothing landed, so no batch has a result
 	}
 	return results, nil
 }
@@ -508,6 +520,14 @@ func edgeMergeKey(e schema.Edge) string {
 // Prefer ReplaceAll when committing several producers at once — this does a
 // full read+sort+write per call.
 func (s *Store) Replace(b *schema.Batch, force bool) (added, pruned int, err error) {
+	err = s.Locked(func(s *Store) error {
+		added, pruned, err = s.replace(b, force)
+		return err
+	})
+	return added, pruned, err
+}
+
+func (s *Store) replace(b *schema.Batch, force bool) (added, pruned int, err error) {
 	existing, err := s.Nodes()
 	if err != nil {
 		return 0, 0, err
@@ -600,10 +620,7 @@ func (s *Store) Replace(b *schema.Batch, force bool) (added, pruned int, err err
 	}
 	edges := mergeOrdered(oldEdges, byKey, edgeKeyOf)
 
-	if err := writeNDJSON(s.nodesPath(), len(nodes), func(i int) any { return nodes[i] }); err != nil {
-		return 0, 0, err
-	}
-	if err := writeNDJSON(s.edgesPath(), len(edges), func(i int) any { return edges[i] }); err != nil {
+	if err := s.writeGraph(nodes, edges); err != nil {
 		return 0, 0, err
 	}
 	return added, pruned, nil
@@ -632,7 +649,15 @@ func (s *Store) manifestPath() string { return filepath.Join(s.Dir, "manifest.js
 // that is itself a store is skipped: it owns its own manifest, and walking
 // it here both lies about this store's content and races a concurrent
 // gather's atomic renames.
-func (s *Store) UpdateManifest() (*Manifest, error) {
+func (s *Store) UpdateManifest() (m *Manifest, err error) {
+	err = s.Locked(func(s *Store) error {
+		m, err = s.updateManifest()
+		return err
+	})
+	return m, err
+}
+
+func (s *Store) updateManifest() (*Manifest, error) {
 	m := &Manifest{Files: map[string]Entry{}}
 	err := filepath.WalkDir(s.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -685,7 +710,7 @@ func (s *Store) UpdateManifest() (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return m, os.WriteFile(s.manifestPath(), append(data, '\n'), 0o644)
+	return m, writeFile(s.manifestPath(), append(data, '\n'))
 }
 
 // Manifest loads the current manifest (absent → empty).
@@ -734,6 +759,10 @@ func (s *Store) Sources() ([]freshness.Source, error) {
 // RecordSource upserts one root's provenance keyed by absolute path, then
 // rewrites source.json sorted by path so diffs stay stable.
 func (s *Store) RecordSource(src freshness.Source) error {
+	return s.Locked(func(s *Store) error { return s.recordSource(src) })
+}
+
+func (s *Store) recordSource(src freshness.Source) error {
 	srcs, err := s.Sources()
 	if err != nil {
 		return err
@@ -757,13 +786,17 @@ func (s *Store) RecordSource(src freshness.Source) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.sourcePath(), append(data, '\n'), 0o644)
+	return writeFile(s.sourcePath(), append(data, '\n'))
 }
 
 // PruneSources drops recorded sources for which keep returns false and
 // rewrites source.json only when something was dropped. A gather uses it to
 // forget records another checkout left in this store (ADR 2026-11-29 A2).
 func (s *Store) PruneSources(keep func(path string) bool) error {
+	return s.Locked(func(s *Store) error { return s.pruneSources(keep) })
+}
+
+func (s *Store) pruneSources(keep func(path string) bool) error {
 	srcs, err := s.Sources()
 	if err != nil {
 		return err
@@ -781,7 +814,7 @@ func (s *Store) PruneSources(keep func(path string) bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.sourcePath(), append(data, '\n'), 0o644)
+	return writeFile(s.sourcePath(), append(data, '\n'))
 }
 
 // ---- helpers ----
@@ -838,50 +871,77 @@ func createTemp(path string) (*os.File, error) {
 	return os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 }
 
-// writeNDJSON writes records to a temp file and renames it over path, and
-// records the content hash of what it wrote under graph/index/ (ADR 18). The hash is
-// taken from the same bytes on their way to disk, so it costs one pass over an
-// already-hot buffer and no extra read; it is what lets the lookup index tell
-// "rewritten" from "changed" — a gather that produced identical bytes must not
-// invalidate the index.
-func writeNDJSON(path string, n int, item func(int) any) error {
+// staged is a finished temp file waiting to be renamed over a graph file.
+type staged struct{ tmp, path, hash string }
+
+// stageNDJSON writes records to a temp file beside path, hashing them on the
+// way. The hash is taken from the same bytes on their way to disk, so it costs
+// one pass over an already-hot buffer and no extra read; it is what lets the
+// lookup index tell "rewritten" from "changed" (ADR 18) — a gather that produced
+// identical bytes must not invalidate the index.
+func stageNDJSON(path string, n int, item func(int) any) (staged, error) {
 	f, err := createTemp(path)
 	if err != nil {
-		return err
+		return staged{}, err
 	}
 	tmp := f.Name()
 	h := sha256.New()
 	w := bufio.NewWriter(io.MultiWriter(f, h))
 	enc := json.NewEncoder(w)
-	for i := 0; i < n; i++ {
-		if err := enc.Encode(item(i)); err != nil {
-			f.Close()
-			os.Remove(tmp) // a failed write must not leave the temp behind
-			return err
-		}
+	for i := 0; i < n && err == nil; i++ {
+		err = enc.Encode(item(i))
 	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		os.Remove(tmp)
+	if err == nil {
+		err = w.Flush()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp) // a failed write must not leave the temp behind
+		return staged{}, err
+	}
+	return staged{tmp, path, hex.EncodeToString(h.Sum(nil))}, nil
+}
+
+// writeGraph writes both graph files before it renames either, so a write that
+// fails (a full disk) leaves the old graph whole.
+func (s *Store) writeGraph(nodes []schema.Node, edges []schema.Edge) error {
+	n, err := stageNDJSON(s.nodesPath(), len(nodes), func(i int) any { return nodes[i] })
+	if err != nil {
+		return s.keptOld(err)
+	}
+	e, err := stageNDJSON(s.edgesPath(), len(edges), func(i int) any { return edges[i] })
+	if err != nil {
+		os.Remove(n.tmp)
+		return s.keptOld(err)
+	}
+	return swapBoth(n, e)
+}
+
+func (s *Store) keptOld(err error) error {
+	return fmt.Errorf("could not write the graph of %s, the old graph is unchanged: %w", s.Dir, err)
+}
+
+func swapBoth(n, e staged) error {
+	if err := swapIn(n); err != nil {
+		os.Remove(e.tmp)
 		return err
 	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return swapIn(tmp, path, hex.EncodeToString(h.Sum(nil)))
+	return swapIn(e)
 }
 
 // swapIn renames a finished temp file over path and stamps it with the hash of
 // its content.
-func swapIn(tmp, path, hash string) error {
+func swapIn(f staged) error {
+	tmp, path, hash := f.tmp, f.path, f.hash
 	// Stat the TEMP inode, before the rename. rename(2) carries the inode's
 	// size+mtime across, so this describes exactly the bytes we hashed — while
 	// stat-ing the destination after the rename could pick up a concurrent
 	// writer's file and pair its mtime with our hash, which is the one way a
 	// sidecar could ever validate a lie.
 	st, serr := os.Stat(tmp)
-	if err := os.Rename(tmp, path); err != nil { // atomic swap: readers never see a half-written graph
+	if err := rename(tmp, path); err != nil { // atomic swap: readers never see a half-written graph
 		os.Remove(tmp)
 		return err
 	}

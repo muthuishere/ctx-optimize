@@ -119,7 +119,20 @@ func Run(entries []string, repo string, st *store.Store, opts Options, out io.Wr
 	}
 	wg.Wait()
 
-	// SERIAL merge — ONE writer touches the store, in entry order.
+	// SERIAL merge — ONE writer touches the store, in entry order. The lock is
+	// taken after the dialing, and only when something was captured.
+	for i := range outcomes {
+		if outcomes[i].batch == nil {
+			continue
+		}
+		held, release, err := st.Hold()
+		if err != nil {
+			return outcomes, err
+		}
+		defer release()
+		st = held
+		break
+	}
 	captured, skipped, failed := 0, 0, 0
 	for i := range outcomes {
 		oc := &outcomes[i]
@@ -297,9 +310,14 @@ func Reconcile(st *store.Store, entries []string, prune bool) (orphans []string,
 		orphans = append(orphans, id)
 	}
 	sort.Strings(orphans)
-	if !prune {
+	if !prune || len(orphans) == 0 {
 		return orphans, 0, nil
 	}
+	st, release, err := st.Hold()
+	if err != nil {
+		return orphans, 0, err
+	}
+	defer release()
 	for _, id := range orphans {
 		count := orphanSet[id]
 		if _, _, err := st.Replace(&schema.Batch{Producer: ProducerPrefix + id}, true); err != nil {

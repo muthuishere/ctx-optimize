@@ -172,7 +172,7 @@ func writeAtomic(path string, fill func(w *bufio.Writer) error) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp, path)
+		err = rename(tmp, path)
 	}
 	if err != nil {
 		os.Remove(tmp)
@@ -198,6 +198,10 @@ func wordRec(line []byte, off int64) termindex.Rec {
 // BuildIndex rebuilds every index for this store from the graph on disk.
 // Called after a gather writes the graph; safe to call any time.
 func (s *Store) BuildIndex() error {
+	return s.Locked(func(s *Store) error { return s.buildIndex() })
+}
+
+func (s *Store) buildIndex() error {
 	if err := os.MkdirAll(s.indexDir(), 0o755); err != nil {
 		return err
 	}

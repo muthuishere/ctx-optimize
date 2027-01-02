@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"runtime"
 	"slices"
@@ -279,12 +280,12 @@ func mergeShard[T any](k mergeKind[T], lists [][]T, batches []mergeInput[T], fro
 	}
 }
 
-// writeShards is writeNDJSON for records that are already encoded: same
-// temp-then-rename, same content stamp taken from the bytes on their way out.
-func writeShards(path string, bufs []*bytes.Buffer) error {
+// stageShards is stageNDJSON for records that are already encoded: same temp
+// file, same content hash taken from the bytes on their way out.
+func stageShards(path string, bufs []*bytes.Buffer) (staged, error) {
 	f, err := createTemp(path)
 	if err != nil {
-		return err
+		return staged{}, err
 	}
 	tmp := f.Name()
 	h := sha256.New()
@@ -306,9 +307,9 @@ func writeShards(path string, bufs []*bytes.Buffer) error {
 	}
 	if err != nil {
 		os.Remove(tmp)
-		return err
+		return staged{}, err
 	}
-	return swapIn(tmp, path, hex.EncodeToString(h.Sum(nil)))
+	return staged{tmp, path, hex.EncodeToString(h.Sum(nil))}, nil
 }
 
 // replaceAllMerge returns ok=false, having written nothing, when it will not
@@ -362,14 +363,20 @@ func (s *Store) replaceAllMerge(nodes []schema.Node, edges []schema.Edge, checke
 		}
 		results[at[i]].Added, results[at[i]].Pruned = c.added, c.pruned
 	}
+	var nf, ef staged
 	wg.Add(2)
-	go func() { defer wg.Done(); nerr = writeShards(s.nodesPath(), nbufs) }()
-	go func() { defer wg.Done(); eerr = writeShards(s.edgesPath(), ebufs) }()
+	go func() { defer wg.Done(); nf, nerr = stageShards(s.nodesPath(), nbufs) }()
+	go func() { defer wg.Done(); ef, eerr = stageShards(s.edgesPath(), ebufs) }()
 	wg.Wait()
-	if nerr != nil {
-		return results, true, nerr
+	if err := errors.Join(nerr, eerr); err != nil {
+		os.Remove(nf.tmp) // the one that worked, if either did ("" is a no-op)
+		os.Remove(ef.tmp)
+		return nil, true, s.keptOld(err)
 	}
-	return results, true, eerr
+	if err := swapBoth(nf, ef); err != nil {
+		return nil, true, err
+	}
+	return results, true, nil
 }
 
 func orderInputs[T any](k mergeKind[T], old []T, batches []mergeInput[T]) bool {

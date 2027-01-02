@@ -39,6 +39,14 @@ embeddings, no MCP, no network except your configured remote or team server.**
 - Looking up a name that does not exist is about a quarter faster on a big repo (Kubernetes: 508 ms to 389 ms).
 
 ### Fixed
+- **Two updates of one store at the same moment no longer mix.** One could leave its nodes beside the other's
+  edges. Updates now take turns writing (reading and parsing still run together); lookups never wait. An update that
+  another one overtook does not call the store unchanged, so the next one looks again.
+- **A full disk keeps the old graph.** Both graph files are written before either replaces the old one, and the error
+  says so.
+- **The size limit no longer deletes one store too many** when stores share files (a worktree's store and the one it
+  came from), and a shared file is counted as freed only when all its names go.
+- Two cleaners can no longer both run after one of them died, and a log part written while a cleanup runs is kept.
 - Pointing a module at another folder in the config and then back lost its code from the graph: the update said "unchanged".
 - **A pulled graph answers from the index.** After `remote pull`, or an `up` that pulls, every lookup loaded the whole
   graph until the next gather. The pull now builds the index for every module.

@@ -88,6 +88,11 @@ func cmdAddSource(f *flags, name string, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "recorded %s in %s sources — refreshed on every up (commit it)\n", name, project.FileName)
 	}
+	s, release, err := s.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	pages, err := wiki.Generate(s)
 	if err != nil {
 		return err
@@ -178,6 +183,11 @@ func upSources(args []string, stdout io.Writer) error {
 		}
 	}
 	if captured > 0 || pruned > 0 {
+		s, release, err := s.Hold()
+		if err != nil {
+			return err
+		}
+		defer release()
 		pages, err := wiki.Generate(s)
 		if err != nil {
 			return err

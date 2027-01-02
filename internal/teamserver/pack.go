@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 
 	"github.com/muthuishere/ctx-optimize/internal/blob"
+	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
 // A pack is one tar.gz: src/ (the files of a commit) and graph/ (its stores
@@ -209,7 +210,8 @@ func linkBase(dir, base string, has map[string]bool, gone []string) error {
 			return err
 		}
 		name := filepath.ToSlash(rel)
-		if has[name] || stale[path.Dir(name)] {
+		// a store's lock file is never shared between two stores
+		if has[name] || stale[path.Dir(name)] || inIndex(name) && path.Base(name) == store.LockFileName {
 			return nil
 		}
 		to := filepath.Join(dir, rel)

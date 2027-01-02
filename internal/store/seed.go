@@ -33,6 +33,14 @@ var seedSeq atomic.Uint64
 // have no graph yet; on error everything this call placed is removed again so
 // the caller falls back to a normal gather over an empty store.
 func (s *Store) SeedFrom(src *Store, link bool) (mode string, err error) {
+	err = s.Locked(func(s *Store) error {
+		mode, err = s.seedFrom(src, link)
+		return err
+	})
+	return mode, err
+}
+
+func (s *Store) seedFrom(src *Store, link bool) (mode string, err error) {
 	if _, serr := os.Stat(src.nodesPath()); serr != nil {
 		return "", fmt.Errorf("seed: source store has no graph: %w", serr)
 	}
@@ -44,7 +52,8 @@ func (s *Store) SeedFrom(src *Store, link bool) (mode string, err error) {
 	if ents, rerr := os.ReadDir(src.indexDir()); rerr == nil {
 		var names []string
 		for _, e := range ents {
-			if e.Type().IsRegular() && !strings.Contains(e.Name(), ".tmp-") {
+			// the lock file stays: two stores must never share one lock
+			if e.Type().IsRegular() && !strings.Contains(e.Name(), ".tmp-") && e.Name() != LockFileName {
 				names = append(names, e.Name())
 			}
 		}
@@ -89,7 +98,7 @@ func placeFile(from, to string, link bool) (linked bool, err error) {
 	if link {
 		tmp := fmt.Sprintf("%s.tmp-seed-%d-%d", to, os.Getpid(), seedSeq.Add(1))
 		if lerr := os.Link(from, tmp); lerr == nil {
-			if rerr := os.Rename(tmp, to); rerr != nil {
+			if rerr := rename(tmp, to); rerr != nil {
 				os.Remove(tmp)
 				return false, rerr
 			}
@@ -129,7 +138,7 @@ func copyFileAtomic(from, to string) error {
 		return err
 	}
 	_ = os.Chtimes(tmp, fi.ModTime(), fi.ModTime())
-	if err := os.Rename(tmp, to); err != nil {
+	if err := rename(tmp, to); err != nil {
 		os.Remove(tmp)
 		return err
 	}
@@ -156,7 +165,9 @@ func BreakLinks(dir string) (int, error) {
 		if ierr != nil || linkCount(fi) <= 1 {
 			return nil
 		}
-		if cerr := copyFileAtomic(p, p); cerr != nil {
+		// under the lock, and only when there is something to unlink: an empty
+		// pull destination stays empty for the command that fills it
+		if cerr := (&Store{Dir: dir}).Locked(func(*Store) error { return copyFileAtomic(p, p) }); cerr != nil {
 			return cerr
 		}
 		n++
@@ -165,23 +176,60 @@ func BreakLinks(dir string) (int, error) {
 	return n, err
 }
 
-// DirUsage walks dir and returns the apparent bytes of every file and the
-// part of it that deleting dir would really free: a file with another hard
-// link elsewhere (a store seeded from a sibling) frees nothing.
-func DirUsage(dir string) (total, freed int64) {
-	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+// DirScan is what one folder holds, kept so that it can still be added up after
+// the folder is deleted.
+type DirScan struct {
+	Total int64 // apparent bytes of every file
+	own   int64 // files with no other name
+	links []sharedName
+}
+
+type sharedName struct {
+	id    [2]uint64
+	names uint64
+	size  int64
+}
+
+// ScanDir walks dir.
+func ScanDir(dir string) (d DirScan) {
+	filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
 			return nil
 		}
-		fi, ierr := d.Info()
+		fi, ierr := e.Info()
 		if ierr != nil {
 			return nil
 		}
-		total += fi.Size()
-		if linkCount(fi) <= 1 {
-			freed += fi.Size()
+		d.Total += fi.Size()
+		if n := linkCount(fi); n <= 1 {
+			d.own += fi.Size()
+		} else if id, ok := fileID(fi); ok {
+			d.links = append(d.links, sharedName{id, n, fi.Size()})
 		}
 		return nil
 	})
-	return total, freed
+	return d
+}
+
+// Freed is what deleting all of these folders together really frees: a file
+// with a hard link elsewhere (a store seeded from a sibling) frees nothing
+// unless every one of its names is among them.
+func Freed(scans ...DirScan) (n int64) {
+	seen := map[[2]uint64]uint64{}
+	for _, d := range scans {
+		n += d.own
+		for _, l := range d.links {
+			if seen[l.id]++; seen[l.id] == l.names {
+				n += l.size
+			}
+		}
+	}
+	return n
+}
+
+// DirUsage returns the apparent bytes of dir and the part of it that deleting
+// dir would really free.
+func DirUsage(dir string) (total, freed int64) {
+	d := ScanDir(dir)
+	return d.Total, Freed(d)
 }

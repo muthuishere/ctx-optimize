@@ -1151,6 +1151,11 @@ func cmdAdd(args []string, stdout io.Writer, stdin io.Reader) error {
 		if err := json.Unmarshal(data, &b); err != nil {
 			return fmt.Errorf("parse batch json: %w", err)
 		}
+		s, release, err := s.Hold()
+		if err != nil {
+			return err
+		}
+		defer release()
 		n, e, err := s.Merge(&b) // Merge validates — the door fails closed
 		if err != nil {
 			return err
@@ -1351,6 +1356,11 @@ func cmdAdapters(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout, "no adapters — drop .js/.py/.sh scripts in .ctxoptimize/adapters/ (see example.js.sample)")
 			return nil
 		}
+		s, release, err := s.Hold()
+		if err != nil {
+			return err
+		}
+		defer release()
 		pages, err := wiki.Generate(s)
 		if err != nil {
 			return err
@@ -2883,6 +2893,11 @@ func cmdWiki(args []string, stdout io.Writer) error {
 	if f.bools["delete"] {
 		return deleteWiki(s, f.strs["store"], stdout)
 	}
+	s, release, err := s.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	pages, err := wiki.Generate(s)
 	if err != nil {
 		return err
@@ -2909,6 +2924,11 @@ func deleteWiki(s *store.Store, storeFlag string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "wiki: nothing to delete — no wiki in %s\n", s.Dir)
 		return nil
 	}
+	s, release, err := s.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
@@ -2946,7 +2966,10 @@ func cmdMerge(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	totalN, totalE := 0, 0
+	// Every source is read first, each under its own lock, and only then is the
+	// target locked: a merge never holds two locks (internal/store/lock.go).
+	var keys []string
+	var batches []*schema.Batch
 	for _, src := range f.args {
 		var key string
 		if fi, err := os.Stat(src); err == nil && fi.IsDir() {
@@ -2975,22 +2998,33 @@ func cmdMerge(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		nodes, err := ss.Nodes()
-		if err != nil {
-			return err
-		}
-		edges, err := ss.Edges()
-		if err != nil {
-			return err
-		}
 		// Original producer metadata survives — Merge only stamps when absent.
-		n, e, err := target.Merge(&schema.Batch{Producer: "merge:" + key, Nodes: nodes, Edges: edges})
+		b := &schema.Batch{Producer: "merge:" + key}
+		if err := ss.Locked(func(ss *store.Store) (err error) {
+			if b.Nodes, err = ss.Nodes(); err != nil {
+				return err
+			}
+			b.Edges, err = ss.Edges()
+			return err
+		}); err != nil {
+			return err
+		}
+		keys, batches = append(keys, key), append(batches, b)
+	}
+	target, release, err := target.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	totalN, totalE := 0, 0
+	for i, b := range batches {
+		n, e, err := target.Merge(b)
 		if err != nil {
 			return err
 		}
 		totalN += n
 		totalE += e
-		fmt.Fprintf(stdout, "merged %s: %d new nodes, %d new edges\n", key, n, e)
+		fmt.Fprintf(stdout, "merged %s: %d new nodes, %d new edges\n", keys[i], n, e)
 	}
 	if _, err := target.UpdateManifest(); err != nil {
 		return err

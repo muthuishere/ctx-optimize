@@ -85,7 +85,7 @@ func writeContentStamp(path string, c contentStamp) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
+	if err := rename(tmp, p); err != nil {
 		os.Remove(tmp)
 		return err
 	}

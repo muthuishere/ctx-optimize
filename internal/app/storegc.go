@@ -30,7 +30,8 @@ type orphanStore struct {
 	dir   string
 	paths []string // checkouts the store recorded
 	total int64
-	freed int64 // bytes deleting it really frees (a hardlink shared with a live store frees nothing)
+	freed int64 // bytes deleting it alone really frees (a hardlink shared with another store frees nothing)
+	scan  store.DirScan
 }
 
 // recordedPaths reads every source.json under a store dir (the root store and
@@ -178,8 +179,8 @@ func orphanedWorktreeStores(root, repoBase string) []orphanStore {
 		if alive || worktreeLive(commonDirsFor(root, base), id) {
 			continue
 		}
-		total, freed := store.DirUsage(dir)
-		out = append(out, orphanStore{key: name, dir: dir, paths: paths, total: total, freed: freed})
+		scan := store.ScanDir(dir)
+		out = append(out, orphanStore{key: name, dir: dir, paths: paths, total: scan.Total, freed: store.Freed(scan), scan: scan})
 	}
 	return out
 }
@@ -211,11 +212,13 @@ func cmdStoreGC(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "no orphaned worktree stores")
 		return nil
 	}
-	var total, freed int64
+	var total int64
+	var scans []store.DirScan
 	for _, o := range orphans {
 		total += o.total
-		freed += o.freed
+		scans = append(scans, o.scan)
 	}
+	freed := store.Freed(scans...)
 	verb := "would delete"
 	if f.bools["yes"] {
 		verb = "deleting"
@@ -230,17 +233,19 @@ func cmdStoreGC(args []string, stdout io.Writer) error {
 		return nil
 	}
 	n := 0
+	var gone []store.DirScan // a skipped store frees nothing, and neither does what it shares
 	for _, o := range orphans {
 		if _, _, derr := store.Delete(root, o.key, true); derr != nil {
 			fmt.Fprintf(stdout, "  skipped %s: %v\n", o.key, derr)
 			continue
 		}
 		n++
+		gone = append(gone, o.scan)
 		if aerr := audit.Append(root, audit.Line{Actor: "cli", Action: "store.gc", Target: o.key}); aerr != nil {
 			fmt.Fprintf(stdout, "warning: %s deleted but audit log not written: %v\n", o.key, aerr)
 		}
 	}
-	fmt.Fprintf(stdout, "deleted %d of %d store(s), %s freed\n", n, len(orphans), humanBytes(freed))
+	fmt.Fprintf(stdout, "deleted %d of %d store(s), %s freed\n", n, len(orphans), humanBytes(store.Freed(gone...)))
 	return nil
 }
 

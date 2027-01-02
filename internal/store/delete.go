@@ -55,49 +55,80 @@ func Delete(root, key string, withNested bool) (deleted string, keptNested []str
 		return "", nil, fmt.Errorf("store delete: %s is not a store (no graph/ dir) — nothing removed", dir)
 	}
 
-	nested, err := nestedStores(dir)
+	// Wait for an update that is writing this store, and let none start while
+	// its files go. The lock file itself goes last, once it is closed: Windows
+	// cannot remove an open file.
+	var nested []string
+	err = (&Store{Dir: dir}).Locked(func(s *Store) error {
+		var lerr error
+		if nested, lerr = nestedStores(dir); lerr != nil {
+			return lerr
+		}
+		return removeAllBut(dir, s.IndexFile(LockFileName), nested, withNested)
+	})
 	if err != nil {
 		return "", nil, err
 	}
+	os.Remove((&Store{Dir: dir}).IndexFile(LockFileName))
 	if withNested || len(nested) == 0 {
 		if err := os.RemoveAll(dir); err != nil {
 			return "", nil, err
 		}
 		return clean, nil, nil
 	}
-
-	// Keep every path on the way down to a nested store; remove the rest.
-	// nested now includes deeply-nested stores, which is what we want here too:
-	// keeping the chain to the deepest one keeps its parents by construction.
-	keep := map[string]bool{}
-	for _, n := range nested {
-		for p := n; p != dir; p = filepath.Dir(p) {
-			keep[p] = true
-		}
-	}
-	var walkErr error
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return "", nil, err
-	}
-	for _, e := range entries {
-		p := filepath.Join(dir, e.Name())
-		if keep[p] {
-			continue
-		}
-		if rerr := os.RemoveAll(p); rerr != nil && walkErr == nil {
-			walkErr = rerr
-		}
-	}
-	if walkErr != nil {
-		return "", nil, walkErr
-	}
+	os.Remove((&Store{Dir: dir}).indexDir()) // empty now, unless a nested store sits below
+	os.Remove(filepath.Join(dir, "graph"))
 	for _, n := range nested {
 		rel, _ := filepath.Rel(absRoot, n)
 		keptNested = append(keptNested, filepath.ToSlash(rel))
 	}
 	sort.Strings(keptNested)
 	return clean, keptNested, nil
+}
+
+// removeAllBut deletes what is under dir except the lock file, the way to it,
+// and (unless withNested) the nested stores and the way to them.
+func removeAllBut(dir, lock string, nested []string, withNested bool) error {
+
+	// Keep every path on the way down to a nested store; remove the rest.
+	// nested now includes deeply-nested stores, which is what we want here too:
+	// keeping the chain to the deepest one keeps its parents by construction.
+	keep := map[string]bool{}
+	mark := func(p string) {
+		for ; p != dir && p != filepath.Dir(p); p = filepath.Dir(p) {
+			keep[p] = true
+		}
+	}
+	mark(lock)
+	whole := map[string]bool{lock: true} // kept with everything under it
+	if !withNested {
+		for _, n := range nested {
+			mark(n)
+			whole[n] = true
+		}
+	}
+	var walk func(d string) error
+	walk = func(d string) error {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			p := filepath.Join(d, e.Name())
+			switch {
+			case whole[p]:
+			case keep[p]:
+				err = walk(p)
+			default:
+				err = os.RemoveAll(p)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(dir)
 }
 
 // nestedStores returns EVERY store dir strictly inside dir, at any depth.

@@ -116,7 +116,7 @@ var protectedTop = map[string]bool{
 	"config.json": true, "config.yaml": true, "profiles.yaml": true, "audit.ndjson": true,
 	"compress.pruned": true, "grammars": true, "routes": true, "manifests": true,
 	"toolchain": true, "artifacts": true, // claimed file by file above, never as a whole
-	MarkerName: true, LockName: true, NoticeName: true, NoticedName: true,
+	MarkerName: true, LockName: true, oldLockName: true, NoticeName: true, NoticedName: true,
 	".tokens": true, ".team": true, ".team-cache": true, // a team server's repos (ADR 2026-12-26-query-server)
 	"server.yaml": true, "server.token": true, "repos.json": true, "plugins.yaml": true, "packs": true, "audit": true,
 }

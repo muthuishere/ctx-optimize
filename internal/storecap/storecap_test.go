@@ -3,6 +3,7 @@ package storecap
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -197,8 +198,9 @@ func TestHardLinksCountOnce(t *testing.T) {
 	if p.Size != 300*kb {
 		t.Fatalf("a hard-linked file must count once, got %d", p.Size)
 	}
-	if p.Freed != 0 {
-		t.Fatalf("deleting one of two links frees nothing, plan claims %d", p.Freed)
+	// both names go, so the file is freed once (Windows counts every name)
+	if runtime.GOOS != "windows" && (len(p.Items) != 2 || p.Freed != 300*kb) {
+		t.Fatalf("both linked stores must go and free the file once: %v, %d", names(p), p.Freed)
 	}
 }
 
@@ -212,7 +214,7 @@ func TestRecentlyTouchedIsNeverDeleted(t *testing.T) {
 	}
 }
 
-func TestLockIsExclusiveAndStaleLockIsTakenOver(t *testing.T) {
+func TestLockIsExclusiveAndALeftoverFileIsNotALock(t *testing.T) {
 	root := tmpRoot(t)
 	rel, ok := Lock(root)
 	if !ok {
@@ -222,14 +224,10 @@ func TestLockIsExclusiveAndStaleLockIsTakenOver(t *testing.T) {
 		t.Fatal("second lock must fail while held")
 	}
 	rel()
-	if _, ok := Lock(root); !ok {
-		t.Fatal("lock must be free after release")
-	}
-	old := time.Now().Add(-time.Hour)
-	os.Chtimes(filepath.Join(root, LockName), old, old)
+	// the file stays; on its own (a process that died) it locks nothing
 	rel2, ok := Lock(root)
 	if !ok {
-		t.Fatal("a stale lock (dead process) must be taken over")
+		t.Fatal("a leftover lock file is not a lock")
 	}
 	rel2()
 }

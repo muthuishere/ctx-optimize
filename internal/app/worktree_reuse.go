@@ -20,12 +20,14 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -620,7 +622,19 @@ func (g *gatherCtx) tryReuse(s *store.Store, absBase string, dirs, excludes []st
 			continue
 		}
 		link := c.src.Head == curHead
-		mode, serr := s.SeedFrom(c.st, link)
+		// Only TRIED: we hold s's lock, and waiting for a second one could
+		// leave two updates waiting for each other (internal/store/lock.go).
+		mode := ""
+		ran, serr := c.st.TryLocked(func(src *store.Store) (err error) {
+			if now, ok := recordedSource(src, c.src.Path); !ok || !reflect.DeepEqual(now, c.src) {
+				return errors.New("the source was updated meanwhile")
+			}
+			mode, err = s.SeedFrom(src, link)
+			return err
+		})
+		if !ran {
+			serr = errors.New("the source is being updated")
+		}
 		if serr != nil {
 			if trace {
 				fmt.Fprintf(out, "reuse: seed from %s failed: %v\n", c.st.Dir, serr)

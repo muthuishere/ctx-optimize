@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sort"
 	"strconv"
@@ -747,9 +748,18 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 	// sibling store when git proves the paths are the same (worktree_reuse.go).
 	advs, _ := repoAdapters(absBase)
 	adaptersSkipped := skipAdapters && len(advs) > 0
-	if !force && !hasPrev && sigErr == nil && curSig != "" && g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, adaptersSkipped, out) {
-		prev, hasPrev = recordedSource(s, absBase)
-		if !prev.HistoryStale {
+	if !force && !hasPrev && sigErr == nil && curSig != "" {
+		if err := s.Locked(func(s *store.Store) error {
+			if _, ok := recordedSource(s, absBase); ok { // another update got here first
+				return nil
+			}
+			if !g.tryReuse(s, absBase, dirs, excludes, curHead, curHeadUnix, curSig, scopeSig, adaptersSkipped, out) {
+				return nil
+			}
+			prev, hasPrev = recordedSource(s, absBase)
+			if prev.HistoryStale {
+				return nil
+			}
 			// What a cold gather would also have left: a current index, a
 			// manifest, and the wiki when the repo asks for one.
 			if !s.IndexCurrent() {
@@ -765,6 +775,9 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 					return werr
 				}
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	// A residual's scope follows the module list: an old record without a scope
@@ -957,6 +970,19 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 			fmt.Fprintf(out, "adapter %s: %d nodes, %d edges\n", a.Name, len(ab.Nodes), len(ab.Edges))
 		}
 	}
+	// Everything from here to the record is one commit: one writer at a time
+	// (ADR 2027-01-02-one-writer-per-store). Reading and parsing above stay
+	// outside, so two updates still parse at once.
+	s, release, err := s.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Did another update land since our first read, of a tree that is not ours?
+	// Then the graph is a mix (what we skipped is theirs, the rest is older), so
+	// this one leaves nothing that would make the next skip its look.
+	now, hasNow := recordedSource(s, absBase)
+	overtaken := (hasNow != hasPrev || !reflect.DeepEqual(now, prev)) && !(hasNow && curSig != "" && now.TreeSig == curSig)
 	totalN, totalPruned := 0, 0
 	// ONE read-merge-write for every producer (ADR 2026-08-14): committing them
 	// in a loop meant N full passes over the graph — N reads, N sorts of every
@@ -1071,6 +1097,9 @@ func gatherInto(s *store.Store, base string, dirs, excludes []string, force, ski
 		// else touched the tree. Clearing the signature forces a real retry.
 		rec.TreeSig = ""
 	}
+	if overtaken {
+		rec.Clean, rec.TreeSig, rec.HistoryStale = false, "", true
+	}
 	if err := s.RecordSource(rec); err != nil {
 		return err
 	}
@@ -1114,6 +1143,16 @@ func refreshHistory(s *store.Store, g *gatherCtx, absBase, base string, dirs, ex
 	if gerr != nil {
 		fmt.Fprintf(out, "LANE FAILED git-history: %v\n", gerr)
 		return fmt.Errorf("1 producer lane(s) failed (history refresh): git-history: %v", gerr)
+	}
+	s, release, err := s.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if now, _ := recordedSource(s, absBase); !reflect.DeepEqual(now, prev) {
+		// another update landed while git was read: it wrote its own history
+		fmt.Fprintln(out, "git-history: another update got there first, skipped")
+		return nil
 	}
 	// force: the copied edges came from another HEAD, replacing them is the point.
 	results, rerr := s.ReplaceAll([]*schema.Batch{gh}, true)
@@ -1311,11 +1350,16 @@ func writeNavigator(sc *scope, storeRoot string, tasks []gatherTask, stdout io.W
 			Name: scan.DefaultName(t.label), Path: t.label, Store: t.storeKey,
 		})
 	}
-	idx, err := navigator.Build(sc.rootDir, storeRoot, sc.rootKey, entries)
+	rootStore, err := store.Open(storeRoot, sc.rootKey)
 	if err != nil {
 		return err
 	}
-	rootStore, err := store.Open(storeRoot, sc.rootKey)
+	rootStore, release, err := rootStore.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	idx, err := navigator.Build(sc.rootDir, storeRoot, sc.rootKey, entries)
 	if err != nil {
 		return err
 	}
@@ -1395,6 +1439,11 @@ func refreshNavigatorEntry(sc *scope, storeRoot string) error {
 			Store: store.SanitizeKeyPath(sc.rootKey + "/" + m.KeySeg()),
 		})
 	}
+	rootStore, release, err := rootStore.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	fresh, err := navigator.Build(sc.rootDir, storeRoot, sc.rootKey, entries)
 	if err != nil {
 		return err

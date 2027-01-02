@@ -20,11 +20,21 @@
    - Wait up to five minutes, then fail with a message that names the store and the lock. Say so once when the wait passes two seconds.
    - Lookups never take it.
 3. **An update that was overtaken does not vouch for the store.** If another update landed between this one's first read and its commit, and its source record is not the same tree, this one clears its "unchanged" marks. The next update then looks again.
-4. **Both files are written before either is renamed.** A full disk then leaves the old graph whole, with an error, instead of new nodes beside old edges.
+4. **Both files are written before either is renamed.** A full disk then leaves the old graph whole, with an error, instead of new nodes beside old edges. The manifest and the source record are now replaced by rename too: written in place, a full disk or a second process could leave half a file (`parse source.json: unexpected end of JSON input`, seen when two processes raced).
 5. **A shared file counts as freed when the plan removes every name it has.** The same rule gives the real total after deleting: a skipped store frees nothing, and neither does what it shares. Windows still counts every name on its own.
    - `TestHardLinksCountOnce` changes on purpose: with a one-byte limit both linked stores go, and 300 KB is freed.
    - `store gc` uses the same rule for its "freed" figure.
 6. **The cleaner uses the same kind of lock** (new file name; the old name stays protected), and re-checks a rotated log part right before deleting it.
+
+## Found while building
+
+- **Nobody waits while holding a lock.** `merge` reads each source under the source's lock, lets go, then takes the target's; all sources are read before the first is merged, so a bad source now merges nothing. Seeding holds the new store's lock and only tries the sibling's: when it is busy, or changed, the gather reads the tree instead.
+- **`store delete` takes the lock too.** Without it, Windows removes the graph and then fails on the open lock file. The lock file is removed last, after it is closed.
+- **A pull's script runs without the lock** (it may run ctx-optimize itself), and an empty destination stays empty for it. Only unlinking seeded files and building the index lock.
+- **Adapter scripts and source dials run outside the lock.** Each adapter's batch is committed by itself, as before; wiki and manifest follow in one hold.
+- **Windows cannot replace a file another process has open,** and lookups take no lock: a rename there retries for a few seconds.
+- **The team server** never packs or links the lock file.
+- **Cleaner:** the lock file, and the folder times that creating it changes, do not count as use.
 
 ## Already over the limit
 

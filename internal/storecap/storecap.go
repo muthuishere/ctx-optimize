@@ -26,6 +26,8 @@ import (
 
 	"github.com/muthuishere/ctx-optimize/internal/audit"
 	"github.com/muthuishere/ctx-optimize/internal/compressstats"
+	"github.com/muthuishere/ctx-optimize/internal/filelock"
+	"github.com/muthuishere/ctx-optimize/internal/store"
 )
 
 // DefaultMaxMB is the most the default limit ever is (3 GB).
@@ -35,15 +37,17 @@ const (
 	// MarkerName records the last size check so the automatic path costs one
 	// stat when it ran recently and was under the cap.
 	MarkerName = "store-cap.checked"
-	// LockName serialises prunes; a lock older than lockStale is taken over.
-	LockName = "store-cap.lock"
+	// LockName serialises prunes: the operating system holds it, so it ends with
+	// the process and there is nothing stale to take over.
+	LockName = "store-cap.flock"
+	// oldLockName is what earlier versions made; still never a candidate.
+	oldLockName = "store-cap.lock"
 	// RecheckEvery bounds how often the automatic path walks the root.
 	RecheckEvery = time.Hour
 	// NoticeName holds a message not yet shown; NoticedName says it was shown
 	// (its mtime is when). See the default-limit pause in internal/app.
 	NoticeName  = "store-cap.notice"
 	NoticedName = "store-cap.noticed"
-	lockStale   = 15 * time.Minute
 	// Recent is how long a path must be untouched before it may be deleted: a
 	// gather or a hook in another process is probably writing it.
 	Recent = 10 * time.Minute
@@ -58,6 +62,9 @@ type Item struct {
 	Bytes    int64     // bytes deleting it really frees (hard links shared elsewhere count 0)
 	LastUsed time.Time // newest of the timestamps the store records
 	Files    int       // outputs: how many files this item stands for
+
+	own   int64          // Bytes without what is shared with other items
+	links map[*inode]int // names of shared files in the item
 }
 
 // Orphan is a tier candidate handed in by the caller (it owns the git logic).
@@ -113,7 +120,29 @@ type Plan struct {
 // Over reports whether what we wrote is above the cap.
 func (p *Plan) Over() bool { return p.Size > p.CapBytes }
 
+// inode is a file with more than one name: names of them in all, size bytes
+// freed only when the last one goes.
+type inode struct {
+	names int
+	size  int64
+}
+
+// freeing takes the names of one more deleted item into gone, and returns the
+// bytes of the shared files that now have no name left.
+func freeing(gone, links map[*inode]int) (n int64) {
+	for f, k := range links {
+		before := gone[f]
+		gone[f] = before + k
+		if before < f.names && before+k >= f.names {
+			n += f.size
+		}
+	}
+	return n
+}
+
 type unit struct {
+	links map[*inode]int // names of shared files in this unit
+
 	place        *place // nil: a top-level entry of the root
 	base, rel    string
 	top          string // first path segment
@@ -130,7 +159,7 @@ var usedNames = map[string]bool{"usage.ndjson": true, "nodes.ndjson": true, "edg
 	"manifest.json": true, "source.json": true, "modules.json": true}
 
 type scanner struct {
-	seen  map[[2]uint64]bool
+	seen  map[[2]uint64]*inode
 	units map[string]*unit
 }
 
@@ -200,7 +229,7 @@ func (s *scanner) walk(id folder, base, start string) {
 			}
 			return nil
 		}
-		if d.IsDir() {
+		if d.IsDir() || isWriteLock(p) {
 			return nil // directory mtimes say nothing about use (a copy or restore resets them)
 		}
 		fi, ierr := d.Info() // Lstat semantics: a symlink is itself, never followed
@@ -220,19 +249,18 @@ func (s *scanner) walk(id folder, base, start string) {
 		}
 		size := fi.Size()
 		fid, nlink, ok := fileID(fi)
-		count := true
-		if ok && nlink > 1 {
-			if s.seen[fid] {
-				count = false
-			} else {
-				s.seen[fid] = true
-			}
-		}
-		if count {
+		if !ok || nlink <= 1 {
 			u.bytes += size
-		}
-		if nlink <= 1 {
 			u.freed += size
+		} else {
+			if s.seen[fid] == nil {
+				s.seen[fid] = &inode{names: int(nlink), size: size}
+				u.bytes += size
+			}
+			if u.links == nil {
+				u.links = map[*inode]int{}
+			}
+			u.links[s.seen[fid]]++
 		}
 		u.count++
 		if fi.ModTime().After(u.newest) {
@@ -270,7 +298,7 @@ func scan(root string, f Folders) (map[string]*unit, error) {
 	if _, err := os.ReadDir(root); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	s := &scanner{seen: map[[2]uint64]bool{}, units: map[string]*unit{}}
+	s := &scanner{seen: map[[2]uint64]*inode{}, units: map[string]*unit{}}
 	dirs := known(root, f)
 	s.walk(inRoot, root, root)
 	for _, id := range []folder{inToolchain, inCache, inCopilot, inTemp} {
@@ -382,7 +410,7 @@ func MakePlan(in Input) (*Plan, error) {
 		if pl == nil || u.bad {
 			continue
 		}
-		it := Item{Kind: pl.kind, Base: u.base, Path: filepath.Join(u.base, filepath.FromSlash(u.rel)), Rel: u.rel, Bytes: u.freed, LastUsed: u.newest, Files: u.count}
+		it := Item{Kind: pl.kind, Base: u.base, Path: filepath.Join(u.base, filepath.FromSlash(u.rel)), Rel: u.rel, Bytes: u.freed, LastUsed: u.newest, Files: u.count, links: u.links}
 		fi, lerr := os.Lstat(it.Path)
 		if lerr != nil || fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() != pl.dir {
 			continue // a link is not something we made here
@@ -430,8 +458,27 @@ func MakePlan(in Input) (*Plan, error) {
 		if isOrphan[u.top] {
 			kind = Orphans
 		}
-		cands[kind] = append(cands[kind], Item{Kind: kind, Base: in.Root, Path: dir, Rel: u.top, Bytes: u.freed, LastUsed: usedAt(u)})
+		cands[kind] = append(cands[kind], Item{Kind: kind, Base: in.Root, Path: dir, Rel: u.top, Bytes: u.freed, LastUsed: usedAt(u), links: u.links})
 	}
+	// A shared file is freed only when every one of its names goes, so count the
+	// names that could go at all.
+	could := map[*inode]int{}
+	for _, c := range cands {
+		for _, it := range c {
+			for f, k := range it.links {
+				could[f] += k
+			}
+		}
+	}
+	completable := func(it Item) bool {
+		for f := range it.links {
+			if could[f] >= f.names {
+				return true
+			}
+		}
+		return false
+	}
+	gone := map[*inode]int{}
 	projected := p.Size
 plan:
 	for _, k := range Kinds {
@@ -443,9 +490,11 @@ plan:
 			return c[i].Rel < c[j].Rel
 		})
 		for _, it := range c {
-			if it.Bytes <= 0 {
+			if it.Bytes <= 0 && !completable(it) {
 				continue
 			}
+			it.own = it.Bytes
+			it.Bytes += freeing(gone, it.links)
 			p.Items = append(p.Items, it)
 			p.Freed += it.Bytes
 			if projected -= it.Bytes; projected <= in.CapBytes {
@@ -453,6 +502,19 @@ plan:
 			}
 		}
 	}
+	// Drop what turned out to free nothing: the other names of its files were
+	// never reached.
+	kept := p.Items[:0]
+	for _, it := range p.Items {
+		useful := it.own > 0
+		for f := range it.links {
+			useful = useful || gone[f] >= f.names
+		}
+		if useful {
+			kept = append(kept, it)
+		}
+	}
+	p.Items = kept
 	p.After = projected
 	p.StillOver = projected > in.CapBytes
 	return p, nil
@@ -579,6 +641,7 @@ func Apply(p *Plan, action string, now time.Time) (*Result, error) {
 	}
 	res := &Result{}
 	files, sizes := map[Kind]int{}, map[Kind]int64{}
+	gone := map[*inode]int{} // what really went: a skipped item frees nothing
 	for _, it := range p.Items {
 		base := it.Base
 		if base == "" {
@@ -588,7 +651,7 @@ func Apply(p *Plan, action string, now time.Time) (*Result, error) {
 			compressstats.Prune(base, p.KeepDays) // a rewrite without the old lines
 		} else {
 			// re-check right before deleting: a gather or a hook may have come in
-			if m, err := latestMod(it.Path); it.Kind != Log && err == nil && now.Sub(m) < Recent {
+			if m, err := latestMod(it.Path); err == nil && now.Sub(m) < Recent {
 				res.Skipped = append(res.Skipped, it.Rel+": touched in the last 10 minutes")
 				continue
 			}
@@ -599,6 +662,7 @@ func Apply(p *Plan, action string, now time.Time) (*Result, error) {
 				continue // gone already: another cleaner has it in its own log
 			}
 		}
+		it.Bytes = it.own + freeing(gone, it.links)
 		res.Deleted = append(res.Deleted, it)
 		res.Freed += it.Bytes
 		switch it.Kind {
@@ -627,12 +691,23 @@ func Apply(p *Plan, action string, now time.Time) (*Result, error) {
 	return res, nil
 }
 
+// isWriteLock: p is a store's write lock, which says nothing about use.
+func isWriteLock(p string) bool {
+	return filepath.Base(p) == store.LockFileName && filepath.Base(filepath.Dir(p)) == "index"
+}
+
+// lockDir: a folder whose time changes when the write lock is first made.
+func lockDir(p string) bool {
+	name, up := filepath.Base(p), filepath.Base(filepath.Dir(p))
+	return name == "graph" || name == "index" && up == "graph"
+}
+
 // latestMod is the newest mtime anywhere under dir (best effort).
 func latestMod(dir string) (time.Time, error) {
 	var m time.Time
-	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() && lockDir(p) || isWriteLock(p) {
+			return nil // their files are still walked
 		}
 		if fi, e := d.Info(); e == nil && fi.ModTime().After(m) {
 			m = fi.ModTime()
@@ -644,25 +719,11 @@ func latestMod(dir string) (time.Time, error) {
 
 // ---- lock + marker (the automatic path) ----
 
-// Lock takes <root>/store-cap.lock (O_EXCL, portable). A lock older than 15
-// minutes is a dead process and is taken over. ok=false means another prune
-// is running.
+// Lock takes the cleaner's lock in root. ok=false means another prune is
+// running, or the lock file cannot be made.
 func Lock(root string) (release func(), ok bool) {
-	path := filepath.Join(root, LockName)
-	for try := 0; try < 2; try++ {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprintf(f, "%d\n", os.Getpid())
-			f.Close()
-			return func() { os.Remove(path) }, true
-		}
-		if fi, serr := os.Stat(path); serr == nil && time.Since(fi.ModTime()) > lockStale {
-			os.Remove(path)
-			continue
-		}
-		return nil, false
-	}
-	return nil, false
+	release, err := filelock.Acquire(filepath.Join(root, LockName), 0, 0, nil)
+	return release, err == nil
 }
 
 // marker is the persisted last check.
