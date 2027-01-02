@@ -16,8 +16,8 @@ defaults:
     shell: bash
 jobs:
   build:
-    # Apple clang builds for both Macs from either; arm64 runners were not free.
-    runs-on: macos-15-intel
+    # The owner's own Mac (Apple silicon): GitHub's Mac runners were not free.
+    runs-on: [self-hosted, mac-m5]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -27,8 +27,8 @@ jobs:
       - name: zig
         run: |
           curl -fsSL https://ziglang.org/download/index.json -o index.json
-          url=$(jq -r ".\"$ZIG\".\"x86_64-macos\".tarball" index.json)
-          sum=$(jq -r ".\"$ZIG\".\"x86_64-macos\".shasum" index.json)
+          url=$(jq -r ".\"$ZIG\".\"aarch64-macos\".tarball" index.json)
+          sum=$(jq -r ".\"$ZIG\".\"aarch64-macos\".shasum" index.json)
           curl -fsSL "$url" -o "$RUNNER_TEMP/zig.tar.xz"
           echo "$sum  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c -
           mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
@@ -47,8 +47,8 @@ jobs:
           - { os: windows-latest, targets: windows-amd64 }
           - { os: ubuntu-24.04, targets: "linux-amd64-gnu217 linux-amd64-musl" }
           - { os: ubuntu-24.04-arm, targets: "linux-arm64-gnu217 linux-arm64-musl" }
-          - { os: macos-15, targets: darwin-arm64 }
-          - { os: macos-15-intel, targets: darwin-amd64 }
+          - { os: [self-hosted, mac-m5], targets: darwin-arm64 }
+          - { os: [self-hosted, mac-m5], targets: darwin-amd64 } # through Rosetta
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: builds }
-      - run: mkdir out && tar -xzf builds.tar.gz -C out
+      - run: rm -rf out && mkdir out && tar -xzf builds.tar.gz -C out
       - name: Repositories
         run: |
           git clone -q --depth 1 --branch v1.10.1 https://github.com/gin-gonic/gin.git "$RUNNER_TEMP/gin"
