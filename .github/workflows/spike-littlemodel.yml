@@ -1,0 +1,111 @@
+# Spike: littlemodel, the small model library. Experiment branch only.
+name: spike-littlemodel
+on:
+  push:
+    branches: [spike/littlemodel]
+permissions:
+  contents: read
+concurrency:
+  group: spike-littlemodel
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  library:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+        go: ["1.22.x", "stable"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GOWORK: "off"
+      GOTOOLCHAIN: local
+      LITTLEMODEL_NEED_NODE: "1"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Library tests
+        working-directory: littlemodel
+        run: |
+          set -o pipefail
+          go version
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 -v ./... | tee out.txt
+          sed -n 's/.*MODEL /MODEL /p' out.txt | tr -d '\r' | sort > ../counts.txt
+          cat ../counts.txt
+          test -s ../counts.txt
+      - name: Race detector
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        working-directory: littlemodel
+        run: go test -count=1 -race ./...
+      - name: Planted bugs in the library are caught
+        run: bash littlemodel/mutants/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lib-${{ matrix.os }}-${{ matrix.go }}
+          path: counts.txt
+          retention-days: 7
+  projects:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: The product go.mod and go.sum are as on main
+        run: |
+          git fetch --depth 1 origin main
+          git diff --exit-code FETCH_HEAD -- go.mod go.sum || echo "::warning::go.mod or go.sum differ from main"
+      - name: Models
+        run: |
+          set -o pipefail
+          go test ./internal/teamserver -run 'ConformSignIns' -count=1 -v | tee out.txt
+          go test ./internal/storecap -run 'ModelCleanup|ConformCleanup' -count=1 -v -timeout 30m | tee -a out.txt
+          go test ./internal/flowmodel -count=1 -v -timeout 30m | tee -a out.txt
+          (cd spikes/littlemodel/clicodemode && GOWORK=off go test -count=1 -v ./...) | tee -a out.txt
+          { sed -n 's/.*MODEL /MODEL /p' out.txt; sed -n 's/.*\(depth [0-9]*: .*\)/FLOW \1/p' out.txt; } | tr -d '\r' | sort > counts.txt
+          cat counts.txt
+          test -s counts.txt
+      - name: The earlier planted bugs are still caught by the moved models
+        if: runner.os == 'Linux'
+        run: |
+          bash spikes/go-models/mutants/run.sh $(sed -n 's/^\(\(cleanup\|signin\|flow\)-[a-z-]*\)|.*/\1/p' spikes/go-models/mutants/list.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: projects-${{ matrix.os }}
+          path: counts.txt
+          retention-days: 7
+  same-counts:
+    needs: [library, projects]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: all
+      - name: Same counts on every system and Go version
+        run: |
+          fail=0
+          for kind in lib projects; do
+            first=$(ls -d all/$kind-* | head -1)
+            echo "== $kind"; cat "$first/counts.txt"
+            for d in all/$kind-*; do
+              echo "compare $d"
+              diff "$first/counts.txt" "$d/counts.txt" || fail=1
+            done
+          done
+          test "$(ls -d all/lib-* | wc -l)" -eq 6
+          test "$(ls -d all/projects-* | wc -l)" -eq 3
+          exit $fail
