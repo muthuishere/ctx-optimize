@@ -12,7 +12,7 @@ The Go version is the reference; outputs are compared byte for byte.
 | macOS arm64, Linux x64 and arm64 | Built and run on real machines in `.github/workflows/spike-blood.yml` |
 | macOS x64 | Cross-built on an arm64 Mac, run on a real Intel Mac (trees and files; not `card`) |
 | Windows x64 | Built and run there. Blood calls its Windows support experimental |
-| Old Linux, Alpine | Only as a static (musl) build: Alpine 3.21, Ubuntu 20.04, Debian 10, Amazon Linux 2, and an emulated 2008 CPU. A normal build needs a system as new as the build machine |
+| Old Linux, Alpine | Only as a static (musl) build: Alpine 3.21, Ubuntu 20.04, Debian 10, Amazon Linux 2, and an emulated 2008 CPU. It parses more slowly than a normal build, probably from its memory allocator. A normal build needs a system as new as the build machine |
 
 ## How the parsers work
 
