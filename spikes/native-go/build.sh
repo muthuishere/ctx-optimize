@@ -47,7 +47,9 @@ for t in "$@"; do
       ;;
   esac
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -ldflags '-s -w' -o "$d/ctxo-old$x" ./cmd/ctx-optimize
-  export CGO_ENABLED=1 GOOS=$os GOARCH=$arch CC="$cc" CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags"
+  # char is signed in wasm and unsigned on arm64 Linux. cgo does not allow this
+  # flag in the source, so a release build has to set it.
+  export CGO_ENABLED=1 GOOS=$os GOARCH=$arch CC="$cc" CGO_CFLAGS="$flags -fsigned-char" CGO_LDFLAGS="$flags"
   go build -tags "$tags" -ldflags "$ld" -o "$d/ctxo-native$x" ./cmd/ctx-optimize
   go test -c -tags "$tags" -ldflags "$ld" -o "$d/trees.test$x" ./internal/extract/code
   unset CGO_ENABLED GOOS GOARCH CC CGO_CFLAGS CGO_LDFLAGS

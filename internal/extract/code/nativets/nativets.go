@@ -7,8 +7,6 @@ package nativets
 
 /*
 #cgo CFLAGS: -std=c11 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE
-// char is signed in wasm and unsigned on arm64 Linux.
-#cgo CFLAGS: -fsigned-char
 #cgo CFLAGS: -I${SRCDIR}/../../../../spikes/blood/app/vendor
 #cgo CFLAGS: -I${SRCDIR}/../../../../spikes/blood/app/vendor/tree-sitter/lib/include
 #cgo CFLAGS: -I${SRCDIR}/../../../../spikes/blood/app/vendor/tree-sitter/lib/src
