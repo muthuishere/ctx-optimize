@@ -49,7 +49,7 @@ jobs:
           - { os: macos-15, targets: darwin-arm64 }
           - { os: macos-15-intel, targets: darwin-amd64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -62,7 +62,7 @@ jobs:
           git clone -q --depth 1 --branch 3.1.0 https://github.com/pallets/flask.git "$RUNNER_TEMP/flask"
           git -c core.autocrlf=true clone -q --depth 1 --branch v1.10.1 https://github.com/gin-gonic/gin.git "$RUNNER_TEMP/gin-crlf"
           git -c core.autocrlf=true clone -q --depth 1 --branch 3.1.0 https://github.com/pallets/flask.git "$RUNNER_TEMP/flask-crlf"
-          grep -q $'\r' "$RUNNER_TEMP/gin-crlf/gin.go"
+          [ "$(tr -cd '\r' <"$RUNNER_TEMP/gin-crlf/gin.go" | wc -c)" -gt 0 ]   # grep on Windows drops the CR
       - name: Same graph
         run: |
           x=; [ "$RUNNER_OS" = Windows ] && x=.exe
@@ -82,11 +82,11 @@ jobs:
           t=$RUNNER_TEMP; w=$GITHUB_WORKSPACE
           if command -v cygpath >/dev/null; then t=$(cygpath -m "$t"); w=$(cygpath -m "$w"); fi
           export CTX_NATIVE_TREES="$t/gin$sep$t/flask$sep$w/internal$sep$w/dashboard-ui/src"
-          export CTX_OPTIMIZE_CACHE_DIR="$t/wazero"
+          export CTX_OPTIMIZE_CACHE_DIR="$t/wazero" CTX_NATIVE_UNICODE=1
           fail=0
           for target in ${{ matrix.targets }}; do
             echo "== $target"
-            "out/$target/trees.test$x" -test.run 'TestNativeMatchesWasm' -test.v | grep -v '^=== ' || fail=1
+            "out/$target/trees.test$x" -test.run 'TestNativeMatchesWasm|TestNativeUnicode|FuzzNative' -test.v | grep -v '^=== ' || fail=1
           done
           exit $fail
       - name: Old and musl-only systems

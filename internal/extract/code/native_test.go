@@ -94,6 +94,7 @@ func hostile() map[string][]byte {
 		}(),
 		"interp": strings.Repeat("f'{", 3000) + strings.Repeat("$\"{", 3000),
 	}
+	m["emspace"] = "0\u2003" // found by fuzzing: the TypeScript scanner asks iswspace
 	out := map[string][]byte{}
 	for k, v := range m {
 		out[k] = []byte(v)
@@ -165,6 +166,42 @@ func TestNativeMatchesWasm(t *testing.T) {
 	t.Logf("%d files, %d trees compared, %d differ", files, trees, differ)
 }
 
+// The C scanners ask the C library what is a space or a letter, and libraries
+// disagree outside ASCII. This puts many code points where a scanner looks.
+func TestNativeUnicode(t *testing.T) {
+	if os.Getenv("CTX_NATIVE_UNICODE") != "1" {
+		t.Skip("set CTX_NATIVE_UNICODE=1")
+	}
+	b := newBoth(t)
+	templates := []string{"0~", "~x~=1~\n~y", "a = b~\n~(c)", "R\"~(a)~\";", "SELECT $~$a$~$;", "x = <a~b>~</a~>;", "r#~\"a\"~#;"}
+	var points []rune
+	for r := rune(0x80); r < 0x3100; r++ {
+		points = append(points, r)
+	}
+	for r := rune(0x3100); r < 0x30000; r += 97 {
+		if r < 0xd800 || r > 0xdfff {
+			points = append(points, r)
+		}
+	}
+	points = append(points, 0xfeff, 0xff01, 0xff21, 0x10000, 0x1d4b3, 0x20000)
+	for _, l := range Languages {
+		differ, first := 0, ""
+		for _, r := range points {
+			for _, tpl := range templates {
+				src := []byte(strings.ReplaceAll(tpl, "~", string(r)))
+				if d := b.diff(t, l.ID, src); d != "" {
+					if differ++; first == "" {
+						first = fmt.Sprintf("U+%04X in %q: %s", r, tpl, d)
+					}
+				}
+			}
+		}
+		if differ > 0 {
+			t.Errorf("%s: %d of %d inputs differ, first %s", l.Name, differ, len(points)*len(templates), first)
+		}
+	}
+}
+
 // FuzzNative runs arbitrary bytes through the C parsers. A C crash kills the
 // fuzz worker, which Go reports with the input. With CTX_NATIVE_FUZZ_DIFF=1
 // the trees must also match the wasm bundle's.
@@ -183,16 +220,12 @@ func FuzzNative(f *testing.F) {
 		}
 	}
 	diff := os.Getenv("CTX_NATIVE_FUZZ_DIFF") == "1"
-	var b *both
+	b := newBoth(f) // one pair for every input: closing it per input would unmap the wasm memory
 	f.Fuzz(func(t *testing.T, lang byte, src []byte) {
 		if len(src) > 64<<10 {
 			return
 		}
 		id := int(lang) % len(Languages)
-		if b == nil {
-			v := newBoth(t)
-			b = &v
-		}
 		if diff {
 			if d := b.diff(t, id, src); d != "" {
 				t.Fatalf("lang %d: %s", id, d)
