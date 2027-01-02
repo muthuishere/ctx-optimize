@@ -152,7 +152,7 @@ func TestPlanCache(t *testing.T) {
 	lm.Breaks(t, model(false), &rig{t: t, noCache: true}, lm.Options{Depth: 5})
 }
 
-// Found by the model: a program that imports a registered module is compiled
+// Seen while reading cache.go; the model shows it in three steps and pins it: a program that imports a registered module is compiled
 // again every time (the cache looks for the module as a file). Nothing wrong is
 // answered; the work is only not saved. This test fails once that is fixed.
 func TestFindingModuleImportsNeverHit(t *testing.T) {

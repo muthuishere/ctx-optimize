@@ -21,6 +21,10 @@ the standard library. (On spike/littlemodel it is replaced by `littlemodel/`.)
 
 ## Run
 
+(On spike/littlemodel `internal/modelcheck` is replaced by `littlemodel/`, and the
+models use it through the root `go.work`. The commands below that name
+`./internal/modelcheck` are for spike/go-models.)
+
     go test ./internal/modelcheck ./internal/teamserver -run 'Conform|Example' -v
     go test ./internal/storecap -run 'Model|Conform' -v       # Model 1, disk cleanup
     go test ./internal/flowmodel -v                           # whole flow, built binary

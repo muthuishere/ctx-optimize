@@ -31,6 +31,11 @@ same walks on every system.
   real systems are needed. Slow when a step is a process: keep the bound small.
 - Go 1.22: range over numbers and per-loop variables. Standard library only.
 
+## Size
+The aim was about 600 lines without tests; it came out around half as large
+again. The two adapters are the biggest part, and the optional checks (`Key`,
+`Same`, `CanReach`) add a little. Dropping them would not reach the aim.
+
 ## Left out
 - Liveness with fairness ("eventually, if the scheduler is fair"): needs a
   notion of fairness and cycle analysis. `CanReach` covers the useful part.
